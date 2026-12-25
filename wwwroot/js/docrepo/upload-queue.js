@@ -21,6 +21,8 @@
     const pick = app.querySelector("[data-queue-pick]");
     const list = app.querySelector("[data-queue-list]");
     const total = app.querySelector("[data-queue-total]");
+    // The changing percentage or countdown stands beside the total, outside what is read out.
+    const progressText = app.querySelector("[data-queue-progress]");
     const uploadButton = app.querySelector("[data-queue-upload]");
     const addButton = page.querySelector("[data-queue-add]");
     const doneLink = app.querySelector("[data-queue-done]");
@@ -41,6 +43,8 @@
     const maxFiles = parseInt(app.dataset.maxFiles || "20", 10);
     const items = [];
     let uploading = false;
+    // What the bar says while PDFs are checked and sent; empty otherwise.
+    let busy = "";
     let viewerModule = null;
     let current = null;
 
@@ -77,13 +81,14 @@
             notify(`Up to ${maxFiles} PDFs at a time. Add the rest once these are in the library.`);
         }
         const added = [];
+        const first = !current;
         accepted.forEach(file => {
             if (items.some(item => item.state !== "removed" && item.file.name === file.name && item.file.size === file.size)) return;
             added.push(createItem(file));
         });
         layout();
         // The PDF being filled in stays on screen; otherwise the first new one is shown.
-        if (added.length && (!current || current.state === "done")) select(added.find(stillEditable) || added[0]);
+        if (added.length && (!current || current.state === "done")) select(added.find(stillEditable) || added[0], first);
         else updateTotal();
     }
 
@@ -107,6 +112,9 @@
     // SECTION: Showing one PDF at a time
     function select(item, focusDetails = false) {
         const changed = current !== item;
+        // Focus never stays on a field that is about to be hidden.
+        const active = document.activeElement;
+        if (item && details.contains(active) && !item.element.contains(active)) focusDetails = true;
         current = item;
         live().forEach(candidate => {
             candidate.element.hidden = candidate !== item;
@@ -141,6 +149,7 @@
 
     // SECTION: The PDF itself, shown from the chosen file before anything is sent
     let shown = null;
+    let shownAt = 0;
 
     function closePreview() {
         shown?.viewer?.destroy();
@@ -160,12 +169,19 @@
         shown = mine;
         preview.append(root);
         const message = root.querySelector("[data-viewer-status]");
-        if (item.notPdf) {
+        if (item.notPdf || item.tooLarge) {
             root.classList.add("is-failed");
-            message.textContent = "Only PDFs can be shown here.";
+            message.textContent = item.notPdf ? "Only PDFs can be shown here." : "This PDF is over the size limit, so it is not opened here.";
             return;
         }
+        // Stepping quickly through the list reads only the PDF it stops at, not every one passed.
+        const hurried = Date.now() - shownAt < 400;
+        shownAt = Date.now();
         try {
+            if (hurried) {
+                await new Promise(done => window.setTimeout(done, 150));
+                if (shown !== mine) return;
+            }
             viewerModule ??= await import(app.dataset.viewerModule);
             const data = new Uint8Array(await item.file.arrayBuffer());
             if (shown !== mine) return;
@@ -207,6 +223,7 @@
             field.addEventListener("input", () => {
                 item.touched.add(name);
                 element.querySelector(`[data-suggest="${name}"]`)?.setAttribute("hidden", "");
+                if (name === "Subject") element.querySelector("[data-item-scan]").hidden = true;
                 setError(item, name, "");
                 updateTotal();
             });
@@ -226,6 +243,7 @@
             return item;
         }
         if (file.size > maxSize) {
+            item.tooLarge = true;
             fail(item, `This PDF is ${formatSize(file.size)}; the limit is ${formatSize(maxSize)}.`, { short: "Too large" });
             return item;
         }
@@ -320,6 +338,9 @@
         sharedBox.open = false;
         sharedBox.querySelector("summary").focus();
     });
+    sharedBox.addEventListener("focusout", event => {
+        if (event.relatedTarget && !sharedBox.contains(event.relatedTarget)) sharedBox.open = false;
+    });
 
     function applyShared(item) {
         app.querySelectorAll("[data-shared]").forEach(shared => {
@@ -405,18 +426,22 @@
         addButton.disabled = true;
         // Duplicates found by checks still running are left out rather than sent.
         if (pending.some(item => item.prepared)) {
-            total.textContent = "Checking the PDFs…";
+            busy = "Checking the PDFs…";
+            updateTotal();
             await Promise.all(pending.map(item => item.prepared));
             pending = pending.filter(stillEditable);
         }
         app.querySelectorAll("[data-shared]").forEach(shared => { shared.disabled = true; });
-        for (const item of pending) {
+        for (const [index, item] of pending.entries()) {
             if (item.state === "removed") continue;
+            item.sending = pending.length > 1 ? `Sending ${index + 1} of ${pending.length}` : "Sending";
             await send(item);
         }
         uploading = false;
+        busy = "";
+        progressText.textContent = "";
         const failed = pending.find(item => item.state === "error");
-        if (failed) select(failed);
+        if (failed) select(failed, document.activeElement === document.body);
         addButton.disabled = false;
         app.querySelectorAll("[data-shared]").forEach(shared => { shared.disabled = false; });
         updateTotal();
@@ -446,6 +471,9 @@
     function send(item, attempt = 0) {
         return new Promise(resolve => {
             item.state = "uploading";
+            item.waiting = false;
+            busy = item.sending;
+            progressText.textContent = "";
             item.element.classList.remove("is-error");
             updateTotal();
             setDisabled(item, true);
@@ -464,7 +492,10 @@
             request.open("POST", app.dataset.jsonUrl);
             request.setRequestHeader("X-CSRF-TOKEN", token);
             request.upload.addEventListener("progress", event => {
-                if (event.lengthComputable && progress) progress.textContent = `Sending… ${Math.round(100 * event.loaded / event.total)}%`;
+                if (!event.lengthComputable) return;
+                const percent = `${Math.round(100 * event.loaded / event.total)}%`;
+                if (progress) progress.textContent = `Sending… ${percent}`;
+                progressText.textContent = percent;
             });
             request.addEventListener("load", () => {
                 // A session that ran out is sent to the sign-in page.
@@ -481,6 +512,7 @@
                 if (request.status >= 200 && request.status < 300 && result?.ok) {
                     item.state = "done";
                     item.element.classList.add("is-done");
+                    item.element.querySelector("[data-item-scan]").hidden = true;
                     const link = document.createElement("a");
                     link.href = result.url;
                     link.textContent = "Open it";
@@ -510,8 +542,12 @@
     }
 
     async function waitThenRetry(item, attempt) {
+        item.waiting = true;
+        busy = "Too many uploads in a minute. Sending again in";
+        updateTotal();
         for (let seconds = 60; seconds > 0; seconds--) {
             status(item, `Waiting ${seconds}s: too many uploads in a minute.`, "progress");
+            progressText.textContent = `${seconds}s`;
             await new Promise(done => window.setTimeout(done, 1000));
         }
         return send(item, attempt + 1);
@@ -565,6 +601,7 @@
             item.state === "done" ? ["ready", "bi-check-circle-fill", "Added"]
             : item.state === "blocked" ? ["error", "bi-exclamation-circle", item.short]
             : item.state === "error" ? ["error", "bi-exclamation-circle", "Not added: see why"]
+            : item.waiting ? ["", "bi-hourglass-split", "Waiting to send"]
             : item.state === "uploading" ? ["", "bi-arrow-up-circle", "Sending…"]
             : missesDetails(item) ? ["needs", "bi-pencil", "Needs details"]
             : ["ready", "bi-check-circle-fill", "Ready"];
@@ -596,7 +633,7 @@
         else if (waiting.length) parts.push(`${complete} of ${waiting.length} ready`);
         if (done) parts.push(`${done} added`);
         if (blocked) parts.push(`${blocked} cannot be added`);
-        const text = parts.join(" · ") || "No PDFs chosen";
+        const text = busy || parts.join(" · ") || "No PDFs chosen";
         if (total.textContent !== text) total.textContent = text;
         previousButton.disabled = position <= 0;
         nextButton.disabled = position < 0 || position >= all.length - 1;

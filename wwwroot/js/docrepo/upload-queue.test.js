@@ -28,15 +28,16 @@ function markup() {
     .replace(/(<option value="">Choose an? (type|office)<\/option>)/g, '$1<option value="7">First $2</option>');
 }
 
-const settle = () => new Promise(resolve => setTimeout(resolve, 30));
+// Longer than the pause before a PDF is read while stepping quickly through the list.
+const settle = () => new Promise(resolve => setTimeout(resolve, 220));
 
 function open({ facts = {}, duplicates = [], wide = true, answers = [] } = {}) {
   const dom = new JSDOM(`<!doctype html><body>${markup()}</body>`, { url: 'https://prism.test/upload', runScripts: 'outside-only', pretendToBeVisual: true });
   const { window } = dom;
-  const seen = { mounted: [], destroyed: 0, sent: [], notes: [] };
+  const seen = { read: [], mounted: [], destroyed: 0, sent: [], notes: [] };
   window.matchMedia = () => ({ matches: wide, addEventListener() {} });
   window.PrismToast = { show: note => seen.notes.push(note.text) };
-  window.File.prototype.arrayBuffer = async function () { return new TextEncoder().encode(this.name).buffer; };
+  window.File.prototype.arrayBuffer = async function () { seen.read.push(this.name); return new TextEncoder().encode(this.name).buffer; };
   Object.defineProperty(window, 'crypto', { value: { subtle: { digest: async (_, bytes) => bytes } } });
   const hex = name => Buffer.from(name).toString('hex');
   window.fetch = async url => ({ ok: true, json: async () => duplicates.map(hex).includes(new URL(url).searchParams.get('sha256')) ? { duplicate: true, subject: 'Stored copy', url: '/doc/1' } : {} });
@@ -54,6 +55,7 @@ function open({ facts = {}, duplicates = [], wide = true, answers = [] } = {}) {
     send(data) {
       seen.sent.push(Object.fromEntries([...data.entries()].filter(([key]) => key !== 'Input.File')));
       const answer = answers.shift() || { ok: true, url: '/doc/9' };
+      if (answer.throttled) this.responseURL = 'https://prism.test/upload?throttled=true';
       this.status = answer.ok ? 200 : 422;
       this.responseText = JSON.stringify(answer);
       setTimeout(() => this.on.load(), 0);
@@ -64,7 +66,10 @@ function open({ facts = {}, duplicates = [], wide = true, answers = [] } = {}) {
   return {
     window, seen, $,
     async choose(...names) {
-      const files = names.map(name => new window.File(['x'], name, { type: name.endsWith('.pdf') ? 'application/pdf' : 'text/plain' }));
+      const files = names.map(entry => {
+        const { name, size = 1 } = typeof entry === 'string' ? { name: entry } : entry;
+        return new window.File(['x'.repeat(size)], name, { type: name.endsWith('.pdf') ? 'application/pdf' : 'text/plain' });
+      });
       Object.defineProperty($('[data-queue-input]'), 'files', { value: files, configurable: true });
       $('[data-queue-input]').dispatchEvent(new window.Event('change'));
       await settle();
@@ -186,6 +191,58 @@ test('a PDF the server refuses comes back on screen with its reason', async () =
   assert.deepEqual(app.states(), ['Added', 'Not added: see why']);
   assert.equal(app.panel()[0].querySelector('[data-error="Tags"]').textContent, 'Too many tags.');
   assert.equal(app.$('[data-queue-upload]').disabled, false);
+});
+
+test('a PDF over the size limit is refused without being read', async () => {
+  const app = open();
+  await app.choose({ name: 'huge.pdf', size: 2000 });
+  assert.deepEqual(app.seen.read, []);
+  assert.equal(app.seen.mounted.length, 0);
+  assert.match(app.$('[data-viewer-status]').textContent, /over the size limit/);
+});
+
+test('stepping quickly through the list opens only the PDF it stops at', async () => {
+  const app = open();
+  await app.choose('a.pdf', 'b.pdf', 'c.pdf', 'd.pdf', 'e.pdf');
+  for (let i = 0; i < 4; i++) app.$('[data-queue-next]').click();
+  await settle();
+  assert.ok(app.seen.mounted.length <= 3, app.seen.mounted.map(entry => entry.name).join());
+  assert.equal(app.seen.mounted.at(-1).name, 'e.pdf');
+});
+
+test('a throttled upload says so in the bar and the strip, whichever PDF is on screen', async () => {
+  const app = open({ answers: [{ throttled: true }] });
+  await app.choose('a.pdf', 'b.pdf');
+  app.set(app.$('[data-shared="DocumentCategoryId"]'), '7');
+  app.set(app.$('[data-shared="OfficeCategoryId"]'), '7');
+  app.tabs()[1].click();
+  app.$('[data-queue-upload]').click();
+  await settle();
+  assert.equal(app.states()[0], 'Waiting to send');
+  assert.match(app.$('[data-queue-total]').textContent, /Too many uploads/);
+  assert.match(app.$('[data-queue-progress]').textContent, /^\d+s$/);
+  assert.equal(app.$('[data-queue-total]').contains(app.$('[data-queue-progress]')), false);
+  app.window.close();
+});
+
+test('the scan note goes once a title is typed', async () => {
+  const app = open({ facts: { 'a.pdf': { scanned: true } } });
+  await app.choose('a.pdf');
+  const note = app.panel()[0].querySelector('[data-item-scan]');
+  assert.equal(note.hidden, false);
+  app.set(app.panel()[0].querySelector('[data-field="Subject"]'), 'Typed');
+  assert.equal(note.hidden, true);
+});
+
+test('focus moves to the PDF when the first ones are chosen', async () => {
+  const app = open();
+  await app.choose('a.pdf');
+  assert.equal(app.window.document.activeElement.textContent, 'a.pdf');
+});
+
+test('the viewer ends its worker when a PDF cannot be opened', () => {
+  const viewer = fs.readFileSync(path.join(__dirname, 'viewer.mjs'), 'utf8');
+  assert.match(viewer, /lifetime\.abort\(\);\s*loading\.destroy\(\);\s*throw error;/);
 });
 
 test('removing the last PDF brings the drop area back', async () => {

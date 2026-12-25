@@ -111,6 +111,9 @@ export async function mountViewer(root, options) {
                 ? "This PDF is protected by a password, so it cannot be shown here. Download it to open it."
                 : "This PDF could not be shown here. Download it or open it in a new tab.";
         }
+        // The caller gets no viewer to close, so the worker and the listeners end here.
+        lifetime.abort();
+        loading.destroy();
         throw error;
     }
 
@@ -204,7 +207,8 @@ export async function mountViewer(root, options) {
         root.querySelectorAll("[data-viewer-action='dark']").forEach(button => button.setAttribute("aria-pressed", on ? "true" : "false"));
         writeStore(darkKey, on ? "1" : null);
     }
-    setDark(readStore(darkKey) === "1");
+    // A chosen file is being checked against the paper, so it is always shown as it is.
+    if (!data) setDark(readStore(darkKey) === "1");
 
     // SECTION: Find
     // A library search ("radar evaluation", "\"radar subsystem\"", -draft, type:x) becomes the

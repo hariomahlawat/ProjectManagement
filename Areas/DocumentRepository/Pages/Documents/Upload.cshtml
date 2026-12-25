@@ -104,7 +104,7 @@
             </div>
 
             <div class="library-queue__bar">
-                <span class="library-queue__total" data-queue-total role="status"></span>
+                <span class="library-queue__total"><span data-queue-total role="status"></span> <span data-queue-progress></span></span>
                 <button type="button" class="btn btn-outline-secondary" data-queue-previous aria-label="Previous PDF" hidden><i class="bi bi-chevron-left" aria-hidden="true"></i> <span>Previous</span></button>
                 <button type="button" class="btn btn-outline-secondary" data-queue-next aria-label="Next PDF" hidden><span>Next</span> <i class="bi bi-chevron-right" aria-hidden="true"></i></button>
                 <a class="btn btn-outline-secondary" asp-page="./Index" data-queue-done hidden>Open the library</a>
