@@ -1394,9 +1394,6 @@
 .library-drop.is-over { border-color: var(--pm-library-accent); background-color: var(--pm-library-accent-soft); }
 .library-drop.is-over { transform: scale(1.01); }
 .library-drop:focus-within { box-shadow: var(--library-focus); }
-.library-drop.is-compact { flex-direction: row; flex-wrap: wrap; min-height: 0; margin-bottom: 18px; padding: 18px 22px; }
-.library-drop.is-compact .library-drop__icon { width: 44px; height: 44px; border-radius: 14px; font-size: 1.3rem; }
-.library-drop.is-compact .library-drop__title { font-size: 1rem; }
 .library-upload { display: grid; }
 .library-drop__input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .library-drop__icon { display: inline-flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 22px; background: var(--pm-library-accent-soft); color: var(--pm-library-accent); font-size: 2rem; }
@@ -1450,50 +1447,113 @@
 .library-check > span { display: grid; gap: 2px; }
 .library-check > span span { color: var(--pm-library-muted); font-size: .84rem; }
 
-/* SECTION: Upload queue (several PDFs at once) */
-.library-queue { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
-.library-queue__item {
-    display: grid;
-    grid-template-columns: 96px minmax(0, 1fr);
-    gap: 18px;
-    padding: 16px;
-    border: 1px solid var(--pm-library-border);
-    border-radius: 18px;
-    background: var(--pm-library-card);
-    box-shadow: var(--library-shadow);
-}
-.library-queue__item.is-done { border-color: color-mix(in srgb, var(--pm-library-success) 40%, var(--pm-library-border)); }
+/* SECTION: Adding PDFs (one at a time: the PDF on the left, its details on the right) */
+.library-upload [hidden],
+.library-queue__more[hidden] { display: none; }
+.library-queue__more { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding-inline: 18px; border-radius: 12px; font-weight: 700; }
+.library.is-adding { display: flex; flex-direction: column; max-width: 1800px; padding-top: 14px; padding-bottom: 16px; }
+.library.is-adding .library-head { align-items: center; margin-bottom: 14px; }
+.library.is-adding .library-head__text { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
+.library.is-adding .library-head h1 { margin: 0; font-size: 1.5rem; }
+.library.is-adding .library-head p { display: none; }
+.library-queue { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.library-queue__pick { display: flex; align-items: stretch; gap: 10px; min-width: 0; }
+.library-queue__strip { position: relative; display: flex; flex: 1 1 auto; gap: 10px; min-width: 0; margin: -4px; padding: 4px; overflow-x: auto; list-style: none; scrollbar-width: thin; }
+.library-queue__strip li { flex: 1 1 0; min-width: 210px; max-width: 340px; }
+.library-queue__tab { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; gap: 11px; width: 100%; height: 100%; padding: 8px 11px; border: 1px solid var(--pm-library-border); border-radius: 13px; background: var(--pm-library-card); color: inherit; text-align: left; }
+.library-queue__tab:hover { border-color: var(--pm-library-accent); }
+.library-queue__tab[aria-current="true"] { border-color: var(--pm-library-accent); background: var(--pm-library-accent-soft); box-shadow: inset 0 0 0 1px var(--pm-library-accent); }
+.library-queue__cover { position: relative; display: block; width: 36px; height: 48px; overflow: hidden; border-radius: 3px; background: var(--pm-library-paper); box-shadow: 0 1px 3px rgba(var(--pm-library-shadow-rgb), .18); }
+.library-queue__cover canvas { display: block; width: 100%; height: auto; }
+.library-queue__cover > i { position: absolute; inset: 0; display: grid; place-items: center; color: var(--pm-library-faint); font-size: 1.1rem; }
+.library-queue__tabtext { display: grid; min-width: 0; }
+.library-queue__tabtext strong { overflow: hidden; font-size: .9rem; text-overflow: ellipsis; white-space: nowrap; }
+.library-queue__state { overflow: hidden; color: var(--pm-library-muted); font-size: .8rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.library-queue__state.is-needs { color: var(--pm-library-aots); }
+.library-queue__state.is-ready { color: var(--pm-library-success); }
+.library-queue__state.is-error { color: var(--pm-library-danger); }
+
+.library-queue__shared { position: relative; flex: 0 0 290px; border: 1px solid var(--pm-library-border); border-radius: 13px; background: var(--pm-library-subtle); }
+.library-queue__shared summary { display: flex; align-items: center; gap: 10px; height: 100%; padding: 8px 14px; border-radius: 13px; cursor: pointer; list-style: none; }
+.library-queue__shared summary::-webkit-details-marker { display: none; }
+.library-queue__sharedtext { display: grid; flex: 1 1 auto; min-width: 0; font-size: .9rem; }
+.library-queue__sharedtext span { overflow: hidden; color: var(--pm-library-muted); font-size: .8rem; text-overflow: ellipsis; white-space: nowrap; }
+.library-queue__change { color: var(--pm-library-accent-strong); font-size: .9rem; font-weight: 700; }
+.library-queue__popover { position: absolute; z-index: 5; top: calc(100% + 8px); right: 0; display: grid; gap: 14px; width: min(480px, 90vw); padding: 16px 18px 18px; border: 1px solid var(--pm-library-border); border-radius: 16px; background: var(--pm-library-card); box-shadow: var(--library-shadow-lift); }
+.library-queue__popover p { margin: 0; color: var(--pm-library-muted); font-size: .85rem; }
+
+.library-queue__show { display: none; }
+.library-queue__work { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(400px, 1fr); gap: 18px; min-height: 0; }
+.library-queue__preview,
+.library-queue__details { min-width: 0; min-height: 0; }
+.library-queue__viewer.library-preview__viewer { display: flex; flex-direction: column; height: 100%; border-radius: 18px; }
+.library-queue__stagewrap { flex: 1 1 auto; height: auto; min-height: 0; }
+/* The scroll bar is always there, so a page fitted to the width never ends up slightly too wide. */
+.library-queue__stagewrap .library-preview__stage { overflow-y: scroll; }
+/* Fitted to the width there is nothing sideways to scroll to, only a rounded fraction of a pixel. */
+.is-fit-width .library-queue__stagewrap .library-preview__stage { overflow-x: hidden; }
+.library-queue__zoom { min-width: 44px; color: var(--pm-library-muted); font-size: .85rem; font-variant-numeric: tabular-nums; text-align: center; }
+.library-queue__fit { min-height: 36px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: inherit; font-size: .88rem; font-weight: 700; white-space: nowrap; }
+.library-queue__fit:hover { background: var(--pm-library-subtle); }
+.library-queue__details { overflow-y: auto; border: 1px solid var(--pm-library-border); border-radius: 18px; background: var(--pm-library-card); box-shadow: var(--library-shadow); scrollbar-width: thin; }
+.library-queue__item { display: grid; align-content: start; gap: 14px; padding: 16px 20px 20px; }
 .library-queue__item.is-blocked .library-queue__fields,
 .library-queue__item.is-blocked .library-check { display: none; }
-.library-queue__item.is-blocked .library-queue__cover { opacity: .5; }
 .library-queue__item.is-done .library-queue__fields,
 .library-queue__item.is-done .library-check { opacity: .6; }
-.library-queue__item.is-error { border-color: color-mix(in srgb, var(--pm-library-danger) 40%, var(--pm-library-border)); }
-.library-queue__cover { position: relative; width: 96px; aspect-ratio: 210 / 297; overflow: hidden; border-radius: 4px 8px 8px 4px; background: var(--pm-library-paper); box-shadow: 0 1px 3px rgba(var(--pm-library-shadow-rgb), .18); }
-.library-queue__cover canvas { display: block; width: 100%; height: auto; }
-.library-queue__cover > i { position: absolute; inset: 0; display: grid; place-items: center; color: var(--pm-library-faint); font-size: 1.6rem; }
-.library-queue__body { display: grid; gap: 12px; min-width: 0; }
-.library-queue__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.library-queue__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .library-queue__file { display: grid; min-width: 0; }
 .library-queue__file strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.library-queue__file strong:focus { outline: none; box-shadow: none; }
 .library-queue__file span { color: var(--pm-library-muted); font-size: .82rem; }
-.library-queue__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.library-queue__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
 .library-queue__fields .library-field--wide { grid-column: 1 / -1; }
-.library-queue__status { display: flex; align-items: center; gap: 8px; margin: 0; font-size: .88rem; font-weight: 700; }
-.library-queue__status.is-done { color: var(--pm-library-success); }
-.library-queue__status.is-error { color: var(--pm-library-danger); }
-.library-queue__status a { color: var(--pm-library-accent-strong); }
+.library-queue__status { display: flex; align-items: flex-start; gap: 9px; margin: 0; padding: 10px 13px; border-radius: 11px; background: var(--pm-library-accent-soft); font-size: .9rem; }
+.library-queue__status > i { color: var(--pm-library-accent); }
+.library-queue__status.is-done { background: var(--pm-library-success-soft); }
+.library-queue__status.is-done > i { color: var(--pm-library-success); }
+.library-queue__status.is-error { background: var(--pm-library-danger-soft); }
+.library-queue__status.is-error > i { color: var(--pm-library-danger); }
+.library-queue__status a { font-weight: 700; }
 .library-queue__suggest { color: var(--pm-library-muted); font-size: .8rem; }
 .library-queue__suggest i { color: var(--pm-library-accent); }
-.library-queue__bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 18px; padding: 14px 18px; border: 1px solid var(--pm-library-border); border-radius: 16px; background: var(--pm-library-card); box-shadow: var(--library-shadow-lift); }
-.library-queue__bar .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding-inline: 20px; border-radius: 12px; font-weight: 700; }
+.library-queue__bar { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border: 1px solid var(--pm-library-border); border-radius: 16px; background: var(--pm-library-card); box-shadow: var(--library-shadow); }
+.library-queue__bar .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding-inline: 18px; border-radius: 12px; font-weight: 700; white-space: nowrap; }
 .library-queue__total { flex: 1 1 auto; color: var(--pm-library-muted); font-size: .9rem; }
-.library-queue__shared { display: grid; gap: 14px; margin-bottom: 18px; padding: 18px 20px; border: 1px solid var(--pm-library-border); border-radius: 18px; background: var(--pm-library-subtle); }
-.library-queue__shared h2 { margin: 0; font-size: .95rem; font-weight: 800; }
-.library-queue__shared p { margin: 0; color: var(--pm-library-muted); font-size: .85rem; }
+
+@media (min-width: 992px) {
+    /* The PDF, its details and the bar fit the window together; the PDF and the details scroll on their own.
+       10px: the page shell's own top spacing. */
+    .library.is-adding { height: calc(100vh - var(--library-shell-top) - 10px); height: calc(100dvh - var(--library-shell-top) - 10px); min-height: 560px; }
+    .library-queue__details .library-queue__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .library.is-adding .library-upload { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+    .library.is-adding .library-queue { flex: 1 1 auto; min-height: 0; }
+    .library.is-adding .library-queue__work { flex: 1 1 auto; }
+}
+
+@media (max-width: 991.98px) {
+    .library.is-adding .library-head { flex-wrap: wrap; }
+    .library-queue__pick { flex-direction: column; }
+    .library-queue__shared { flex: none; }
+    .library-queue__popover { right: auto; left: 0; width: 100%; }
+    .library-queue__show { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 12px; font-weight: 700; }
+    .library-queue__work { grid-template-columns: minmax(0, 1fr); }
+    .library-queue__preview { display: none; height: 62vh; }
+    .library-upload.is-preview-open .library-queue__preview { display: block; }
+    .library-queue__details { overflow: visible; }
+}
+
 @media (max-width: 575.98px) {
-    .library-queue__item { grid-template-columns: minmax(0, 1fr); }
-    .library-queue__cover { width: 80px; }
+    .library-queue__item { padding: 14px 16px 16px; }
+    .library-queue__fit,
+    .library-queue__long { display: none; }
+    .library-queue__bar { flex-wrap: wrap; margin-inline: -6px; padding: 10px 12px; }
+    .library-queue__total { flex-basis: 100%; }
+    .library-queue__bar .btn { padding-inline: 14px; }
+    .library-queue__bar .btn-outline-secondary[data-queue-previous] span,
+    .library-queue__bar .btn-outline-secondary[data-queue-next] span { display: none; }
+    .library-queue__bar .btn-primary { flex: 1 1 auto; }
 }
 
 /* SECTION: Banners, actions and panels (manage, AOTS, admin) */
@@ -1726,9 +1786,7 @@
         --cm-docrepo-ui-21: #f8f9fb;
         --cm-docrepo-ui-22: rgba(255, 255, 255, 0.18);
         --cm-docrepo-ui-23: rgba(47, 95, 208, 0.07);
-        --cm-docrepo-ui-24: #90b9ae;
-        --cm-docrepo-ui-25: #cb9698;
-        --cm-docrepo-ui-26: #cfa9ae;
+        --cm-docrepo-ui-24: #cfa9ae;
     }
 
     :root[data-bs-theme="dark"] {
@@ -1755,9 +1813,7 @@
         --cm-docrepo-ui-21: #14161a;
         --cm-docrepo-ui-22: rgba(23, 25, 29, 0.18);
         --cm-docrepo-ui-23: rgba(121, 166, 255, 0.07);
-        --cm-docrepo-ui-24: #40725d;
-        --cm-docrepo-ui-25: #7c5455;
-        --cm-docrepo-ui-26: #684b4d;
+        --cm-docrepo-ui-24: #684b4d;
     }
 
     .library {
@@ -1881,16 +1937,8 @@
         background: radial-gradient(500px 220px at 50% 0%, var(--cm-docrepo-ui-23), transparent 70%), var(--pm-library-card);
     }
 
-    .library-queue__item.is-done {
-        border-color: var(--cm-docrepo-ui-24);
-    }
-
-    .library-queue__item.is-error {
-        border-color: var(--cm-docrepo-ui-25);
-    }
-
     .library-action--danger {
-        border-color: var(--cm-docrepo-ui-26);
+        border-color: var(--cm-docrepo-ui-24);
     }
 
     .library-table--documents tbody tr:hover {

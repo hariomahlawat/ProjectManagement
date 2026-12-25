@@ -5,6 +5,9 @@
 //
 //   const viewer = await mountViewer(root, { url, libraryBase, documentId, query, page, compact });
 //
+// A PDF that is not in the library yet is shown from its bytes: pass { data } instead of { url }, and
+// no documentId, so nothing about it is remembered.
+//
 // The root holds [data-viewer-stage] (scrolling pages), and optionally [data-viewer-thumbs],
 // [data-viewer-page], [data-viewer-pages], [data-viewer-find] and the buttons wired below.
 
@@ -52,7 +55,7 @@ export function rememberRecent(userKey, documentId, page) {
 }
 
 export async function mountViewer(root, options) {
-    const { url, libraryBase, documentId, query, compact = false } = options;
+    const { url, data, libraryBase, documentId, query, compact = false } = options;
     const stage = root.querySelector("[data-viewer-stage]");
     const pagesHost = stage.querySelector(".pdfViewer");
     const thumbs = root.querySelector("[data-viewer-thumbs]");
@@ -85,7 +88,7 @@ export async function mountViewer(root, options) {
 
     // SECTION: Open the document
     const loading = pdfjs.getDocument({
-        url,
+        ...(data ? { data } : { url }),
         withCredentials: true,
         cMapUrl: `${libraryBase}cmaps/`,
         cMapPacked: true,
@@ -108,6 +111,9 @@ export async function mountViewer(root, options) {
                 ? "This PDF is protected by a password, so it cannot be shown here. Download it to open it."
                 : "This PDF could not be shown here. Download it or open it in a new tab.";
         }
+        // The caller gets no viewer to close, so the worker and the listeners end here.
+        lifetime.abort();
+        loading.destroy();
         throw error;
     }
 
@@ -120,7 +126,7 @@ export async function mountViewer(root, options) {
     }
 
     // SECTION: Scale and starting page
-    const remembered = parseInt(readStore(memoryKey(options.userKey, documentId)) || "", 10);
+    const remembered = documentId ? parseInt(readStore(memoryKey(options.userKey, documentId)) || "", 10) : NaN;
     const startPage = clampPage(options.page) ?? (query ? null : clampPage(remembered));
 
     eventBus.on("pagesinit", () => {
@@ -166,7 +172,7 @@ export async function mountViewer(root, options) {
     eventBus.on("pagechanging", event => {
         const page = event.pageNumber;
         if (pageInput && document.activeElement !== pageInput) pageInput.value = String(page);
-        writeStore(memoryKey(options.userKey, documentId), page > 1 ? String(page) : null);
+        if (documentId) writeStore(memoryKey(options.userKey, documentId), page > 1 ? String(page) : null);
         if (options.userKey) rememberRecent(options.userKey, documentId, page);
         markThumb(page);
         root.dispatchEvent(new CustomEvent("viewer:page", { detail: { page, pages: pdf.numPages } }));
@@ -192,6 +198,7 @@ export async function mountViewer(root, options) {
     eventBus.on("scalechanging", event => {
         const label = root.querySelector("[data-viewer-zoom-label]");
         if (label) label.textContent = `${Math.round(event.scale * 100)}%`;
+        root.classList.toggle("is-fit-width", event.presetValue === "page-width");
     });
 
     // SECTION: Dark reading (pages drawn light-on-dark; the setting is remembered)
@@ -200,7 +207,8 @@ export async function mountViewer(root, options) {
         root.querySelectorAll("[data-viewer-action='dark']").forEach(button => button.setAttribute("aria-pressed", on ? "true" : "false"));
         writeStore(darkKey, on ? "1" : null);
     }
-    setDark(readStore(darkKey) === "1");
+    // A chosen file is being checked against the paper, so it is always shown as it is.
+    if (!data) setDark(readStore(darkKey) === "1");
 
     // SECTION: Find
     // A library search ("radar evaluation", "\"radar subsystem\"", -draft, type:x) becomes the

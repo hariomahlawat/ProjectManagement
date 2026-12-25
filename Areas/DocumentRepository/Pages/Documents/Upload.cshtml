@@ -11,6 +11,7 @@
 }
 
 @section Styles {
+    <link rel="stylesheet" href="~/lib/pdfjs-dist/4.10.38/web/pdf_viewer.css" />
     <link rel="stylesheet" href="~/css/docrepo-ui.css" asp-append-version="true" />
 }
 
@@ -20,13 +21,14 @@
     <script src="~/js/docrepo/upload-queue.js" asp-append-version="true" defer></script>
 }
 
-<div class="library library--form">
+<div class="library library--form" data-upload-page>
     <header class="library-head">
         <div class="library-head__text">
             <a class="library-back" asp-page="./Index"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back to the library</a>
             <h1>Add PDFs to the library</h1>
             <p>Letters, policies, minutes or any other papers: drop several at once. Their text is read automatically, so people can find them by what they say.</p>
         </div>
+        <button type="button" class="btn btn-outline-secondary library-queue__more" data-queue-add title="You can also drop PDFs anywhere on this page" hidden><i class="bi bi-plus-lg" aria-hidden="true"></i> Add more PDFs</button>
     </header>
 
     <!-- SECTION: Several PDFs at once (needs script; the form below is the fallback) -->
@@ -47,112 +49,159 @@
             <span class="library-drop__hint">Up to 20 at a time, each up to @maxFileSizeText. Titles and dates are read from the PDFs for you to check.</span>
         </label>
 
-        <div data-queue-workspace hidden>
-            <div class="library-queue__shared">
-                <div>
-                    <h2>The same for every PDF</h2>
-                    <p>Set these once. Each PDF below can still be changed on its own.</p>
+        <!-- One PDF at a time: a strip to switch, the PDF on the left, its details on the right -->
+        <div class="library-queue" data-queue-workspace hidden>
+            <div class="library-queue__pick" data-queue-pick hidden>
+                <ol class="library-queue__strip" data-queue-list aria-label="Chosen PDFs"></ol>
+                <details class="library-queue__shared" data-queue-shared>
+                    <summary>
+                        <span class="library-queue__sharedtext"><strong>Same for every PDF</strong><span data-queue-shared-text></span></span>
+                        <span class="library-queue__change">Change</span>
+                    </summary>
+                    <div class="library-queue__popover">
+                        <p>Fills every PDF you have not changed by hand.</p>
+                        <div class="library-queue__fields">
+                            <div class="library-field">
+                                <label for="sharedType">Type</label>
+                                <select class="form-select" id="sharedType" data-shared="DocumentCategoryId" asp-items="Model.DocumentTypeSelectList">
+                                    <option value="">Choose a type</option>
+                                </select>
+                            </div>
+                            <div class="library-field">
+                                <label for="sharedOffice">Office</label>
+                                <select class="form-select" id="sharedOffice" data-shared="OfficeCategoryId" asp-items="Model.OfficeSelectList">
+                                    <option value="">Choose an office</option>
+                                </select>
+                            </div>
+                            <div class="library-field">
+                                <label for="sharedFrom">Received from</label>
+                                <input class="form-control" id="sharedFrom" data-shared="ReceivedFrom" maxlength="256" placeholder="Office, unit or person" />
+                            </div>
+                            <div class="library-field">
+                                <label for="sharedTags">Tags</label>
+                                <input class="form-control" id="sharedTags" data-shared="Tags" maxlength="128" placeholder="sow, tec, training" />
+                            </div>
+                        </div>
+                        @if (Model.CanMarkAots)
+                        {
+                            <label class="library-check">
+                                <input class="form-check-input" type="checkbox" data-shared="IsAots" />
+                                <span>
+                                    <strong>All officers to see (AOTS)</strong>
+                                    <span>Shows the documents to every officer as new until they open them.</span>
+                                </span>
+                            </label>
+                        }
+                    </div>
+                </details>
+            </div>
+
+            <button type="button" class="btn btn-outline-secondary library-queue__show" data-queue-show aria-expanded="false" aria-controls="queuePreview"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> <span>Show PDF</span></button>
+
+            <div class="library-queue__work">
+                <section class="library-queue__preview" id="queuePreview" aria-label="PDF preview" data-queue-preview></section>
+                <section class="library-queue__details" aria-label="Details of this PDF" data-queue-details></section>
+            </div>
+
+            <div class="library-queue__bar">
+                <span class="library-queue__total"><span data-queue-total role="status"></span> <span data-queue-progress></span></span>
+                <button type="button" class="btn btn-outline-secondary" data-queue-previous aria-label="Previous PDF" hidden><i class="bi bi-chevron-left" aria-hidden="true"></i> <span>Previous</span></button>
+                <button type="button" class="btn btn-outline-secondary" data-queue-next aria-label="Next PDF" hidden><span>Next</span> <i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                <a class="btn btn-outline-secondary" asp-page="./Index" data-queue-done hidden>Open the library</a>
+                <button type="button" class="btn btn-primary" data-queue-upload><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i> <span><span data-queue-upload-label>Add</span><span class="library-queue__long"> to the library</span></span></button>
+            </div>
+        </div>
+
+        <template id="queueTabTemplate">
+            <li>
+                <button type="button" class="library-queue__tab" data-tab>
+                    <span class="library-queue__cover" data-tab-cover aria-hidden="true"><i class="bi bi-file-earmark-pdf"></i></span>
+                    <span class="library-queue__tabtext"><strong data-tab-title></strong><span class="library-queue__state" data-tab-state></span></span>
+                </button>
+            </li>
+        </template>
+
+        <template id="queuePreviewTemplate">
+            <div class="library-queue__viewer library-preview__viewer">
+                <div class="library-preview__tools" role="toolbar" aria-label="Preview tools">
+                    <button type="button" class="library-iconbtn" data-viewer-action="previous" aria-label="Previous page"><i class="bi bi-chevron-up" aria-hidden="true"></i></button>
+                    <label class="rd-pagebox">
+                        <span class="visually-hidden">Page</span>
+                        <input type="number" min="1" value="1" inputmode="numeric" data-viewer-page />
+                        <span class="rd-pagebox__of">of <span data-viewer-pages>–</span></span>
+                    </label>
+                    <button type="button" class="library-iconbtn" data-viewer-action="next" aria-label="Next page"><i class="bi bi-chevron-down" aria-hidden="true"></i></button>
+                    <span class="library-preview__spacer"></span>
+                    <button type="button" class="library-iconbtn" data-viewer-action="zoom-out" aria-label="Zoom out"><i class="bi bi-dash-lg" aria-hidden="true"></i></button>
+                    <span class="library-queue__zoom" data-viewer-zoom-label>100%</span>
+                    <button type="button" class="library-iconbtn" data-viewer-action="zoom-in" aria-label="Zoom in"><i class="bi bi-plus-lg" aria-hidden="true"></i></button>
+                    <button type="button" class="library-queue__fit" data-viewer-action="fit-width">Fit width</button>
+                    <button type="button" class="library-queue__fit" data-viewer-action="fit-page">Whole page</button>
                 </div>
+                <div class="library-preview__stagewrap library-queue__stagewrap">
+                    <div class="library-preview__stage" data-viewer-stage tabindex="0" role="group" aria-label="Pages of the PDF"><div class="pdfViewer"></div></div>
+                    <p class="library-preview__status" data-viewer-status role="status">Opening the PDF…</p>
+                </div>
+            </div>
+        </template>
+
+        <template id="queueItemTemplate">
+            <div class="library-queue__item">
+                <div class="library-queue__head">
+                    <div class="library-queue__file"><strong data-item-name tabindex="-1"></strong><span data-item-size></span></div>
+                    <button type="button" class="library-iconbtn" data-item-remove aria-label="Remove this PDF" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                </div>
+                <p class="library-queue__status" data-item-status role="status" hidden></p>
+                <p class="library-queue__status" data-item-scan hidden><i class="bi bi-info-circle" aria-hidden="true"></i><span>This PDF is a scan, so its title could not be read. Type it from the page shown; its text becomes searchable once it is read on the server.</span></p>
                 <div class="library-queue__fields">
+                    <div class="library-field library-field--wide">
+                        <label data-for="Subject">Title <span class="library-required" aria-hidden="true">*</span></label>
+                        <input class="form-control" data-field="Subject" maxlength="256" required />
+                        <span class="library-queue__suggest" data-suggest="Subject" hidden><i class="bi bi-magic" aria-hidden="true"></i> Read from the PDF; check it matches the page.</span>
+                        <span class="library-field__error" data-error="Subject"></span>
+                    </div>
                     <div class="library-field">
-                        <label for="sharedType">Type</label>
-                        <select class="form-select" id="sharedType" data-shared="DocumentCategoryId" asp-items="Model.DocumentTypeSelectList">
+                        <label data-for="DocumentCategoryId">Type <span class="library-required" aria-hidden="true">*</span></label>
+                        <select class="form-select" data-field="DocumentCategoryId" required asp-items="Model.DocumentTypeSelectList">
                             <option value="">Choose a type</option>
                         </select>
+                        <span class="library-field__error" data-error="DocumentCategoryId"></span>
                     </div>
                     <div class="library-field">
-                        <label for="sharedOffice">Office</label>
-                        <select class="form-select" id="sharedOffice" data-shared="OfficeCategoryId" asp-items="Model.OfficeSelectList">
+                        <label data-for="OfficeCategoryId">Office <span class="library-required" aria-hidden="true">*</span></label>
+                        <select class="form-select" data-field="OfficeCategoryId" required asp-items="Model.OfficeSelectList">
                             <option value="">Choose an office</option>
                         </select>
+                        <span class="library-field__error" data-error="OfficeCategoryId"></span>
                     </div>
                     <div class="library-field">
-                        <label for="sharedFrom">Received from</label>
-                        <input class="form-control" id="sharedFrom" data-shared="ReceivedFrom" maxlength="256" placeholder="Office, unit or person" />
+                        <label data-for="DocumentDate">Document date</label>
+                        <input class="form-control" type="date" data-field="DocumentDate" />
+                        <span class="library-queue__suggest" data-suggest="DocumentDate" hidden><i class="bi bi-magic" aria-hidden="true"></i> Read from the PDF.</span>
+                        <span class="library-field__error" data-error="DocumentDate"></span>
                     </div>
                     <div class="library-field">
-                        <label for="sharedTags">Tags</label>
-                        <input class="form-control" id="sharedTags" data-shared="Tags" maxlength="128" placeholder="sow, tec, training" />
+                        <label data-for="ReceivedFrom">Received from</label>
+                        <input class="form-control" data-field="ReceivedFrom" maxlength="256" placeholder="Office, unit or person" />
+                        <span class="library-field__error" data-error="ReceivedFrom"></span>
+                    </div>
+                    <div class="library-field library-field--wide">
+                        <label data-for="Tags">Tags</label>
+                        <input class="form-control" data-field="Tags" maxlength="128" placeholder="sow, tec, training" />
+                        <span class="library-field__error" data-error="Tags"></span>
                     </div>
                 </div>
                 @if (Model.CanMarkAots)
                 {
                     <label class="library-check">
-                        <input class="form-check-input" type="checkbox" data-shared="IsAots" />
+                        <input class="form-check-input" type="checkbox" data-field="IsAots" />
                         <span>
                             <strong>All officers to see (AOTS)</strong>
-                            <span>Shows the documents to every officer as new until they open them.</span>
+                            <span>Shows the document to every officer as new until they open it.</span>
                         </span>
                     </label>
                 }
             </div>
-
-            <ol class="library-queue" data-queue-list aria-live="polite"></ol>
-
-            <div class="library-queue__bar">
-                <span class="library-queue__total" data-queue-total role="status"></span>
-                <button type="button" class="btn btn-outline-secondary" data-queue-add><i class="bi bi-plus-lg" aria-hidden="true"></i> Add more</button>
-                <a class="btn btn-outline-secondary" asp-page="./Index" data-queue-done hidden>Open the library</a>
-                <button type="button" class="btn btn-primary" data-queue-upload><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i> <span>Add to the library</span></button>
-            </div>
-        </div>
-
-        <template id="queueItemTemplate">
-            <li class="library-queue__item">
-                <div class="library-queue__cover" data-item-cover><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i></div>
-                <div class="library-queue__body">
-                    <div class="library-queue__head">
-                        <div class="library-queue__file"><strong data-item-name></strong><span data-item-size></span></div>
-                        <button type="button" class="library-iconbtn" data-item-remove aria-label="Remove this PDF" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
-                    </div>
-                    <p class="library-queue__status" data-item-status hidden></p>
-                    <div class="library-queue__fields">
-                        <div class="library-field library-field--wide">
-                            <label data-for="Subject">Title <span class="library-required" aria-hidden="true">*</span></label>
-                            <input class="form-control" data-field="Subject" maxlength="256" required />
-                            <span class="library-queue__suggest" data-suggest="Subject" hidden><i class="bi bi-magic" aria-hidden="true"></i> Read from the PDF; check it matches the paper.</span>
-                            <span class="library-field__error" data-error="Subject"></span>
-                        </div>
-                        <div class="library-field">
-                            <label data-for="DocumentCategoryId">Type <span class="library-required" aria-hidden="true">*</span></label>
-                            <select class="form-select" data-field="DocumentCategoryId" required asp-items="Model.DocumentTypeSelectList">
-                                <option value="">Choose a type</option>
-                            </select>
-                            <span class="library-field__error" data-error="DocumentCategoryId"></span>
-                        </div>
-                        <div class="library-field">
-                            <label data-for="OfficeCategoryId">Office <span class="library-required" aria-hidden="true">*</span></label>
-                            <select class="form-select" data-field="OfficeCategoryId" required asp-items="Model.OfficeSelectList">
-                                <option value="">Choose an office</option>
-                            </select>
-                            <span class="library-field__error" data-error="OfficeCategoryId"></span>
-                        </div>
-                        <div class="library-field">
-                            <label data-for="DocumentDate">Document date</label>
-                            <input class="form-control" type="date" data-field="DocumentDate" />
-                            <span class="library-queue__suggest" data-suggest="DocumentDate" hidden><i class="bi bi-magic" aria-hidden="true"></i> Read from the PDF.</span>
-                            <span class="library-field__error" data-error="DocumentDate"></span>
-                        </div>
-                        <div class="library-field">
-                            <label data-for="ReceivedFrom">Received from</label>
-                            <input class="form-control" data-field="ReceivedFrom" maxlength="256" />
-                            <span class="library-field__error" data-error="ReceivedFrom"></span>
-                        </div>
-                        <div class="library-field">
-                            <label data-for="Tags">Tags</label>
-                            <input class="form-control" data-field="Tags" maxlength="128" />
-                            <span class="library-field__error" data-error="Tags"></span>
-                        </div>
-                    </div>
-                    @if (Model.CanMarkAots)
-                    {
-                        <label class="library-check">
-                            <input class="form-check-input" type="checkbox" data-field="IsAots" />
-                            <span><strong>All officers to see (AOTS)</strong></span>
-                        </label>
-                    }
-                </div>
-            </li>
         </template>
     </section>
 
