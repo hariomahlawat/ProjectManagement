@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using ProjectManagement.Data;
+using ProjectManagement.Infrastructure.Data;
 using ProjectManagement.Services.Search;
 
 namespace ProjectManagement.Services.Admin.MasterData.ReferenceLists;
@@ -530,7 +531,8 @@ internal sealed class ReferenceListEngine<TKey> : IReferenceListEngine where TKe
             _db.ChangeTracker.Clear();
             return Concurrency();
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException postgres
+            && PostgresForeignKeyErrors.IsStillReferenced(postgres.SqlState))
         {
             // A record the check above does not know about still points at the item. The
             // database refused the delete, so nothing changed.
