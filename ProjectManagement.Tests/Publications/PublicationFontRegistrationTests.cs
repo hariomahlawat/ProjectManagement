@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -32,11 +33,15 @@ public sealed class PublicationFontRegistrationTests
     public void OnlyTheSharedRegistration_AddsFontsToQuestPdf()
     {
         var repository = FindRepository();
-        var folders = new[] { "Areas", "Features", "Pages", "Services", "Utilities", "ProjectManagement.Tests/Publications" };
-        var callers = folders
-            .Select(folder => Path.Combine(repository, folder))
-            .Where(Directory.Exists)
-            .SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
+        // Every source folder, but not build output, packages or other checkouts (.claude/worktrees).
+        static bool IsSource(string folder) =>
+            !Path.GetFileName(folder).StartsWith('.')
+            && Path.GetFileName(folder) is not ("bin" or "obj" or "node_modules" or "wwwroot");
+        static IEnumerable<string> SourceFiles(string folder) =>
+            Directory.EnumerateFiles(folder, "*.cs")
+                .Concat(Directory.EnumerateDirectories(folder).Where(IsSource).SelectMany(SourceFiles));
+
+        var callers = SourceFiles(repository)
             .Where(file => File.ReadAllText(file).Contains("FontManager." + "Register", StringComparison.Ordinal))
             .Select(Path.GetFileName);
 
