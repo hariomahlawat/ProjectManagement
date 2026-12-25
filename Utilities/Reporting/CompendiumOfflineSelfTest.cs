@@ -29,8 +29,9 @@ public static class CompendiumOfflineSelfTest
 
             foreach (var file in PublicationFontContract.RequiredDmSansFiles)
             {
-                using var stream = File.OpenRead(Path.Combine(resolution.DirectoryPath!, file));
-                FontManager.RegisterFontWithCustomName(PublicationFontService.PrimaryFamilyName, stream);
+                PublicationFontRegistration.Register(
+                    PublicationFontService.PrimaryFamilyName,
+                    Path.Combine(resolution.DirectoryPath!, file));
             }
 
             var regularPath = Path.Combine(resolution.DirectoryPath!, "DMSans-Regular.ttf");
