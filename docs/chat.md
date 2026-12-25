@@ -10,14 +10,11 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
 
 ## Introducing chat
 
-- **What's new card** (`Pages/Shared/_WhatsNew.cshtml`, `wwwroot/js/core/whats-new.js`): signed-in
-  users see "PRISM just learned to talk." once, near the top bar, with **Show me** (opens the
-  contact list and briefly rings the chat button), **Quick guide** and **Not now**. It shows on up
-  to three page loads until answered, never over a dialog or while typing, never on a page marked
-  `data-whats-new-wait` (the briefing decks, whose New deck and Generate sit in that corner), and never to someone
-  who has already opened chat (`prism.chat.dock.{userId}` exists). Cards queue: the Dark theme
-  card waits until the Chat card has been answered and a day has passed
-  (`prism.whatsNew.lastAnswered`), and no card appears while the contact list is open.
+- Chat's **What's new card** was retired on 26 Dec 2026, with those for the Dark theme and the
+  Menu: answers are kept per browser, so they came back as news on every new browser. The card
+  feature stays for later releases (`Pages/Shared/_WhatsNew.cshtml`, `wwwroot/js/core/whats-new.js`);
+  every card now needs an end date (`data-whats-new-until`) and never shows after it. The rest of
+  its rules are at the top of the script.
 - **First-open tips** at the top of the contact list (`buildTips` in `chat/dock.js`): say hello,
   the chat icon next to names, unsend (when on), status message, files (when on), conversations
   are saved. **Got it** hides them for good (`prism.chat.tips.{userId}`).

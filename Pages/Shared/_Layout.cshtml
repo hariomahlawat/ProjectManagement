@@ -441,7 +441,7 @@
     @if (signedIn)
     {
         <script src="~/js/core/erp-usage-heartbeat.js" asp-append-version="true" defer></script>
-        <partial name="_WhatsNew" model="chatEnabled" />
+        <partial name="_WhatsNew" />
         <script src="~/js/core/whats-new.js" asp-append-version="true" defer></script>
         @* The birthday or anniversary wish; renders nothing on every other day (docs/ux/celebration-wish.md). *@
         @await Component.InvokeAsync("CelebrationWish")

@@ -237,22 +237,6 @@
     margin-top: .55rem;
 }
 
-/* "Show me" on the What's new card points at the chat button for a moment. */
-.pm-chat-launcher.is-pointed {
-    border-radius: 999px;
-    outline: 2px solid var(--pm-primary);
-    outline-offset: 4px;
-    animation: pm-chat-point 1.2s ease-in-out 2;
-}
-
-@keyframes pm-chat-point {
-    50% { outline-offset: 8px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .pm-chat-launcher.is-pointed { animation: none; }
-}
-
 .pm-chat__empty {
     margin: 0;
     padding: 1rem;
