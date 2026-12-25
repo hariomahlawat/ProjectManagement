@@ -488,8 +488,16 @@ function cssFiles() {
 const relative = (file) => path.relative(CSS_ROOT, file).split(path.sep).join('/');
 const prefixFor = (file) => (relative(file) === 'site.css' ? '--pm-cm-' : `--cm-${relative(file).replace(/\.css$/, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-`);
 
+// Read with LF line endings: a Windows checkout has CRLF files, which are not out of date.
+const readCss = (file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+// Written with the line endings the file already has.
+function writeCss(file, css) {
+  const crlf = fs.readFileSync(file, 'utf8').includes('\r\n');
+  fs.writeFileSync(file, crlf ? css.replace(/\n/g, '\r\n') : css);
+}
+
 // Generates every stylesheet's block: { file -> { css, approximated, exact, tokens } }.
-function generateAll(read = (file) => fs.readFileSync(file, 'utf8')) {
+function generateAll(read = readCss) {
   const files = cssFiles();
   const sources = new Map(files.map((file) => [file, read(file)]));
   const bootstrapRules = readRules(read(BOOTSTRAP_CSS));
@@ -518,7 +526,7 @@ function main() {
     approximated += result.approximated.length;
     if (verbose && result.approximated.length) console.log(`${relative(file)}: approximated ${result.approximated.length}\n  ${result.approximated.join('\n  ')}`);
     if (result.css === result.source) continue;
-    if (write) fs.writeFileSync(file, result.css);
+    if (write) writeCss(file, result.css);
     else stale.push(relative(file));
   }
   const summary = `${results.size} stylesheets, ${exact} colour mixes worked out exactly, ${approximated} approximated by their dominant colour (they depend on the element)`;

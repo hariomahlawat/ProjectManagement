@@ -131,10 +131,10 @@ test('fails instead of passing when ripgrep lacks PCRE2', { skip: !hasTools }, (
 });
 
 test('fails instead of passing when ripgrep is missing', { skip: !hasTools }, () => {
-  const bashDir = path.dirname(spawnSync('bash', ['-c', 'command -v bash'], { encoding: 'utf8' }).stdout.trim());
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-views-'));
   try {
-    const result = spawnSync(path.join(bashDir, 'bash'), [script, root], { encoding: 'utf8', env: { PATH: '/nonexistent' } });
+    // bash empties PATH itself: Node cannot start bash by the path Git Bash gives (/usr/bin/bash).
+    const result = spawnSync('bash', ['-c', 'export PATH=/nonexistent; exec "$BASH" "$0" "$1"', script, root], { encoding: 'utf8' });
     assert.equal(result.status, 2);
     assert.match(result.stderr, /ripgrep \(rg\) is required/);
   } finally {

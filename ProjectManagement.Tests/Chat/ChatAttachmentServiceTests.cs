@@ -274,6 +274,8 @@ public sealed class ChatAttachmentServiceTests
 
         await using var scope = await FileScope.CreateAsync();
         var upload = (await scope.Files.UploadAsync("alice", Content("pdf"), "busy.pdf")).Attachment!;
+        // Sent first: removing an upload that was never sent deletes its file at once.
+        await scope.Chat.SendAsync("alice", new ChatSendRequest("bob", Guid.NewGuid(), "busy", new[] { upload.Id }));
         await scope.Files.RemoveAsync("alice", upload.Id);
         var key = (await scope.Db.ChatAttachments.AsNoTracking().SingleAsync()).StorageKey;
         scope.Clock.Advance(TimeSpan.FromHours(25)); // past the undo window
