@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using ProjectManagement.Configuration;
 using ProjectManagement.Data;
+using ProjectManagement.Infrastructure.Data;
 using ProjectManagement.Models;
 using ProjectManagement.Models.Execution;
 using ProjectManagement.Models.Stages;
@@ -178,8 +179,8 @@ internal static class ActualCorrectionSchemaPostgresFixture
         {
             var failure = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync(
                 $"DELETE FROM \"ActualCorrectionRevisions\" WHERE \"Id\" = {standaloneRevisionId}"));
-            // PostgreSQL reports every foreign-key violation, ON DELETE RESTRICT included, as 23503.
-            Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, failure.SqlState);
+            // 23503 up to PostgreSQL 17; 23001 from 18, because the key is ON DELETE RESTRICT.
+            Assert.True(PostgresForeignKeyErrors.IsStillReferenced(failure.SqlState), failure.SqlState);
             Assert.Equal("FK_ActualCorrectionItems_ActualCorrectionRevisions_RevisionId", failure.ConstraintName);
         }
 

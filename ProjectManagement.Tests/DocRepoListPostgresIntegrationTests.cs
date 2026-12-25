@@ -101,6 +101,35 @@ public sealed class DocRepoListPostgresIntegrationTests
         });
     }
 
+    // A record the usage check does not know about still points at the value: the database refuses
+    // the delete, and the page says so instead of failing. PostgreSQL 18 reports this with another
+    // code (23001) than earlier versions (23503).
+    [PostgresMigrationFact]
+    public async Task DeletingAType_AnUnknownRecordStillPointsAt_IsRefusedWithAMessage()
+    {
+        await WithDatabaseAsync(async target =>
+        {
+            int typeId;
+            await using (var setup = Create(target))
+            {
+                var type = new DocumentCategory { Name = "Minutes", SortOrder = 1 };
+                setup.Add(type);
+                await setup.SaveChangesAsync();
+                typeId = type.Id;
+                await setup.Database.ExecuteSqlRawAsync(
+                    "CREATE TABLE unknown_records (type_id integer NOT NULL REFERENCES \"DocumentCategories\" (\"Id\") ON DELETE RESTRICT)");
+                await setup.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO unknown_records VALUES ({typeId})");
+            }
+
+            var row = (await PageAsync(target)).Single();
+            var result = await DeleteAsync(target, typeId, row.RowVersion);
+
+            Assert.Equal("EntityInUse", result.ErrorCode);
+            await using var check = Create(target);
+            Assert.Equal(1, await check.DocumentCategories.CountAsync());
+        });
+    }
+
     // A document filed while an administrator deletes its type must not be deleted with it (the
     // documents' foreign key cascades): the delete locks the type first, so it waits for the
     // filing, then counts the document and refuses.
