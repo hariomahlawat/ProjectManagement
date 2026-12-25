@@ -1,6 +1,6 @@
-// Document Repository: add several PDFs at once. Each chosen PDF gets a card with its first page,
-// a title and date read from the PDF (for the person to check) and the shared details; then each
-// is sent on its own to Upload?handler=Json, which applies every rule of the ordinary upload. The
+// Document Repository: add one or several PDFs, one on screen at a time. The PDF itself is shown on
+// the left and its details on the right, with a title and date read from the PDF for the person to
+// check; a strip of small covers switches between several. Then each is sent on its own to Upload?handler=Json, which applies every rule of the ordinary upload. The
 // single-file form (upload.js) stays for browsers without script and for posts that came back
 // with errors.
 (() => {
@@ -17,18 +17,32 @@
     const input = app.querySelector("[data-queue-input]");
     const drop = app.querySelector("[data-queue-drop]");
     const workspace = app.querySelector("[data-queue-workspace]");
+    const page = app.closest("[data-upload-page]") || app;
+    const pick = app.querySelector("[data-queue-pick]");
     const list = app.querySelector("[data-queue-list]");
     const total = app.querySelector("[data-queue-total]");
     const uploadButton = app.querySelector("[data-queue-upload]");
-    const addButton = app.querySelector("[data-queue-add]");
+    const addButton = page.querySelector("[data-queue-add]");
     const doneLink = app.querySelector("[data-queue-done]");
+    const details = app.querySelector("[data-queue-details]");
+    const preview = app.querySelector("[data-queue-preview]");
+    const showButton = app.querySelector("[data-queue-show]");
+    const previousButton = app.querySelector("[data-queue-previous]");
+    const nextButton = app.querySelector("[data-queue-next]");
+    const sharedBox = app.querySelector("[data-queue-shared]");
+    const sharedText = app.querySelector("[data-queue-shared-text]");
     const template = document.getElementById("queueItemTemplate");
+    const tabTemplate = document.getElementById("queueTabTemplate");
+    const previewTemplate = document.getElementById("queuePreviewTemplate");
+    // Preview and details side by side; below this width the PDF is behind "Show PDF".
+    const wide = window.matchMedia("(min-width: 992px)");
     const token = app.querySelector('input[name="__RequestVerificationToken"]')?.value || "";
     const maxSize = parseInt(app.dataset.maxSize || "0", 10) || Number.POSITIVE_INFINITY;
     const maxFiles = parseInt(app.dataset.maxFiles || "20", 10);
     const items = [];
     let uploading = false;
     let viewerModule = null;
+    let current = null;
 
     // SECTION: Choosing files (drop zone, file picker, "Add more")
     ["dragenter", "dragover"].forEach(type => drop.addEventListener(type, event => {
@@ -62,19 +76,126 @@
         if (files.length > accepted.length) {
             notify(`Up to ${maxFiles} PDFs at a time. Add the rest once these are in the library.`);
         }
+        const added = [];
         accepted.forEach(file => {
             if (items.some(item => item.state !== "removed" && item.file.name === file.name && item.file.size === file.size)) return;
-            createItem(file);
+            added.push(createItem(file));
         });
-        workspace.hidden = items.every(item => item.state === "removed");
-        drop.classList.toggle("is-compact", !workspace.hidden);
-        updateTotal();
+        layout();
+        // The PDF being filled in stays on screen; otherwise the first new one is shown.
+        if (added.length && (!current || current.state === "done")) select(added.find(stillEditable) || added[0]);
+        else updateTotal();
     }
 
-    // SECTION: One card per PDF
+    function live() {
+        return items.filter(item => item.state !== "removed");
+    }
+
+    /** The drop area until something is chosen; then the PDF and its details, with the strip for several. */
+    function layout() {
+        const count = live().length;
+        const open = count > 0;
+        workspace.hidden = !open;
+        drop.hidden = open;
+        addButton.hidden = !open;
+        page.classList.toggle("is-adding", open);
+        pick.hidden = count < 2;
+        previousButton.hidden = nextButton.hidden = count < 2;
+        if (count < 2) sharedBox.open = false;
+    }
+
+    // SECTION: Showing one PDF at a time
+    function select(item, focusDetails = false) {
+        const changed = current !== item;
+        current = item;
+        live().forEach(candidate => {
+            candidate.element.hidden = candidate !== item;
+            if (candidate === item) candidate.tab.setAttribute("aria-current", "true");
+            else candidate.tab.removeAttribute("aria-current");
+        });
+        updateTotal();
+        if (!item) {
+            closePreview();
+            return;
+        }
+        if (changed) details.scrollTop = 0;
+        // Only the strip scrolls, never the page.
+        const box = item.tab.parentElement;
+        if (box.offsetLeft < list.scrollLeft) list.scrollLeft = box.offsetLeft;
+        else if (box.offsetLeft + box.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = box.offsetLeft + box.offsetWidth - list.clientWidth;
+        showPreview();
+        if (focusDetails) item.element.querySelector("[data-item-name]").focus({ preventScroll: true });
+    }
+
+    function step(direction) {
+        const all = live();
+        const next = all[all.indexOf(current) + direction];
+        if (!next) return;
+        select(next);
+        // At either end the button just used is off; the keyboard stays on the other one.
+        if (previousButton.disabled && direction < 0) nextButton.focus();
+        if (nextButton.disabled && direction > 0) previousButton.focus();
+    }
+    previousButton.addEventListener("click", () => step(-1));
+    nextButton.addEventListener("click", () => step(1));
+
+    // SECTION: The PDF itself, shown from the chosen file before anything is sent
+    let shown = null;
+
+    function closePreview() {
+        shown?.viewer?.destroy();
+        shown = null;
+        preview.replaceChildren();
+    }
+
+    async function showPreview() {
+        const visible = wide.matches || app.classList.contains("is-preview-open");
+        if (!current || !visible) return closePreview();
+        if (shown?.item === current) return;
+        closePreview();
+        const item = current;
+        // The viewer's buttons belong to one PDF, so each PDF starts from a fresh copy.
+        const root = previewTemplate.content.firstElementChild.cloneNode(true);
+        const mine = { item, viewer: null };
+        shown = mine;
+        preview.append(root);
+        const message = root.querySelector("[data-viewer-status]");
+        if (item.notPdf) {
+            root.classList.add("is-failed");
+            message.textContent = "Only PDFs can be shown here.";
+            return;
+        }
+        try {
+            viewerModule ??= await import(app.dataset.viewerModule);
+            const data = new Uint8Array(await item.file.arrayBuffer());
+            if (shown !== mine) return;
+            const viewer = await viewerModule.mountViewer(root, { data, libraryBase: app.dataset.pdfjsBase, compact: true });
+            // Another PDF was chosen while this one was opening.
+            if (shown === mine) mine.viewer = viewer;
+            else viewer.destroy();
+        } catch (error) {
+            if (shown !== mine) return;
+            root.classList.add("is-failed");
+            message.textContent = error?.name === "PasswordException"
+                ? "This PDF is protected by a password, so it cannot be shown here."
+                : "This PDF could not be shown here. Check that it is the right file before adding it.";
+        }
+    }
+
+    showButton.addEventListener("click", () => {
+        const open = app.classList.toggle("is-preview-open");
+        showButton.setAttribute("aria-expanded", open ? "true" : "false");
+        showButton.querySelector("span").textContent = open ? "Hide PDF" : "Show PDF";
+        showPreview();
+    });
+    wide.addEventListener("change", showPreview);
+
+    // SECTION: Each PDF: its details, and its place in the strip
     function createItem(file) {
         const element = template.content.firstElementChild.cloneNode(true);
-        const item = { file, element, state: "checking", touched: new Set(), id: `queue${items.length}` };
+        const place = tabTemplate.content.firstElementChild.cloneNode(true);
+        const tab = place.querySelector("[data-tab]");
+        const item = { file, element, tab, state: "checking", touched: new Set(), id: `queue${items.length}` };
         items.push(item);
 
         element.querySelector("[data-item-name]").textContent = file.name;
@@ -92,17 +213,28 @@
             field.addEventListener("change", () => { item.touched.add(name); updateTotal(); });
         });
         element.querySelector("[data-item-remove]").addEventListener("click", () => removeItem(item));
+        tab.addEventListener("click", () => select(item));
         applyShared(item);
-        list.append(element);
+        element.hidden = true;
+        details.append(element);
+        list.append(place);
 
         const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
-        if (!isPdf) return fail(item, "This is not a PDF, so it cannot be added.");
-        if (file.size > maxSize) return fail(item, `This PDF is ${formatSize(file.size)}; the limit is ${formatSize(maxSize)}.`);
+        if (!isPdf) {
+            item.notPdf = true;
+            fail(item, "This is not a PDF, so it cannot be added.", { short: "Not a PDF" });
+            return item;
+        }
+        if (file.size > maxSize) {
+            fail(item, `This PDF is ${formatSize(file.size)}; the limit is ${formatSize(maxSize)}.`, { short: "Too large" });
+            return item;
+        }
 
         setField(item, "Subject", titleFromFileName(file.name), false);
         item.state = "ready";
         updateTotal();
         item.prepared = limit(() => prepare(item));
+        return item;
     }
 
     // SECTION: Reading each PDF once (two at a time, so twenty large files never fill the memory)
@@ -137,11 +269,14 @@
 
     function removeItem(item) {
         if (item.state === "uploading") return;
+        const position = live().indexOf(item);
         item.state = "removed";
         item.element.remove();
-        workspace.hidden = items.every(candidate => candidate.state === "removed");
-        drop.classList.toggle("is-compact", !workspace.hidden);
-        updateTotal();
+        item.tab.parentElement.remove();
+        layout();
+        const rest = live();
+        select(rest[Math.min(position, rest.length - 1)] || null, true);
+        if (!rest.length) input.focus();
     }
 
     function field(item, name) {
@@ -153,6 +288,7 @@
         if (!element || item.touched.has(name) || !value) return;
         if (element.type === "checkbox") element.checked = Boolean(value);
         else element.value = value;
+        updateTotal();
         item.element.querySelector(`[data-suggest="${name}"]`)?.toggleAttribute("hidden", !suggested);
     }
 
@@ -160,8 +296,29 @@
     app.querySelectorAll("[data-shared]").forEach(shared => {
         shared.addEventListener(shared.type === "checkbox" ? "change" : "input", () => {
             items.filter(item => item.state === "ready" || item.state === "checking" || item.state === "error").forEach(applyShared);
+            describeShared();
             updateTotal();
         });
+    });
+
+    /** What is set for every PDF, on the closed box. */
+    function describeShared() {
+        const parts = [...app.querySelectorAll("[data-shared]")].map(shared => {
+            if (shared.type === "checkbox") return shared.checked ? "AOTS" : "";
+            if (!shared.value.trim()) return "";
+            if (shared.tagName === "SELECT") return shared.selectedOptions[0].textContent.trim();
+            return shared.dataset.shared === "ReceivedFrom" ? `from ${shared.value.trim()}` : shared.value.trim();
+        }).filter(Boolean);
+        sharedText.textContent = parts.join(" · ") || "Set type, office, sender or tags once";
+    }
+
+    document.addEventListener("pointerdown", event => {
+        if (sharedBox.open && !sharedBox.contains(event.target)) sharedBox.open = false;
+    });
+    sharedBox.addEventListener("keydown", event => {
+        if (event.key !== "Escape" || !sharedBox.open) return;
+        sharedBox.open = false;
+        sharedBox.querySelector("summary").focus();
     });
 
     function applyShared(item) {
@@ -181,15 +338,12 @@
             viewerModule ??= await import(app.dataset.viewerModule);
             const facts = await viewerModule.readPdfFacts(app.dataset.pdfjsBase, new Uint8Array(bytes), { coverWidth: 96 });
             if (item.state === "removed") return;
-            const cover = item.element.querySelector("[data-item-cover]");
-            cover.replaceChildren(facts.cover);
+            item.tab.querySelector("[data-tab-cover]").replaceChildren(facts.cover);
             item.element.querySelector("[data-item-size]").textContent =
                 `${formatSize(item.file.size)} · ${facts.pages} ${facts.pages === 1 ? "page" : "pages"}`;
             if (!stillEditable(item)) return;
             if (facts.scanned && !item.touched.has("Subject")) {
-                const hint = item.element.querySelector('[data-suggest="Subject"]');
-                hint.replaceChildren(document.createTextNode("This PDF is a scan, so its title could not be read. Type the title from the paper; its text becomes searchable once it is read on the server."));
-                hint.hidden = false;
+                item.element.querySelector("[data-item-scan]").hidden = false;
             }
             if (facts.title && facts.title.length >= 6) setField(item, "Subject", tidyTitle(facts.title), true);
             if (facts.date) setField(item, "DocumentDate", facts.date, true);
@@ -208,7 +362,7 @@
             if (!stillEditable(item)) return;
             const duplicateInQueue = items.find(other => other !== item && other.state !== "removed" && other.hash === hex);
             item.hash = hex;
-            if (duplicateInQueue) return fail(item, `This is the same PDF as “${duplicateInQueue.file.name}” above.`);
+            if (duplicateInQueue) return fail(item, `This is the same PDF as “${duplicateInQueue.file.name}”, which is also chosen.`, { short: "Chosen twice" });
             const url = new URL(app.dataset.checkUrl, window.location.origin);
             url.searchParams.set("sha256", hex);
             const response = await fetch(url, { credentials: "same-origin" });
@@ -217,22 +371,21 @@
             if (!stillEditable(item)) return;
             if (result.duplicate) {
                 const parts = [document.createTextNode(result.external
-                    ? "Already in the library: it was added from another module. "
+                    ? "Already in the library: it was added from another module"
                     : "Already in the library")];
                 if (result.subject) {
                     const title = document.createElement("strong");
                     title.textContent = result.subject;
-                    parts.push(document.createTextNode(" as "), title, document.createTextNode(". "));
-                } else if (!result.external) {
-                    parts.push(document.createTextNode(". "));
+                    parts.push(document.createTextNode(" as "), title);
                 }
+                parts.push(document.createTextNode(". It will not be added again. "));
                 if (result.url) {
                     const open = document.createElement("a");
                     open.href = result.url;
                     open.textContent = "Open it";
                     parts.push(open);
                 }
-                fail(item, parts);
+                fail(item, parts, { short: "Already in the library" });
             } else if (result.restoresTrashed) {
                 status(item, "This PDF was deleted from the library before; adding it restores that document with the details here.", "info");
             }
@@ -262,6 +415,8 @@
             await send(item);
         }
         uploading = false;
+        const failed = pending.find(item => item.state === "error");
+        if (failed) select(failed);
         addButton.disabled = false;
         app.querySelectorAll("[data-shared]").forEach(shared => { shared.disabled = false; });
         updateTotal();
@@ -269,17 +424,22 @@
 
     function validate(pending) {
         let firstInvalid = null;
+        let firstItem = null;
         pending.forEach(item => {
             ["Subject", "DocumentCategoryId", "OfficeCategoryId"].forEach(name => {
                 const element = field(item, name);
                 if (element && !element.value.trim()) {
                     setError(item, name, name === "Subject" ? "Give this PDF a title." : name === "DocumentCategoryId" ? "Choose a type." : "Choose an office.");
                     firstInvalid ??= element;
+                    firstItem ??= item;
                 }
             });
         });
-        firstInvalid?.focus();
-        if (firstInvalid) notify("Some PDFs still need details. They are marked in red.");
+        if (firstInvalid) {
+            select(firstItem);
+            firstInvalid.focus();
+            notify("Some details are still needed. They are marked in red.");
+        }
         return !firstInvalid;
     }
 
@@ -287,6 +447,7 @@
         return new Promise(resolve => {
             item.state = "uploading";
             item.element.classList.remove("is-error");
+            updateTotal();
             setDisabled(item, true);
             const progress = status(item, "Sending… 0%", "progress");
 
@@ -308,11 +469,11 @@
             request.addEventListener("load", () => {
                 // A session that ran out is sent to the sign-in page.
                 if (/\/Identity\/Account\/Login/i.test(request.responseURL || "")) {
-                    return finish(fail(item, "Your session has ended. Sign in again in another tab, then add this PDF again.", true));
+                    return finish(fail(item, "Your session has ended. Sign in again in another tab, then add this PDF again.", { retry: true }));
                 }
                 // A throttled upload is redirected back to the upload page: wait and send again.
                 if (/[?&]throttled=true/i.test(request.responseURL || "")) {
-                    if (attempt >= 3) return finish(fail(item, "Too many uploads in a short time. Try this one again in a minute.", true));
+                    if (attempt >= 3) return finish(fail(item, "Too many uploads in a short time. Try this one again in a minute.", { retry: true }));
                     return waitThenRetry(item, attempt).then(resolve);
                 }
                 let result = null;
@@ -333,11 +494,11 @@
                         if (field(item, key) && key !== "File") setError(item, key, text);
                         else messages.push(text);
                     });
-                    return finish(fail(item, messages.join(" ") || "Some details need fixing.", true));
+                    return finish(fail(item, messages.join(" ") || "Some details need fixing.", { retry: true }));
                 }
-                finish(fail(item, "The server did not accept this PDF. Try again.", true));
+                finish(fail(item, "The server did not accept this PDF. Try again.", { retry: true }));
             });
-            request.addEventListener("error", () => finish(fail(item, "The connection failed while sending. Try again.", true)));
+            request.addEventListener("error", () => finish(fail(item, "The connection failed while sending. Try again.", { retry: true })));
             request.send(data);
 
             function finish() {
@@ -358,16 +519,20 @@
 
     // SECTION: Item state and messages
     // "blocked" cannot be added (not a PDF, too large, a duplicate); "error" can be sent again.
-    function fail(item, message, retryable = false) {
-        item.state = retryable ? "error" : "blocked";
+    // "short" says why in the strip.
+    function fail(item, message, { retry = false, short = "Cannot be added" } = {}) {
+        item.state = retry ? "error" : "blocked";
+        item.short = short;
         item.element.classList.add("is-error");
-        item.element.classList.toggle("is-blocked", !retryable);
+        item.element.classList.toggle("is-blocked", !retry);
         status(item, message, "error");
         updateTotal();
     }
 
     function status(item, content, tone) {
         const line = item.element.querySelector("[data-item-status]");
+        // The percentage changes many times a second; only the outcome is read out.
+        line.setAttribute("aria-live", tone === "progress" ? "off" : "polite");
         line.className = `library-queue__status${tone === "done" ? " is-done" : tone === "error" ? " is-error" : ""}`;
         const icon = document.createElement("i");
         icon.setAttribute("aria-hidden", "true");
@@ -390,18 +555,53 @@
         item.element.querySelector("[data-item-remove]").disabled = disabled;
     }
 
+    function missesDetails(item) {
+        return ["Subject", "DocumentCategoryId", "OfficeCategoryId"].some(name => !field(item, name)?.value.trim());
+    }
+
+    // SECTION: The strip and the bar
+    function describeTab(item) {
+        const [tone, icon, text] =
+            item.state === "done" ? ["ready", "bi-check-circle-fill", "Added"]
+            : item.state === "blocked" ? ["error", "bi-exclamation-circle", item.short]
+            : item.state === "error" ? ["error", "bi-exclamation-circle", "Not added: see why"]
+            : item.state === "uploading" ? ["", "bi-arrow-up-circle", "Sending…"]
+            : missesDetails(item) ? ["needs", "bi-pencil", "Needs details"]
+            : ["ready", "bi-check-circle-fill", "Ready"];
+        const title = field(item, "Subject")?.value.trim() || item.file.name;
+        item.tab.querySelector("[data-tab-title]").textContent = title;
+        item.tab.title = title;
+        const state = item.tab.querySelector("[data-tab-state]");
+        const key = `${icon}${text}`;
+        if (state.dataset.key === key) return;
+        state.dataset.key = key;
+        state.className = `library-queue__state${tone ? ` is-${tone}` : ""}`;
+        const mark = document.createElement("i");
+        mark.className = `bi ${icon}`;
+        mark.setAttribute("aria-hidden", "true");
+        state.replaceChildren(mark, document.createTextNode(` ${text}`));
+    }
+
     function updateTotal() {
-        const live = items.filter(item => item.state !== "removed");
-        const ready = live.filter(item => item.state === "ready" || item.state === "error").length;
-        const done = live.filter(item => item.state === "done").length;
-        const blocked = live.filter(item => item.state === "blocked").length;
+        const all = live();
+        all.forEach(describeTab);
+        const waiting = all.filter(item => item.state === "ready" || item.state === "error");
+        const complete = waiting.filter(item => !missesDetails(item)).length;
+        const done = all.filter(item => item.state === "done").length;
+        const blocked = all.filter(item => item.state === "blocked").length;
+        const position = all.indexOf(current);
         const parts = [];
-        if (ready) parts.push(`${ready} ready to add`);
+        if (all.length > 1 && position >= 0) parts.push(`PDF ${position + 1} of ${all.length}`);
+        if (waiting.length === 1 && all.length === 1) parts.push(complete ? "Ready to add" : "Fill in the title, type and office");
+        else if (waiting.length) parts.push(`${complete} of ${waiting.length} ready`);
         if (done) parts.push(`${done} added`);
         if (blocked) parts.push(`${blocked} cannot be added`);
-        total.textContent = parts.join(" · ") || "No PDFs chosen";
-        uploadButton.disabled = uploading || ready === 0;
-        uploadButton.querySelector("span").textContent = ready > 1 ? `Add ${ready} PDFs to the library` : "Add to the library";
+        const text = parts.join(" · ") || "No PDFs chosen";
+        if (total.textContent !== text) total.textContent = text;
+        previousButton.disabled = position <= 0;
+        nextButton.disabled = position < 0 || position >= all.length - 1;
+        uploadButton.disabled = uploading || waiting.length === 0;
+        uploadButton.querySelector("[data-queue-upload-label]").textContent = waiting.length > 1 ? `Add ${waiting.length} PDFs` : "Add";
         doneLink.hidden = done === 0 || uploading;
     }
 
@@ -435,5 +635,6 @@
         return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
     }
 
+    describeShared();
     updateTotal();
 })();
