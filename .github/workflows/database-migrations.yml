@@ -250,6 +250,15 @@ jobs:
           --no-build
           --filter FullyQualifiedName~CollageStickerPostgresIntegrationTests
 
+      - name: Run chat PostgreSQL test
+        # Replies, edits, reactions and mentions on the migrated schema. Creates, migrates and
+        # drops its own prism_test_chat_* database.
+        run: >-
+          dotnet test ProjectManagement.Tests/ProjectManagement.Tests.csproj
+          -c Release
+          --no-build
+          --filter FullyQualifiedName~ChatPostgresIntegrationTests
+
       - name: Run Search V2 PostgreSQL integration tests
         env:
           # The tests create, migrate and drop their own prism_test_searchv2_* database
