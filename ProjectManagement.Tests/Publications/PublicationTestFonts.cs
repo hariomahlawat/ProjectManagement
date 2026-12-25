@@ -3,7 +3,6 @@ using System.IO;
 using System.Threading;
 using ProjectManagement.Services.Publications;
 using ProjectManagement.Utilities.Reporting;
-using QuestPDF.Drawing;
 using Xunit;
 
 namespace ProjectManagement.Tests.Publications;
@@ -20,8 +19,6 @@ namespace ProjectManagement.Tests.Publications;
 internal static class PublicationTestFonts
 {
     private static readonly Lazy<string> DmSansDirectory = new(FindDmSans, LazyThreadSafetyMode.ExecutionAndPublication);
-    private static readonly object RegistrationGate = new();
-    private static bool _registered;
 
     /// <summary>DM Sans registered with QuestPDF under the family the builders ask for.</summary>
     public static PublicationFontStatus DmSansStatus { get; } = new(
@@ -49,18 +46,11 @@ internal static class PublicationTestFonts
     /// <summary>Registers the bundled DM Sans with QuestPDF once per test process.</summary>
     public static PublicationFontStatus RegisterDmSans()
     {
-        lock (RegistrationGate)
+        foreach (var file in PublicationFontContract.RequiredDmSansFiles)
         {
-            if (!_registered)
-            {
-                foreach (var file in PublicationFontContract.RequiredDmSansFiles)
-                {
-                    using var stream = File.OpenRead(Path.Combine(DmSansDirectory.Value, file));
-                    FontManager.RegisterFontWithCustomName(PublicationFontService.PrimaryFamilyName, stream);
-                }
-
-                _registered = true;
-            }
+            PublicationFontRegistration.Register(
+                PublicationFontService.PrimaryFamilyName,
+                Path.Combine(DmSansDirectory.Value, file));
         }
 
         return DmSansStatus;

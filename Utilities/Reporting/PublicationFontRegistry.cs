@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Hosting;
-using QuestPDF.Drawing;
 using ProjectManagement.Services.Publications;
 
 namespace ProjectManagement.Utilities.Reporting;
@@ -67,8 +66,7 @@ public sealed class PublicationFontService : IPublicationFontService
                 {
                     foreach (var file in PublicationFontContract.RequiredDmSansFiles)
                     {
-                        using var stream = File.OpenRead(Path.Combine(dmDirectory!, file));
-                        FontManager.RegisterFontWithCustomName(PrimaryFamilyName, stream);
+                        PublicationFontRegistration.Register(PrimaryFamilyName, Path.Combine(dmDirectory!, file));
                     }
                 }
                 catch (Exception exception)
@@ -90,8 +88,7 @@ public sealed class PublicationFontService : IPublicationFontService
             {
                 try
                 {
-                    using var stream = File.OpenRead(alatsiPath!);
-                    FontManager.RegisterFontWithCustomName(DisplayFamilyName, stream);
+                    PublicationFontRegistration.Register(DisplayFamilyName, alatsiPath!);
                 }
                 catch (Exception exception)
                 {
