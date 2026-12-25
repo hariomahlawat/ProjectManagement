@@ -102,7 +102,7 @@ public sealed class PassportFaceTests
         Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
 
         // An engine that cannot stop mid-pass and answers after the limit: still busy, never late "found".
-        var stubborn = new FakeEngine { Face = SomeFace(), IgnoringCancellation = TimeSpan.FromSeconds(3) };
+        var stubborn = new FakeEngine { Face = SomeFace(), AnswersOnlyAfterTheLimit = true };
         Assert.Equal(PassportFaceOutcome.Busy, (await ServiceWith(stubborn, o => o.TimeoutSeconds = 2).LocateAsync(Jpeg(16, 16), CancellationToken.None)).Outcome);
     }
 
@@ -248,7 +248,7 @@ public sealed class PassportFaceTests
         public LocatedFace? Face { get; init; }
         public TaskCompletionSource? Hold { get; init; }
         public bool DetectorBusy { get; init; }
-        public TimeSpan IgnoringCancellation { get; init; }
+        public bool AnswersOnlyAfterTheLimit { get; init; }
         public TimeSpan? LastWait;
         public int Calls;
 
@@ -270,10 +270,11 @@ public sealed class PassportFaceTests
                 await Hold.Task.WaitAsync(cancellationToken);
             }
 
-            if (IgnoringCancellation > TimeSpan.Zero)
+            if (AnswersOnlyAfterTheLimit)
             {
-                // Like a detector pass that runs to the end once started.
-                await Task.Delay(IgnoringCancellation, CancellationToken.None);
+                // Like a detector pass that runs to the end once started. It waits for the limit itself,
+                // not a fixed time: on a busy machine the limit's timer can fire seconds late.
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ContinueWith(_ => { }, TaskScheduler.Default);
             }
 
             using var bitmap = SKBitmap.Decode(imageBytes);
