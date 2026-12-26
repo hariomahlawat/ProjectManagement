@@ -145,6 +145,29 @@ public sealed class SearchV2QueryTests
         Assert.InRange(result.AliasExactQueries.Count, 1, SearchAliasQueryExpander.MaxTitlePhrases);
     }
 
+    [Theory]
+    [InlineData("artillery", "'arty'")]
+    [InlineData("artil", "'arty'")]
+    [InlineData("training simu", "'sml'")]
+    [InlineData("training simu", "'trg'")]
+    [InlineData("anti tank guided missile", "'atgm'")]
+    [InlineData("anti tank gui", "'atgm'")]
+    [InlineData("training augmented real", "'ar'")]
+    public void Suggestions_IncludeTheOtherForm_AlsoOfAnUnfinishedLastWord(string typed, string form)
+    {
+        Assert.Contains(form, SearchAliasQueryExpander.Suggest(typed, SearchShortForms.Rules).AliasTsQuery, StringComparison.Ordinal);
+    }
+
+    // Three letters begin too many terms ("com": combat, commander, communication).
+    [Theory]
+    [InlineData("com")]
+    [InlineData("drona")]
+    [InlineData("")]
+    public void Suggestions_WithNoOtherForm_AddNothing(string typed)
+    {
+        Assert.Empty(SearchAliasQueryExpander.Suggest(typed, SearchShortForms.Rules).AliasTsQuery);
+    }
+
     // The approved list in one place: a form listed twice would silently mix two meanings.
     [Fact]
     public void ShortForms_AreLowerCaseAndListedOnce()

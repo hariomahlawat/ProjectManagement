@@ -380,6 +380,7 @@ public sealed class SearchEngine : ISearchV2Engine
             return Array.Empty<SearchSuggestion>();
         }
 
+        var otherForms = SearchAliasQueryExpander.Suggest(normalized.Exact, await _aliases.GetActiveAsync(cancellationToken));
         var access = await _accessFactory.CreateAsync(user, cancellationToken);
         var take = Math.Clamp(limit ?? _options.SuggestionLimit, 3, 20);
         try
@@ -387,7 +388,7 @@ public sealed class SearchEngine : ISearchV2Engine
             // Autocomplete runs on every keystroke, so it never invokes spelling correction:
             // a bounded trigram title branch inside the single indexed query covers typos.
             await _db.Database.OpenConnectionAsync(cancellationToken);
-            return await ReadSuggestionsAsync(_db.Database.GetDbConnection(), normalized, access, take, cancellationToken);
+            return await ReadSuggestionsAsync(_db.Database.GetDbConnection(), normalized, otherForms, access, take, cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -431,6 +432,7 @@ public sealed class SearchEngine : ISearchV2Engine
     private async Task<IReadOnlyList<SearchSuggestion>> ReadSuggestionsAsync(
         DbConnection connection,
         NormalizedSearchQuery normalized,
+        SearchSuggestionQuery otherForms,
         SearchAccessContext access,
         int take,
         CancellationToken cancellationToken)
@@ -468,13 +470,24 @@ public sealed class SearchEngine : ISearchV2Engine
               AND e."SearchVectorSimple" @@ to_tsquery('simple', @prefixTsQuery)
               AND to_tsvector('simple', e."Title") @@ to_tsquery('simple', @prefixTsQuery)
             """,
+            // The title in its other form: "artillery" suggests "Fd Arty …", after titles
+            // with the typed word itself.
+            $"""
+            SELECT {SuggestionColumns}, 6 AS p
+            FROM "SearchEntries" e
+            WHERE @aliasTsQuery <> ''
+              AND {scopeWhere}
+              AND e."SearchVectorSimple" @@ to_tsquery('simple', @aliasTsQuery)
+              AND to_tsvector('simple', e."Title") @@ to_tsquery('simple', @aliasTsQuery)
+              AND (@otherMeaningTsQuery = '' OR NOT e."SearchVectorEnglish" @@ to_tsquery('english', @otherMeaningTsQuery))
+            """,
             $"""
             SELECT {SuggestionColumns},
                    MIN(CASE
                        WHEN t."TermType" = 'Identifier' AND t."NormalizedTerm" = @exact THEN 0
                        WHEN t."TermType" = 'Identifier' THEN 1
-                       WHEN t."NormalizedTerm" = @exact THEN 6
-                       ELSE 7
+                       WHEN t."NormalizedTerm" = @exact THEN 7
+                       ELSE 8
                    END) AS p
             FROM "SearchEntryTerms" t
             JOIN "SearchEntries" e ON e."Id" = t."SearchEntryId"
@@ -496,7 +509,7 @@ public sealed class SearchEngine : ISearchV2Engine
             GROUP BY {SuggestionColumns}
             """,
             $"""
-            SELECT {SuggestionColumns}, 8 AS p
+            SELECT {SuggestionColumns}, 9 AS p
             FROM "SearchEntries" e
             WHERE LENGTH(@exact) >= 4
               AND {scopeWhere}
@@ -535,15 +548,16 @@ public sealed class SearchEngine : ISearchV2Engine
                            WHEN @exactTokenTsQuery <> '' AND to_tsvector('simple', e."Title") @@ to_tsquery('simple', @exactTokenTsQuery) THEN 3
                            WHEN e."NormalizedTitle" LIKE @prefixLike THEN 4
                            WHEN @prefixTsQuery <> '' AND to_tsvector('simple', e."Title") @@ to_tsquery('simple', @prefixTsQuery) THEN 5
+                           WHEN @aliasTsQuery <> '' AND to_tsvector('simple', e."Title") @@ to_tsquery('simple', @aliasTsQuery) THEN 6
                            WHEN EXISTS (
                                SELECT 1 FROM "SearchEntryTerms" t
                                WHERE t."SearchEntryId" = e."Id" AND t."TermType" = 'Alias' AND t."NormalizedTerm" = @exact
-                           ) THEN 6
+                           ) THEN 7
                            WHEN EXISTS (
                                SELECT 1 FROM "SearchEntryTerms" t
                                WHERE t."SearchEntryId" = e."Id" AND t."TermType" = 'Alias' AND t."NormalizedTerm" LIKE @prefixLike
-                           ) THEN 7
-                           ELSE 8
+                           ) THEN 8
+                           ELSE 9
                        END AS priority,
                        {TitleStart("e")} AS title_start,
                        CASE WHEN e."EntityType" = 'Project' THEN 0 ELSE 1 END AS entity_priority,
@@ -583,6 +597,8 @@ public sealed class SearchEngine : ISearchV2Engine
         Add(command, "identifierKey", terms.IdentifierKey);
         Add(command, "identifierKeyPrefixLike", terms.IdentifierKeyPrefixLike);
         // Kept at or above pg_trgm's default 0.3 so the GIN-backed % operator needs no SET LOCAL.
+        Add(command, "aliasTsQuery", otherForms.AliasTsQuery);
+        Add(command, "otherMeaningTsQuery", otherForms.OtherMeaningTsQuery);
         Add(command, "suggestionFuzzyThreshold", Math.Max(_options.FuzzyThreshold, 0.42));
         Add(command, "branchLimit", SuggestionCandidatesPerBranch);
         Add(command, "take", take);

@@ -1107,6 +1107,41 @@ public sealed class SearchV2PostgresIntegrationTests : IClassFixture<SearchV2Pos
         Assert.Equal(new[] { "9891", "9892", "9893" }, await Keys(fullWords));
     }
 
+    [SearchV2PostgresFact]
+    public async Task Suggestions_LeaveOutAShortFormTheRecordUsesInItsOtherMeaning()
+    {
+        await using var host = _database.CreateHost();
+        await host.ActivateAsync(
+            host.Entry("Project", "9905", "Projects", "Projects", "AR Rifle Trainer", null),
+            host.Entry("DocRepoDocument", "9906", "Document repository", "Documents", "Leave policy AR 14", null)
+                with { NarrativeText = "Issued under the Army Rules." });
+
+        Assert.Equal("AR Rifle Trainer", Assert.Single(await host.SuggestAsync("augmented reality")).Title);
+        Assert.Equal("AR Rifle Trainer", Assert.Single(await host.SuggestAsync("augmented real")).Title);
+    }
+
+    // The drop-down knows the short forms too, while the last word is still being typed. Titles
+    // with the typed word come first.
+    [SearchV2PostgresTheory]
+    [InlineData("tank")]
+    [InlineData("tank simulator")]
+    [InlineData("tank simul")]
+    [InlineData("gunnery simulator tank")]
+    public async Task Suggestions_IncludeTitlesInTheOtherForm_AfterTheTypedOne(string typed)
+    {
+        await using var host = _database.CreateHost();
+        await host.ActivateAsync(
+            host.Entry("Project", "9901", "Projects", "Projects", "TK T-72 Gunnery Sml", null),
+            host.Entry("Project", "9902", "Projects", "Projects", "Gunnery simulator for tank crews", null),
+            host.Entry("Project", "9903", "Projects", "Projects", "Bridge laying rig", null));
+
+        var suggestions = await host.SuggestAsync(typed);
+
+        Assert.Equal(
+            new[] { "Gunnery simulator for tank crews", "TK T-72 Gunnery Sml" },
+            suggestions.Select(suggestion => suggestion.Title).ToArray());
+    }
+
     // AR, SoW and ToT have two meanings and both are kept: "AR" finds both, a full meaning
     // finds its own records and none that spell out the other one.
     [SearchV2PostgresFact]
