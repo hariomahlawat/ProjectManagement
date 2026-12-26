@@ -13,10 +13,11 @@ const { JSDOM } = require('jsdom');
 const script = fs.readFileSync(path.join(__dirname, 'docrepo-ui.js'), 'utf8');
 const region = `
   <div class="library-browsing" id="libraryBrowse">
+    <a href="#libraryFilters" data-library-skip-filters>Go to filters</a>
     <details class="library-side" id="libraryFilters" open data-library-filterbox>
       <summary>Filters</summary>
       <button type="button" data-library-filters-close>x</button>
-      <a href="/lib?officeCategoryId=1" data-library-link>Main Office</a>
+      <div class="library-side__body"><a href="/lib?officeCategoryId=1" data-library-link>Main Office</a></div>
     </details>
     <div class="library-main">
       <button type="button" data-library-filters-toggle aria-expanded="false">Filters</button>
@@ -103,6 +104,13 @@ test('a document opens beside the list, and closing it gives the place back', as
   assert.equal(page.body.classList.contains('has-pane'), false);
   assert.equal(page.window.location.search, '');
   assert.equal(page.window.document.activeElement, page.$('[data-doc-id="a"] [data-library-open]'));
+});
+
+test('Go to filters moves the keyboard to the first filter and leaves the address alone', async t => {
+  const page = await open(t);
+  await page.click('[data-library-skip-filters]');
+  assert.equal(page.window.document.activeElement, page.$('.library-side__body a'));
+  assert.equal(page.window.location.href, 'https://prism.test/lib');
 });
 
 test('a shared link with ?open= opens its document', async t => {

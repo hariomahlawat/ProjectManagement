@@ -18,7 +18,7 @@ async function show(page, width, { pane = false, home = false } = {}) {
   const button = '<button class="library-toolbtn library-filterbtn">Filters</button>';
   await page.setContent(`<!doctype html><main class="pm-page-shell pm-page-shell--library"><div class="library">
     <div class="library-body ${pane ? 'has-pane' : ''}"><div class="library-results"><div class="library-browsing">
-      ${home ? `<div class="library-filterbar">${button}</div><div class="library-shelves"><section class="library-shelf"><div style="height:300px">Shelf</div></section></div>` : ''}
+      ${home ? `<a class="library-skipfilters" href="#f">Go to filters</a><div class="library-filterbar">${button}</div><div class="library-shelves"><section class="library-shelf"><div style="height:300px">Shelf</div></section></div>` : ''}
       <details class="library-side" open><summary class="library-side__toggle">Filters</summary>
         <div class="library-side__head"><h2>Filters</h2><button class="library-iconbtn">x</button></div>
         <div class="library-side__body"><div style="height:500px">Office</div></div></details>
@@ -82,6 +82,16 @@ test('2560px: filters, list and document show together', async ({ page }) => {
   expect(pane.width).toBeGreaterThan(880);
   await expect(page.locator('.library-filterbtn')).toBeHidden();
   expect(await noSideways(page)).toEqual({ page: 0, table: 0 });
+});
+
+test('1920px front page: the keyboard is offered the filters first, without moving the page', async ({ page }) => {
+  await show(page, 1920, { home: true });
+  const before = await box(page, '.library-shelves');
+  expect((await box(page, '.library-skipfilters')).width).toBeLessThanOrEqual(1);
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.library-skipfilters')).toBeFocused();
+  expect((await box(page, '.library-skipfilters')).width).toBeGreaterThan(80);
+  expect(await box(page, '.library-shelves')).toEqual(before);
 });
 
 test('1366px keeps the laptop layout: shelves first, filters beside the results', async ({ page }) => {

@@ -41,6 +41,14 @@ public sealed class SearchPagePhotosTests
     }
 
     [Fact]
+    public async Task OnlyPhotosMatch_WhenNoRecordDoes()
+    {
+        Assert.True((await RunAsync(new StubPhotos(Found(12, 8)), page => { }, new FixedGateway(hits: 0))).OnlyPhotosMatch);
+        Assert.False((await RunAsync(new StubPhotos(Found(12, 8)), page => { })).OnlyPhotosMatch);
+        Assert.False((await RunAsync(new StubPhotos(Found(0, 0)), page => { }, new FixedGateway(hits: 0))).OnlyPhotosMatch);
+    }
+
+    [Fact]
     public async Task AnotherTab_AndLaterPages_ShowOnlyTheCount()
     {
         foreach (var change in new Action<IndexModel>[] { page => page.Category = ["Projects"], page => page.Cursor = "next" })
@@ -219,7 +227,7 @@ public sealed class SearchPagePhotosTests
         }
     }
 
-    private sealed class FixedGateway : ISearchGateway
+    private sealed class FixedGateway(int hits = 1) : ISearchGateway
     {
         public SearchRequest? LastRequest { get; private set; }
 
@@ -231,9 +239,9 @@ public sealed class SearchPagePhotosTests
                 null, "/x", null, Array.Empty<SearchTextSegment>(), null, null, null, null, 1, 1, Array.Empty<SearchRelatedResult>(), null);
             return Task.FromResult(SearchGatewayResponse.Empty(request.Query) with
             {
-                Results = [hit],
-                TotalHits = 1,
-                FilteredHits = 1,
+                Results = hits == 0 ? [] : [hit],
+                TotalHits = hits,
+                FilteredHits = hits,
                 Facets = SearchFacets.Empty with { Categories = [new SearchFacetValue("Projects", 1)], DetailedLoaded = true }
             });
         }
