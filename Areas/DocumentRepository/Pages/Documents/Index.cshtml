@@ -4,6 +4,7 @@
 @{
     ViewData["Title"] = "Document Repository";
     ViewData["UseFullWidth"] = true;
+    ViewData["PageShell"] = "library";
     if (Model.IsPartial)
     {
         Layout = null;
@@ -48,6 +49,7 @@
                     <span class="library-hero__logo" aria-hidden="true"><i class="bi bi-journal-bookmark-fill"></i></span>
                     <span>Document Repository</span>
                 </a>
+                <p class="library-hero__title">Every letter the office keeps, <span>found in seconds.</span></p>
                 <div class="library-hero__actions">
                     @if (Model.HasAdminLinks)
                     {
@@ -82,14 +84,7 @@
                 </div>
             </div>
 
-            @if (Model.IsHome)
-            {
-                <h1 class="library-hero__title">Every letter the office keeps, <span>found in seconds.</span></h1>
-            }
-            else
-            {
-                <h1 class="visually-hidden">Document Repository</h1>
-            }
+            <h1 class="visually-hidden">Document Repository</h1>
 
             <form method="get" class="library-hero__search" role="search" data-library-search>
                 <i class="bi bi-search" aria-hidden="true"></i>
@@ -106,36 +101,21 @@
 
             @if (Model.IsHome)
             {
-                <p class="library-hero__try">
-                    <span>Try</span>
-                    @foreach (var type in Model.TypeFacets.Where(t => t.Count > 0).OrderByDescending(t => t.Count).Take(4))
-                    {
-                        <a href="@Url.Page("./Index", new { documentCategoryId = type.Value })" data-library-link>@type.Label</a>
-                    }
-                    <a href="@Url.Page("./Index", new { sort = "added" })" data-library-link>Newest uploads</a>
-                    <code title="Shortcuts work in the search box">office:<em>name</em> year:<em>2025</em> from:<em>sender</em></code>
-                </p>
-                <dl class="library-hero__stats">
-                    <div><dt>Documents</dt><dd>@summary.Documents.ToString("N0")</dd></div>
-                    <div><dt>Added this month</dt><dd>@summary.AddedThisMonth.ToString("N0")</dd></div>
-                    <div><dt>AOTS unread by you</dt><dd><a href="@Model.ScopeUrl("aots")">@summary.AotsUnread.ToString("N0")</a></dd></div>
-                    @if (Model.CanManage)
-                    {
-                        <div>
-                            <dt>Text searchable</dt>
-                            <dd>
-                                @if (Model.CanApproveDeletes && summary.TextFailed > 0)
-                                {
-                                    <a asp-page="/Admin/OCRFailures/OcrFailures" title="@summary.TextFailed not readable · @summary.TextPending waiting">@summary.TextReadyPercent%</a>
-                                }
-                                else
-                                {
-                                    <span title="@summary.TextPending waiting to be read">@summary.TextReadyPercent%</span>
-                                }
-                            </dd>
-                        </div>
-                    }
-                </dl>
+                <div class="library-hero__foot">
+                    <p class="library-hero__try">
+                        <span>Try</span>
+                        @foreach (var type in Model.TypeFacets.Where(t => t.Count > 0).OrderByDescending(t => t.Count).Take(4))
+                        {
+                            <a href="@Url.Page("./Index", new { documentCategoryId = type.Value })" data-library-link>@type.Label</a>
+                        }
+                        <a href="@Url.Page("./Index", new { sort = "added" })" data-library-link>Newest uploads</a>
+                        <code title="Shortcuts work in the search box">office:<em>name</em> year:<em>2025</em> from:<em>sender</em></code>
+                    </p>
+                    <p class="library-hero__figures">
+                        <span><strong>@summary.Documents.ToString("N0")</strong> @(summary.Documents == 1 ? "document" : "documents")</span>
+                        <a href="@Model.ScopeUrl("aots")"><strong>@summary.AotsUnread.ToString("N0")</strong> for you to read</a>
+                    </p>
+                </div>
             }
         </div>
     </header>

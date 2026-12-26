@@ -666,27 +666,15 @@ namespace ProjectManagement.Areas.DocumentRepository.Pages.Documents
         {
             var library = _access.Readable(_db.Documents.AsNoTracking(), canViewInactive: false)
                 .Where(document => !document.IsExternal);
-            var now = DateTime.UtcNow;
-            var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-
-            var byOcr = await library
-                .GroupBy(document => document.OcrStatus)
-                .Select(group => new { group.Key, Count = group.Count() })
-                .ToListAsync();
 
             Summary = new RepositorySummary
             {
-                Documents = byOcr.Sum(item => item.Count),
-                AddedThisMonth = await library.CountAsync(document => document.CreatedAtUtc >= monthStart),
-                AddedLast30Days = await library.CountAsync(document => document.CreatedAtUtc >= now.AddDays(-30)),
+                Documents = await library.CountAsync(),
                 Aots = await library.CountAsync(document => document.IsAots),
                 AotsUnread = await _aotsUnread.GetUnreadCountAsync(userId),
                 Favourites = string.IsNullOrWhiteSpace(userId)
                     ? 0
                     : await library.CountAsync(document => _db.DocRepoFavourites.Any(f => f.UserId == userId && f.DocumentId == document.Id)),
-                TextReady = byOcr.Where(item => item.Key == DocOcrStatus.Succeeded).Sum(item => item.Count),
-                TextPending = byOcr.Where(item => item.Key == DocOcrStatus.Pending).Sum(item => item.Count),
-                TextFailed = byOcr.Where(item => item.Key == DocOcrStatus.Failed).Sum(item => item.Count),
                 Inactive = CanViewInactive
                     ? await _access.Readable(_db.Documents.AsNoTracking(), canViewInactive: true)
                         .CountAsync(document => !document.IsExternal && !document.IsActive)
@@ -863,16 +851,10 @@ namespace ProjectManagement.Areas.DocumentRepository.Pages.Documents
     public sealed class RepositorySummary
     {
         public int Documents { get; init; }
-        public int AddedThisMonth { get; init; }
-        public int AddedLast30Days { get; init; }
         public int Aots { get; init; }
         public int AotsUnread { get; init; }
         public int Favourites { get; init; }
-        public int TextReady { get; init; }
-        public int TextPending { get; init; }
-        public int TextFailed { get; init; }
         public int Inactive { get; init; }
-        public int TextReadyPercent => Documents == 0 ? 0 : (int)Math.Round(100.0 * TextReady / Documents);
     }
 
     public enum DocRepoSort
