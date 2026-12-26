@@ -20,6 +20,7 @@ public static class SearchSourcePolicies
             // Search V2 source modules.
             ["Projects"] = null,
             ["Project documents"] = null,
+            ["Project remarks"] = null,
             ["Document repository"] = Policies.Documents.View,
             ["FFC"] = null,
             ["IPR"] = Policies.Ipr.View,

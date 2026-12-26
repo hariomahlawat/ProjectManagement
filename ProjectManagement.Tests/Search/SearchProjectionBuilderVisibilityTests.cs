@@ -131,6 +131,7 @@ public sealed class SearchProjectionBuilderVisibilityTests
             new[]
             {
                 new SearchEntityRef("ProjectTot", "1"),
+                new SearchEntityRef("ProjectRemarks", "1"),
                 new SearchEntityRef("IprRecord", "5"),
                 new SearchEntityRef("ProliferationGranular", proliferationId.ToString()),
                 new SearchEntityRef("Training", trainingId.ToString())
