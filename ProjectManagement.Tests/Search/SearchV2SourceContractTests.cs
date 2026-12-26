@@ -281,7 +281,7 @@ public sealed class SearchV2SourceContractTests
     public void SearchV2_RankingEvidenceAndLazyFacetHardening_IsWiredEndToEnd()
     {
         var engine = ReadRepoFile("Services", "SearchV2", "Query", "SearchEngine.cs");
-        var aliases = ReadRepoFile("Services", "SearchV2", "Query", "SearchAliasProvider.cs");
+        var aliases = ReadRepoFile("Services", "SearchV2", "Query", "SearchShortForms.cs");
         var evidence = ReadRepoFile("Services", "SearchV2", "Query", "SearchMatchEvidence.cs");
         var contracts = ReadRepoFile("Services", "SearchV2", "Models", "SearchContracts.cs");
         var page = ReadRepoFile("Areas", "Common", "Pages", "Search", "Index.cshtml.cs");
@@ -322,11 +322,11 @@ public sealed class SearchV2SourceContractTests
         Assert.DoesNotContain("'Person'", vocabularyMigration, StringComparison.Ordinal);
         Assert.DoesNotContain("NarrativeText", correction, StringComparison.Ordinal);
         Assert.DoesNotContain("StructuredText", correction, StringComparison.Ordinal);
-        Assert.Contains("@aliasWebQuery", engine, StringComparison.Ordinal);
+        Assert.Contains("@aliasTsQuery", engine, StringComparison.Ordinal);
         Assert.Contains("'alias_fts'::text AS channel", engine, StringComparison.Ordinal);
         Assert.Contains("websearch_to_tsquery('simple', @webQuery)", engine, StringComparison.Ordinal);
-        Assert.Contains("websearch_to_tsquery('simple', @aliasWebQuery)", engine, StringComparison.Ordinal);
-        Assert.Contains("AliasWebSearchQuery", aliases, StringComparison.Ordinal);
+        Assert.Contains("to_tsquery('simple', @aliasTsQuery)", engine, StringComparison.Ordinal);
+        Assert.Contains("AliasTsQuery", aliases, StringComparison.Ordinal);
         Assert.Contains("AddScoped<ISearchCorrectionService, SearchCorrectionService>()", di, StringComparison.Ordinal);
     }
 

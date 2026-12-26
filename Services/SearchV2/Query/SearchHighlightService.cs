@@ -7,8 +7,9 @@ namespace ProjectManagement.Services.SearchV2.Query;
 public interface ISearchHighlightService
 {
     /// <param name="stems">English stems, marked only with their inflections (<see cref="SearchInflections"/>).</param>
-    IReadOnlyList<SearchTextSegment> Highlight(string? text, IReadOnlyList<string> terms, IReadOnlyList<string>? stems = null);
-    string? BuildSnippet(string? structuredText, string? narrativeText, IReadOnlyList<string> terms, IReadOnlyList<string>? stems = null);
+    /// <param name="wholeWords">Other forms of the typed words ("trg" for "training"), marked only as whole words.</param>
+    IReadOnlyList<SearchTextSegment> Highlight(string? text, IReadOnlyList<string> terms, IReadOnlyList<string>? stems = null, IReadOnlyList<string>? wholeWords = null);
+    string? BuildSnippet(string? structuredText, string? narrativeText, IReadOnlyList<string> terms, IReadOnlyList<string>? stems = null, IReadOnlyList<string>? wholeWords = null);
     string PlainLegacySnippet(string? value);
 }
 
@@ -21,7 +22,7 @@ public sealed partial class SearchHighlightService : ISearchHighlightService
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
     }
 
-    public IReadOnlyList<SearchTextSegment> Highlight(string? text, IReadOnlyList<string> terms, IReadOnlyList<string>? stems = null)
+    public IReadOnlyList<SearchTextSegment> Highlight(string? text, IReadOnlyList<string> terms, IReadOnlyList<string>? stems = null, IReadOnlyList<string>? wholeWords = null)
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -41,12 +42,13 @@ public sealed partial class SearchHighlightService : ISearchHighlightService
             .Take(12)
             .Select(SearchInflections.Pattern)
             .ToArray();
-        if (effectiveTerms.Length == 0 && stemPatterns.Length == 0)
+        var wholeWordPatterns = WholeWordPatterns(wholeWords);
+        if (effectiveTerms.Length == 0 && stemPatterns.Length == 0 && wholeWordPatterns.Length == 0)
         {
             return [new SearchTextSegment(text, false)];
         }
 
-        var pattern = string.Join('|', effectiveTerms.Select(BuildHighlightPattern).Concat(stemPatterns));
+        var pattern = string.Join('|', effectiveTerms.Select(BuildHighlightPattern).Concat(stemPatterns).Concat(wholeWordPatterns));
         var matches = Regex.Matches(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         if (matches.Count == 0)
         {
@@ -79,14 +81,19 @@ public sealed partial class SearchHighlightService : ISearchHighlightService
         return segments;
     }
 
-    public string? BuildSnippet(string? structuredText, string? narrativeText, IReadOnlyList<string> terms, IReadOnlyList<string>? stems = null)
+    public string? BuildSnippet(string? structuredText, string? narrativeText, IReadOnlyList<string> terms, IReadOnlyList<string>? stems = null, IReadOnlyList<string>? wholeWords = null)
     {
         var structured = SearchTextQuality.SanitizeForDisplay(structuredText);
         var narrative = SearchTextQuality.SanitizeForDisplay(narrativeText);
         var narrativeQuality = SearchTextQuality.Score(narrativeText);
         stems ??= Array.Empty<string>();
 
-        var source = ChooseSource(structured, narrative, narrativeQuality, terms, stems);
+        // The other forms count only where the typed words are nowhere in the text.
+        var typedWordsFound = FindFirstMatch(structured ?? string.Empty, terms, stems) >= 0
+                              || FindFirstMatch(narrative ?? string.Empty, terms, stems) >= 0;
+        var otherForms = typedWordsFound ? Array.Empty<string>() : WholeWordPatterns(wholeWords);
+
+        var source = ChooseSource(structured, narrative, narrativeQuality, terms, stems, otherForms);
         if (string.IsNullOrWhiteSpace(source))
         {
             return null;
@@ -98,7 +105,7 @@ public sealed partial class SearchHighlightService : ISearchHighlightService
         // Start a few words before the match, not with it centred and not with the text's
         // opening words: phones show two lines of the excerpt, and a match further in fell
         // below them. Short text is trimmed at the front too when the match is well into it.
-        var matchIndex = FindFirstMatch(normalized, terms, stems);
+        var matchIndex = FindFirstMatch(normalized, terms, stems, otherForms);
         var lead = Math.Min(60, max / 5);
         if (normalized.Length <= max && matchIndex <= lead)
         {
@@ -135,16 +142,16 @@ public sealed partial class SearchHighlightService : ISearchHighlightService
         return SearchTextQuality.SanitizeForDisplay(stripped);
     }
 
-    private static string? ChooseSource(string? structured, string? narrative, double narrativeQuality, IReadOnlyList<string> terms, IReadOnlyList<string> stems)
+    private static string? ChooseSource(string? structured, string? narrative, double narrativeQuality, IReadOnlyList<string> terms, IReadOnlyList<string> stems, IReadOnlyList<string> otherForms)
     {
-        if (!string.IsNullOrWhiteSpace(structured) && FindFirstMatch(structured, terms, stems) >= 0)
+        if (!string.IsNullOrWhiteSpace(structured) && FindFirstMatch(structured, terms, stems, otherForms) >= 0)
         {
             return structured;
         }
 
         if (!string.IsNullOrWhiteSpace(narrative)
             && narrativeQuality >= .42d
-            && FindFirstMatch(narrative, terms, stems) >= 0)
+            && FindFirstMatch(narrative, terms, stems, otherForms) >= 0)
         {
             return narrative;
         }
@@ -165,7 +172,16 @@ public sealed partial class SearchHighlightService : ISearchHighlightService
             : escaped;
     }
 
-    private static int FindFirstMatch(string text, IReadOnlyList<string> terms, IReadOnlyList<string>? stems = null)
+    // "anti tank" also marks "anti-tank".
+    private static string[] WholeWordPatterns(IReadOnlyList<string>? words) => (words ?? Array.Empty<string>())
+        .Where(word => !string.IsNullOrWhiteSpace(word))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderByDescending(word => word.Length)
+        .Take(24)
+        .Select(word => $@"(?<![\p{{L}}\p{{N}}]){string.Join(@"[\s-]+", word.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Regex.Escape))}(?![\p{{L}}\p{{N}}])")
+        .ToArray();
+
+    private static int FindFirstMatch(string text, IReadOnlyList<string> terms, IReadOnlyList<string>? stems = null, IReadOnlyList<string>? patterns = null)
     {
         var best = -1;
         // The same patterns the highlighter uses: a term counts where it starts a word ("ir"
@@ -180,6 +196,11 @@ public sealed partial class SearchHighlightService : ISearchHighlightService
         {
             if (string.IsNullOrWhiteSpace(stem)) continue;
             var match = Regex.Match(text, SearchInflections.Pattern(stem), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (match.Success && (best < 0 || match.Index < best)) best = match.Index;
+        }
+        foreach (var pattern in patterns ?? Array.Empty<string>())
+        {
+            var match = Regex.Match(text, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             if (match.Success && (best < 0 || match.Index < best)) best = match.Index;
         }
         return best;
