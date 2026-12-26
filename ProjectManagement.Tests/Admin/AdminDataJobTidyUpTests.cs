@@ -376,6 +376,7 @@ public sealed class AdminDataJobTidyUpTests : IDisposable
         Assert.Contains("20270106080024_AddSearchV2OfficerRenameTrigger", manifest);
         Assert.Contains("20270110080028_AddSearchV2ProjectDetailTriggers", manifest);
         Assert.Contains("20270111080029_AddSearchV2ProjectIdeaTriggers", manifest);
+        Assert.Contains("20270112080030_AddSearchV2IndustryPartnerTriggers", manifest);
         // Listed, and listed once; a newer migration may follow any of them.
         Assert.Equal(manifest.Length, manifest.Distinct(StringComparer.Ordinal).Count());
     }

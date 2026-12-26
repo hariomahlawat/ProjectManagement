@@ -47,6 +47,9 @@ public sealed class UrlBuilder : IUrlBuilder
     public string ProjectIdeaDetails(int ideaId)
         => $"/ProjectIdeas/Details/{ideaId.ToString(CultureInfo.InvariantCulture)}";
 
+    public string IndustryPartnerDetails(int partnerId)
+        => $"/IndustryPartners/{partnerId.ToString(CultureInfo.InvariantCulture)}";
+
     public string ProjectOfficeVisitDetails(Guid id)
         => $"/ProjectOfficeReports/Visits/Details/{id}";
 
