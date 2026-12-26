@@ -30,13 +30,16 @@ const region = `
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 
 async function open(t, { width = 1920, url = 'https://prism.test/lib', preview = true } = {}) {
-  const dom = new JSDOM(`<div data-library data-preview-url="/preview">
+  const dom = new JSDOM(`<div data-library data-preview-url="/preview" data-favourite-url="/favourite">
     <div class="library-body"><div id="libraryResults">${region}</div><aside id="libraryPane" hidden></aside></div></div>`,
   { url, runScripts: 'outside-only' });
   t.after(() => dom.window.close());
   const { window } = dom;
   const listeners = [];
   let previewHeld = null;
+  let expired = false;
+  const toasts = [];
+  window.PrismToast = { show: options => { const shown = { ...options, open: true }; toasts.push(shown); return { dismiss: () => { shown.open = false; } }; } };
   window.matchMedia = query => {
     const min = /min-width: ([\d.]+)px/.exec(query);
     const max = /max-width: ([\d.]+)px/.exec(query);
@@ -48,6 +51,12 @@ async function open(t, { width = 1920, url = 'https://prism.test/lib', preview =
   window.fetch = async target => {
     const isPreview = String(target).includes('/preview');
     if (isPreview) await previewHeld;
+    if (expired) {
+      return {
+        ok: true, status: 200, redirected: true, url: 'https://prism.test/Identity/Account/Login?ReturnUrl=%2Fpreview',
+        text: async () => '<form id="login">Sign in</form>', json: async () => JSON.parse('<')
+      };
+    }
     return {
       ok: isPreview ? preview : true,
       status: 200,
@@ -64,6 +73,8 @@ async function open(t, { width = 1920, url = 'https://prism.test/lib', preview =
     window, $,
     body: $('.library-body'),
     pane: $('#libraryPane'),
+    toasts,
+    expireSignIn: () => { expired = true; },
     holdPreview: () => { let release; previewHeld = new Promise(resolve => { release = resolve; }); return release; },
     narrow: () => { width = 1366; listeners.forEach(listener => listener({ matches: false })); },
     click: async selector => { $(selector).click(); await settle(); },
@@ -156,4 +167,56 @@ test('narrowing the window while a document is loading cancels it', async t => {
   assert.equal(page.pane.hidden, true);
   assert.equal(page.body.classList.contains('has-pane'), false);
   assert.equal(page.window.location.search, '');
+});
+
+const asksToSignIn = (page, back) => {
+  const shown = page.toasts.filter(toast => toast.open);
+  assert.equal(shown.length, 1);
+  assert.match(shown[0].text, /sign-in has expired/);
+  const link = new URL(shown[0].action.href, 'https://prism.test');
+  assert.equal(link.pathname, '/Identity/Account/Login');
+  assert.equal(link.searchParams.get('ReturnUrl'), back);
+  assert.equal(page.$('#login'), null);
+};
+
+test('after the sign-in expires a filter keeps the list and offers to sign in', async t => {
+  const page = await open(t);
+  page.expireSignIn();
+  await page.click('.library-side a');
+  asksToSignIn(page, '/lib?officeCategoryId=1');
+  assert.ok(page.$('[data-doc-id="a"]'));
+  assert.equal(page.window.location.search, '');
+  assert.equal(page.$('#libraryResults').getAttribute('aria-busy'), 'false');
+});
+
+test('after the sign-in expires the open document stays, and signing in opens the chosen one', async t => {
+  const page = await open(t);
+  await page.click('[data-doc-id="a"] [data-library-open]');
+  page.expireSignIn();
+  await page.click('[data-doc-id="b"] [data-library-open]');
+  asksToSignIn(page, '/lib?open=b');
+  assert.ok(page.pane.querySelector('.library-preview__title'));
+  assert.equal(page.$('[data-doc-id="a"]').classList.contains('is-selected'), true);
+  assert.equal(page.$('[data-doc-id="b"]').classList.contains('is-selected'), false);
+  assert.match(page.window.location.search, /open=a/);
+
+  await page.click('[data-library-pane-close]');
+  await page.click('[data-doc-id="b"] [data-library-open]');
+  asksToSignIn(page, '/lib?open=b');
+  assert.equal(page.pane.hidden, true);
+  assert.equal(page.window.location.search, '');
+});
+
+test('after the sign-in expires a favourite goes back to what it was', async t => {
+  const page = await open(t);
+  const star = page.window.document.createElement('button');
+  star.dataset.libraryStar = '';
+  star.dataset.docId = 'a';
+  star.setAttribute('aria-pressed', 'false');
+  star.id = 'star';
+  page.$('.library-main').append(star);
+  page.expireSignIn();
+  await page.click('#star');
+  asksToSignIn(page, '/lib');
+  assert.equal(star.getAttribute('aria-pressed'), 'false');
 });

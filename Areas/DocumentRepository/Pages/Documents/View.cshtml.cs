@@ -21,6 +21,7 @@ namespace ProjectManagement.Areas.DocumentRepository.Pages.Documents
         private readonly ILogger<ViewModel> _logger;
         private readonly IDocRepoAccess _access;
         private readonly IDocRepoAuditService _audit;
+        private readonly IAotsUnreadService _aotsUnread;
 
         public ViewModel(
             ApplicationDbContext db,
@@ -28,7 +29,8 @@ namespace ProjectManagement.Areas.DocumentRepository.Pages.Documents
             IWebHostEnvironment environment,
             ILogger<ViewModel> logger,
             IDocRepoAccess access,
-            IDocRepoAuditService audit)
+            IDocRepoAuditService audit,
+            IAotsUnreadService aotsUnread)
         {
             _db = db;
             _storage = storage;
@@ -36,6 +38,7 @@ namespace ProjectManagement.Areas.DocumentRepository.Pages.Documents
             _logger = logger;
             _access = access;
             _audit = audit;
+            _aotsUnread = aotsUnread;
         }
 
         public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken cancellationToken)
@@ -80,6 +83,11 @@ namespace ProjectManagement.Areas.DocumentRepository.Pages.Documents
             if (string.IsNullOrEmpty(range) || range.StartsWith("bytes=0-", StringComparison.OrdinalIgnoreCase))
             {
                 await RecordViewAsync(doc.Id, cancellationToken);
+                // Opening the PDF itself reads an AOTS document, as the reader and the preview do.
+                if (doc.IsAots)
+                {
+                    await _aotsUnread.MarkAsReadAsync(doc.Id, User.FindFirstValue(ClaimTypes.NameIdentifier), cancellationToken);
+                }
             }
 
             // IMPORTANT: enable range processing so embedded PDF viewers can request byte ranges (206).

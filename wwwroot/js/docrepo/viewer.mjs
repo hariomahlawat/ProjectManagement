@@ -15,6 +15,18 @@ const memoryKey = (userKey, id) => `prism.docrepo.page.${userKey || "anon"}.${id
 const darkKey = "prism.docrepo.dark";
 const recentKey = "prism.docrepo.recent";
 
+// After the sign-in expires the PDF's address answers with the sign-in page, which pdf.js can only
+// call a broken PDF. Asked once, after a failure, so the message can say what is really wrong.
+async function signInExpired(url) {
+    try {
+        const response = await fetch(url, { credentials: "same-origin", headers: { Range: "bytes=0-0" } });
+        response.body?.cancel();
+        return response.redirected && /\/Identity\/Account\/Login$/i.test(new URL(response.url).pathname);
+    } catch {
+        return false;
+    }
+}
+
 let libraryPromise = null;
 
 function loadLibrary(base) {
@@ -109,6 +121,8 @@ export async function mountViewer(root, options) {
         if (status) {
             status.textContent = error?.name === "PasswordException"
                 ? "This PDF is protected by a password, so it cannot be shown here. Download it to open it."
+                : url && await signInExpired(url)
+                ? "Your sign-in has expired. Reload this page and sign in again to see this PDF."
                 : "This PDF could not be shown here. Download it or open it in a new tab.";
         }
         // The caller gets no viewer to close, so the worker and the listeners end here.

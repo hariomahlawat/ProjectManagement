@@ -24,6 +24,25 @@
     let textTimer = null;
     let selectedId = null;
 
+    // SECTION: An expired sign-in
+    // PRISM answers a request made after the sign-in expired with a redirect to the sign-in page.
+    // That page must never be drawn inside this one: what is on the screen stays, and one message
+    // offers to sign in and come back to what was asked for.
+    const signedOut = response => response.redirected && /\/Identity\/Account\/Login$/i.test(new URL(response.url).pathname);
+    let signInToast = null;
+    function askToSignIn(response, returnTo = window.location.href) {
+        const back = new URL(returnTo, window.location.origin);
+        const signIn = new URL(response.url);
+        signIn.search = "";
+        signIn.searchParams.set("ReturnUrl", back.pathname + back.search);
+        const text = "Your sign-in has expired. Sign in again to continue.";
+        signInToast?.dismiss();
+        signInToast = window.PrismToast
+            ? window.PrismToast.show({ tone: "warning", sticky: true, text, action: { label: "Sign in", href: signIn.pathname + signIn.search } })
+            : null;
+        if (!signInToast) toast(text, "warning");
+    }
+
     // SECTION: Fetch and swap the results region
     async function load(url, { push = true, focusName = null } = {}) {
         if (!results) { window.location.assign(url); return; }
@@ -45,6 +64,7 @@
                 signal: controller.signal
             });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            if (signedOut(response)) { askToSignIn(response, target); return; }
             // Shortcuts typed in the search box (type:, office:…) come back as a redirect to the
             // URL with real filters; that is the address to show.
             if (response.redirected) {
@@ -239,7 +259,7 @@
             const url = new URL(root.dataset.cardsUrl, window.location.origin);
             url.searchParams.set("ids", ids.join(","));
             const response = await fetch(url, { credentials: "same-origin" });
-            if (!response.ok) return;
+            if (!response.ok || signedOut(response)) return;
             const html = (await response.text()).trim();
             if (!html) return;
             const row = shelf.querySelector("[data-shelf-row]");
@@ -310,6 +330,7 @@
     }
 
     function hidePane(id) {
+        shownId = null;
         destroyPaneViewer();
         pane.innerHTML = "";
         setPaneShown(false, id);
@@ -347,6 +368,7 @@
     }
 
     let previewRequest = null;
+    let shownId = null; // the document the pane shows; selectedId may still be loading
     let paneViewer = null;
 
     function destroyPaneViewer() {
@@ -371,10 +393,20 @@
         try {
             const response = await fetch(url, { credentials: "same-origin", signal });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            if (signedOut(response)) {
+                if (signal.aborted || selectedId !== id) return;
+                askToSignIn(response);
+                // The document that is open, if any, stays open and selected.
+                selectedId = shownId;
+                rememberSelection(shownId);
+                markSelected();
+                return;
+            }
             const html = await response.text();
             if (signal.aborted || selectedId !== id) return;
             destroyPaneViewer();
             pane.innerHTML = html;
+            shownId = id;
             setPaneShown(true, id);
             // Keyboard browsing keeps focus on the row link so the next arrow press still moves.
             if (focusPreview) pane.querySelector(".library-preview__title")?.focus({ preventScroll: true });
@@ -605,6 +637,7 @@
         try {
             const response = await fetch(url, { credentials: "same-origin", signal: quickRequest.signal });
             if (!response.ok) return;
+            if (signedOut(response)) { askToSignIn(response); return; }
             const data = await response.json();
             if (quickInput.value.trim() !== text) return;
             renderQuick(data, text);
@@ -711,6 +744,11 @@
                 headers: { "X-CSRF-TOKEN": token }
             });
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            if (signedOut(response)) {
+                setStar(id, wasOn);
+                askToSignIn(response);
+                return;
+            }
             const data = await response.json();
             setStar(id, Boolean(data.isFavourite));
             updateFavouriteCount(Boolean(data.isFavourite) === wasOn ? 0 : (data.isFavourite ? 1 : -1));

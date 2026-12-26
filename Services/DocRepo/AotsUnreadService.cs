@@ -73,7 +73,7 @@ public sealed class AotsUnreadService : IAotsUnreadService
             return true;
         }
 
-        _db.DocRepoAotsViews.Add(new DocRepoAotsView
+        var added = _db.DocRepoAotsViews.Add(new DocRepoAotsView
         {
             DocumentId = documentId,
             UserId = userId,
@@ -88,6 +88,8 @@ public sealed class AotsUnreadService : IAotsUnreadService
         }
         catch (DbUpdateException)
         {
+            // Another request marked it first. The refused row must not go with this request's next save.
+            added.State = EntityState.Detached;
             _countByUserId.Remove(userId);
             return await _db.DocRepoAotsViews
                 .AsNoTracking()

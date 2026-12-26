@@ -195,7 +195,7 @@ public sealed class DocRepoPostgresIntegrationTests
             // Without page breaks the page is unknown rather than a guessed "page 1".
             Assert.Null(hits.Single(hit => hit.Id == onePage.Id).MatchPage);
 
-            var page = new IndexModel(db, new DocumentSearchService(), Access(), Authorization(), new AotsUnreadService(db));
+            var page = new IndexModel(db, new DocumentSearchService(), Access(), Authorization(), new AotsUnreadService(db), new RecordingDocStorage());
             ConfigurePage(page, Manager);
             var typed = System.Text.Json.JsonSerializer.Serialize(Assert.IsType<JsonResult>(await page.OnGetQuickAsync("son")).Value);
             Assert.Contains("Board proceedings", typed);
@@ -343,6 +343,35 @@ public sealed class DocRepoPostgresIntegrationTests
     private sealed class StubRunner(Func<Document, Task<OcrRunResult>> run) : IDocumentOcrRunner
     {
         public Task<OcrRunResult> RunAsync(Document document, CancellationToken ct = default) => run(document);
+    }
+
+    [PostgresMigrationFact]
+    public async Task AotsReadMark_SetByTwoRequestsAtOnce_IsKeptOnce_AndTheNextSaveStillWorks()
+    {
+        await WithDatabaseAsync(async (target, db) =>
+        {
+            var document = Seed(db, "Circular", createdDaysAgo: 1);
+            document.IsAots = true;
+            db.Users.Add(new ProjectManagement.Models.ApplicationUser { Id = ReaderId, UserName = ReaderId });
+            await db.SaveChangesAsync();
+
+            // The other request's row lands after this one has looked for it.
+            var raced = false;
+            db.SavingChanges += (_, _) =>
+            {
+                if (raced) return;
+                raced = true;
+                using var other = Open(target);
+                other.DocRepoAotsViews.Add(new DocRepoAotsView { DocumentId = document.Id, UserId = ReaderId, FirstViewedAtUtc = DateTime.UtcNow });
+                other.SaveChanges();
+            };
+
+            Assert.True(await new AotsUnreadService(db).MarkAsReadAsync(document.Id, ReaderId));
+            Assert.True(raced);
+            document.Subject = "Circular, corrected";
+            await db.SaveChangesAsync();
+            Assert.Equal(1, await db.DocRepoAotsViews.CountAsync());
+        });
     }
 
     private static async Task WithDatabaseAsync(Func<string, ApplicationDbContext, Task> test)

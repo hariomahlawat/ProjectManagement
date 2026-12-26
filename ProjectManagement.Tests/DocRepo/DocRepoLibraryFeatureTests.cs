@@ -230,7 +230,7 @@ public sealed class DocRepoLibraryFeatureTests
     [Fact]
     public void Views_DefaultToCoversWhenBrowsing_AndOldCardLinksStillWork()
     {
-        var page = new IndexModel(CreateDb(), new DocumentSearchService(), Access(), Authorization(), new AotsUnreadService(CreateDb()));
+        var page = new IndexModel(CreateDb(), new DocumentSearchService(), Access(), Authorization(), new AotsUnreadService(CreateDb()), new RecordingDocStorage());
         Assert.Equal("covers", page.ViewMode);
         page.View = "cards";
         Assert.Equal("covers", page.ViewMode);
@@ -269,7 +269,7 @@ public sealed class DocRepoLibraryFeatureTests
 
     private static IndexModel CreateIndex(ApplicationDbContext db, System.Security.Claims.ClaimsPrincipal user)
     {
-        var page = new IndexModel(db, new DocumentSearchService(), Access(), Authorization(), new AotsUnreadService(db));
+        var page = new IndexModel(db, new DocumentSearchService(), Access(), Authorization(), new AotsUnreadService(db), new RecordingDocStorage());
         ConfigurePage(page, user);
         return page;
     }

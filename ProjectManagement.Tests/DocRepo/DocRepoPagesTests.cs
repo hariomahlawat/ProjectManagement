@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ProjectManagement.Areas.DocumentRepository.Models;
 using ProjectManagement.Areas.DocumentRepository.Pages.Admin;
 using ProjectManagement.Areas.DocumentRepository.Pages.Documents;
@@ -13,6 +15,7 @@ using ProjectManagement.Data;
 using ProjectManagement.Data.DocRepo;
 using ProjectManagement.Models;
 using ProjectManagement.Services.DocRepo;
+using ProjectManagement.Tests.Fakes;
 using Xunit;
 using static ProjectManagement.Tests.DocRepo.DocRepoTestSupport;
 
@@ -176,20 +179,55 @@ public sealed class DocRepoPagesTests
         Assert.Equal(50, page.ReadPercent);
     }
 
-    [Fact]
-    public async Task Preview_OfAnAotsDocument_MarksItRead()
+    [Theory]
+    [InlineData("preview", true, 1)]
+    [InlineData("view", true, 1)]
+    [InlineData("download", true, 1)]
+    // Nothing could be read when the file is missing.
+    [InlineData("preview", false, 0)]
+    [InlineData("view", false, 0)]
+    [InlineData("download", false, 0)]
+    public async Task AnAotsDocument_IsMarkedRead_ByOpeningItsPdf(string way, bool hasFile, int marks)
     {
         await using var db = CreateDb();
         SeedLookups(db);
-        var document = SeedDocument(db, "Circular for all officers");
-        document.IsAots = true;
+        var circular = SeedDocument(db, "Circular for all officers");
+        circular.IsAots = true;
+        var letter = SeedDocument(db, "Ordinary letter");
         await db.SaveChangesAsync();
-        var page = CreateIndex(db, Reader);
+        var storage = new RecordingDocStorage();
+        if (hasFile)
+        {
+            storage.Put(circular.StoragePath, PdfBytes());
+            storage.Put(letter.StoragePath, PdfBytes());
+        }
 
-        Assert.IsType<PartialViewResult>(await page.OnGetPreviewAsync(document.Id));
+        await OpenAsync(circular.Id);
+        await OpenAsync(letter.Id);
+        await OpenAsync(circular.Id);
 
-        var view = Assert.Single(await db.DocRepoAotsViews.AsNoTracking().ToListAsync());
-        Assert.Equal((document.Id, ReaderId), (view.DocumentId, view.UserId));
+        var views = await db.DocRepoAotsViews.AsNoTracking().ToListAsync();
+        Assert.Equal(marks, views.Count);
+        Assert.All(views, view => Assert.Equal((circular.Id, ReaderId), (view.DocumentId, view.UserId)));
+
+        async Task OpenAsync(Guid id)
+        {
+            var log = NullLoggerFactory.Instance;
+            PageModel page = way switch
+            {
+                "preview" => new IndexModel(db, new DocumentSearchService(), Access(), Authorization(), new AotsUnreadService(db), storage),
+                "view" => new ViewModel(db, storage, new TestWebHostEnvironment(), log.CreateLogger<ViewModel>(), Access(), new DocRepoAuditService(db), new AotsUnreadService(db)),
+                _ => new DownloadModel(db, storage, new TestWebHostEnvironment(), log.CreateLogger<DownloadModel>(), Access(), new DocRepoAuditService(db), new AotsUnreadService(db))
+            };
+            ConfigurePage(page, Reader);
+            _ = page switch
+            {
+                IndexModel index => await index.OnGetPreviewAsync(id),
+                ViewModel view => await view.OnGetAsync(id, CancellationToken.None),
+                DownloadModel download => await download.OnGetAsync(id, CancellationToken.None),
+                _ => throw new InvalidOperationException()
+            };
+        }
     }
 
     [Theory]
@@ -221,7 +259,7 @@ public sealed class DocRepoPagesTests
 
     private static IndexModel CreateIndex(ApplicationDbContext db, System.Security.Claims.ClaimsPrincipal user)
     {
-        var page = new IndexModel(db, new DocumentSearchService(), Access(), Authorization(), new AotsUnreadService(db));
+        var page = new IndexModel(db, new DocumentSearchService(), Access(), Authorization(), new AotsUnreadService(db), new RecordingDocStorage());
         ConfigurePage(page, user);
         return page;
     }

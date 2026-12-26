@@ -87,7 +87,7 @@ public sealed class DocRepoAccessAndAuditTests
         var storage = new RecordingDocStorage();
         storage.Put(document.StoragePath, PdfBytes());
 
-        var page = new ViewModel(db, storage, new TestWebHostEnvironment(), NullLogger<ViewModel>.Instance, Access(), new DocRepoAuditService(db));
+        var page = new ViewModel(db, storage, new TestWebHostEnvironment(), NullLogger<ViewModel>.Instance, Access(), new DocRepoAuditService(db), new AotsUnreadService(db));
         ConfigurePage(page, Reader);
 
         var result = await page.OnGetAsync(document.Id, CancellationToken.None);
@@ -108,9 +108,9 @@ public sealed class DocRepoAccessAndAuditTests
         var storage = new RecordingDocStorage();
         storage.Put(inactive.StoragePath, PdfBytes());
 
-        var asReader = new ViewModel(db, storage, new TestWebHostEnvironment(), NullLogger<ViewModel>.Instance, Access(), new DocRepoAuditService(db));
+        var asReader = new ViewModel(db, storage, new TestWebHostEnvironment(), NullLogger<ViewModel>.Instance, Access(), new DocRepoAuditService(db), new AotsUnreadService(db));
         ConfigurePage(asReader, Reader);
-        var asManager = new ViewModel(db, storage, new TestWebHostEnvironment(), NullLogger<ViewModel>.Instance, Access(), new DocRepoAuditService(db));
+        var asManager = new ViewModel(db, storage, new TestWebHostEnvironment(), NullLogger<ViewModel>.Instance, Access(), new DocRepoAuditService(db), new AotsUnreadService(db));
         ConfigurePage(asManager, Manager);
 
         Assert.IsType<NotFoundResult>(await asReader.OnGetAsync(inactive.Id, CancellationToken.None));
@@ -162,14 +162,14 @@ public sealed class DocRepoAccessAndAuditTests
 
     private static DownloadModel CreateDownload(ProjectManagement.Data.ApplicationDbContext db, RecordingDocStorage storage, System.Security.Claims.ClaimsPrincipal user)
     {
-        var page = new DownloadModel(db, storage, new TestWebHostEnvironment(), NullLogger<DownloadModel>.Instance, Access(), new DocRepoAuditService(db));
+        var page = new DownloadModel(db, storage, new TestWebHostEnvironment(), NullLogger<DownloadModel>.Instance, Access(), new DocRepoAuditService(db), new AotsUnreadService(db));
         ConfigurePage(page, user);
         return page;
     }
 
     private static IndexModel CreateIndex(ProjectManagement.Data.ApplicationDbContext db, System.Security.Claims.ClaimsPrincipal user)
     {
-        var page = new IndexModel(db, new DocumentSearchService(), Access(), Authorization(), new AotsUnreadService(db));
+        var page = new IndexModel(db, new DocumentSearchService(), Access(), Authorization(), new AotsUnreadService(db), new RecordingDocStorage());
         ConfigurePage(page, user);
         return page;
     }

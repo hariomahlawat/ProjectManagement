@@ -31,19 +31,22 @@ namespace ProjectManagement.Areas.DocumentRepository.Pages.Documents
         private readonly IDocRepoAccess _access;
         private readonly IAuthorizationService _authorization;
         private readonly IAotsUnreadService _aotsUnread;
+        private readonly IDocStorage _storage;
 
         public IndexModel(
             ApplicationDbContext db,
             IDocumentSearchService searchService,
             IDocRepoAccess access,
             IAuthorizationService authorization,
-            IAotsUnreadService aotsUnread)
+            IAotsUnreadService aotsUnread,
+            IDocStorage storage)
         {
             _db = db;
             _searchService = searchService;
             _access = access;
             _authorization = authorization;
             _aotsUnread = aotsUnread;
+            _storage = storage;
         }
 
         // Years outside this range are ignored rather than failing the page.
@@ -425,8 +428,11 @@ namespace ProjectManagement.Areas.DocumentRepository.Pages.Documents
                 return NotFound();
             }
 
-            // Previewing an AOTS document is reading it, as opening it in the reader is.
-            if (document.IsAots)
+            // Previewing an AOTS document is reading it, as opening it in the reader is; but only when
+            // there is a file to show.
+            if (document.IsAots && await _storage.ExistsAsync(
+                    await _db.Documents.Where(d => d.Id == id).Select(d => d.StoragePath).FirstAsync(HttpContext.RequestAborted),
+                    HttpContext.RequestAborted))
             {
                 await _aotsUnread.MarkAsReadAsync(document.Id, User.FindFirstValue(ClaimTypes.NameIdentifier));
             }

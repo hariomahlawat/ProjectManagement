@@ -20,6 +20,7 @@ namespace ProjectManagement.Areas.DocumentRepository.Pages.Documents
         private readonly ILogger<DownloadModel> _logger;
         private readonly IDocRepoAccess _access;
         private readonly IDocRepoAuditService _audit;
+        private readonly IAotsUnreadService _aotsUnread;
 
         public DownloadModel(
             ApplicationDbContext db,
@@ -27,7 +28,8 @@ namespace ProjectManagement.Areas.DocumentRepository.Pages.Documents
             IWebHostEnvironment environment,
             ILogger<DownloadModel> logger,
             IDocRepoAccess access,
-            IDocRepoAuditService audit)
+            IDocRepoAuditService audit,
+            IAotsUnreadService aotsUnread)
         {
             _db = db;
             _storage = storage;
@@ -35,6 +37,7 @@ namespace ProjectManagement.Areas.DocumentRepository.Pages.Documents
             _logger = logger;
             _access = access;
             _audit = audit;
+            _aotsUnread = aotsUnread;
         }
 
         public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken cancellationToken)
@@ -77,6 +80,12 @@ namespace ProjectManagement.Areas.DocumentRepository.Pages.Documents
                 !await _audit.WriteAccessOnceAsync(doc.Id, userId, DocRepoAuditEventTypes.Downloaded, DocRepoAuditEventTypes.AccessWindow, cancellationToken))
             {
                 _logger.LogWarning("Unable to record document download for DocumentId={DocumentId}", doc.Id);
+            }
+
+            // Whoever downloads an AOTS document has it to read, so it leaves their unread list.
+            if (doc.IsAots)
+            {
+                await _aotsUnread.MarkAsReadAsync(doc.Id, userId, cancellationToken);
             }
 
             Response.Headers[Microsoft.Net.Http.Headers.HeaderNames.CacheControl] = "private, no-store";
