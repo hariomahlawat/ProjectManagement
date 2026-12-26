@@ -98,6 +98,9 @@ public sealed class IndexModel : PageModel
 
     public bool HasMorePhotos { get; private set; }
 
+    /// <summary>All would show a row of photos, but they could not be searched: the page says so.</summary>
+    public bool PhotosFailed { get; private set; }
+
     public bool IsPhotosTab => string.Equals(
         Category?.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)),
         PhotosCategory,
@@ -135,10 +138,11 @@ public sealed class IndexModel : PageModel
             // Never left running once the request ends and its context is disposed.
             await ((Task)photoSearch).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
-        ShowPhotos(await photoSearch);
+        ShowPhotos(await photoSearch, asked: words is not null);
         ShowLatency = ShowEngineDiagnostics
             || (await _authorization.AuthorizeAsync(User, AdminPolicies.SecurityView)).Succeeded;
         SelectedProjectNames = await LoadSelectedProjectNamesAsync(cancellationToken);
+        Search = Search with { Facets = WithAppliedFilters(Search.Facets) };
         ProjectCovers = await LoadProjectCoversAsync(cancellationToken);
     }
 
@@ -150,11 +154,12 @@ public sealed class IndexModel : PageModel
         DateFrom,
         DateTo);
 
-    private void ShowPhotos(SearchPhotoResult? found)
+    private void ShowPhotos(SearchPhotoResult? found, bool asked)
     {
         PhotoTotal = found?.Total;
         var isFirstPageOfAll = string.IsNullOrWhiteSpace(Cursor)
             && !(Category?.Any(value => !string.IsNullOrWhiteSpace(value)) ?? false);
+        PhotosFailed = asked && found is null && isFirstPageOfAll;
         if (found is not null && (IsPhotosTab || isFirstPageOfAll))
         {
             Photos = found.Photos.Select(photo => SearchPhotoTile.From(photo, Url)).ToArray();
@@ -178,6 +183,40 @@ public sealed class IndexModel : PageModel
                 DetailedLoaded = true
             }
         };
+    }
+
+    /// <summary>
+    /// The filter panel's values, with every applied one among them. An applied filter that no
+    /// longer matches anything has no count of its own; left out, it had no tick box, so the
+    /// next Apply silently removed it. They come first, at 0, where the reader can untick them.
+    /// </summary>
+    private SearchFacets WithAppliedFilters(SearchFacets facets)
+    {
+        if (!facets.DetailedLoaded) return facets;
+
+        return facets with
+        {
+            Sources = With(facets.Sources, Source),
+            Projects = With(
+                facets.Projects,
+                Project?.Where(id => id > 0).Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                value => SelectedProjectNames.TryGetValue(int.Parse(value, System.Globalization.CultureInfo.InvariantCulture), out var name) ? name : $"Project {value}"),
+            Statuses = With(facets.Statuses, Status),
+            FileTypes = With(facets.FileTypes, FileType),
+            Stages = With(facets.Stages, Stage)
+        };
+
+        static IReadOnlyList<SearchFacetValue> With(
+            IReadOnlyList<SearchFacetValue> found, IEnumerable<string>? applied, Func<string, string>? label = null)
+        {
+            var missing = (applied ?? Array.Empty<string>())
+                .Where(value => !string.IsNullOrWhiteSpace(value))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(value => !found.Any(facet => string.Equals(facet.Value, value, StringComparison.OrdinalIgnoreCase)))
+                .Select(value => new SearchFacetValue(value, 0, label?.Invoke(value)))
+                .ToArray();
+            return missing.Length == 0 ? found : missing.Concat(found).ToArray();
+        }
     }
 
     /// <summary>Filters a photo has no value for (source, status, file type, stage): none can match.</summary>
@@ -229,6 +268,8 @@ public sealed class IndexModel : PageModel
             return new JsonResult(new { ok = false, detailedLoaded = false });
         }
 
+        SelectedProjectNames = await LoadSelectedProjectNamesAsync(cancellationToken);
+        var filters = WithAppliedFilters(response.Facets);
         static object Values(IReadOnlyList<SearchFacetValue> facets) => facets.Select(facet => new
         {
             facet.Value,
@@ -240,11 +281,11 @@ public sealed class IndexModel : PageModel
         {
             ok = true,
             detailedLoaded = true,
-            sources = Values(response.Facets.Sources),
-            projects = Values(response.Facets.Projects),
-            statuses = Values(response.Facets.Statuses),
-            fileTypes = Values(response.Facets.FileTypes),
-            stages = Values(response.Facets.Stages)
+            sources = Values(filters.Sources),
+            projects = Values(filters.Projects),
+            statuses = Values(filters.Statuses),
+            fileTypes = Values(filters.FileTypes),
+            stages = Values(filters.Stages)
         });
     }
 

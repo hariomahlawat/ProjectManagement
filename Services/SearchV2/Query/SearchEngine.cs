@@ -739,14 +739,16 @@ public sealed class SearchEngine : ISearchV2Engine
         return count <= 0 ? null : new SearchRelatedResult(source, source, count);
     }
 
-    internal static bool ShouldOfferCorrection(NormalizedSearchQuery query, IReadOnlyList<SearchResultChannels> rows)
+    internal static bool ShouldOfferCorrection(NormalizedSearchQuery query, IReadOnlyList<SearchResultChannels> rows, long totalHits = long.MaxValue)
     {
         var tokenCount = query.Exact.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
         if (tokenCount == 0 || tokenCount > 6 || query.Exact.Length is < 3 or > 96) return false;
 
         // Offer "did you mean" whenever nothing on the first page matched lexically: either
-        // no results, or only trigram look-alikes (however many there are).
-        return rows.All(row => !HasStrongLexicalChannel(row.Channels));
+        // no results, or only trigram look-alikes (however many there are). Also when a record or
+        // two matched: a scanned document can hold the same mistake ("simulater"). The correction
+        // itself leaves every word alone that enough records use.
+        return totalHits < SearchCorrectionService.RecordsThatShowAWordIsRight || rows.All(row => !HasStrongLexicalChannel(row.Channels));
     }
 
     private static bool ShouldOfferCorrectionOnPage(NormalizedSearchQuery query, IReadOnlyList<SearchRow> rows, long totalHits) =>
@@ -758,7 +760,7 @@ public sealed class SearchEngine : ISearchV2Engine
     /// empty, and All offers a correction if one is needed.
     /// </summary>
     internal static bool ShouldOfferCorrectionOnPage(NormalizedSearchQuery query, IReadOnlyList<SearchResultChannels> rows, long totalHits) =>
-        !(rows.Count == 0 && totalHits > 0) && ShouldOfferCorrection(query, rows);
+        !(rows.Count == 0 && totalHits > 0) && ShouldOfferCorrection(query, rows, totalHits);
 
     private static bool HasStrongLexicalChannel(string channels) =>
         channels.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)

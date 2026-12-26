@@ -123,7 +123,88 @@ function setRange(range, first, last) {
     ` ${range.dataset.noun || 'results'}`);
 }
 
+// Adds the next page's results to the list. Throws when it cannot, leaving the list as it was.
+async function appendNextPage(root, results, url) {
+  const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+  const hits = Array.from(page.querySelectorAll('[data-search-results] [data-search-hit]'));
+  if (hits.length === 0) throw new Error('No further results in the response.');
+
+  // If the index changed (StaleCursor), the server restarts from the first result: never
+  // append results the reader has already seen.
+  const rankOf = (anchor) => Number(anchor?.dataset.searchRank || 0);
+  const shownRanks = Array.from(results.querySelectorAll('a[data-search-result]'), rankOf);
+  const firstNew = rankOf(hits[0].querySelector('a[data-search-result]'));
+  if (page.querySelector('[data-search-stale-cursor]') || firstNew <= Math.max(0, ...shownRanks)) {
+    throw new Error('Results restarted from the beginning.');
+  }
+
+  const imported = hits.map((hit) => document.importNode(hit, true));
+  results.append(...imported);
+
+  const nextLink = page.querySelector('[data-search-pagination] a[data-search-load-more]');
+  const link = root.querySelector('a[data-search-load-more]');
+  if (nextLink && link) link.href = nextLink.getAttribute('href') || link.href;
+  else root.querySelector('[data-search-pagination]')?.remove();
+
+  const ranks = Array.from(results.querySelectorAll('a[data-search-result]'), rankOf).filter((rank) => rank > 0);
+  if (ranks.length > 0) setRange(root.querySelector('[data-search-range]'), Math.min(...ranks), Math.max(...ranks));
+  return imported;
+}
+
+// Back from a result: the pages added with Show more are loaded again and the reader returns
+// to the same place. Only the number of pages and the position are kept, in this history entry.
+const RESTORE_PAGES = 10;
+
+function rememberPlace(change) {
+  try {
+    const place = { ...window.history.state?.prismSearch, ...change };
+    window.history.replaceState({ ...window.history.state, prismSearch: place }, '');
+  } catch {
+    // The place is a convenience; without it Back shows the first results.
+  }
+}
+
+async function restorePlace(root) {
+  const place = window.history.state?.prismSearch;
+  const results = root.querySelector('[data-search-results]');
+  if (!(place?.pages > 0) || !(results instanceof HTMLElement)) return;
+
+  // The reader may already be moving about; then the list grows but does not jump.
+  let moved = false;
+  const onMove = () => { moved = true; };
+  const moves = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+  moves.forEach((type) => window.addEventListener(type, onMove, { passive: true }));
+  const more = root.querySelector('a[data-search-load-more]');
+  more?.setAttribute('aria-disabled', 'true');
+  results.setAttribute('aria-busy', 'true');
+  let pages = 0;
+  try {
+    while (pages < Math.min(place.pages, RESTORE_PAGES)) {
+      const link = root.querySelector('a[data-search-load-more]');
+      const url = link ? sameOriginUrl(link.href) : null;
+      if (!url) break;
+      await appendNextPage(root, results, url);
+      pages += 1;
+    }
+  } catch (error) {
+    console.warn('[PRISM] Could not load all the earlier results again.', error);
+  } finally {
+    results.removeAttribute('aria-busy');
+    more?.removeAttribute('aria-disabled');
+    moves.forEach((type) => window.removeEventListener(type, onMove));
+  }
+  rememberPlace({ pages });
+  if (!moved && Number.isFinite(place.y)) window.scrollTo({ top: place.y, behavior: 'instant' });
+}
+
 function initLoadMore(root) {
+  window.addEventListener('pagehide', () => {
+    if (window.history.state?.prismSearch) rememberPlace({ y: window.scrollY });
+  });
+  void restorePlace(root);
+
   root.addEventListener('click', async (event) => {
     const link = event.target instanceof Element ? event.target.closest('a[data-search-load-more]') : null;
     if (!(link instanceof HTMLAnchorElement) || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
@@ -146,41 +227,15 @@ function initLoadMore(root) {
     results.setAttribute('aria-busy', 'true');
 
     try {
-      const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-      const hits = Array.from(page.querySelectorAll('[data-search-results] [data-search-hit]'));
-      if (hits.length === 0) throw new Error('No further results in the response.');
-
-      // If the index changed (StaleCursor), the server restarts from the first result; open
-      // that page, which says so, rather than appending results the reader has already seen.
-      const shownRanks = Array.from(results.querySelectorAll('a[data-search-result]'), (anchor) => Number(anchor.dataset.searchRank || 0));
-      const firstNew = Number(hits[0].querySelector('a[data-search-result]')?.dataset.searchRank || 0);
-      if (page.querySelector('[data-search-stale-cursor]') || firstNew <= Math.max(0, ...shownRanks)) {
-        throw new Error('Results restarted from the beginning.');
-      }
-
-      const imported = hits.map((hit) => document.importNode(hit, true));
-      results.append(...imported);
-
-      const nav = root.querySelector('[data-search-pagination]');
-      const nextLink = page.querySelector('[data-search-pagination] a[data-search-load-more]');
-      if (nextLink instanceof HTMLAnchorElement && nav instanceof HTMLElement) {
-        link.href = nextLink.getAttribute('href') || link.href;
-        restoreLabel();
-        link.removeAttribute('aria-disabled');
-      } else {
-        nav?.remove();
-      }
-
-      const ranks = Array.from(results.querySelectorAll('a[data-search-result]'))
-        .map((anchor) => Number(anchor.dataset.searchRank || 0))
-        .filter((rank) => rank > 0);
-      if (ranks.length > 0) setRange(root.querySelector('[data-search-range]'), Math.min(...ranks), Math.max(...ranks));
+      const imported = await appendNextPage(root, results, url);
+      restoreLabel();
+      link.removeAttribute('aria-disabled');
+      rememberPlace({ pages: (window.history.state?.prismSearch?.pages || 0) + 1 });
 
       // Move focus to the first new result so keyboard users continue where the list grew.
       imported[0]?.querySelector('a[data-search-result]')?.focus();
     } catch (error) {
+      // When the list restarted, that page says so.
       console.warn('[PRISM] Could not load more results in place; opening the next page.', error);
       window.location.assign(url);
     } finally {

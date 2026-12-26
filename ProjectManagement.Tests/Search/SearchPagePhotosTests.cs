@@ -96,10 +96,28 @@ public sealed class SearchPagePhotosTests
         Assert.Empty(all.Photos);
         Assert.Single(all.Search.Results);
         Assert.False(all.Search.IsUnavailable);
+        Assert.True(all.PhotosFailed);
 
         // On their own tab the reader is told, not shown "No photos".
         var tab = await RunAsync(new StubPhotos(null), page => page.Category = ["Photos"]);
         Assert.True(tab.Search.IsUnavailable);
+    }
+
+    // Without a tick box the next Apply dropped the filter without a word.
+    [Fact]
+    public async Task AppliedFiltersThatMatchNothing_StayInTheFilterPanel()
+    {
+        var page = await RunAsync(new StubPhotos(null), page =>
+        {
+            page.Source = ["IPR"];
+            page.Project = [7, 9];
+            page.Status = [" ", "Active"];
+        });
+
+        Assert.Equal(("IPR", 0L), (page.Search.Facets.Sources[0].Value, page.Search.Facets.Sources[0].Count));
+        Assert.Equal(["Project 7", "Project 9"], page.Search.Facets.Projects.Select(facet => facet.Label));
+        Assert.Equal(["Active"], page.Search.Facets.Statuses.Select(facet => facet.Value));
+        Assert.Empty(page.Search.Facets.Stages);
     }
 
     private static SearchPhotoResult Found(int total, int count, bool hasMore = false) => new(
@@ -155,7 +173,7 @@ public sealed class SearchPagePhotosTests
                 Results = [hit],
                 TotalHits = 1,
                 FilteredHits = 1,
-                Facets = SearchFacets.Empty with { Categories = [new SearchFacetValue("Projects", 1)] }
+                Facets = SearchFacets.Empty with { Categories = [new SearchFacetValue("Projects", 1)], DetailedLoaded = true }
             });
         }
 

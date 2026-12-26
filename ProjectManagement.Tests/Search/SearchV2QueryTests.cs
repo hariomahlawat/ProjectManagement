@@ -553,6 +553,11 @@ public sealed class SearchV2QueryTests
 
         Assert.False(SearchEngine.ShouldOfferCorrectionOnPage(query, Array.Empty<SearchResultChannels>(), totalHits: 12));
         Assert.True(SearchEngine.ShouldOfferCorrectionOnPage(query, Array.Empty<SearchResultChannels>(), totalHits: 0));
+
+        // One scanned document with the same mistake must not hide the suggestion.
+        var matched = new[] { new SearchResultChannels("body_fts") };
+        Assert.True(SearchEngine.ShouldOfferCorrectionOnPage(query, matched, totalHits: 1));
+        Assert.False(SearchEngine.ShouldOfferCorrectionOnPage(query, matched, totalHits: 3));
     }
 
     [Fact]
