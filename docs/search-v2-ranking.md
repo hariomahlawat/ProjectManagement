@@ -106,7 +106,7 @@ order (projects, closeness, most recently updated), so a common prefix no longer
 thousands of rows per keystroke and the six suggestions shown are the same. It never calls
 spelling correction, and repeated identical titles are shown once.
 
-Suggestions know the short forms too (`SearchAliasQueryExpander.SuggestionTsQuery`):
+Suggestions know the short forms too (`SearchAliasQueryExpander.Suggest`):
 "artillery" also suggests "Fd Arty …", after the titles that hold the typed word. The last word
 may be unfinished, so from four letters it also stands for the terms it begins ("artil").
 

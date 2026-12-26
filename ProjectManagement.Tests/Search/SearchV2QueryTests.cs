@@ -151,9 +151,11 @@ public sealed class SearchV2QueryTests
     [InlineData("training simu", "'sml'")]
     [InlineData("training simu", "'trg'")]
     [InlineData("anti tank guided missile", "'atgm'")]
+    [InlineData("anti tank gui", "'atgm'")]
+    [InlineData("training augmented real", "'ar'")]
     public void Suggestions_IncludeTheOtherForm_AlsoOfAnUnfinishedLastWord(string typed, string form)
     {
-        Assert.Contains(form, SearchAliasQueryExpander.SuggestionTsQuery(typed, SearchShortForms.Rules), StringComparison.Ordinal);
+        Assert.Contains(form, SearchAliasQueryExpander.Suggest(typed, SearchShortForms.Rules).AliasTsQuery, StringComparison.Ordinal);
     }
 
     // Three letters begin too many terms ("com": combat, commander, communication).
@@ -163,7 +165,7 @@ public sealed class SearchV2QueryTests
     [InlineData("")]
     public void Suggestions_WithNoOtherForm_AddNothing(string typed)
     {
-        Assert.Empty(SearchAliasQueryExpander.SuggestionTsQuery(typed, SearchShortForms.Rules));
+        Assert.Empty(SearchAliasQueryExpander.Suggest(typed, SearchShortForms.Rules).AliasTsQuery);
     }
 
     // The approved list in one place: a form listed twice would silently mix two meanings.

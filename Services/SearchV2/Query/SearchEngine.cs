@@ -380,7 +380,7 @@ public sealed class SearchEngine : ISearchV2Engine
             return Array.Empty<SearchSuggestion>();
         }
 
-        var aliasTsQuery = SearchAliasQueryExpander.SuggestionTsQuery(normalized.Exact, await _aliases.GetActiveAsync(cancellationToken));
+        var otherForms = SearchAliasQueryExpander.Suggest(normalized.Exact, await _aliases.GetActiveAsync(cancellationToken));
         var access = await _accessFactory.CreateAsync(user, cancellationToken);
         var take = Math.Clamp(limit ?? _options.SuggestionLimit, 3, 20);
         try
@@ -388,7 +388,7 @@ public sealed class SearchEngine : ISearchV2Engine
             // Autocomplete runs on every keystroke, so it never invokes spelling correction:
             // a bounded trigram title branch inside the single indexed query covers typos.
             await _db.Database.OpenConnectionAsync(cancellationToken);
-            return await ReadSuggestionsAsync(_db.Database.GetDbConnection(), normalized, aliasTsQuery, access, take, cancellationToken);
+            return await ReadSuggestionsAsync(_db.Database.GetDbConnection(), normalized, otherForms, access, take, cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -432,7 +432,7 @@ public sealed class SearchEngine : ISearchV2Engine
     private async Task<IReadOnlyList<SearchSuggestion>> ReadSuggestionsAsync(
         DbConnection connection,
         NormalizedSearchQuery normalized,
-        string aliasTsQuery,
+        SearchSuggestionQuery otherForms,
         SearchAccessContext access,
         int take,
         CancellationToken cancellationToken)
@@ -479,6 +479,7 @@ public sealed class SearchEngine : ISearchV2Engine
               AND {scopeWhere}
               AND e."SearchVectorSimple" @@ to_tsquery('simple', @aliasTsQuery)
               AND to_tsvector('simple', e."Title") @@ to_tsquery('simple', @aliasTsQuery)
+              AND (@otherMeaningTsQuery = '' OR NOT e."SearchVectorEnglish" @@ to_tsquery('english', @otherMeaningTsQuery))
             """,
             $"""
             SELECT {SuggestionColumns},
@@ -596,7 +597,8 @@ public sealed class SearchEngine : ISearchV2Engine
         Add(command, "identifierKey", terms.IdentifierKey);
         Add(command, "identifierKeyPrefixLike", terms.IdentifierKeyPrefixLike);
         // Kept at or above pg_trgm's default 0.3 so the GIN-backed % operator needs no SET LOCAL.
-        Add(command, "aliasTsQuery", aliasTsQuery);
+        Add(command, "aliasTsQuery", otherForms.AliasTsQuery);
+        Add(command, "otherMeaningTsQuery", otherForms.OtherMeaningTsQuery);
         Add(command, "suggestionFuzzyThreshold", Math.Max(_options.FuzzyThreshold, 0.42));
         Add(command, "branchLimit", SuggestionCandidatesPerBranch);
         Add(command, "take", take);

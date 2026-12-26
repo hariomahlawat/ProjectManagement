@@ -1107,6 +1107,19 @@ public sealed class SearchV2PostgresIntegrationTests : IClassFixture<SearchV2Pos
         Assert.Equal(new[] { "9891", "9892", "9893" }, await Keys(fullWords));
     }
 
+    [SearchV2PostgresFact]
+    public async Task Suggestions_LeaveOutAShortFormTheRecordUsesInItsOtherMeaning()
+    {
+        await using var host = _database.CreateHost();
+        await host.ActivateAsync(
+            host.Entry("Project", "9905", "Projects", "Projects", "AR Rifle Trainer", null),
+            host.Entry("DocRepoDocument", "9906", "Document repository", "Documents", "Leave policy AR 14", null)
+                with { NarrativeText = "Issued under the Army Rules." });
+
+        Assert.Equal("AR Rifle Trainer", Assert.Single(await host.SuggestAsync("augmented reality")).Title);
+        Assert.Equal("AR Rifle Trainer", Assert.Single(await host.SuggestAsync("augmented real")).Title);
+    }
+
     // The drop-down knows the short forms too, while the last word is still being typed. Titles
     // with the typed word come first.
     [SearchV2PostgresTheory]

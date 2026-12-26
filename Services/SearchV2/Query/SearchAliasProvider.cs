@@ -137,36 +137,52 @@ public static class SearchAliasQueryExpander
     /// letters it stands for the terms it begins ("artil" also finds "Arty"). Empty when no
     /// word has another form.
     /// </summary>
-    public static string SuggestionTsQuery(string typed, IReadOnlyList<SearchAliasRule> rules)
+    public static SearchSuggestionQuery Suggest(string typed, IReadOnlyList<SearchAliasRule> rules)
     {
         var tokens = NormalizeAlias(typed).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (tokens.Length == 0) return string.Empty;
+        if (tokens.Length == 0) return SearchSuggestionQuery.None;
 
         var (catalogue, longest) = Catalogue(rules);
         var segments = Split(tokens, catalogue, longest, wholeAllowed: true);
         var lastWord = tokens[^1];
-        var begun = lastWord.Length < MinimumUnfinishedWordCharacters
-            ? Array.Empty<SearchAliasRule>()
-            : catalogue
-                .Where(item => item.Key.Length > lastWord.Length
-                               && !item.Key.Contains(' ')
-                               && item.Key.StartsWith(lastWord, StringComparison.OrdinalIgnoreCase))
-                .SelectMany(item => item.Value)
-                .ToArray();
-        if (begun.Length == 0 && segments.All(segment => segment.Rules.Length == 0)) return string.Empty;
+        var begun = lastWord.Length < MinimumUnfinishedWordCharacters ? [] : Begun(lastWord, phrases: false);
+        // A phrase being typed: "augmented real" is on its way to "augmented reality".
+        var begunPhrases = Enumerable.Range(0, tokens.Length - 1)
+            .Select(at => (At: at, Rules: Begun(string.Join(' ', tokens[at..]), phrases: true)))
+            .Where(item => item.Rules.Length > 0)
+            .ToArray();
+        if (begun.Length == 0 && begunPhrases.Length == 0 && segments.All(segment => segment.Rules.Length == 0))
+        {
+            return SearchSuggestionQuery.None;
+        }
 
         // The other forms of the finished words, then the last word: finished, begun or as typed.
         var last = segments[^1];
         var before = TsQuery(segments.Take(segments.Count - 1), catalogue, longest);
-        var innerBefore = last.Words.Length == 1
-            ? string.Empty
-            : TsQuery(Split(last.Words[..^1], catalogue, longest, wholeAllowed: true), catalogue, longest);
-        var unfinished = new[] { SearchQueryNormalizer.BuildPrefixTsQuery(lastWord) }
-            .Concat(begun.Select(rule => TsQuery([new Segment([lastWord], [rule])], catalogue, longest)))
+        var innerBefore = last.Words.Length == 1 ? string.Empty : Forms(last.Words[..^1]);
+        var unfinished = begun
+            .Select(RuleQuery)
+            .Prepend(SearchQueryNormalizer.BuildPrefixTsQuery(lastWord))
             .Where(option => option.Length > 0)
             .Distinct(StringComparer.Ordinal);
-        var asTyped = And(innerBefore, $"({string.Join(" | ", unfinished)})");
-        return And(before, $"({TsQuery([last], catalogue, longest)} | ({asTyped}))");
+        var options = begunPhrases
+            .Select(item => And(Forms(tokens[..item.At]), $"({string.Join(" | ", item.Rules.Select(RuleQuery).Distinct(StringComparer.Ordinal))})"))
+            .Prepend(And(before, $"({TsQuery([last], catalogue, longest)} | ({And(innerBefore, $"({string.Join(" | ", unfinished)})")}))"));
+        return new SearchSuggestionQuery(
+            string.Join(" | ", options.Select(option => $"({option})")),
+            OtherMeaning(
+                segments.Append(new Segment([lastWord], begun.Concat(begunPhrases.SelectMany(item => item.Rules)).ToArray())),
+                catalogue,
+                longest));
+
+        SearchAliasRule[] Begun(string text, bool phrases) => catalogue
+            .Where(item => item.Key.Length > text.Length
+                           && item.Key.Contains(' ') == phrases
+                           && item.Key.StartsWith(text, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(item => item.Value)
+            .ToArray();
+
+        string Forms(string[] words) => TsQuery(Split(words, catalogue, longest, wholeAllowed: true), catalogue, longest);
 
         static string And(string left, string right) => left.Length == 0 ? right : $"{left} & {right}";
     }
@@ -250,6 +266,14 @@ public static class SearchAliasQueryExpander
             : segment.Rules.Concat(Inner(segment, catalogue, longest).SelectMany(Rules));
     }
 
+    private static string RuleQuery(SearchAliasRule rule)
+    {
+        var wanted = Phrase(CleanExpansion(rule.Expansion));
+        if (wanted.Length == 0) return string.Empty;
+        var unless = rule.Unless.Select(Phrase).Where(phrase => phrase.Length > 0).Select(phrase => $" & !{phrase}").ToArray();
+        return unless.Length == 0 ? wanted : $"({wanted}{string.Concat(unless)})";
+    }
+
     /// <summary>The words of a term next to each other, as a tsquery.</summary>
     internal static string Phrase(string text)
     {
@@ -270,20 +294,12 @@ public static class SearchAliasQueryExpander
                 ? SearchQueryNormalizer.TsOperand(segment.Words[0])
                 : Wrap(TsQuery(Inner(segment, catalogue, longest), catalogue, longest));
             var options = segment.Rules
-                .Select(RenderRule)
+                .Select(RuleQuery)
                 .Prepend(literal)
                 .Where(option => option.Length > 0)
                 .Distinct(StringComparer.Ordinal)
                 .ToArray();
             return options.Length > 1 ? $"({string.Join(" | ", options)})" : options.FirstOrDefault() ?? string.Empty;
-        }
-
-        static string RenderRule(SearchAliasRule rule)
-        {
-            var wanted = Phrase(CleanExpansion(rule.Expansion));
-            if (wanted.Length == 0) return string.Empty;
-            var unless = rule.Unless.Select(Phrase).Where(phrase => phrase.Length > 0).Select(phrase => $" & !{phrase}").ToArray();
-            return unless.Length == 0 ? wanted : $"({wanted}{string.Concat(unless)})";
         }
 
         static string Wrap(string value) => value.Length == 0 ? value : $"({value})";
@@ -296,6 +312,13 @@ public static class SearchAliasQueryExpander
     private static string CleanExpansion(string value) => string.Join(' ', (value ?? string.Empty)
         .Replace('"', ' ')
         .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+}
+
+/// <param name="AliasTsQuery">Titles to suggest, as a tsquery with the other forms; empty when there are none.</param>
+/// <param name="OtherMeaningTsQuery">As <see cref="ExpandedSearchQuery.OtherMeaningTsQuery"/>.</param>
+public sealed record SearchSuggestionQuery(string AliasTsQuery, string OtherMeaningTsQuery)
+{
+    public static readonly SearchSuggestionQuery None = new(string.Empty, string.Empty);
 }
 
 /// <param name="WebSearchQuery">The typed query, unchanged.</param>
