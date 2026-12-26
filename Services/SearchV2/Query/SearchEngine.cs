@@ -203,6 +203,9 @@ public sealed class SearchEngine : ISearchV2Engine
                 Add(command, "exactTitlePrefixes", terms.IndexedExactTitles);
                 Add(command, "webQuery", normalized.WebSearchQuery);
                 Add(command, "aliasTsQuery", aliasTsQuery);
+                Add(command, "otherMeaningTsQuery", expanded.OtherMeaningTsQuery);
+                Add(command, "expansions", expanded.Expansions.ToArray());
+                Add(command, "expansionsTsQuery", string.Join(" | ", expanded.Expansions.Select(SearchAliasQueryExpander.Phrase).Where(phrase => phrase.Length > 0)));
                 Add(command, "exactTokenTsQuery", terms.ExactTokenTsQuery);
                 Add(command, "prefixTsQuery", terms.PrefixTsQuery);
                 Add(command, "prefixLike", terms.PrefixLike);
@@ -777,7 +780,10 @@ public sealed class SearchEngine : ISearchV2Engine
                        NULLIF(concat_ws('|',
                            string_agg(DISTINCT '\m' || regexp_replace(w.word, @regexSpecials, '\\\1', 'g'), '|'),
                            string_agg(DISTINCT '\m' || regexp_replace(w.stem, @regexSpecials, '\\\1', 'g') || '(?:' || @inflectionEndings || ')?\M', '|')
-                               FILTER (WHERE LENGTH(w.stem) >= 3)), ''),
+                               FILTER (WHERE LENGTH(w.stem) >= 3),
+                           -- The other forms ("tank" for "tk"), whole words only.
+                           (SELECT string_agg('\m' || replace(regexp_replace(LOWER(x.form), @regexSpecials, '\\\1', 'g'), ' ', '[\s-]+') || '\M', '|')
+                            FROM unnest(@expansions) AS x(form))), ''),
                        '(?!)') || ')' AS anchor_pattern
             FROM (
                 -- English stop words ("the", "of") return no lexeme: the English match ignores
@@ -881,6 +887,7 @@ public sealed class SearchEngine : ISearchV2Engine
               AND {scopeWhere}
               AND e."SearchVectorSimple" @@ to_tsquery('simple', @aliasTsQuery)
               AND to_tsvector('simple', e."Title") @@ to_tsquery('simple', @aliasTsQuery)
+              AND (@otherMeaningTsQuery = '' OR NOT e."SearchVectorEnglish" @@ to_tsquery('english', @otherMeaningTsQuery))
         ), title_tokens_exact AS (
             SELECT e."Id", 3 AS tier,
                    ROW_NUMBER() OVER (
@@ -995,6 +1002,7 @@ public sealed class SearchEngine : ISearchV2Engine
             WHERE @aliasTsQuery <> ''
               AND {scopeWhere}
               AND e."SearchVectorSimple" @@ to_tsquery('simple', @aliasTsQuery)
+              AND (@otherMeaningTsQuery = '' OR NOT e."SearchVectorEnglish" @@ to_tsquery('english', @otherMeaningTsQuery))
         ), alias_english_fts AS (
             -- The other forms in the body text too, which only the English vector holds:
             -- without it "tk" missed the documents that "tank" found.
@@ -1327,7 +1335,9 @@ public sealed class SearchEngine : ISearchV2Engine
                                    -- Any typed word, not all of them: with an AND query ts_headline
                                    -- only builds fragments around a passage holding every word, and
                                    -- falls back to the opening words when they are far apart.
-                                   replace(websearch_to_tsquery('english', @webQuery)::text, ' & ', ' | ')::tsquery,
+                                   -- The other forms count too: "tk" may match only as "tank".
+                                   replace(websearch_to_tsquery('english', @webQuery)::text, ' & ', ' | ')::tsquery
+                                       || to_tsquery('english', @expansionsTsQuery),
                                    -- No markers: highlighting is done in C#, and stripping "<<"/">>"
                                    -- markers afterwards also deleted real ones in the text.
                                    'StartSel="",StopSel="",MaxWords=60,MinWords=15,ShortWord=2,MaxFragments=2,FragmentDelimiter=...'),

@@ -172,12 +172,13 @@ public sealed partial class SearchHighlightService : ISearchHighlightService
             : escaped;
     }
 
+    // "anti tank" also marks "anti-tank".
     private static string[] WholeWordPatterns(IReadOnlyList<string>? words) => (words ?? Array.Empty<string>())
         .Where(word => !string.IsNullOrWhiteSpace(word))
         .Distinct(StringComparer.OrdinalIgnoreCase)
         .OrderByDescending(word => word.Length)
         .Take(24)
-        .Select(word => $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(word)}(?![\p{{L}}\p{{N}}])")
+        .Select(word => $@"(?<![\p{{L}}\p{{N}}]){string.Join(@"[\s-]+", word.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Regex.Escape))}(?![\p{{L}}\p{{N}}])")
         .ToArray();
 
     private static int FindFirstMatch(string text, IReadOnlyList<string> terms, IReadOnlyList<string>? stems = null, IReadOnlyList<string>? patterns = null)

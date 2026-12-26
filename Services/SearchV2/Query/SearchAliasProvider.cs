@@ -131,7 +131,8 @@ public static class SearchAliasQueryExpander
                 .ToArray(),
             segments.SelectMany(segment => Expansions(segment, catalogue, longest)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray())
         {
-            EndsWithKnownTerm = segments[^1].Rules.Length > 0
+            EndsWithKnownTerm = segments[^1].Rules.Length > 0,
+            OtherMeaningTsQuery = OtherMeaning(segments, catalogue, longest)
         };
     }
 
@@ -189,6 +190,26 @@ public static class SearchAliasQueryExpander
             : own.Concat(Inner(segment, catalogue, longest).SelectMany(inner => Expansions(inner, catalogue, longest)));
     }
 
+    /// <summary>The other meanings of the short forms added, any one of them ("army rules" for "augmented reality").</summary>
+    private static string OtherMeaning(
+        IEnumerable<Segment> segments,
+        IReadOnlyDictionary<string, SearchAliasRule[]> catalogue,
+        int longest)
+    {
+        return string.Join(" | ", segments.SelectMany(Rules).SelectMany(rule => rule.Unless).Select(Phrase).Where(phrase => phrase.Length > 0).Distinct(StringComparer.Ordinal));
+
+        IEnumerable<SearchAliasRule> Rules(Segment segment) => segment.Words.Length == 1
+            ? segment.Rules
+            : segment.Rules.Concat(Inner(segment, catalogue, longest).SelectMany(Rules));
+    }
+
+    /// <summary>The words of a term next to each other, as a tsquery.</summary>
+    internal static string Phrase(string text)
+    {
+        var words = NormalizeAlias(text).Split(' ').Select(SearchQueryNormalizer.TsOperand).Where(word => word.Length > 0).ToArray();
+        return words.Length > 1 ? $"({string.Join(" <-> ", words)})" : words.FirstOrDefault() ?? string.Empty;
+    }
+
     private static string TsQuery(
         IEnumerable<Segment> segments,
         IReadOnlyDictionary<string, SearchAliasRule[]> catalogue,
@@ -218,12 +239,6 @@ public static class SearchAliasQueryExpander
             return unless.Length == 0 ? wanted : $"({wanted}{string.Concat(unless)})";
         }
 
-        static string Phrase(string text)
-        {
-            var words = NormalizeAlias(text).Split(' ').Select(SearchQueryNormalizer.TsOperand).Where(word => word.Length > 0).ToArray();
-            return words.Length > 1 ? $"({string.Join(" <-> ", words)})" : words.FirstOrDefault() ?? string.Empty;
-        }
-
         static string Wrap(string value) => value.Length == 0 ? value : $"({value})";
     }
 
@@ -251,4 +266,10 @@ public sealed record ExpandedSearchQuery(
     /// so "mor" and "mortar" list the same records.
     /// </summary>
     public bool EndsWithKnownTerm { get; init; }
+
+    /// <summary>
+    /// A record that says one of these anywhere uses the short form in its other meaning. The
+    /// condition inside <see cref="AliasTsQuery"/> sees only the text being matched, such as the title.
+    /// </summary>
+    public string OtherMeaningTsQuery { get; init; } = string.Empty;
 }

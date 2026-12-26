@@ -1028,6 +1028,24 @@ public sealed class SearchV2PostgresIntegrationTests : IClassFixture<SearchV2Pos
         Assert.Contains(hit.SnippetSegments, segment => segment.Highlighted && string.Equals(segment.Text, "IR", StringComparison.Ordinal));
     }
 
+    // "tk" finds a document that says only "tank", far into its text: the excerpt shows it.
+    [SearchV2PostgresTheory]
+    [InlineData("tk", "tank")]
+    [InlineData("atgm", "anti-tank guided missile")]
+    public async Task AMatchInTheOtherForm_AnchorsAndMarksTheExcerpt(string typed, string written)
+    {
+        await using var host = _database.CreateHost();
+        var filler = string.Concat(Enumerable.Repeat("Routine maintenance schedule for the workshop. ", 300));
+        await host.ActivateAsync(
+            host.Entry("ProjectDocument", "9854", "Project documents", "Documents", "Siskin range file", null)
+                with { StructuredText = "Siskin programme · Published", NarrativeText = "Opening notes. " + filler + $"The {written} crew signed the batch." });
+
+        var hit = Assert.Single((await host.SearchAsync(typed)).Results, result => result.EntityKey == "9854");
+
+        Assert.Contains(written, string.Concat(hit.SnippetSegments.Select(segment => segment.Text)), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(hit.SnippetSegments, segment => segment.Highlighted);
+    }
+
     // A two-letter word ("QA") still anchors the excerpt when it first appears far into the text.
     [SearchV2PostgresFact]
     public async Task ATwoLetterWord_StillAnchorsTheExcerpt()
@@ -1098,13 +1116,16 @@ public sealed class SearchV2PostgresIntegrationTests : IClassFixture<SearchV2Pos
         await host.ActivateAsync(
             host.Entry("Project", "9881", "Projects", "Projects", "Augmented Reality maintenance aid (AR)", null),
             host.Entry("DocRepoDocument", "9882", "Document repository", "Documents", "Army Rules 1954", null),
-            host.Entry("DocRepoDocument", "9883", "Document repository", "Documents", "Army Rules summary, AR 13", null));
+            host.Entry("DocRepoDocument", "9883", "Document repository", "Documents", "Army Rules summary, AR 13", null),
+            // The title says only "AR": its body says which meaning.
+            host.Entry("DocRepoDocument", "9884", "Document repository", "Documents", "Leave policy AR 14", null)
+                with { NarrativeText = "Issued under the Army Rules." });
 
         async Task<string[]> Keys(string query) =>
             (await host.SearchAsync(query)).Results.Select(result => result.EntityKey).ToArray();
 
-        Assert.Equal(new[] { "9881", "9882", "9883" }, (await Keys("AR")).Order().ToArray());
-        Assert.Equal(new[] { "9882", "9883" }, (await Keys("army rules")).Order().ToArray());
+        Assert.Equal(new[] { "9881", "9882", "9883", "9884" }, (await Keys("AR")).Order().ToArray());
+        Assert.Equal(new[] { "9882", "9883", "9884" }, (await Keys("army rules")).Order().ToArray());
         Assert.Equal(new[] { "9881" }, await Keys("augmented reality"));
     }
 
