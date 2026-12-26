@@ -93,3 +93,13 @@ test('1366px keeps the laptop layout: shelves first, filters beside the results'
   await expect(page.locator('.library-filterbtn')).toBeHidden();
   await expect(page.locator('.library-side__head')).toBeHidden();
 });
+
+test('a link drawn as a blue button has the button\'s white text, and other links keep the text colour', async ({ page }) => {
+  await show(page, 1600);
+  await page.addStyleTag({ path: path.resolve(__dirname, '../../wwwroot/lib/bootstrap/dist/css/bootstrap.min.css') });
+  await page.addStyleTag({ path: css('docrepo-ui.css') });
+  await page.evaluate(() => document.querySelector('.library').insertAdjacentHTML('afterbegin', '<a class="btn btn-primary" id="blue" href="#">Download</a><a id="plain" href="#">Plain</a>'));
+  await expect(page.locator('#blue')).toHaveCSS('color', 'rgb(255, 255, 255)');
+  const colours = await page.evaluate(() => ['#plain', '.library'].map(s => getComputedStyle(document.querySelector(s)).color));
+  expect(colours[0]).toBe(colours[1]);
+});

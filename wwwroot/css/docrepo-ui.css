@@ -23,7 +23,8 @@
 /* Unreadable PDFs and Missing files: the same inside the shell; a non-admin outside it keeps the library gutter. */
 .admin-shell__content .library.docrepo-admin-page { padding: 0 0 24px; }
 
-.library a { color: inherit; }
+/* Links take the text colour; links drawn as buttons keep the button's own. */
+.library a:where(:not(.btn)) { color: inherit; }
 .library :focus-visible { outline: none; box-shadow: var(--library-focus); border-radius: 6px; }
 .library kbd {
     display: inline-flex;

@@ -9,6 +9,7 @@ The library is built around the documents themselves rather than table rows: cov
 - One stylesheet, `wwwroot/css/docrepo-ui.css`, under a `.library` root. Colours come only from the `--pm-library-*` tokens in `site.css` (light and dark, including the hero band, the paper and the reading stage), so the file has no colour literals.
 - Each document type has one of six hues (`DocRepoFormat.Hue`), used for its cover, its marker in lists, its filter check box and its timeline dot, so a run of minutes or letters reads at a glance.
 - The PDF viewer is [pdf.js](https://mozilla.github.io/pdf.js/) 4.10.38, shipped in `wwwroot/lib/pdfjs-dist/4.10.38` (legacy build, character maps and standard fonts included), so it works on the offline LAN. `wwwroot/js/docrepo/viewer.mjs` wraps it for the reader, the reading pane, the Edit preview and the upload queue.
+- **Expired sign-in.** PRISM answers a page's request with a redirect to the sign-in page. `docrepo-ui.js` never draws that page inside the library: the screen stays as it is and one message offers **Sign in**, which comes back to what was asked for. The viewer says so in the PDF's place.
 - Without script the pages still work as ordinary pages: links and filters load, forms post, covers show (an image that is missing has empty alternative text, so the coloured cover shows through), and the single-file upload form replaces the queue. The reader then offers to open the PDF in the browser's own viewer.
 - Motion is short and respects `prefers-reduced-motion`.
 
@@ -65,7 +66,7 @@ The current PDF in the pdf.js viewer beside the grouped form (sticky from 1200px
 | Page | Notes |
 | --- | --- |
 | Manage (`Documents/Manage/{id}`) | Three cards: **Who can see it** (deactivate / activate), **Searchable text** (state in plain words, the raw OCR message, Read text again) and **Request deletion** (reason required; a pending request shows who asked, when and why). Names are shown instead of user ids. |
-| Read by (`Documents/AotsViews/{id}`) | One progress line (read by *n* of *m* people), then two lists: who has read it (with when) and who has not yet (active human accounts). |
+| Read by (`Documents/AotsViews/{id}`) | One progress line (read by *n* of *m* people), then two lists: who has read it (with when) and who has not yet (active human accounts). A document is marked read when its PDF is opened in the reader, the preview or the browser, or downloaded; never when its file is missing. |
 | Trash | Search by title (only when there is something to search), totals, who deleted each document and why, and when it will be deleted for good. **Delete for good** asks for confirmation (`data-confirm`). |
 | Unreadable PDFs | A plain explanation of each failure (`DocRepoFormat.ExplainOcrFailure`) with the raw message folded underneath; **Read again** and **Read all again** only queue the work. |
 | Missing files | Checks every document's file, not just one page, and lists the missing ones with where the file is expected. |
