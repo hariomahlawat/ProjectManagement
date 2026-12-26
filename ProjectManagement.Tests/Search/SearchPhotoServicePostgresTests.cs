@@ -115,6 +115,10 @@ public sealed class SearchPhotoServicePostgresTests
             Assert.Equal(new[] { shortForm.Id }, filtered!.Photos.Select(photo => photo.Item.Id));
             Assert.Equal(new[] { ("1", 3L), ("2", 1L) }, filtered.Projects.Select(facet => (facet.Value, facet.Count)));
 
+            // Over the limit, a chosen project's older photos still come before newer ones elsewhere.
+            var limited = await Search(CreateService(db, log, maximumMatches: 2), "simulator", projects: [1]);
+            Assert.Equal(new[] { typed1.Id, typed2.Id }, limited!.Photos.Select(photo => photo.Item.Id));
+
             // Days in India: 10 March there ends at 18:30 UTC.
             var date = DateOnly.FromDateTime(Day.UtcDateTime);
             Assert.Equal(3, (await Search(service, "simulator", from: date, to: date))!.Total);
@@ -133,12 +137,12 @@ public sealed class SearchPhotoServicePostgresTests
             new SearchPhotoRequest((await service.ReadWordsAsync(query, CancellationToken.None))!, page, pageSize, projects ?? [], from, to),
             CancellationToken.None);
 
-    private static SearchPhotoService CreateService(MediaLibraryDbContext db, ILogger<SearchPhotoService> log)
+    private static SearchPhotoService CreateService(MediaLibraryDbContext db, ILogger<SearchPhotoService> log, int maximumMatches = 10_000)
     {
         var media = Options.Create(new MediaLibraryOptions { Enabled = true, Catalogue = new MediaCatalogueOptions { Enabled = true } });
         return new SearchPhotoService(
             db, new MediaAssetVisibilityPolicy(media), new SearchQueryNormalizer(), new BuiltInShortForms(), media,
-            Options.Create(new SearchV2Options()), log);
+            Options.Create(new SearchV2Options()), log) { MaximumMatches = maximumMatches };
     }
 
     private sealed class FaultLog : ILogger<SearchPhotoService>

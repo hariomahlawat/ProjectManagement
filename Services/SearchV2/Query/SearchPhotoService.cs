@@ -27,7 +27,7 @@ public sealed record SearchPhotoRequest(
 /// <summary>One matching photo, with what its addresses and labels are made from.</summary>
 public sealed record SearchPhoto(int Rank, MediaLibraryQueryItem Item);
 
-/// <param name="Total">Matching photos, at most <see cref="SearchPhotoService.MaximumMatches"/>.</param>
+/// <param name="Total">Matching photos, up to the service's limit.</param>
 /// <param name="Projects">Matching photos per project, for the project filter; the project filter itself is not applied to it.</param>
 public sealed record SearchPhotoResult(
     int Total,
@@ -61,7 +61,6 @@ public interface ISearchPhotoService
 /// </summary>
 public sealed class SearchPhotoService : ISearchPhotoService
 {
-    internal const int MaximumMatches = 10_000;
     private const int MaximumPageSize = 60;
     private const int MaximumSeconds = 3;
     private const int MinimumUnfinishedWordCharacters = 3;
@@ -91,6 +90,9 @@ public sealed class SearchPhotoService : ISearchPhotoService
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
+
+    /// <summary>The most matches read for one search; the chosen projects' photos are read first.</summary>
+    internal int MaximumMatches { get; init; } = 10_000;
 
     public async Task<SearchPhotoWords?> ReadWordsAsync(string? query, CancellationToken cancellationToken)
     {
@@ -149,7 +151,7 @@ public sealed class SearchPhotoService : ISearchPhotoService
 
             // Small rows for every match: the order, the count and the project filter are worked
             // out from them, then only the page shown is read in full.
-            var matches = await MatchAsync(photos, request.Words, cancellationToken);
+            var matches = await MatchAsync(photos, request.Words, request.ProjectIds.ToArray(), cancellationToken);
 
             var projects = matches
                 .Where(match => match.ProjectId.HasValue)
@@ -208,7 +210,8 @@ public sealed class SearchPhotoService : ISearchPhotoService
         .Select(item => item.Match)
         .ToList();
 
-    private static async Task<List<Match>> MatchAsync(IQueryable<MediaAsset> photos, SearchPhotoWords words, CancellationToken cancellationToken)
+    private async Task<List<Match>> MatchAsync(
+        IQueryable<MediaAsset> photos, SearchPhotoWords words, int[] projectIds, CancellationToken cancellationToken)
     {
         // Names are written with hyphens and underscores as well as spaces ("T-90"). A project
         // photo's subtitle is always "Project media", which would match every one of them.
@@ -234,7 +237,9 @@ public sealed class SearchPhotoService : ISearchPhotoService
                 EF.Functions.ToTsVector("english", photo.Text).Matches(EF.Functions.ToTsQuery("english", any))
                 || photo.Asset.AlbumItems.Any(item => !item.MediaAlbum.IsArchived
                     && EF.Functions.ToTsVector("english", item.MediaAlbum.Name).Matches(EF.Functions.ToTsQuery("english", any))))
-            .OrderByDescending(photo => photo.Asset.MediaDateUtc)
+            // Before the limit: a chosen project's older photos must not be cut off by newer ones elsewhere.
+            .OrderByDescending(photo => photo.Asset.ProjectId != null && projectIds.Contains(photo.Asset.ProjectId.Value))
+            .ThenByDescending(photo => photo.Asset.MediaDateUtc)
             .ThenBy(photo => photo.Asset.Id)
             .Take(MaximumMatches)
             .Select(photo => new
