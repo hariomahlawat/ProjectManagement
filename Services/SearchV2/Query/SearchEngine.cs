@@ -108,9 +108,12 @@ public sealed class SearchEngine : ISearchV2Engine
         };
         // Letter/digit variants (T90 / T-90) ride on the alias channels and the exact-title test.
         var variants = SearchQueryNormalizer.AlphanumericVariants(normalized.Exact);
-        var aliasWebSearchQuery = string.Join(
-            " OR ",
-            new[] { expanded.AliasWebSearchQuery }.Concat(variants).Where(value => !string.IsNullOrWhiteSpace(value)));
+        var aliasTsQuery = string.Join(
+            " | ",
+            variants.Select(SearchQueryNormalizer.BuildTokenTsQuery)
+                .Prepend(expanded.AliasTsQuery)
+                .Where(query => query.Length > 0)
+                .Select(query => $"({query})"));
 
         // Cheap readiness probe (one primary-key row). Entry/work-item counts belong to the
         // administrative health page, not to every committed search.
@@ -153,8 +156,9 @@ public sealed class SearchEngine : ISearchV2Engine
         var access = await _accessFactory.CreateAsync(user, cancellationToken);
         var terms = SearchQueryTerms.Create(
             normalized,
-            expanded.AliasExactQueries.Select(_normalizer.NormalizeExact).Concat(variants),
-            variants);
+            variants.Concat(expanded.AliasExactQueries.Select(_normalizer.NormalizeExact)),
+            variants,
+            lastWordIsComplete: expanded.EndsWithKnownTerm);
 
         try
         {
@@ -198,7 +202,7 @@ public sealed class SearchEngine : ISearchV2Engine
                 Add(command, "exactTitles", terms.ExactTitles);
                 Add(command, "exactTitlePrefixes", terms.IndexedExactTitles);
                 Add(command, "webQuery", normalized.WebSearchQuery);
-                Add(command, "aliasWebQuery", aliasWebSearchQuery);
+                Add(command, "aliasTsQuery", aliasTsQuery);
                 Add(command, "exactTokenTsQuery", terms.ExactTokenTsQuery);
                 Add(command, "prefixTsQuery", terms.PrefixTsQuery);
                 Add(command, "prefixLike", terms.PrefixLike);
@@ -642,7 +646,7 @@ public sealed class SearchEngine : ISearchV2Engine
         // The body is matched by English stem, so the excerpt also looks for and marks a stem's
         // inflections ("accepted" for accept), and the card says where the match was.
         var stemList = SearchQueryStems.Usable(stems);
-        var snippet = _highlight.BuildSnippet(row.StructuredText, row.NarrativeText, query.HighlightTerms, stemList);
+        var snippet = _highlight.BuildSnippet(row.StructuredText, row.NarrativeText, query.HighlightTerms, stemList, query.Expansions);
         var matchedField = SearchMatchEvidenceResolver.Resolve(
             query,
             row.Title,
@@ -671,11 +675,11 @@ public sealed class SearchEngine : ISearchV2Engine
             row.SourceModule,
             row.ResultCategory,
             row.Title,
-            _highlight.Highlight(row.Title, query.HighlightTerms),
+            _highlight.Highlight(row.Title, query.HighlightTerms, wholeWords: query.Expansions),
             SearchDisplayValueFormatter.Subtitle(row.Subtitle, row.Status),
             row.CanonicalUrl,
             snippet,
-            _highlight.Highlight(snippet, query.HighlightTerms, stemList),
+            _highlight.Highlight(snippet, query.HighlightTerms, stemList, query.Expansions),
             matchedField,
             row.EventDateUtc,
             row.FileType,
@@ -753,7 +757,7 @@ public sealed class SearchEngine : ISearchV2Engine
         // Tiers (lower wins; equal tiers are ordered Project-first, then by fused score):
         //   0 exact identifier            1 exact title, identifier prefix
         //   2 title phrase, exact alias   3 alias title phrase, all title tokens, name, identifier number
-        //   4 title token/word prefix, alias prefix, English-stemmed title match
+        //   4 title token/word prefix, alias prefix, English-stemmed title match, all title tokens in either form
         //   5 any-field simple FTS        6 English body FTS, alias FTS        7 trigram fallback
         return $"""
         WITH state AS MATERIALIZED (
@@ -864,6 +868,19 @@ public sealed class SearchEngine : ISearchV2Engine
                   FROM unnest(@aliasPhrases) AS phrases(phrase)
                   WHERE STRPOS(' ' || e."NormalizedTitle" || ' ', ' ' || phrase || ' ') > 0
               )
+        ), alias_title_tokens AS (
+            -- All the words are in the title, some in their other form: "tank simulator"
+            -- and "TK T-72 Autoloader & Gunnery Sml".
+            SELECT e."Id", 4 AS tier,
+                   ROW_NUMBER() OVER (
+                       ORDER BY ts_rank_cd(to_tsvector('simple', e."Title"), to_tsquery('simple', @aliasTsQuery)) DESC,
+                                LENGTH(e."NormalizedTitle"), e."UpdatedAtUtc" DESC, e."Id") AS channel_rank,
+                   'alias_title_tokens'::text AS channel, 1.8::double precision AS weight
+            FROM "SearchEntries" e
+            WHERE @aliasTsQuery <> ''
+              AND {scopeWhere}
+              AND e."SearchVectorSimple" @@ to_tsquery('simple', @aliasTsQuery)
+              AND to_tsvector('simple', e."Title") @@ to_tsquery('simple', @aliasTsQuery)
         ), title_tokens_exact AS (
             SELECT e."Id", 3 AS tier,
                    ROW_NUMBER() OVER (
@@ -970,14 +987,27 @@ public sealed class SearchEngine : ISearchV2Engine
         ), alias_fts AS (
             SELECT e."Id", 6 AS tier,
                    ROW_NUMBER() OVER (
-                       ORDER BY ts_rank_cd(e."SearchVectorSimple", websearch_to_tsquery('simple', @aliasWebQuery)) DESC,
+                       ORDER BY ts_rank_cd(e."SearchVectorSimple", to_tsquery('simple', @aliasTsQuery)) DESC,
                                 e."UpdatedAtUtc" DESC,
                                 e."Id") AS channel_rank,
                    'alias_fts'::text AS channel, 0.75::double precision AS weight
             FROM "SearchEntries" e
-            WHERE @aliasWebQuery <> ''
+            WHERE @aliasTsQuery <> ''
               AND {scopeWhere}
-              AND e."SearchVectorSimple" @@ websearch_to_tsquery('simple', @aliasWebQuery)
+              AND e."SearchVectorSimple" @@ to_tsquery('simple', @aliasTsQuery)
+        ), alias_english_fts AS (
+            -- The other forms in the body text too, which only the English vector holds:
+            -- without it "tk" missed the documents that "tank" found.
+            SELECT e."Id", 6 AS tier,
+                   ROW_NUMBER() OVER (
+                       ORDER BY ts_rank_cd(e."SearchVectorEnglish", to_tsquery('english', @aliasTsQuery)) DESC,
+                                e."UpdatedAtUtc" DESC,
+                                e."Id") AS channel_rank,
+                   'alias_english_fts'::text AS channel, 0.7::double precision AS weight
+            FROM "SearchEntries" e
+            WHERE @aliasTsQuery <> ''
+              AND {scopeWhere}
+              AND e."SearchVectorEnglish" @@ to_tsquery('english', @aliasTsQuery)
         ), english_fts AS (
             SELECT e."Id", 6 AS tier,
                    ROW_NUMBER() OVER (
@@ -1006,6 +1036,7 @@ public sealed class SearchEngine : ISearchV2Engine
                 UNION ALL SELECT "Id" FROM title_phrase
                 UNION ALL SELECT "Id" FROM alias_matches
                 UNION ALL SELECT "Id" FROM alias_title_phrase
+                UNION ALL SELECT "Id" FROM alias_title_tokens
                 UNION ALL SELECT "Id" FROM title_tokens_exact
                 UNION ALL SELECT "Id" FROM name_matches
                 UNION ALL SELECT "Id" FROM identifier_number
@@ -1015,6 +1046,7 @@ public sealed class SearchEngine : ISearchV2Engine
                 UNION ALL SELECT "Id" FROM english_title
                 UNION ALL SELECT "Id" FROM simple_fts
                 UNION ALL SELECT "Id" FROM alias_fts
+                UNION ALL SELECT "Id" FROM alias_english_fts
                 UNION ALL SELECT "Id" FROM english_fts
             ) strong ON strong."Id" = c."Id" WHERE TRUE {scope.ResultFilterClause}
               -- Excluded records must not turn off near-miss matching either.
@@ -1057,6 +1089,7 @@ public sealed class SearchEngine : ISearchV2Engine
             UNION ALL SELECT * FROM title_phrase
             UNION ALL SELECT * FROM alias_matches
             UNION ALL SELECT * FROM alias_title_phrase
+            UNION ALL SELECT * FROM alias_title_tokens
             UNION ALL SELECT * FROM title_tokens_exact
             UNION ALL SELECT * FROM name_matches
             UNION ALL SELECT * FROM identifier_number
@@ -1066,6 +1099,7 @@ public sealed class SearchEngine : ISearchV2Engine
             UNION ALL SELECT * FROM english_title
             UNION ALL SELECT * FROM simple_fts
             UNION ALL SELECT * FROM alias_fts
+            UNION ALL SELECT * FROM alias_english_fts
             UNION ALL SELECT * FROM english_fts
             UNION ALL SELECT * FROM title_fuzzy
             UNION ALL SELECT * FROM fuzzy_matches
@@ -1673,7 +1707,8 @@ internal sealed record SearchQueryTerms(
     public static SearchQueryTerms Create(
         NormalizedSearchQuery query,
         IEnumerable<string> aliasPhrases,
-        IReadOnlyList<string> exactVariants)
+        IReadOnlyList<string> exactVariants,
+        bool lastWordIsComplete = false)
     {
         var exact = query.Exact;
         var tokens = exact.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -1690,12 +1725,14 @@ internal sealed record SearchQueryTerms(
         // almost every entry; whole-token and title-prefix (btree) channels still run.
         var longEnoughForPartialMatches = exact.Length >= MinimumPartialMatchCharacters;
 
+        var prefixWildcard = lastWordIsComplete ? " %" : "%";
+
         return new SearchQueryTerms(
             exact,
             SearchQueryNormalizer.BuildTokenTsQuery(exact),
-            longEnoughForPartialMatches ? SearchQueryNormalizer.BuildPrefixTsQuery(exact) : string.Empty,
-            SearchQueryNormalizer.EscapeLike(exact) + "%",
-            SearchQueryNormalizer.EscapeLike(indexedPrefix) + "%",
+            longEnoughForPartialMatches && !lastWordIsComplete ? SearchQueryNormalizer.BuildPrefixTsQuery(exact) : string.Empty,
+            SearchQueryNormalizer.EscapeLike(exact) + prefixWildcard,
+            SearchQueryNormalizer.EscapeLike(indexedPrefix) + prefixWildcard,
             longEnoughForPartialMatches ? "%" + SearchQueryNormalizer.EscapeLike(exact) + "%" : string.Empty,
             identifierKey,
             identifierKey.Length >= 3 ? SearchQueryNormalizer.EscapeLike(identifierKey) + "%" : string.Empty,
@@ -1705,7 +1742,7 @@ internal sealed record SearchQueryTerms(
             aliasPhrases
                 .Where(value => !string.IsNullOrWhiteSpace(value))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Take(12)
+                .Take(SearchAliasQueryExpander.MaxTitlePhrases + 2)
                 .ToArray(),
             fuzzyTokens,
             fuzzyTokens.FirstOrDefault() ?? string.Empty);

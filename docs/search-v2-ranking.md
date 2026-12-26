@@ -16,6 +16,23 @@ Identifiers also get a separator-insensitive `IdentifierKey` term (`PRJ-0042`,
 `PRJ0042` and `prj 42` all become `prj42`). Letter/digit spelling variants
 (`T90` / `T-90`) are tried as alternative exact titles and alias phrases.
 
+Short forms: PRISM's titles are mostly written in short forms ("Trg Sml", "Arty", "Tk").
+`SearchShortForms` holds the approved list, and each pair works both ways, plurals included.
+Sources: Staff Duties in the Field, Appendix C; Joint Services Staff Duties 2025, Vol II,
+Chapter 8; and the office's own use. `trn` is terrain; `trg` is training. A row in
+`"SearchAliases"` adds a one-way pair at runtime. `SearchAliasQueryExpander` turns the query
+into one tsquery with every form of each word (`('training' | 'trg') & ('simulator' | 'sml' | …)`),
+so a long search keeps them all; only the title phrases tried are capped (24).
+
+Both forms of a word list the same records; the order differs, because the form that was typed
+ranks first. So the other forms are matched in body text too (the English vector), and a
+known term is a complete word: "mor" is mortar and does not match "more".
+
+Six short forms have two meanings (AR, SoW, ToT, SoC, AI, CFA). Typing the short form finds
+both. Typing the office's meaning ("augmented reality") also finds the short form, except in a
+record that spells out the other meaning. Typing the other meaning ("army rules") finds only
+those words, because the short form in PRISM nearly always has the office's meaning.
+
 Short searches: the gateway answers a search with fewer than two letters or digits with
 `IsTooShort` and runs no engine. Contains (`%x%`) and word-prefix (`x:*`) matching need
 three characters, because below that the trigram index cannot serve them and they match
@@ -39,7 +56,7 @@ indexes.
 | 1 | exact title (or letter/digit variant), identifier prefix |
 | 2 | whole-query title phrase, exact alias term |
 | 3 | alias title phrase, all title tokens, Name term, identifier trailing number |
-| 4 | title word prefix, title prefix, alias prefix, English-stemmed title match |
+| 4 | title word prefix, title prefix, alias prefix, English-stemmed title match, all title words in either form |
 | 5 | any-field simple full-text |
 | 6 | English body full-text, alias full-text |
 | 7 | near-miss (trigram) fallback: only when there are fewer than `FuzzyFallbackStrongCandidateThreshold` lexical candidates inside the active filters, and only for words of four letters or more |

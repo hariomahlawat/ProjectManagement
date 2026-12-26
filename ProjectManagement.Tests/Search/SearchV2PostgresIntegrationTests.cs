@@ -1044,6 +1044,70 @@ public sealed class SearchV2PostgresIntegrationTests : IClassFixture<SearchV2Pos
         Assert.Contains(hit.SnippetSegments, segment => segment.Highlighted && string.Equals(segment.Text, "QA", StringComparison.Ordinal));
     }
 
+    // Titles are written in short forms ("TK T-72 Gunnery Sml"); a search in full words finds
+    // them, words apart included, and the other way round. The match is marked in the title.
+    [SearchV2PostgresTheory]
+    [InlineData("tank simulator")]
+    [InlineData("tk sml")]
+    [InlineData("gunnery simulators")]
+    public async Task ShortForms_FindTheRecordWhicheverFormWasTyped(string typed)
+    {
+        await using var host = _database.CreateHost();
+        await host.ActivateAsync(
+            host.Entry("Project", "9871", "Projects", "Projects", "TK T-72 Gunnery Sml", null),
+            host.Entry("Project", "9872", "Projects", "Projects", "Tank gunnery simulator", null),
+            host.Entry("Project", "9873", "Projects", "Projects", "Bridge laying rig", null));
+
+        var response = await host.SearchAsync(typed);
+
+        Assert.Equal(new[] { "9871", "9872" }, response.Results.Select(result => result.EntityKey).Order().ToArray());
+        Assert.All(response.Results, result => Assert.Contains(result.TitleSegments, segment => segment.Highlighted));
+        Assert.All(response.Results, result => Assert.Equal("Title", result.MatchedField));
+    }
+
+    // "tk" and "tank" list the same records: in body text as well as titles, and neither
+    // brings in a longer word ("mor" is mortar, not "more").
+    [SearchV2PostgresTheory]
+    [InlineData("tk", "tank")]
+    [InlineData("mor", "mortar")]
+    [InlineData("trg sml", "training simulator")]
+    public async Task ShortForms_BothFormsListTheSameRecords(string shortForm, string fullWords)
+    {
+        await using var host = _database.CreateHost();
+        await host.ActivateAsync(
+            host.Entry("ProjectDocument", "9891", "Project documents", "Documents", "Precis", null)
+                with { NarrativeText = "The tank crew and the mortar detachment use the training simulator." },
+            host.Entry("ProjectDocument", "9892", "Project documents", "Documents", "Handing note", null)
+                with { NarrativeText = "Tk crew and mor det on the trg sml." },
+            host.Entry("Project", "9893", "Projects", "Projects", "Tk Mor Trg Sml", null),
+            host.Entry("Project", "9894", "Projects", "Projects", "Moral and more: tankers' trgx smlx", null));
+
+        async Task<string[]> Keys(string query) =>
+            (await host.SearchAsync(query)).Results.Select(result => result.EntityKey).Order().ToArray();
+
+        Assert.Equal(new[] { "9891", "9892", "9893" }, await Keys(shortForm));
+        Assert.Equal(new[] { "9891", "9892", "9893" }, await Keys(fullWords));
+    }
+
+    // AR, SoW and ToT have two meanings and both are kept: "AR" finds both, a full meaning
+    // finds its own records and none that spell out the other one.
+    [SearchV2PostgresFact]
+    public async Task AShortFormWithTwoMeanings_FindsBoth_AndTheSearchDecides()
+    {
+        await using var host = _database.CreateHost();
+        await host.ActivateAsync(
+            host.Entry("Project", "9881", "Projects", "Projects", "Augmented Reality maintenance aid (AR)", null),
+            host.Entry("DocRepoDocument", "9882", "Document repository", "Documents", "Army Rules 1954", null),
+            host.Entry("DocRepoDocument", "9883", "Document repository", "Documents", "Army Rules summary, AR 13", null));
+
+        async Task<string[]> Keys(string query) =>
+            (await host.SearchAsync(query)).Results.Select(result => result.EntityKey).ToArray();
+
+        Assert.Equal(new[] { "9881", "9882", "9883" }, (await Keys("AR")).Order().ToArray());
+        Assert.Equal(new[] { "9882", "9883" }, (await Keys("army rules")).Order().ToArray());
+        Assert.Equal(new[] { "9881" }, await Keys("augmented reality"));
+    }
+
     // "-word" excludes, as in web search: "simulator -drone" must not return drone simulators
     // (it used to return only them), and the English form drops "drones" too.
     [SearchV2PostgresFact]
@@ -1571,6 +1635,11 @@ public sealed class SearchV2PostgresIntegrationTests : IClassFixture<SearchV2Pos
 }
 
 /// <summary>Skips unless PRISM_SEARCHV2_TEST_CONNECTION names a PostgreSQL server.</summary>
+internal sealed class SearchV2PostgresTheoryAttribute : TheoryAttribute
+{
+    public SearchV2PostgresTheoryAttribute() => Skip = new SearchV2PostgresFactAttribute().Skip;
+}
+
 internal sealed class SearchV2PostgresFactAttribute : FactAttribute
 {
     public SearchV2PostgresFactAttribute()

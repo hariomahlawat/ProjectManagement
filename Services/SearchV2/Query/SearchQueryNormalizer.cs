@@ -242,6 +242,11 @@ public sealed partial class SearchQueryNormalizer : ISearchQueryNormalizer
         return lastSpace >= MaxQueryLength / 2 ? cut[..lastSpace] : cut;
     }
 
+    /// <summary>One word as a quoted to_tsquery operand; empty when it has no letter or digit.</summary>
+    internal static string TsOperand(string token) => token.Any(char.IsLetterOrDigit)
+        ? $"'{token.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "''", StringComparison.Ordinal)}'"
+        : string.Empty;
+
     private static string BuildTsQuery(string exact, bool prefixLastToken)
     {
         // Each token is passed to to_tsquery as a quoted operand so PostgreSQL's own
@@ -257,7 +262,7 @@ public sealed partial class SearchQueryNormalizer : ISearchQueryNormalizer
 
         return string.Join(" & ", tokens.Select((token, index) =>
         {
-            var operand = $"'{token.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "''", StringComparison.Ordinal)}'";
+            var operand = TsOperand(token);
             return prefixLastToken && index == tokens.Length - 1 ? operand + ":*" : operand;
         }));
     }

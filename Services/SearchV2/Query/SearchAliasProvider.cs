@@ -1,12 +1,14 @@
-using System.Data.Common;
-using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using ProjectManagement.Data;
 
 namespace ProjectManagement.Services.SearchV2.Query;
 
-public sealed record SearchAliasRule(string Alias, string NormalizedAlias, string Expansion);
+public sealed record SearchAliasRule(string Alias, string NormalizedAlias, string Expansion)
+{
+    /// <summary>The expansion does not count in a record that contains one of these phrases.</summary>
+    public IReadOnlyList<string> Unless { get; init; } = Array.Empty<string>();
+}
 
 public interface ISearchAliasProvider
 {
@@ -22,14 +24,10 @@ public sealed class SearchAliasProvider : ISearchAliasProvider
 {
     private const string CacheKey = "search-v2:active-aliases";
 
-    // Product-owned aliases cover only stable PRISM/defence terminology that must work
-    // even before an administrator adds catalogue entries. Keep this list deliberately
-    // small; the database remains the extensible runtime terminology source.
-    private static readonly SearchAliasRule[] BuiltInRules =
-    [
-        new("High Tech", "high tech", "hi tech"),
-        new("Hi Tech", "hi tech", "high tech")
-    ];
+    // Product-owned terminology works even when the catalogue table is unavailable. The
+    // table can still add entries at runtime.
+    private static readonly IReadOnlyList<SearchAliasRule> BuiltInRules = SearchShortForms.Rules;
+
     private readonly ApplicationDbContext _db;
     private readonly IMemoryCache _cache;
     private readonly ILogger<SearchAliasProvider> _logger;
@@ -66,8 +64,9 @@ public sealed class SearchAliasProvider : ISearchAliasProvider
                 rows.Add(new SearchAliasRule(reader.GetString(0), reader.GetString(1), reader.GetString(2)));
             }
 
-            var result = rows
-                .Concat(BuiltInRules)
+            // Built-in rules first: they carry the two-meanings conditions a table row cannot.
+            var result = BuiltInRules
+                .Concat(rows)
                 .Where(rule => !string.IsNullOrWhiteSpace(rule.NormalizedAlias) && !string.IsNullOrWhiteSpace(rule.Expansion))
                 .DistinctBy(rule => $"{rule.NormalizedAlias}\u001f{rule.Expansion}", StringComparer.OrdinalIgnoreCase)
                 .ToArray();
@@ -88,68 +87,144 @@ public sealed class SearchAliasProvider : ISearchAliasProvider
 
 public static class SearchAliasQueryExpander
 {
+    internal const int MaxTitlePhrases = 24;
+
+    /// <summary>
+    /// Finds the terminology in a query ("training simulator") and gives every way the same
+    /// thing is written ("trg sml", "trg simulator", …). The typed query itself is never
+    /// changed: its own matches rank first and stay independently explainable.
+    /// </summary>
     public static ExpandedSearchQuery Expand(string exact, IReadOnlyList<SearchAliasRule> rules)
     {
         exact = NormalizeAlias(exact);
-        if (string.IsNullOrWhiteSpace(exact) || rules.Count == 0)
+        var tokens = exact.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var catalogue = rules
+            .Select(rule => (Key: NormalizeAlias(rule.NormalizedAlias), Rule: rule))
+            .Where(item => item.Key.Length > 0 && CleanExpansion(item.Rule.Expansion).Length > 0)
+            .GroupBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Select(item => item.Rule).ToArray(), StringComparer.OrdinalIgnoreCase);
+        var longest = catalogue.Count == 0 ? 0 : catalogue.Keys.Max(key => key.Count(ch => ch == ' ') + 1);
+        var segments = Split(tokens, catalogue, longest, wholeAllowed: true);
+
+        if (segments.All(segment => segment.Rules.Length == 0))
         {
             return new ExpandedSearchQuery(exact, string.Empty, Array.Empty<string>(), Array.Empty<string>());
         }
 
-        // Keep the user's literal query immutable. Alias variants are generated on a
-        // separate channel so literal FTS, ranking evidence and performance remain
-        // independently explainable.
-        var variants = new List<string> { exact };
-        var expansions = new List<string>();
-
-        foreach (var group in rules
-                     .GroupBy(rule => NormalizeAlias(rule.NormalizedAlias), StringComparer.OrdinalIgnoreCase)
-                     .OrderByDescending(group => group.Key.Length))
+        var phrases = new List<string> { string.Empty };
+        foreach (var segment in segments)
         {
-            if (string.IsNullOrWhiteSpace(group.Key)) continue;
-
-            var current = variants.ToArray();
-            foreach (var variant in current)
-            {
-                if (!ContainsPhrase(variant, group.Key)) continue;
-
-                foreach (var rule in group)
-                {
-                    var expansion = CleanExpansion(rule.Expansion);
-                    if (string.IsNullOrWhiteSpace(expansion)) continue;
-
-                    var replaced = ReplacePhrase(variant, group.Key, QuoteForWebSearch(expansion));
-                    if (!string.Equals(replaced, variant, StringComparison.OrdinalIgnoreCase))
-                    {
-                        variants.Add(replaced);
-                        expansions.Add(expansion);
-                    }
-
-                    if (variants.Count >= 12) break;
-                }
-
-                if (variants.Count >= 12) break;
-            }
-
-            if (variants.Count >= 12) break;
+            var options = PhraseOptions(segment);
+            // Fewest changes first, so the cap drops the least likely spellings.
+            phrases = options.SelectMany(option => phrases.Select(phrase => $"{phrase} {option}".Trim()))
+                .Take(MaxTitlePhrases + 1)
+                .ToList();
         }
-
-        var aliasVariants = variants
-            .Where(variant => !string.Equals(variant, exact, StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        var aliasExactQueries = aliasVariants
-            .Select(variant => NormalizeAlias(variant.Replace('"', ' ')))
-            .Where(variant => !string.IsNullOrWhiteSpace(variant))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
 
         return new ExpandedSearchQuery(
             exact,
-            string.Join(" OR ", aliasVariants),
-            aliasExactQueries,
-            expansions.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+            TsQuery(segments, catalogue, longest),
+            phrases
+                .Where(phrase => !string.Equals(phrase, exact, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(MaxTitlePhrases)
+                .ToArray(),
+            segments.SelectMany(segment => Expansions(segment, catalogue, longest)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray())
+        {
+            EndsWithKnownTerm = segments[^1].Rules.Length > 0
+        };
+    }
+
+    private sealed record Segment(string[] Words, SearchAliasRule[] Rules)
+    {
+        public string Text => string.Join(' ', Words);
+    }
+
+    /// <summary>The words in order, with the longest known term at each position kept together.</summary>
+    private static List<Segment> Split(
+        string[] tokens,
+        IReadOnlyDictionary<string, SearchAliasRule[]> catalogue,
+        int longest,
+        bool wholeAllowed)
+    {
+        var segments = new List<Segment>();
+        for (var at = 0; at < tokens.Length;)
+        {
+            var taken = 1;
+            var rules = Array.Empty<SearchAliasRule>();
+            for (var length = Math.Min(longest, tokens.Length - at); length > 0; length--)
+            {
+                if (!wholeAllowed && length == tokens.Length) continue;
+                if (!catalogue.TryGetValue(string.Join(' ', tokens, at, length), out var found)) continue;
+                taken = length;
+                rules = found;
+                break;
+            }
+
+            segments.Add(new Segment(tokens[at..(at + taken)], rules));
+            at += taken;
+        }
+
+        return segments;
+    }
+
+    /// <summary>A term's own words can be short forms too: "anti tank guided missile" is also "anti tk guided msl".</summary>
+    private static List<Segment> Inner(Segment segment, IReadOnlyDictionary<string, SearchAliasRule[]> catalogue, int longest) =>
+        Split(segment.Words, catalogue, longest, wholeAllowed: false);
+
+    private static IEnumerable<string> PhraseOptions(Segment segment) =>
+        new[] { segment.Text }
+            // A phrase cannot carry the "unless" condition; the title's words are matched with it.
+            .Concat(segment.Rules.Where(rule => rule.Unless.Count == 0).Select(rule => CleanExpansion(rule.Expansion)))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    private static IEnumerable<string> Expansions(
+        Segment segment,
+        IReadOnlyDictionary<string, SearchAliasRule[]> catalogue,
+        int longest)
+    {
+        var own = segment.Rules.Select(rule => CleanExpansion(rule.Expansion));
+        return segment.Words.Length == 1
+            ? own
+            : own.Concat(Inner(segment, catalogue, longest).SelectMany(inner => Expansions(inner, catalogue, longest)));
+    }
+
+    private static string TsQuery(
+        IEnumerable<Segment> segments,
+        IReadOnlyDictionary<string, SearchAliasRule[]> catalogue,
+        int longest)
+    {
+        return string.Join(" & ", segments.Select(Render).Where(part => part.Length > 0));
+
+        string Render(Segment segment)
+        {
+            var literal = segment.Words.Length == 1
+                ? SearchQueryNormalizer.TsOperand(segment.Words[0])
+                : Wrap(TsQuery(Inner(segment, catalogue, longest), catalogue, longest));
+            var options = segment.Rules
+                .Select(RenderRule)
+                .Prepend(literal)
+                .Where(option => option.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            return options.Length > 1 ? $"({string.Join(" | ", options)})" : options.FirstOrDefault() ?? string.Empty;
+        }
+
+        static string RenderRule(SearchAliasRule rule)
+        {
+            var wanted = Phrase(CleanExpansion(rule.Expansion));
+            if (wanted.Length == 0) return string.Empty;
+            var unless = rule.Unless.Select(Phrase).Where(phrase => phrase.Length > 0).Select(phrase => $" & !{phrase}").ToArray();
+            return unless.Length == 0 ? wanted : $"({wanted}{string.Concat(unless)})";
+        }
+
+        static string Phrase(string text)
+        {
+            var words = NormalizeAlias(text).Split(' ').Select(SearchQueryNormalizer.TsOperand).Where(word => word.Length > 0).ToArray();
+            return words.Length > 1 ? $"({string.Join(" <-> ", words)})" : words.FirstOrDefault() ?? string.Empty;
+        }
+
+        static string Wrap(string value) => value.Length == 0 ? value : $"({value})";
     }
 
     private static string NormalizeAlias(string value) => string.Join(' ', (value ?? string.Empty)
@@ -159,24 +234,21 @@ public static class SearchAliasQueryExpander
     private static string CleanExpansion(string value) => string.Join(' ', (value ?? string.Empty)
         .Replace('"', ' ')
         .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-
-    private static bool ContainsPhrase(string text, string phrase) => Regex.IsMatch(
-        text,
-        $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(phrase)}(?![\p{{L}}\p{{N}}])",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static string ReplacePhrase(string text, string phrase, string replacement) => Regex.Replace(
-        text,
-        $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(phrase)}(?![\p{{L}}\p{{N}}])",
-        // Literal text: a "$" in an alias is not a substitution ("$1", "$&").
-        replacement.Replace("$", "$$", StringComparison.Ordinal),
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static string QuoteForWebSearch(string value) => value.Contains(' ') ? $"\"{value}\"" : value;
 }
 
+/// <param name="WebSearchQuery">The typed query, unchanged.</param>
+/// <param name="AliasTsQuery">A to_tsquery of every spelling, empty when the query has no known term.</param>
+/// <param name="AliasExactQueries">Whole-query spellings to look for as a phrase in titles.</param>
+/// <param name="Expansions">The spellings added, to mark in results.</param>
 public sealed record ExpandedSearchQuery(
     string WebSearchQuery,
-    string AliasWebSearchQuery,
+    string AliasTsQuery,
     IReadOnlyList<string> AliasExactQueries,
-    IReadOnlyList<string> Expansions);
+    IReadOnlyList<string> Expansions)
+{
+    /// <summary>
+    /// The last word is complete, not the start of a longer one: "mor" is mortar, never "more",
+    /// so "mor" and "mortar" list the same records.
+    /// </summary>
+    public bool EndsWithKnownTerm { get; init; }
+}

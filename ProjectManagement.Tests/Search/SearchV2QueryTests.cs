@@ -58,8 +58,8 @@ public sealed class SearchV2QueryTests
 
     [Theory]
     [InlineData("ToT", "tot", "Transfer of Technology")]
-    [InlineData("AoN", "aon", "Approval of Necessity")]
-    [InlineData("ARPP", "arpp", "Annual Rolled-on Procurement Plan")]
+    [InlineData("AoN", "aon", "Acceptance of Necessity")]
+    [InlineData("ARPP", "arpp", "Annual Revenue Procurement Plan")]
     public void AliasExpander_ExpandsRegisteredMilitaryTerminology(string query, string normalizedAlias, string expansion)
     {
         var rules = new[] { new SearchAliasRule(query, normalizedAlias, expansion) };
@@ -67,7 +67,7 @@ public sealed class SearchV2QueryTests
         var result = SearchAliasQueryExpander.Expand(normalizedAlias, rules);
 
         Assert.Equal(normalizedAlias, result.WebSearchQuery);
-        Assert.Contains(expansion, result.AliasWebSearchQuery, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(string.Join(" <-> ", expansion.Split(' ').Select(word => $"'{word}'")), result.AliasTsQuery, StringComparison.Ordinal);
         Assert.Contains(expansion, result.Expansions, StringComparer.OrdinalIgnoreCase);
     }
 
@@ -79,9 +79,80 @@ public sealed class SearchV2QueryTests
         var result = SearchAliasQueryExpander.Expand("aura tot", rules);
 
         Assert.Equal("aura tot", result.WebSearchQuery);
-        Assert.Contains("aura \"Transfer of Technology\"", result.AliasWebSearchQuery, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("'aura' & ('tot' | ('Transfer' <-> 'of' <-> 'Technology'))", result.AliasTsQuery);
         Assert.Contains("aura transfer of technology", result.AliasExactQueries, StringComparer.OrdinalIgnoreCase);
-        Assert.DoesNotContain(" OR \"Transfer of Technology\"", result.AliasWebSearchQuery, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("trg", "training")]
+    [InlineData("training", "trg")]
+    [InlineData("artillery", "arty")]
+    [InlineData("tk", "tank")]
+    [InlineData("tanks", "tk")]
+    [InlineData("simulators", "smls")]
+    [InlineData("anti-tank guided missile", "atgm")]
+    [InlineData("trn", "terrain")]
+    [InlineData("arpp", "annual revenue procurement plan")]
+    public void ShortForms_WorkBothWays(string typed, string written)
+    {
+        var result = SearchAliasQueryExpander.Expand(typed, SearchShortForms.Rules);
+
+        Assert.Contains(written, result.Expansions);
+        Assert.Contains(written, result.AliasExactQueries);
+    }
+
+    [Fact]
+    public void ShortForms_TrnIsTerrainAndNeverTraining()
+    {
+        Assert.DoesNotContain("training", SearchAliasQueryExpander.Expand("trn", SearchShortForms.Rules).Expansions);
+        Assert.DoesNotContain("trn", SearchAliasQueryExpander.Expand("training", SearchShortForms.Rules).Expansions);
+    }
+
+    [Theory]
+    [InlineData("ar", "augmented reality", "army rules")]
+    [InlineData("sow", "scope of work", "standing orders for war")]
+    [InlineData("tot", "transfer of technology", "time on target")]
+    public void ShortForms_WithTwoMeanings_SearchBoth(string typed, string office, string staffDuties)
+    {
+        var result = SearchAliasQueryExpander.Expand(typed, SearchShortForms.Rules);
+
+        Assert.Contains(office, result.Expansions);
+        Assert.Contains(staffDuties, result.Expansions);
+    }
+
+    // "AR" in PRISM nearly always means augmented reality: "army rules" must not list those records,
+    // and "augmented reality" must not take an "AR" that the record spells out as Army Rules.
+    [Fact]
+    public void ShortForms_AFullMeaningIsNotMixedWithTheOther()
+    {
+        Assert.Empty(SearchAliasQueryExpander.Expand("army rules", SearchShortForms.Rules).AliasTsQuery);
+        Assert.Contains(
+            "('ar' & !('army' <-> 'rules'))",
+            SearchAliasQueryExpander.Expand("augmented reality", SearchShortForms.Rules).AliasTsQuery,
+            StringComparison.Ordinal);
+    }
+
+    // Every word keeps all its forms however long the search is; only title phrases are capped.
+    [Fact]
+    public void ShortForms_ALongSearchKeepsEveryForm()
+    {
+        var result = SearchAliasQueryExpander.Expand("tank vehicle weapon training simulator", SearchShortForms.Rules);
+
+        foreach (var form in new[] { "'tk'", "'veh'", "'wpn'", "'trg'", "'sml'" })
+        {
+            Assert.Contains(form, result.AliasTsQuery, StringComparison.Ordinal);
+        }
+        Assert.InRange(result.AliasExactQueries.Count, 1, SearchAliasQueryExpander.MaxTitlePhrases);
+    }
+
+    // The approved list in one place: a form listed twice would silently mix two meanings.
+    [Fact]
+    public void ShortForms_AreLowerCaseAndListedOnce()
+    {
+        Assert.All(SearchShortForms.Rules, rule => Assert.Equal(rule.Expansion.ToLowerInvariant(), rule.Expansion));
+        Assert.Equal(
+            SearchShortForms.Rules.Count,
+            SearchShortForms.Rules.Select(rule => (rule.NormalizedAlias, rule.Expansion)).Distinct().Count());
     }
 
     // An expansion is literal text: "$1" or "$&" in it is not a regular-expression substitution.
@@ -92,7 +163,8 @@ public sealed class SearchV2QueryTests
 
         var result = SearchAliasQueryExpander.Expand("aura tot", rules);
 
-        Assert.Contains("aura \"Fund $1 and $& plan\"", result.AliasWebSearchQuery, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("aura Fund $1 and $& plan", result.AliasExactQueries);
+        Assert.Equal("'aura' & ('tot' | ('Fund' <-> '$1' <-> 'and' <-> 'plan'))", result.AliasTsQuery);
     }
 
     [Fact]
@@ -103,7 +175,7 @@ public sealed class SearchV2QueryTests
         var result = SearchAliasQueryExpander.Expand("total simulator", rules);
 
         Assert.Equal("total simulator", result.WebSearchQuery);
-        Assert.Empty(result.AliasWebSearchQuery);
+        Assert.Empty(result.AliasTsQuery);
         Assert.Empty(result.AliasExactQueries);
         Assert.Empty(result.Expansions);
     }
@@ -465,7 +537,7 @@ public sealed class SearchV2QueryTests
         var result = SearchAliasQueryExpander.Expand("high tech", rules);
 
         Assert.Equal("high tech", result.WebSearchQuery);
-        Assert.Contains("hi tech", result.AliasWebSearchQuery, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("('hi' <-> 'tech')", result.AliasTsQuery, StringComparison.Ordinal);
         Assert.DoesNotContain(" OR ", result.WebSearchQuery, StringComparison.OrdinalIgnoreCase);
     }
 

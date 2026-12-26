@@ -31,7 +31,7 @@ public static partial class SearchMatchEvidenceResolver
 
         // A configured title-phrase alias represents the complete query concept even when
         // the literal tokens differ (for example HIGH TECH ↔ HI TECH).
-        if (ContainsChannel(channels, "alias_title_phrase")) return "Title";
+        if (ContainsChannel(channels, "alias_title_phrase") || ContainsChannel(channels, "alias_title_tokens")) return "Title";
 
         var terms = QueryTerms(query.Exact);
         if (terms.Length == 0) return null;
@@ -67,7 +67,7 @@ public static partial class SearchMatchEvidenceResolver
             return string.Join(" + ", selected.Distinct(StringComparer.OrdinalIgnoreCase));
         }
 
-        if (ContainsChannel(channels, "alias") || ContainsChannel(channels, "alias_prefix") || ContainsChannel(channels, "alias_fts"))
+        if (ContainsChannel(channels, "alias") || ContainsChannel(channels, "alias_prefix") || ContainsChannel(channels, "alias_fts") || ContainsChannel(channels, "alias_english_fts"))
         {
             return "related terminology";
         }
