@@ -175,7 +175,7 @@ with an error. The check reads the repository, so adding a migration through
 1. Take a database backup.
 2. Place `app_offline.htm` into `current` for graceful stop.
 3. Apply `migration.sql` (after review) if included.
-4. Replace `current` binaries with new publish output.
+4. Replace `current` binaries with new publish output. Keep the server's own `web.config` and `appsettings*.json`, and carry over the changes the release notes name. `web.config` needs `startupTimeLimit="3600"` on `<aspNetCore>`: database updates run before the first answer, and IIS otherwise stops a start after 120 seconds (error 500.37).
 5. Remove `app_offline.htm`.
 6. Smoke test: homepage, login/roles, document upload + OCR status, global search for known doc, and the startup-log and inventory checks (there is no `/health` endpoint).
 
