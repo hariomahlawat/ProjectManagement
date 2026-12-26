@@ -94,8 +94,10 @@ fixed example searches, because they may not match what this reader can see.
   "Type at least two letters or digits" instead of "No results".
 - **Photos.** On the first page of All, a row of up to eight photos after the third result, with
   **See all**; and a **Photos** tab with a grid of 40 at a time. A photo is found by the name of
-  the project, visit, activity or event it belongs to, its title and captions, and its albums;
-  never by who is in it. One photo of each record comes first, then a second of each. The picture
+  the project, visit, activity or event it belongs to, its title and captions, its albums, and
+  the people tagged in it. Only tags a reviewer confirmed count, by the Photos page's rules, and
+  a name needs its whole words. The tile then says **Tagged: …**, and **All photos of …** opens
+  the Photos page for that person. With People switched off, tags are not used. One photo of each record comes first, then a second of each. The picture
   opens in the shared viewer, the name opens its record. Photos follow the Photos page's
   visibility rule and are read live, not from the index. The project and date filters apply;
   with a source, status, file type or stage filter there are none, as a photo has no such value.

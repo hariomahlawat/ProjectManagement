@@ -188,6 +188,17 @@
     // On All: a row of photos after the third result, so the best records stay on top.
     const int PhotosAfter = 3;
     var showPhotoRow = !isPhotosTab && Model.Photos.Count > 0;
+    void TaggedPeopleLinks()
+    {
+        if (Model.TaggedPeople.Count == 0) return;
+        <p class="pm-gs-photo-people">
+            <span>All photos of</span>
+            @foreach (var person in Model.TaggedPeople)
+            {
+                <a href="@Url.Page("/Photos/Index", new { area = "", PersonId = person.Id })">@person.DisplayName</a>
+            }
+        </p>
+    }
     async Task PhotoRowAsync()
     {
         <section class="pm-gs-photo-row" aria-labelledby="searchPhotosTitle" data-search-photo-row>
@@ -195,6 +206,7 @@
                 <h2 id="searchPhotosTitle">Photos</h2>
                 <a href="@BuildUrl(Model.Q!, IndexModel.PhotosCategory)">@(Model.PhotoTotal > 1 ? $"See all {Count(Model.PhotoTotal.Value)} photos" : "See in Photos")</a>
             </div>
+            @{ TaggedPeopleLinks(); }
             <div class="pm-gs-photo-row__strip">
                 @foreach (var photo in Model.Photos)
                 {
@@ -619,6 +631,7 @@ else
 
                 @if (isPhotosTab && Model.Photos.Count > 0)
                 {
+                    TaggedPeopleLinks();
                     <section class="pm-gs-photo-grid" aria-label="Photos" data-search-results>
                         @foreach (var photo in Model.Photos)
                         {

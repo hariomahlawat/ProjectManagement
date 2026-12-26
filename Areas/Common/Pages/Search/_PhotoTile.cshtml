@@ -43,6 +43,10 @@
     {
         <a class="pm-gs-photo__name" href="@photo.RecordUrl" title="@photo.RecordName">@photo.RecordName</a>
     }
+    @if (photo.Tagged is not null)
+    {
+        <span class="pm-gs-photo__about" title="Tagged: @photo.Tagged">Tagged: @photo.Tagged</span>
+    }
     @if (Model.InGrid)
     {
         <span class="pm-gs-photo__about">@photo.Kind · @photo.Date</span>

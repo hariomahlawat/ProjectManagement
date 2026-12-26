@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Hosting;
+using ProjectManagement.Features.MediaLibrary.Services;
 using ProjectManagement.Services.SearchV2.Models;
 using ProjectManagement.Services.SearchV2.Query;
 
@@ -23,6 +24,9 @@ public sealed class IndexModel : PageModel
     private const int PhotoPageSize = 40;
     // As many as the row can show on the widest screen (search.css shows the ones that fit).
     private const int PhotoRowSize = 8;
+
+    /// <summary>A common surname can be tagged for many people; the rest are on the Photos page.</summary>
+    private const int TaggedPeopleShown = 5;
 
     private readonly ISearchGateway _search;
     private readonly IWebHostEnvironment _environment;
@@ -105,6 +109,9 @@ public sealed class IndexModel : PageModel
 
     public bool HasMorePhotos { get; private set; }
 
+    /// <summary>People with the searched-for name who are tagged in the photos; each has a link to all of theirs.</summary>
+    public IReadOnlyList<MediaLibraryPersonSummary> TaggedPeople { get; private set; } = Array.Empty<MediaLibraryPersonSummary>();
+
     /// <summary>All would show a row of photos, but they could not be searched: the page says so.</summary>
     public bool PhotosFailed { get; private set; }
 
@@ -178,6 +185,7 @@ public sealed class IndexModel : PageModel
         if (found is not null && (IsPhotosTab || isFirstPageOfAll))
         {
             Photos = found.Photos.Select(photo => SearchPhotoTile.From(photo, Url)).ToArray();
+            TaggedPeople = found.People.Take(TaggedPeopleShown).ToArray();
         }
 
         if (!IsPhotosTab) return;

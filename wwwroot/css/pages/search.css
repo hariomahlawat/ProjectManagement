@@ -1138,6 +1138,23 @@
     text-decoration: underline;
 }
 
+/* The people with the searched-for name: each link opens the Photos page for that person. */
+.pm-gs-photo-people {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: .15rem .85rem;
+    margin: 0 0 .6rem;
+    color: var(--pm-text-secondary);
+    font-size: .875rem;
+}
+
+.pm-gs-photo-people a {
+    color: var(--pm-primary-strong);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
 .pm-gs-photo-row__strip {
     --pm-gs-photos-shown: 4;
     display: grid;
@@ -1504,6 +1521,7 @@ a.pm-gs-photo__name:focus-visible {
     }
 
     .pm-gs-photo-row__head a,
+    .pm-gs-photo-people a,
     .pm-gs-photo__name {
         padding: .3rem 0;
     }

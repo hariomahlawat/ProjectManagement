@@ -21,7 +21,8 @@ public sealed record SearchPhotoTile(
     string RecordName,
     string Kind,
     string Date,
-    string? Caption)
+    string? Caption,
+    string? Tagged = null)
 {
     public static SearchPhotoTile From(SearchPhoto photo, IUrlHelper url)
     {
@@ -55,6 +56,7 @@ public sealed record SearchPhotoTile(
             name,
             item.SourceLabel,
             TimeZoneInfo.ConvertTime(item.MediaDateUtc, TimeZoneHelper.GetIst()).ToString("d MMM yyyy", CultureInfo.InvariantCulture),
-            string.Equals(caption, name, StringComparison.OrdinalIgnoreCase) ? null : caption);
+            string.Equals(caption, name, StringComparison.OrdinalIgnoreCase) ? null : caption,
+            photo.Tagged);
     }
 }
