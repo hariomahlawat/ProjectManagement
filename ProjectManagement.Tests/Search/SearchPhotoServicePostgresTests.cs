@@ -113,6 +113,45 @@ public sealed class SearchPhotoServicePostgresTests
             Assert.Equal(new[] { visit.Id }, await Find("example gen"));
             Assert.All(hidden, asset => Assert.True(asset.Id > 0));
 
+            // People: only tags a reviewer confirmed, of people who are confirmed and not hidden.
+            var face = 0;
+            void Tag(MediaAsset asset, string name, Action<MediaPersonFace>? change = null)
+            {
+                var person = new MediaPerson
+                {
+                    Id = Guid.NewGuid(), DisplayName = name, NormalizedName = name.ToUpperInvariant(), Status = MediaPersonStatus.Confirmed,
+                    CreatedByUserId = "u", CreatedAtUtc = Day, UpdatedAtUtc = Day
+                };
+                var tag = new MediaPersonFace
+                {
+                    MediaPerson = person, AssignmentType = FaceAssignmentType.HumanConfirmed, AssignedByUserId = "u", AssignedAtUtc = Day,
+                    MediaFace = new MediaFace { Id = Guid.NewGuid(), MediaAssetId = asset.Id, SequenceNumber = ++face, CreatedAtUtc = Day, UpdatedAtUtc = Day }
+                };
+                change?.Invoke(tag);
+                db.PersonFaces.Add(tag);
+            }
+            Tag(typed1, "Col Quennell Mayhew");
+            Tag(visit, "Smt Quennell");
+            Tag(hidden[0], "Maj Quennell Lost");
+            Tag(typed2, "Maj Quennell Guess", tag => tag.AssignmentType = FaceAssignmentType.AutomaticCandidate);
+            Tag(typed2, "Maj Quennell Removed", tag => tag.RemovedAtUtc = Day);
+            Tag(typed2, "Maj Quennell Suppressed", tag => tag.MediaFace.IsSuppressed = true);
+            Tag(typed2, "Maj Quennell Hidden", tag => tag.MediaPerson.IsHidden = true);
+            Tag(typed2, "Maj Quennell Unreviewed", tag => tag.MediaPerson.Status = MediaPersonStatus.Unreviewed);
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+
+            Assert.Equal(new[] { typed1.Id, visit.Id }, await Find("quennell"));
+            Assert.Equal(new[] { typed1.Id }, await Find("quennell -smt"));
+            Assert.Equal(new[] { typed1.Id }, await Find("\"quennell mayhew\""));
+            // The start of a name is not enough: "man" would find every Manish.
+            Assert.Empty(await Find("quenn"));
+            var named = await Search(service, "quennell");
+            Assert.Equal(new[] { "Col Quennell Mayhew", "Smt Quennell" }, named!.People.Select(person => person.DisplayName));
+            Assert.Equal("Col Quennell Mayhew", named.Photos[0].Tagged);
+            Assert.Null((await Search(service, "cabin"))!.Photos[0].Tagged);
+            Assert.Empty((await Search(CreateService(db, log, people: false), "quennell"))!.Photos);
+
             // Pages follow one another, and the count is of every match.
             var second = await Search(service, "simulator", page: 2, pageSize: 3);
             Assert.Equal((4, false), (second!.Total, second.HasMore));
@@ -164,9 +203,9 @@ public sealed class SearchPhotoServicePostgresTests
             new SearchPhotoRequest((await service.ReadWordsAsync(query, CancellationToken.None))!, page, pageSize, projects ?? [], from, to),
             CancellationToken.None);
 
-    private static SearchPhotoService CreateService(MediaLibraryDbContext db, ILogger<SearchPhotoService> log, int maximumMatches = 10_000)
+    private static SearchPhotoService CreateService(MediaLibraryDbContext db, ILogger<SearchPhotoService> log, int maximumMatches = 10_000, bool people = true)
     {
-        var media = Options.Create(new MediaLibraryOptions { Enabled = true, Catalogue = new MediaCatalogueOptions { Enabled = true } });
+        var media = Options.Create(new MediaLibraryOptions { Enabled = true, Catalogue = new MediaCatalogueOptions { Enabled = true }, People = new MediaPeopleOptions { Enabled = people } });
         return new SearchPhotoService(
             db, new MediaAssetVisibilityPolicy(media), new SearchQueryNormalizer(), new BuiltInShortForms(), media,
             Options.Create(new SearchV2Options()), log) { MaximumMatches = maximumMatches };

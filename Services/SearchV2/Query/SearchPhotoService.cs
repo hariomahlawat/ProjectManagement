@@ -14,7 +14,8 @@ namespace ProjectManagement.Services.SearchV2.Query;
 /// <param name="Typed">The words as typed.</param>
 /// <param name="Any">The words as typed, in another form ("sml" for "simulator"), or with the last word unfinished.</param>
 /// <param name="Excluded">Words typed with a minus; empty when there are none.</param>
-public sealed record SearchPhotoWords(string Typed, string Any, string Excluded);
+/// <param name="Name">The words for people's names: whole words only, or "man" would find every Manish.</param>
+public sealed record SearchPhotoWords(string Typed, string Any, string Excluded, string Name = "");
 
 /// <param name="AfterId">The last photo already shown: the page starts after it, wherever it now is.</param>
 /// <param name="UpToId">The newest photo when the first page was shown; later ones would move the others.</param>
@@ -29,7 +30,8 @@ public sealed record SearchPhotoRequest(
     long? UpToId = null);
 
 /// <summary>One matching photo, with what its addresses and labels are made from.</summary>
-public sealed record SearchPhoto(int Rank, MediaLibraryQueryItem Item);
+/// <param name="Tagged">The searched-for people tagged in it, by name; null when there are none.</param>
+public sealed record SearchPhoto(int Rank, MediaLibraryQueryItem Item, string? Tagged = null);
 
 /// <param name="Total">Matching photos, up to the service's limit.</param>
 /// <param name="Projects">Matching photos per project, for the project filter; the project filter itself is not applied to it.</param>
@@ -38,7 +40,11 @@ public sealed record SearchPhotoResult(
     IReadOnlyList<SearchPhoto> Photos,
     bool HasMore,
     IReadOnlyList<SearchFacetValue> Projects,
-    long? UpToId = null);
+    long? UpToId = null)
+{
+    /// <summary>People with the searched-for name who are tagged in these photos, most photos first.</summary>
+    public IReadOnlyList<MediaLibraryPersonSummary> People { get; init; } = Array.Empty<MediaLibraryPersonSummary>();
+}
 
 public interface ISearchPhotoService
 {
@@ -60,8 +66,9 @@ public interface ISearchPhotoService
 /// Photos for the Search page, read live from the photo library's catalogue rather than from the
 /// Search V2 index: 30 pictures of one project must not become 30 entries among the records.
 /// A photo is found by the name of the project, visit, activity or event it belongs to, its title
-/// and captions, and the albums it is in. It is never found by who is in it: people come from
-/// face review, which only Admin and HoD see. Which photos may be shown is the Photos page's own
+/// and captions, the albums it is in, and the names of the people tagged in it. Only tags that a
+/// reviewer has confirmed count, by the rules of the Photos page's person filter, which every
+/// signed-in user has; a face PRISM only guesses at never does. Which photos may be shown is the Photos page's own
 /// rule (<see cref="IMediaAssetVisibilityPolicy"/>).
 /// </summary>
 public sealed class SearchPhotoService : ISearchPhotoService
@@ -120,7 +127,9 @@ public sealed class SearchPhotoService : ISearchPhotoService
         return new SearchPhotoWords(
             typed,
             Either(normalized.Choices.Select(choice => WithPhrase(choice, Either(AnyForm(choice.Words))))),
-            SearchQueryNormalizer.BuildExclusionTsQuery(normalized.Excluded));
+            SearchQueryNormalizer.BuildExclusionTsQuery(normalized.Excluded),
+            Either(normalized.Choices.Select(choice => WithPhrase(choice, Either(
+                [TypedWords(choice.Words), SearchAliasQueryExpander.Expand(choice.Words, aliases).AliasTsQuery])))));
 
         static string TypedWords(string choice) => Either(SearchQueryNormalizer.AlphanumericVariants(choice)
             .Prepend(choice)
@@ -168,7 +177,10 @@ public sealed class SearchPhotoService : ISearchPhotoService
 
             // Small rows for every match: the order, the count and the project filter are worked
             // out from them, then only the page shown is read in full.
-            var matches = await MatchAsync(photos, request.Words, request.ProjectIds.ToArray(), cancellationToken);
+            var tags = await ReadTagsAsync(request.Words.Name, cancellationToken);
+            var excludedTags = await ReadTagsAsync(request.Words.Excluded, cancellationToken);
+            var matches = await MatchAsync(
+                photos, request.Words, tags.Keys.ToArray(), excludedTags.Keys.ToArray(), request.ProjectIds.ToArray(), cancellationToken);
 
             var projects = matches
                 .Where(match => match.ProjectId.HasValue)
@@ -195,11 +207,24 @@ public sealed class SearchPhotoService : ISearchPhotoService
                 ordered.Count,
                 ids.Select((id, index) => (Rank: skip + index + 1, Item: items.GetValueOrDefault(id)))
                     .Where(photo => photo.Item is not null)
-                    .Select(photo => new SearchPhoto(photo.Rank, photo.Item!))
+                    .Select(photo => new SearchPhoto(photo.Rank, photo.Item!, TaggedNames(photo.Item!.Id)))
                     .ToArray(),
                 skip + ids.Length < ordered.Count,
                 projects,
-                request.UpToId ?? (matches.Count == 0 ? null : matches.Max(match => match.Id)));
+                request.UpToId ?? (matches.Count == 0 ? null : matches.Max(match => match.Id)))
+            {
+                People = ordered
+                    .SelectMany(match => tags.GetValueOrDefault(match.Id) ?? [])
+                    .GroupBy(person => person)
+                    .OrderByDescending(group => group.Count())
+                    .ThenBy(group => group.Key.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .Select(group => group.Key)
+                    .ToArray()
+            };
+
+            string? TaggedNames(long id) => tags.TryGetValue(id, out var people)
+                ? string.Join(", ", people.Select(person => person.DisplayName))
+                : null;
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -230,9 +255,46 @@ public sealed class SearchPhotoService : ISearchPhotoService
         .Select(item => item.Match)
         .ToList();
 
-    private async Task<List<Match>> MatchAsync(
-        IQueryable<MediaAsset> photos, SearchPhotoWords words, int[] projectIds, CancellationToken cancellationToken)
+    /// <summary>
+    /// The photos in which a person with these words in their name is tagged: a face a reviewer has
+    /// assigned to a confirmed person who is not hidden.
+    /// </summary>
+    private async Task<Dictionary<long, MediaLibraryPersonSummary[]>> ReadTagsAsync(string words, CancellationToken cancellationToken)
     {
+        if (words.Length == 0 || !_mediaOptions.People.Enabled) return new Dictionary<long, MediaLibraryPersonSummary[]>();
+
+        // The "simple" word rules: a name is not an English word ("Will", "May").
+        var tags = await _media.PersonFaces.AsNoTracking()
+            .Where(tag => tag.RemovedAtUtc == null
+                && (tag.AssignmentType == FaceAssignmentType.HumanConfirmed || tag.AssignmentType == FaceAssignmentType.ManualAssignment)
+                && !tag.MediaFace.IsSuppressed
+                && tag.MediaPerson.Status == MediaPersonStatus.Confirmed
+                && !tag.MediaPerson.IsHidden
+                && EF.Functions.ToTsVector("simple", tag.MediaPerson.DisplayName.Replace("-", " ").Replace("_", " "))
+                    .Matches(EF.Functions.ToTsQuery("simple", words)))
+            .Select(tag => new { tag.MediaFace.MediaAssetId, tag.MediaPersonId, tag.MediaPerson.DisplayName })
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        return tags
+            .GroupBy(tag => tag.MediaAssetId)
+            .ToDictionary(
+                photo => photo.Key,
+                photo => photo
+                    .OrderBy(tag => tag.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .Select(tag => new MediaLibraryPersonSummary(tag.MediaPersonId, tag.DisplayName))
+                    .ToArray());
+    }
+
+    private async Task<List<Match>> MatchAsync(
+        IQueryable<MediaAsset> photos,
+        SearchPhotoWords words,
+        long[] tagged,
+        long[] excludedTagged,
+        int[] projectIds,
+        CancellationToken cancellationToken)
+    {
+        if (excludedTagged.Length > 0) photos = photos.Where(asset => !excludedTagged.Contains(asset.Id));
+
         // Names are written with hyphens and underscores as well as spaces ("T-90"). A project
         // photo's subtitle is always "Project media", which would match every one of them.
         var described = photos.Select(asset => new
@@ -256,7 +318,8 @@ public sealed class SearchPhotoService : ISearchPhotoService
 
         var rows = await described
             .Where(photo =>
-                EF.Functions.ToTsVector("english", photo.Text).Matches(EF.Functions.ToTsQuery("english", any))
+                tagged.Contains(photo.Asset.Id)
+                || EF.Functions.ToTsVector("english", photo.Text).Matches(EF.Functions.ToTsQuery("english", any))
                 || photo.Asset.AlbumItems.Any(item => !item.MediaAlbum.IsArchived
                     && EF.Functions.ToTsVector("english", item.MediaAlbum.Name.Replace("-", " ").Replace("_", " ")).Matches(EF.Functions.ToTsQuery("english", any))))
             // Before the limit: a chosen project's older photos must not be cut off by newer ones elsewhere.
@@ -272,7 +335,7 @@ public sealed class SearchPhotoService : ISearchPhotoService
                 photo.Asset.ProjectId,
                 photo.Asset.IsCover,
                 photo.Asset.MediaDateUtc,
-                AsTyped = EF.Functions.ToTsVector("english", photo.Text).Matches(EF.Functions.ToTsQuery("english", typed))
+                AsTyped = tagged.Contains(photo.Asset.Id) || EF.Functions.ToTsVector("english", photo.Text).Matches(EF.Functions.ToTsQuery("english", typed))
             })
             .ToListAsync(cancellationToken);
         return rows
