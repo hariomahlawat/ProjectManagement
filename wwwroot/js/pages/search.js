@@ -14,6 +14,15 @@ import {
  */
 
 const FILTER_NAMES = ['Source', 'Project', 'Status', 'FileType', 'Stage', 'DateFrom', 'DateTo'];
+// From this width the Filters button opens a column beside the results (search.css, "Wide
+// screens") instead of a pop-up, and the choice is kept in this browser. The key and the class
+// are also in search-filters-early.js, which applies them before the page is drawn.
+const COLUMN_KEY = 'prism.search.filters';
+const COLUMN_CLASS = 'pm-gs-filters-open';
+const DOCKED = '(min-width: 1200px)';
+// How many choices a list in that column shows before "Show all".
+const DOCKED_LIST_LIMIT = 6;
+const DOCKED_OPEN_SECTIONS = ['Source', 'Project', 'Status', 'FileType'];
 const numberFormat = new Intl.NumberFormat('en-US');
 
 // -----------------------------------------------------------------------------
@@ -193,7 +202,12 @@ function initProjectFacets(root = document) {
     const more = container.querySelector('[data-project-facet-more]');
     const facets = Array.from(container.querySelectorAll('[data-project-facet]'))
       .filter((node) => node instanceof HTMLElement);
-    const initialLimit = 8;
+    const docked = window.matchMedia(DOCKED);
+    // Without the button (up to eight projects) nothing may be left out.
+    const limit = () => {
+      if (!(more instanceof HTMLButtonElement)) return facets.length;
+      return docked.matches ? DOCKED_LIST_LIMIT : 8;
+    };
     let expanded = false;
 
     const isSelected = (facet) => {
@@ -209,12 +223,12 @@ function initProjectFacets(root = document) {
         const matches = term.length === 0 || label.includes(term);
         const visible = term.length > 0
           ? matches
-          : (expanded || index < initialLimit || isSelected(facet));
+          : (expanded || index < limit() || isSelected(facet));
         facet.classList.toggle('is-collapsed', !visible);
       });
 
       if (more instanceof HTMLButtonElement) {
-        const canExpand = term.length === 0 && facets.length > initialLimit;
+        const canExpand = term.length === 0 && facets.length > limit();
         more.hidden = !canExpand;
         more.textContent = expanded ? 'Show fewer' : `Show all ${facets.length} projects`;
         more.setAttribute('aria-expanded', expanded ? 'true' : 'false');
@@ -244,8 +258,39 @@ function initProjectFacets(root = document) {
     facets.forEach((facet) => {
       facet.querySelector('input[type="checkbox"]')?.addEventListener('change', applyVisibility);
     });
+    docked.addEventListener?.('change', applyVisibility);
 
     applyVisibility();
+  });
+}
+
+// The other lists: in the column a long one shows its first choices and those chosen, then
+// "Show all". The CSS hides the rest there only; the pop-up and the sheet scroll instead.
+export function initLongLists(root = document) {
+  root.querySelectorAll('.pm-gs-filter__section-body').forEach((body) => {
+    if (body.matches('[data-project-facet-list]') || body.dataset.longListInit === 'true') return;
+    const options = Array.from(body.querySelectorAll('.pm-gs-filter__option'));
+    if (options.length <= DOCKED_LIST_LIMIT + 1) return; // "Show all" would take the one line it saves
+    body.dataset.longListInit = 'true';
+
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'pm-gs-filter__show-more pm-gs-filter__list-more';
+    let expanded = false;
+    const apply = () => {
+      options.forEach((option, index) => {
+        const chosen = option.querySelector('input')?.checked === true;
+        option.classList.toggle('is-extra', !expanded && index >= DOCKED_LIST_LIMIT && !chosen);
+      });
+      more.textContent = expanded ? 'Show fewer' : `Show all ${options.length}`;
+      more.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    };
+    more.addEventListener('click', () => {
+      expanded = !expanded;
+      apply();
+    });
+    body.append(more);
+    apply();
   });
 }
 
@@ -428,6 +473,7 @@ function initLazyFacets(details, onLoaded) {
       renderDetailedFacets(dynamic, payload);
       details.dataset.facetsLoaded = 'true';
       initProjectFacets(dynamic);
+      initLongLists(dynamic);
       onLoaded();
     } catch (error) {
       if (signal.aborted) return;
@@ -498,6 +544,14 @@ export function datePreset(kind, today = new Date()) {
   return { from: isoDate(start), to: isoDate(end) };
 }
 
+function readColumnChoice() {
+  try {
+    return window.localStorage.getItem(COLUMN_KEY) === 'open';
+  } catch {
+    return false;
+  }
+}
+
 function initFilterPanel(details) {
   const form = details.querySelector('[data-search-filter-form]');
   const summary = details.querySelector('summary');
@@ -509,10 +563,25 @@ function initFilterPanel(details) {
   const isDirty = () => current() !== applied();
   const narrow = window.matchMedia('(max-width: 767.98px)');
 
+  const docked = window.matchMedia(DOCKED);
+  const isDocked = () => details.classList.contains('is-docked');
+  let columnWanted = readColumnChoice();
+  const setColumn = (open) => {
+    columnWanted = open;
+    try {
+      window.localStorage.setItem(COLUMN_KEY, open ? 'open' : 'closed');
+    } catch {
+      // No storage: the choice lasts for this page.
+    }
+    syncDock();
+  };
+
   const refresh = () => {
+    const dirty = isDirty();
     updateFilterSelectionCounts(details, form);
+    details.classList.toggle('has-pending', dirty);
     if (pending instanceof HTMLElement) {
-      pending.textContent = isDirty() ? 'Changes not applied yet' : '';
+      pending.textContent = dirty ? 'Changes not applied yet' : '';
     }
   };
 
@@ -531,6 +600,7 @@ function initFilterPanel(details) {
 
   const close = ({ discard = false, returnFocus = false } = {}) => {
     if (discard) revert();
+    if (isDocked()) setColumn(false);
     details.open = false;
     // The toggle event comes later; the button must stop being inert before it takes focus.
     setSheetModal(false);
@@ -567,6 +637,12 @@ function initFilterPanel(details) {
   };
 
   summary.addEventListener('click', (event) => {
+    if (docked.matches) {
+      event.preventDefault();
+      setColumn(true);
+      form.focus({ preventScroll: true });
+      return;
+    }
     if (details.open && isDirty()) {
       event.preventDefault();
       dismissSoftly();
@@ -602,7 +678,7 @@ function initFilterPanel(details) {
 
   // On the document: focus may have left the panel after a click elsewhere.
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && details.open && !event.defaultPrevented) {
+    if (event.key === 'Escape' && details.open && !isDocked() && !event.defaultPrevented) {
       event.preventDefault();
       close({ discard: true, returnFocus: true });
     }
@@ -616,7 +692,7 @@ function initFilterPanel(details) {
   });
 
   document.addEventListener('pointerdown', (event) => {
-    if (details.open && !details.contains(event.target)) dismissSoftly();
+    if (details.open && !isDocked() && !details.contains(event.target)) dismissSoftly();
   });
 
   form.querySelectorAll('[data-date-preset]').forEach((button) => {
@@ -632,8 +708,36 @@ function initFilterPanel(details) {
   });
 
   form.tabIndex = -1;
-  initLazyFacets(details, refresh);
+
+  // The column shows the lists worth a glance; the rest open on a click, or when in use.
+  const openDockedSections = () => {
+    form.querySelectorAll('[data-filter-section]').forEach((section) => {
+      if (DOCKED_OPEN_SECTIONS.includes(section.querySelector('input[name]')?.name)) section.open = true;
+    });
+  };
+
+  initLazyFacets(details, () => {
+    if (isDocked()) openDockedSections();
+    refresh();
+  });
   initProjectFacets(form);
+  initLongLists(form);
+
+  // A column beside the results on a wide screen, when the reader has opened it.
+  const syncDock = () => {
+    document.documentElement.classList.toggle(COLUMN_CLASS, columnWanted);
+    const dock = docked.matches && columnWanted;
+    if (dock !== isDocked()) {
+      details.classList.toggle('is-docked', dock);
+      details.open = dock;
+      if (dock) openDockedSections();
+    } else if (docked.matches && !dock) {
+      details.open = false; // a pop-up left open as the window grew
+    }
+    refresh();
+  };
+  docked.addEventListener?.('change', syncDock);
+  syncDock();
   refresh();
 }
 

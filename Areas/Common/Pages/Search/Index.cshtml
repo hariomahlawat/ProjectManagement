@@ -319,56 +319,9 @@ else
 
             @if (!search.IsUnavailable)
             {
-                <section class="pm-gs-toolbar" aria-label="Search result controls">
-                    <div class="pm-gs-toolbar__summary">
-                        <p class="pm-gs-meta" role="status" data-search-range data-total="@search.FilteredHits">
-                            @if (showRange)
-                            {
-                                <text>Showing <strong>@Count(firstRank)–@Count(lastRank)</strong> of <strong>@Count(search.FilteredHits)</strong> results</text>
-                            }
-                            else if (search.IsPartial && results.Count > 0)
-                            {
-                                <text><strong>@Count(results.Count)</strong> top result@(results.Count == 1 ? "" : "s")</text>
-                            }
-                            else
-                            {
-                                <text><strong>@Model.Search.FilteredHits.ToString("N0", CultureInfo.InvariantCulture)</strong> result@(search.FilteredHits == 1 ? "" : "s")</text>
-                            }
-                        </p>
-                        @if (Model.ShowLatency)
-                        {
-                            <span class="pm-gs-meta__latency" title="Server time for this search">@search.QueryTimeMilliseconds ms</span>
-                        }
-
-                        @if (results.Count > 0 && results[0].Rank == 1 && results[0].MatchTier == SearchEngine.NearMissTier)
-                        {
-                            @* Ranked by tier: when the best result is a near miss, every result is. *@
-                            <p class="pm-gs-correction" role="status" data-search-near-miss>No exact matches. Showing similar wording.</p>
-                        }
-
-                        @if (!string.IsNullOrWhiteSpace(search.CorrectedQuery))
-                        {
-                            <p class="pm-gs-correction">
-                                Did you mean <a href="@BuildUrl(search.CorrectedQuery, selectedCategory)"><strong>@search.CorrectedQuery</strong></a>?
-                            </p>
-                        }
-
-                        @if (Model.ShowEngineDiagnostics)
-                        {
-                            <p class="pm-gs-engine-diagnostic @(search.FellBackToLegacy ? "is-fallback" : string.Empty)">
-                                <span>Engine: @search.EngineLabel</span>
-                                @if (search.FellBackToLegacy)
-                                {
-                                    <span> · V2: @search.V2ExecutionStatus</span>
-                                    @if (!string.IsNullOrWhiteSpace(search.V2DiagnosticId))
-                                    {
-                                        <span> · ID @search.V2DiagnosticId</span>
-                                    }
-                                }
-                            </p>
-                        }
-                    </div>
-
+                @* One filter panel: a pop-up under its button, a sheet on phones, and from 1200px a column
+                   beside the results, opened by the same button (search.js docks it there). *@
+                <div class="pm-gs-layout@(search.UsedSearchV2 && (search.TotalHits > 0 || activeFilterCount > 0) ? " pm-gs-layout--filters" : string.Empty)">
                     @if (search.UsedSearchV2 && (search.TotalHits > 0 || activeFilterCount > 0))
                     {
                         <details class="pm-gs-filter" data-search-filter data-facets-loaded="@(search.Facets.DetailedLoaded ? "true" : "false")">
@@ -382,6 +335,10 @@ else
                             <form method="get" class="pm-gs-filter__panel" data-search-filter-form aria-labelledby="searchFilterTitle">
                                 <div class="pm-gs-filter__header">
                                     <h2 id="searchFilterTitle" class="pm-gs-filter__title">Filter results</h2>
+                                    @if (activeFilterCount > 0)
+                                    {
+                                        <a class="pm-gs-filter__reset" href="@BuildUrl(Model.Q!, selectedCategory, preserveSources: false, preserveAdvanced: false)">Clear all</a>
+                                    }
                                     <button type="button" class="pm-gs-filter__close" data-filter-dismiss aria-label="Close filters"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
                                 </div>
 
@@ -528,6 +485,56 @@ else
                             </form>
                         </details>
                     }
+                <div class="pm-gs-main">
+                <section class="pm-gs-toolbar" aria-label="Search result controls">
+                    <div class="pm-gs-toolbar__summary">
+                        <p class="pm-gs-meta" role="status" data-search-range data-total="@search.FilteredHits">
+                            @if (showRange)
+                            {
+                                <text>Showing <strong>@Count(firstRank)–@Count(lastRank)</strong> of <strong>@Count(search.FilteredHits)</strong> results</text>
+                            }
+                            else if (search.IsPartial && results.Count > 0)
+                            {
+                                <text><strong>@Count(results.Count)</strong> top result@(results.Count == 1 ? "" : "s")</text>
+                            }
+                            else
+                            {
+                                <text><strong>@Model.Search.FilteredHits.ToString("N0", CultureInfo.InvariantCulture)</strong> result@(search.FilteredHits == 1 ? "" : "s")</text>
+                            }
+                        </p>
+                        @if (Model.ShowLatency)
+                        {
+                            <span class="pm-gs-meta__latency" title="Server time for this search">@search.QueryTimeMilliseconds ms</span>
+                        }
+
+                        @if (results.Count > 0 && results[0].Rank == 1 && results[0].MatchTier == SearchEngine.NearMissTier)
+                        {
+                            @* Ranked by tier: when the best result is a near miss, every result is. *@
+                            <p class="pm-gs-correction" role="status" data-search-near-miss>No exact matches. Showing similar wording.</p>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(search.CorrectedQuery))
+                        {
+                            <p class="pm-gs-correction">
+                                Did you mean <a href="@BuildUrl(search.CorrectedQuery, selectedCategory)"><strong>@search.CorrectedQuery</strong></a>?
+                            </p>
+                        }
+
+                        @if (Model.ShowEngineDiagnostics)
+                        {
+                            <p class="pm-gs-engine-diagnostic @(search.FellBackToLegacy ? "is-fallback" : string.Empty)">
+                                <span>Engine: @search.EngineLabel</span>
+                                @if (search.FellBackToLegacy)
+                                {
+                                    <span> · V2: @search.V2ExecutionStatus</span>
+                                    @if (!string.IsNullOrWhiteSpace(search.V2DiagnosticId))
+                                    {
+                                        <span> · ID @search.V2DiagnosticId</span>
+                                    }
+                                }
+                            </p>
+                        }
+                    </div>
                 </section>
 
                 @if ((search.UsedSearchV2 && activeFilterCount > 0) || (!search.UsedSearchV2 && selectedSources.Count > 0))
@@ -736,6 +743,8 @@ else
                         </div>
                     </section>
                 }
+                </div>
+                </div>
             }
         </div>
     </div>
@@ -748,6 +757,8 @@ else
 
 @section Styles {
     <link rel="stylesheet" href="~/css/pages/search.css" asp-append-version="true" />
+    @* Not deferred: it must run before the results are drawn. *@
+    <script src="~/js/pages/search-filters-early.js" asp-append-version="true"></script>
 }
 @section Scripts {
     <script type="module" src="~/js/pages/search.js" asp-append-version="true"></script>

@@ -408,13 +408,18 @@
 }
 
 .pm-gs-toolbar {
-    position: relative;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 1rem;
     max-width: 760px;
+    min-height: 36px;
     margin-bottom: .75rem;
+}
+
+/* The Filters button sits here. */
+.pm-gs-filter + .pm-gs-main .pm-gs-toolbar {
+    padding-right: 7.5rem;
 }
 
 .pm-gs-toolbar__summary {
@@ -466,9 +471,26 @@
 }
 
 /* Filters --------------------------------------------------------------------- */
-.pm-gs-filter {
+.pm-gs-layout {
     position: relative;
-    flex: 0 0 auto;
+    max-width: 760px;
+}
+
+.pm-gs-main {
+    min-width: 0;
+}
+
+.pm-gs-filter {
+    position: absolute;
+    top: 0;
+    right: 0;
+    /* No z-index: it would trap the phone sheet, and the backdrop, under the page headers. */
+}
+
+/* Only the column beside the results has these; see "Wide screens". */
+.pm-gs-filter__reset,
+.pm-gs-filter__list-more {
+    display: none;
 }
 
 .pm-gs-filter__toggle {
@@ -1150,6 +1172,139 @@
     margin-top: 1.25rem;
 }
 
+/* Wide screens: the results use the page, and the Filters button opens a column beside them
+   that stays open from then on (search.js; :root.pm-gs-filters-open is the remembered choice) */
+@media (min-width: 1200px) {
+    .pm-gs-page {
+        --pm-gs-width: calc(100% - 3rem);
+        --pm-gs-side: 14.5rem;
+        --pm-gs-side-gap: 2rem;
+        --pm-gs-side-top: calc(var(--pm-header-height, 52px) + 7rem);
+    }
+
+    .pm-gs-top__form,
+    .pm-gs-banner,
+    .pm-gs-layout,
+    .pm-gs-toolbar,
+    .pm-gs-active-filters,
+    .pm-gs-results,
+    .pm-gs-pagination,
+    .pm-gs-nores {
+        max-width: none;
+    }
+
+    .pm-gs-hit--with-cover {
+        grid-template-columns: minmax(0, 1fr) 128px;
+        gap: 1.5rem;
+    }
+
+    .pm-gs-hit__cover {
+        width: 128px;
+        height: 84px;
+    }
+
+    /* Lines of a length that is easy to read, however wide the page. */
+    .pm-gs-hit__subtitle,
+    .pm-gs-hit__snippet {
+        max-width: 120ch;
+    }
+
+    .pm-gs-hit__snippet {
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+    }
+
+    /* The column, when open. A search without filters has no panel, so no empty column. */
+    :root.pm-gs-filters-open .pm-gs-layout--filters {
+        display: grid;
+        grid-template-columns: var(--pm-gs-side) minmax(0, 1fr);
+        column-gap: var(--pm-gs-side-gap);
+    }
+
+    :root.pm-gs-filters-open .pm-gs-filter + .pm-gs-main .pm-gs-toolbar {
+        padding-right: 0;
+    }
+
+    :root.pm-gs-filters-open .pm-gs-filter {
+        position: sticky;
+        top: var(--pm-gs-side-top);
+        right: auto;
+        align-self: start;
+        min-width: 0;
+        z-index: 1;
+    }
+
+    :root.pm-gs-filters-open .pm-gs-filter__toggle {
+        display: none;
+    }
+
+    .pm-gs-filter.is-docked > .pm-gs-filter__panel {
+        position: static;
+        width: auto;
+        max-height: max(18rem, calc(100dvh - var(--pm-gs-side-top) - 1rem));
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    .is-docked .pm-gs-filter__header {
+        min-height: 36px;
+        padding: .15rem 0 .35rem .5rem;
+    }
+
+    .is-docked .pm-gs-filter__reset {
+        display: inline;
+        margin-left: auto;
+        color: var(--pm-primary-strong);
+        font-size: .8125rem;
+        font-weight: 600;
+        text-decoration: none;
+    }
+
+    .is-docked .pm-gs-filter__reset:hover {
+        text-decoration: underline;
+    }
+
+    .is-docked .pm-gs-filter__reset:focus-visible {
+        outline: 0;
+        border-radius: 3px;
+        box-shadow: var(--pm-gs-focus-ring);
+    }
+
+    .is-docked .pm-gs-filter__body {
+        padding: 0;
+        overscroll-behavior: auto;
+        scrollbar-width: thin;
+    }
+
+    /* Apply appears when there is something to apply. */
+    .is-docked .pm-gs-filter__actions {
+        padding: .65rem .5rem;
+        border-radius: 0;
+    }
+
+    .is-docked .pm-gs-filter__actions .btn-outline-secondary,
+    .is-docked:not(.has-pending) .pm-gs-filter__actions {
+        display: none;
+    }
+
+    .is-docked .pm-gs-filter__option.is-extra {
+        display: none;
+    }
+
+    .is-docked .pm-gs-filter__list-more {
+        display: block;
+    }
+}
+
+@media (min-width: 1600px) {
+    .pm-gs-page {
+        --pm-gs-width: calc(100% - 4rem);
+        --pm-gs-side: 16.5rem;
+        --pm-gs-side-gap: 2.5rem;
+    }
+}
+
 /* Narrow screens -------------------------------------------------------------------- */
 @media (max-width: 767.98px) {
     .pm-gs-page {
@@ -1313,7 +1468,13 @@
         background: none;
     }
 
+    .pm-gs-layout,
+    :root.pm-gs-filters-open .pm-gs-layout--filters {
+        display: block;
+    }
+
     .pm-gs-body__inner,
+    .pm-gs-layout,
     .pm-gs-results,
     .pm-gs-toolbar {
         width: 100%;
