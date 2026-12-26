@@ -8,7 +8,7 @@ using ProjectManagement.Configuration;
 namespace ProjectManagement.Pages.Chat;
 
 /// <summary>
-/// Chat quick guide: a one-page, printable introduction linked from the What's new card and the
+/// Chat quick guide: a one-page, printable introduction linked from the
 /// first-open tips in the contact list. The numbers come from the live chat settings.
 /// </summary>
 [Authorize]

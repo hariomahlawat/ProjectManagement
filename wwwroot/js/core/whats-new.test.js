@@ -4,49 +4,34 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
 
-const preferenceScript = fs.readFileSync(path.join(__dirname, 'theme-preference.js'), 'utf8');
 const whatsNewScript = fs.readFileSync(path.join(__dirname, 'whats-new.js'), 'utf8');
 
-// As Pages/Shared/_WhatsNew.cshtml renders them: Chat first (only when chat is on), then the theme.
-const chatCard = `
-  <section id="chatCard" hidden
-           data-whats-new="prism.whatsNew.chat"
-           data-whats-new-skip-if-stored="prism.chat.dock.me"
-           data-whats-new-answered-by="[data-chat-launcher]">
-    <button id="showMe" data-whats-new-open-chat></button>
-    <button id="chatNotNow" data-whats-new-close></button>
-  </section>`;
+// Local dates, as the script reads them.
+function day(offset) {
+  const date = new Date();
+  date.setDate(date.getDate() + offset);
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+}
 
-const themeCard = `
-  <section id="themeCard" hidden
-           data-whats-new="prism.themeIntro"
-           data-whats-new-skip-if-stored="prism.theme"
-           data-whats-new-answered-by="[data-theme-preference-value]">
-    <p data-whats-new-text>Easier on the eyes in low light.</p>
-    <div data-whats-new-ask>
-      <button id="tryDark" data-whats-new-theme="dark" data-whats-new-confirm="Dark theme is on."></button>
-      <button id="useSystem" data-whats-new-theme="system" data-whats-new-confirm="PRISM now follows your Windows setting (System)."></button>
-      <button id="notNow" data-whats-new-close></button>
-    </div>
-    <div data-whats-new-done hidden>
-      <button id="keep" data-whats-new-close data-whats-new-keep></button>
-      <button id="undo" data-whats-new-undo></button>
-    </div>
+const card = (name, until) => `
+  <section id="${name}Card" hidden
+           data-whats-new="prism.whatsNew.${name}" ${until === null ? '' : `data-whats-new-until="${until}"`}
+           data-whats-new-skip-if-stored="prism.${name}.used"
+           data-whats-new-answered-by="[data-${name}-control]">
+    <button id="${name}Close" data-whats-new-close></button>
   </section>`;
 
 const pageControls = `
-  <button id="menuDark" data-theme-preference-value="dark"></button>
-  <button id="launcher" data-chat-launcher></button>
+  <button id="secondControl" data-second-control></button>
   <input id="field" />`;
 
-async function load({ chat = false, stored = {}, storageThrows = false, focusField = false, modalOpen = false, topbar = null, waitPage = false, beforeShow } = {}) {
-  const body = `${topbar ? '<header class="pm-topbar">PRISM</header>' : ''}${waitPage ? '<div data-whats-new-wait></div>' : ''}${chat ? chatCard : ''}${themeCard}${pageControls}${modalOpen ? '<div class="modal show"></div>' : ''}`;
+async function load({ first = undefined, until = day(30), stored = {}, storageThrows = false, focusField = false, modalOpen = false, topbar = null, waitPage = false, beforeShow } = {}) {
+  const body = `${topbar ? '<header class="pm-topbar">PRISM</header>' : ''}${waitPage ? '<div data-whats-new-wait></div>' : ''}${first === undefined ? '' : card('first', first)}${card('second', until)}${pageControls}${modalOpen ? '<div class="modal show"></div>' : ''}`;
   const dom = new JSDOM(`<!doctype html><html><body>${body}</body></html>`, {
     runScripts: 'outside-only',
     url: 'https://prism.local/',
   });
   const { window } = dom;
-  window.matchMedia = () => ({ matches: false, addEventListener() {} });
   // jsdom lays nothing out: a shown top bar needs a box, a hidden one (display: none) has none.
   if (topbar === 'shown') {
     const bar = window.document.querySelector('.pm-topbar');
@@ -60,7 +45,6 @@ async function load({ chat = false, stored = {}, storageThrows = false, focusFie
   } else {
     Object.entries(stored).forEach(([key, value]) => window.localStorage.setItem(key, value));
   }
-  window.eval(preferenceScript);
   if (focusField) window.document.getElementById('field').focus();
   window.eval(whatsNewScript);
   if (beforeShow) beforeShow(window);
@@ -69,61 +53,64 @@ async function load({ chat = false, stored = {}, storageThrows = false, focusFie
   return {
     window,
     doc,
-    cardEl: doc.getElementById('themeCard'),
-    chatEl: doc.getElementById('chatCard'),
+    cardEl: doc.getElementById('secondCard'),
+    firstEl: doc.getElementById('firstCard'),
     stored: (key) => window.localStorage.getItem(key),
   };
 }
 
-// ----- the theme card ------------------------------------------------------------
+// ----- end dates -----------------------------------------------------------------
+
+test('a card shows up to the end of its last day, and never after it', async () => {
+  assert.equal((await load({ until: day(0) })).cardEl.hidden, false);
+  const ended = await load({ until: day(-1) });
+  assert.equal(ended.cardEl.hidden, true);
+  assert.equal(ended.stored('prism.whatsNew.second'), null, 'nothing is stored for a card that has ended');
+});
+
+test('a card without a valid end date never shows', async () => {
+  for (const until of [null, '', 'soon', '31-12-2099', '2099-02-30', '2099-13-01']) {
+    assert.equal((await load({ until })).cardEl.hidden, true, String(until));
+  }
+});
+
+test('a card that has ended does not hold up the next one', async () => {
+  const page = await load({ first: day(-1) });
+  assert.equal(page.firstEl.hidden, true);
+  assert.equal(page.cardEl.hidden, false);
+});
+
+test('every card PRISM ships carries an end date', () => {
+  const view = fs.readFileSync(path.join(__dirname, '../../../Pages/Shared/_WhatsNew.cshtml'), 'utf8').replace(/@\*[\s\S]*?\*@/g, '');
+  const cards = view.match(/<section\b[^>]*data-whats-new="[^>]*>/g) || [];
+  assert.equal(cards.length, (view.match(/data-whats-new="/g) || []).length);
+  for (const tag of cards) assert.match(tag, /data-whats-new-until="\d{4}-\d{2}-\d{2}"/);
+});
+
+// ----- one card -------------------------------------------------------------------
 
 test('a first visit shows the card once the page settles, and counts the showing', async () => {
-  const { cardEl, stored, doc } = await load();
+  const { cardEl, stored } = await load();
   assert.equal(cardEl.hidden, false);
-  assert.equal(stored('prism.themeIntro'), '1');
-  assert.equal(doc.documentElement.getAttribute('data-bs-theme'), null, 'Light stays until the user chooses');
+  assert.equal(stored('prism.whatsNew.second'), '1');
 });
 
-test('Try Dark switches the theme, confirms it and offers Back to Light', async () => {
-  const { cardEl, stored, doc } = await load();
-  doc.getElementById('tryDark').click();
-  assert.equal(doc.documentElement.getAttribute('data-bs-theme'), 'dark');
-  assert.equal(stored('prism.theme'), 'dark');
-  assert.equal(stored('prism.themeIntro'), 'done');
-  assert.equal(doc.querySelector('[data-whats-new-text]').textContent, 'Dark theme is on.');
-  assert.equal(doc.querySelector('[data-whats-new-done]').hidden, false);
-  assert.equal(doc.activeElement.id, 'keep');
-
-  doc.getElementById('undo').click();
-  assert.equal(doc.documentElement.getAttribute('data-bs-theme'), null);
-  assert.equal(stored('prism.theme'), 'light');
-  assert.equal(cardEl.hidden, true);
-});
-
-test('Use Windows setting chooses System', async () => {
-  const { stored, doc } = await load();
-  doc.getElementById('useSystem').click();
-  assert.equal(stored('prism.theme'), 'system');
-  assert.match(doc.querySelector('[data-whats-new-text]').textContent, /Windows setting/);
-});
-
-test('Not now and Escape close it for good', async () => {
+test('Closing it and Escape close it for good', async () => {
   let page = await load();
-  page.doc.getElementById('notNow').click();
+  page.doc.getElementById('secondClose').click();
   assert.equal(page.cardEl.hidden, true);
-  assert.equal(page.stored('prism.themeIntro'), 'done');
-  assert.equal(page.stored('prism.theme'), null, 'Not now changes nothing');
+  assert.equal(page.stored('prism.whatsNew.second'), 'done');
 
   // Focus stays on the page when the card appears; Escape there closes it.
   page = await load();
   assert.equal(page.doc.activeElement, page.doc.body);
   page.doc.body.dispatchEvent(new page.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(page.cardEl.hidden, true);
-  assert.equal(page.stored('prism.themeIntro'), 'done');
+  assert.equal(page.stored('prism.whatsNew.second'), 'done');
 
   // From inside the card too.
   page = await load();
-  page.doc.getElementById('tryDark').focus();
+  page.doc.getElementById('secondClose').focus();
   page.doc.activeElement.dispatchEvent(new page.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(page.cardEl.hidden, true);
 
@@ -134,35 +121,26 @@ test('Not now and Escape close it for good', async () => {
   assert.equal(page.cardEl.hidden, false);
 });
 
-test('choosing a theme in the user menu answers the card too', async () => {
+test('using the feature elsewhere on the page answers the card too', async () => {
   const { cardEl, stored, doc } = await load();
-  doc.getElementById('menuDark').click();
+  doc.getElementById('secondControl').click();
   assert.equal(cardEl.hidden, true);
-  assert.equal(stored('prism.themeIntro'), 'done');
+  assert.equal(stored('prism.whatsNew.second'), 'done');
 });
 
-test('a theme chosen in the profile menu before the card appears keeps it away', async () => {
-  const { cardEl, stored } = await load({
-    beforeShow: (window) => window.document.getElementById('menuDark').click(),
-  });
-  assert.equal(cardEl.hidden, true);
-  assert.equal(stored('prism.themeIntro'), 'done');
-  assert.equal(stored('prism.theme'), 'dark');
-});
+test('never shown again once answered, after three showings, or to someone who has used the feature', async () => {
+  assert.equal((await load({ stored: { 'prism.whatsNew.second': 'done' } })).cardEl.hidden, true);
 
-test('never shown again once answered, after three showings, or to someone who used the switch', async () => {
-  assert.equal((await load({ stored: { 'prism.themeIntro': 'done' } })).cardEl.hidden, true);
-
-  const third = await load({ stored: { 'prism.themeIntro': '2' } });
+  const third = await load({ stored: { 'prism.whatsNew.second': '2' } });
   assert.equal(third.cardEl.hidden, false, 'the third showing still happens');
-  assert.equal(third.stored('prism.themeIntro'), '3');
-  const fourth = await load({ stored: { 'prism.themeIntro': '3' } });
+  assert.equal(third.stored('prism.whatsNew.second'), '3');
+  const fourth = await load({ stored: { 'prism.whatsNew.second': '3' } });
   assert.equal(fourth.cardEl.hidden, true);
-  assert.equal(fourth.stored('prism.themeIntro'), 'done');
+  assert.equal(fourth.stored('prism.whatsNew.second'), 'done');
 
-  const chose = await load({ stored: { 'prism.theme': 'light' } });
+  const chose = await load({ stored: { 'prism.second.used': '1' } });
   assert.equal(chose.cardEl.hidden, true);
-  assert.equal(chose.stored('prism.themeIntro'), 'done');
+  assert.equal(chose.stored('prism.whatsNew.second'), 'done');
 });
 
 test('waits while the chat contact list is open, since it sits in the same corner', async () => {
@@ -173,13 +151,13 @@ test('waits while the chat contact list is open, since it sits in the same corne
     window.document.body.append(root);
   } });
   assert.equal(page.cardEl.hidden, true);
-  assert.equal(page.stored('prism.themeIntro'), null);
+  assert.equal(page.stored('prism.whatsNew.second'), null);
 });
 
 test('waits for a later page while a field has focus or a dialog is open', async () => {
   const typing = await load({ focusField: true });
   assert.equal(typing.cardEl.hidden, true);
-  assert.equal(typing.stored('prism.themeIntro'), null, 'not counted as shown');
+  assert.equal(typing.stored('prism.whatsNew.second'), null, 'not counted as shown');
 
   const dialog = await load({ modalOpen: true });
   assert.equal(dialog.cardEl.hidden, true);
@@ -188,17 +166,17 @@ test('waits for a later page while a field has focus or a dialog is open', async
 test('waits while the page hides the top bar (Briefing Studio focus view), and shows under a visible one', async () => {
   let page = await load({ topbar: 'hidden' });
   assert.equal(page.cardEl.hidden, true);
-  assert.equal(page.stored('prism.themeIntro'), null, 'a skipped page does not use up a showing');
+  assert.equal(page.stored('prism.whatsNew.second'), null, 'a skipped page does not use up a showing');
 
   page = await load({ topbar: 'shown' });
   assert.equal(page.cardEl.hidden, false);
 });
 
 test('waits on a page marked data-whats-new-wait (the briefing decks), without using up a showing', async () => {
-  const page = await load({ waitPage: true, chat: true });
-  assert.equal(page.chatEl.hidden, true);
+  const page = await load({ waitPage: true, first: day(30) });
+  assert.equal(page.firstEl.hidden, true);
   assert.equal(page.cardEl.hidden, true);
-  assert.equal(page.stored('prism.whatsNew.chat'), null, 'a skipped page does not use up a showing');
+  assert.equal(page.stored('prism.whatsNew.first'), null, 'a skipped page does not use up a showing');
 });
 
 test('the briefing decks page asks the card to wait', () => {
@@ -219,53 +197,33 @@ test('steps aside while a dropdown is open', async () => {
   assert.ok(!cardEl.classList.contains('is-stepped-aside'));
 });
 
-// ----- the chat card and the queue ------------------------------------------------
+// ----- several cards --------------------------------------------------------------
 
-test('Chat comes first; the theme card waits until Chat is answered', async () => {
-  const first = await load({ chat: true });
-  assert.equal(first.chatEl.hidden, false);
-  assert.equal(first.cardEl.hidden, true, 'one card at a time');
-  assert.equal(first.stored('prism.themeIntro'), null, 'the theme card is not counted while it waits');
+test('cards take turns in page order: one at a time, one a day', async () => {
+  const page = await load({ first: day(30) });
+  assert.equal(page.firstEl.hidden, false);
+  assert.equal(page.cardEl.hidden, true, 'one card at a time');
+  assert.equal(page.stored('prism.whatsNew.second'), null, 'the second card is not counted while it waits');
 
-  first.doc.getElementById('chatNotNow').click();
-  assert.equal(first.stored('prism.whatsNew.chat'), 'done');
-
-  assert.ok(Number(first.stored('prism.whatsNew.lastAnswered')) > 0);
+  page.doc.getElementById('firstClose').click();
+  assert.equal(page.stored('prism.whatsNew.first'), 'done');
+  assert.ok(Number(page.stored('prism.whatsNew.lastAnswered')) > 0);
 
   // The next page, the same day: nothing new.
-  const sameDay = await load({ chat: true, stored: { 'prism.whatsNew.chat': 'done', 'prism.whatsNew.lastAnswered': String(Date.now()) } });
-  assert.equal(sameDay.chatEl.hidden, true);
+  const sameDay = await load({ first: day(30), stored: { 'prism.whatsNew.first': 'done', 'prism.whatsNew.lastAnswered': String(Date.now()) } });
+  assert.equal(sameDay.firstEl.hidden, true);
   assert.equal(sameDay.cardEl.hidden, true, 'one introduction a day');
 
-  // A day later: the theme card takes its turn.
+  // A day later the second card takes its turn.
   const dayLater = String(Date.now() - 21 * 60 * 60 * 1000);
-  const next = await load({ chat: true, stored: { 'prism.whatsNew.chat': 'done', 'prism.whatsNew.lastAnswered': dayLater } });
-  assert.equal(next.chatEl.hidden, true);
-  assert.equal(next.cardEl.hidden, false, 'the theme card follows on a later day');
+  const next = await load({ first: day(30), stored: { 'prism.whatsNew.first': 'done', 'prism.whatsNew.lastAnswered': dayLater } });
+  assert.equal(next.firstEl.hidden, true);
+  assert.equal(next.cardEl.hidden, false);
 });
 
-test('Show me opens the contact list and points at the chat button', async () => {
-  let opened = null;
-  const page = await load({
-    chat: true,
-    beforeShow: (window) => { window.PMChat = { toggleBuddy: (force) => { opened = force; } }; },
-  });
-  page.doc.getElementById('showMe').click();
-  assert.equal(opened, true);
-  assert.equal(page.chatEl.hidden, true);
-  assert.equal(page.stored('prism.whatsNew.chat'), 'done');
-  assert.ok(page.doc.getElementById('launcher').classList.contains('is-pointed'));
-});
-
-test('someone who has already used chat, or opens it now, is not told about it', async () => {
-  // Chat writes its dock state the first time someone opens it.
-  const used = await load({ chat: true, stored: { 'prism.chat.dock.me': '{"buddyOpen":true}' } });
-  assert.equal(used.chatEl.hidden, true);
-  assert.equal(used.stored('prism.whatsNew.chat'), 'done');
-  assert.equal(used.cardEl.hidden, false, 'the next card takes its turn');
-
-  const now = await load({ chat: true });
-  now.doc.getElementById('launcher').click();
-  assert.equal(now.chatEl.hidden, true);
-  assert.equal(now.stored('prism.whatsNew.chat'), 'done');
+test('someone who has already used the feature is not told about it, and the next card takes its turn', async () => {
+  const page = await load({ first: day(30), stored: { 'prism.first.used': '1' } });
+  assert.equal(page.firstEl.hidden, true);
+  assert.equal(page.stored('prism.whatsNew.first'), 'done');
+  assert.equal(page.cardEl.hidden, false);
 });

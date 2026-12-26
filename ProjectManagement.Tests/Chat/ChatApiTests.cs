@@ -41,7 +41,7 @@ namespace ProjectManagement.Tests.Chat;
 public sealed class ChatApiTests
 {
     [Fact]
-    public async Task Layout_IntroducesChatFirst_AndTheGuideFollowsTheSettings()
+    public async Task Layout_ShowsNoWhatsNewCard_AndTheGuideFollowsTheSettings()
     {
         await using var host = await ChatHost.CreateAsync(new Dictionary<string, string?>
         {
@@ -51,10 +51,8 @@ public sealed class ChatApiTests
         using var client = host.ClientFor("alice");
 
         var html = await client.GetStringAsync("/Chat");
-        var chatCard = html.IndexOf("data-whats-new=\"prism.whatsNew.chat\"", StringComparison.Ordinal);
-        var themeCard = html.IndexOf("data-whats-new=\"prism.themeIntro\"", StringComparison.Ordinal);
-        Assert.True(chatCard >= 0 && themeCard > chatCard, "the Chat card comes before the theme card");
-        Assert.Contains("data-whats-new-skip-if-stored=\"prism.chat.dock.", html);
+        // The introductions to Chat, the Dark theme and the Menu are retired.
+        Assert.DoesNotContain("data-whats-new=", html);
         Assert.Contains("data-guide-url=\"/Chat/Guide\"", html);
         // #records use PRISM's own search suggestions; editing follows its setting.
         Assert.Contains("data-record-search-url=\"/Common/Search?handler=Suggestions\"", html);

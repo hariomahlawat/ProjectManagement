@@ -1,64 +1,25 @@
-@model bool
-@using ProjectManagement.Models
-@inject UserManager<ApplicationUser> UserManager
-@{
-    // Model: whether chat is switched on. One card at a time, in this order (wwwroot/js/core/whats-new.js).
-    var chatEnabled = Model;
-    var userId = UserManager.GetUserId(User);
-}
-@* One-time cards introducing new features; each appears until answered, then never again. *@
-@if (chatEnabled && !string.IsNullOrEmpty(userId))
-{
-    <section class="pm-whats-new" id="pmWhatsNewChat" aria-labelledby="pmWhatsNewChatTitle" hidden
-             data-whats-new="prism.whatsNew.chat"
-             data-whats-new-skip-if-stored="prism.chat.dock.@userId"
-             data-whats-new-answered-by="[data-chat-launcher]">
-        <span class="pm-whats-new__icon" aria-hidden="true"><i class="bi bi-chat-dots"></i></span>
+@* What's new cards: one-time introductions to a new feature for signed-in users, shown under the
+   top bar by wwwroot/js/core/whats-new.js. There are none at present.
+
+   A card needs an end date, data-whats-new-until (YYYY-MM-DD, the last day it shows, about 30 days
+   after the release): answers are remembered per browser, so without one the card would greet every
+   new browser as news for ever. A card with no valid date never shows. Delete it here once it has
+   ended. Cards take turns in the order written.
+
+    <section class="pm-whats-new" id="pmExampleIntro" aria-labelledby="pmExampleIntroTitle" hidden
+             data-whats-new="prism.whatsNew.example"
+             data-whats-new-until="2027-01-31"
+             data-whats-new-skip-if-stored="a storage key the feature writes when used (optional)"
+             data-whats-new-answered-by="a selector for the feature's own control (optional)">
+        <span class="pm-whats-new__icon" aria-hidden="true"><i class="bi bi-stars"></i></span>
         <div class="pm-whats-new__body">
-            <h2 class="pm-whats-new__title" id="pmWhatsNewChatTitle">PRISM just learned to talk.</h2>
-            <p class="pm-whats-new__text">Message anyone in PRISM, from any page. The fastest way to get an answer. Chat away!</p>
-            <p class="pm-whats-new__hint">Find it any time: the chat button next to the bell (top right).</p>
+            <h2 class="pm-whats-new__title" id="pmExampleIntroTitle">What is new</h2>
+            <p class="pm-whats-new__text">What it does for you.</p>
+            <p class="pm-whats-new__hint">Where to find it.</p>
             <div class="pm-whats-new__actions">
-                <button type="button" class="btn btn-primary btn-sm" data-whats-new-open-chat>Show me</button>
-                <a class="btn btn-outline-secondary btn-sm" asp-page="/Chat/Guide">Quick guide</a>
-                <button type="button" class="btn btn-link btn-sm" data-whats-new-close>Not now</button>
+                <button type="button" class="btn btn-link btn-sm" data-whats-new-close>Got it</button>
             </div>
         </div>
         <button type="button" class="btn-close pm-whats-new__close" data-whats-new-close aria-label="Close"></button>
     </section>
-}
-<section class="pm-whats-new" id="pmThemeIntro" aria-labelledby="pmThemeIntroTitle" hidden
-         data-whats-new="prism.themeIntro"
-         data-whats-new-skip-if-stored="prism.theme"
-         data-whats-new-answered-by="[data-theme-preference-value]">
-    <span class="pm-whats-new__icon" aria-hidden="true"><i class="bi bi-moon-stars"></i></span>
-    <div class="pm-whats-new__body">
-        <h2 class="pm-whats-new__title" id="pmThemeIntroTitle">New: Dark theme</h2>
-        <p class="pm-whats-new__text" data-whats-new-text>Easier on the eyes in low light. PRISM stays Light unless you choose otherwise.</p>
-        <p class="pm-whats-new__hint">Change it any time: profile menu (top right) &rarr; Theme.</p>
-        <div class="pm-whats-new__actions" data-whats-new-ask>
-            <button type="button" class="btn btn-primary btn-sm" data-whats-new-theme="dark" data-whats-new-confirm="Dark theme is on.">Try Dark</button>
-            <button type="button" class="btn btn-outline-secondary btn-sm" data-whats-new-theme="system" data-whats-new-confirm="PRISM now follows your Windows setting (System).">Use Windows setting</button>
-            <button type="button" class="btn btn-link btn-sm" data-whats-new-close>Not now</button>
-        </div>
-        <div class="pm-whats-new__actions" data-whats-new-done hidden>
-            <button type="button" class="btn btn-primary btn-sm" data-whats-new-close data-whats-new-keep>Keep it</button>
-            <button type="button" class="btn btn-outline-secondary btn-sm" data-whats-new-undo>Back to Light</button>
-        </div>
-    </div>
-    <button type="button" class="btn-close pm-whats-new__close" data-whats-new-close aria-label="Close"></button>
-</section>
-<section class="pm-whats-new" id="pmMenuIntro" aria-labelledby="pmMenuIntroTitle" hidden
-         data-whats-new="prism.whatsNew.menuSections"
-         data-whats-new-answered-by="[data-drawer-toggle]">
-    <span class="pm-whats-new__icon" aria-hidden="true"><i class="bi bi-list"></i></span>
-    <div class="pm-whats-new__body">
-        <h2 class="pm-whats-new__title" id="pmMenuIntroTitle">The menu is tidier</h2>
-        <p class="pm-whats-new__text">Every area is now in Menu, grouped into Main, Projects, Trackers and Tools. Only the section you are in opens.</p>
-        <p class="pm-whats-new__hint">Settings pages such as visit types or document offices open from the page they belong to.</p>
-        <div class="pm-whats-new__actions">
-            <button type="button" class="btn btn-link btn-sm" data-whats-new-close>Got it</button>
-        </div>
-    </div>
-    <button type="button" class="btn-close pm-whats-new__close" data-whats-new-close aria-label="Close"></button>
-</section>
+*@

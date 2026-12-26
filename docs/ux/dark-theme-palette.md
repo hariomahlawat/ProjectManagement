@@ -5,11 +5,9 @@ mature work tools: near-black surfaces with the faintest cool tint, depth from l
 surfaces rather than shadows, and blue used only as an accent.
 
 Status: owner-approved direction (2026-10-21). The site-wide foundation is built and
-**opt-in**: Light stays the default, so nobody sees dark unless they choose it. A one-time card
-(`wwwroot/js/core/whats-new.js`, markup in `Pages/Shared/_WhatsNew.cshtml`, after the Chat card) tells signed-in users the theme
-exists and where to change it: Try Dark, Use Windows setting (System) or Not now. It is shown
-per browser on up to three page loads until answered, never over an open dialog or panel or
-while a form field has focus, and never to someone who has already used the switch.
+**opt-in**: Light stays the default, so nobody sees dark unless they choose it. The switch is
+in the profile menu (top right) under Theme: Light, Dark or System, which follows Windows. The
+one-time card that introduced it was retired on 26 Dec 2026.
 
 - **Light text contrast.** Text in Light meets 4.5:1 on the page background (#f4f6fb), not
   just on white cards: links and outline buttons use `--pm-link` (#0b5ed7) and
