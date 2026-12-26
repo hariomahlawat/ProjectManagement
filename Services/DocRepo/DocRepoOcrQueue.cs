@@ -115,7 +115,7 @@ public sealed class DocRepoOcrQueue
                 _db.DocumentTexts.Add(text);
             }
 
-            text.OcrText = OcrTextLimiter.CapExtractedText(result.Text);
+            text.OcrText = OcrTextLimiter.CapDocumentText(result.Text);
             text.UpdatedAtUtc = nowUtc;
         }
         else if (text is not null)

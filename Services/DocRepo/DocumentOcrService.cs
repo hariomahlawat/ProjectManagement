@@ -69,7 +69,7 @@ namespace ProjectManagement.Services.DocRepo
                     UpdatedAtUtc = DateTime.UtcNow
                 };
 
-                documentText.OcrText = OcrTextLimiter.CapExtractedText(result.Text);
+                documentText.OcrText = OcrTextLimiter.CapDocumentText(result.Text);
                 documentText.UpdatedAtUtc = DateTime.UtcNow;
                 doc.OcrFailureReason = null;
             }

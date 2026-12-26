@@ -210,6 +210,141 @@ public sealed class DocRepoPostgresIntegrationTests
         });
     }
 
+    [PostgresMigrationFact]
+    public async Task RenamingAnOfficeOrType_IsFoundAtOnce_AndQueuedForTheMainSearch()
+    {
+        await WithDatabaseAsync(async (target, db) =>
+        {
+            var document = Seed(db, "Board proceedings", createdDaysAgo: 1);
+            var otherOffice = new OfficeCategory { Name = "Head office", IsActive = true };
+            db.OfficeCategories.Add(otherOffice);
+            await db.SaveChangesAsync();
+            await ExecuteAsync(target, $"UPDATE \"Documents\" SET \"OfficeCategoryId\" = \"OfficeCategoryId\" WHERE \"Id\" = '{document.Id}'");
+            await ExecuteAsync(target, "DELETE FROM \"SearchIndexWorkItems\"");
+
+            await db.OfficeCategories.Where(o => o.Id == document.OfficeCategoryId)
+                .ExecuteUpdateAsync(s => s.SetProperty(o => o.Name, "Zephyr Wing"));
+            await db.DocumentCategories.Where(c => c.Id == document.DocumentCategoryId)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.Name, "Memorandum"));
+
+            var search = new DocumentSearchService();
+            Task<int> Found(string words) => search.ApplyMatch(db.Documents.AsNoTracking(), words).CountAsync();
+            Assert.Equal(1, await Found("zephyr"));
+            Assert.Equal(1, await Found("memorandum"));
+            Assert.Equal(0, await Found("CPDS"));
+            Assert.True(await db.Database.SqlQueryRaw<int>(
+                "SELECT count(*)::int AS \"Value\" FROM \"SearchIndexWorkItems\"").SingleAsync() > 0);
+
+            // Tags, title and text still reach the index through their own triggers.
+            document.Subject = "Trials board";
+            db.DocumentTexts.Add(new DocumentText { DocumentId = document.Id, OcrText = "sonar buoy", UpdatedAtUtc = Now.UtcDateTime });
+            await db.SaveChangesAsync();
+            Assert.Equal(1, await Found("trials sonar zephyr"));
+        });
+    }
+
+    [PostgresMigrationFact]
+    public async Task LongDocuments_AreFoundToTheEnd_AndOneTooLongToIndexIsStillSaved()
+    {
+        await WithDatabaseAsync(async (target, db) =>
+        {
+            var document = Seed(db, "Procurement manual", createdDaysAgo: 2);
+            var strange = Seed(db, "Table of serial numbers", createdDaysAgo: 1);
+            await db.SaveChangesAsync();
+            var queue = new DocRepoOcrQueue(db, FakeClock.AtUtc(Now));
+
+            var body = string.Concat(Enumerable.Repeat("the stores and services are bought by tender\n", 20_000)) + "\fthe quagmire clause applies";
+            Assert.True(body.Length > 800_000);
+            Assert.True(await queue.CompleteAsync((await queue.ClaimNextAsync(CancellationToken.None))!, OcrRunResult.Ok(body), CancellationToken.None));
+
+            // Every word different: far over PostgreSQL's 1 MB limit for one search vector.
+            var serials = string.Join(' ', Enumerable.Range(0, 120_000).Select(i => $"serial{i}number{i * 7919}"));
+            Assert.True(await queue.CompleteAsync((await queue.ClaimNextAsync(CancellationToken.None))!, OcrRunResult.Ok(serials), CancellationToken.None));
+
+            var search = new DocumentSearchService();
+            var hit = await search.ApplySearchProjected(db.Documents.AsNoTracking(), "quagmire").SingleAsync();
+            Assert.Equal(document.Id, hit.Id);
+            Assert.True(hit.MatchedInBody);
+            Assert.False(hit.MatchedInSubject);
+            Assert.Equal(2, hit.MatchPage);
+            Assert.Contains("<mark>quagmire</mark>", hit.Snippet);
+            // "the" is ignored by search and "tend" is part of "tender": neither may fix the excerpt
+            // to the start of the document.
+            foreach (var words in new[] { "\"the quagmire\"", "the quagmire", "tend OR quagmire" })
+            {
+                var again = await search.ApplySearchProjected(db.Documents.AsNoTracking(), words).SingleAsync(d => d.Id == document.Id);
+                Assert.Contains("<mark>quagmire</mark>", again.Snippet);
+            }
+
+            // Found by its title and by its opening words; not marked as a match inside the title.
+            Assert.Equal(strange.Id, (await search.ApplySearchProjected(db.Documents.AsNoTracking(), "serial0number0").SingleAsync()).Id);
+            var byTitle = await search.ApplySearchProjected(db.Documents.AsNoTracking(), "manual").SingleAsync();
+            Assert.False(byTitle.MatchedInBody);
+
+            // The main search takes the same body.
+            await ExecuteAsync(target, $"SELECT search_body_tsvector('english', \"OcrText\") FROM \"DocRepoDocumentTexts\"");
+        });
+    }
+
+    [PostgresMigrationFact]
+    public async Task CatchUp_ReplacesACutTextOnlyWithALongerOne()
+    {
+        await WithDatabaseAsync(async (_, db) =>
+        {
+            var cut = new string('x', DocRepoFullTextCatchUp.OldTextLimit - 1) + " ";
+            Document Add(string subject, string text)
+            {
+                var document = Seed(db, subject, createdDaysAgo: 1);
+                document.OcrStatus = DocOcrStatus.Succeeded;
+                db.DocumentTexts.Add(new DocumentText { DocumentId = document.Id, OcrText = text, UpdatedAtUtc = Now.UtcDateTime });
+                return document;
+            }
+
+            var readable = Add("Readable", cut);
+            // Cut at 200,000 as C# counts; PostgreSQL counts one character fewer.
+            var emoji = Add("With an emoji", "\U0001F600" + cut[2..]);
+            var missing = Add("File missing", cut);
+            var replaced = Add("Replaced meanwhile", cut);
+            var shortOne = Add("Short", "radar");
+            var trashed = Add("In the trash", cut);
+            trashed.IsDeleted = true;
+            await db.SaveChangesAsync();
+
+            var runner = new StubRunner(async document =>
+            {
+                if (document.Id == missing.Id) throw new FileNotFoundException();
+                if (document.Id == replaced.Id)
+                {
+                    await db.Documents.Where(d => d.Id == replaced.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.Sha256, "new-file"));
+                }
+                return OcrRunResult.Ok(cut + "quagmire");
+            });
+            var catchUp = new DocRepoFullTextCatchUp(db, runner, FakeClock.AtUtc(Now));
+
+            var ids = await catchUp.FindCutShortAsync(CancellationToken.None);
+            Assert.Equal(new[] { readable.Id, emoji.Id, missing.Id, replaced.Id }.Order(), ids.Order());
+
+            Assert.True(await catchUp.ReadAgainAsync(readable.Id, CancellationToken.None));
+            Assert.True(await catchUp.ReadAgainAsync(emoji.Id, CancellationToken.None));
+            Assert.False(await catchUp.ReadAgainAsync(shortOne.Id, CancellationToken.None));
+            // The runner throws when the file is gone.
+            await Assert.ThrowsAsync<FileNotFoundException>(() => catchUp.ReadAgainAsync(missing.Id, CancellationToken.None));
+            Assert.False(await catchUp.ReadAgainAsync(replaced.Id, CancellationToken.None));
+
+            var found = await new DocumentSearchService().ApplyMatch(db.Documents.AsNoTracking(), "quagmire").Select(d => d.Id).ToListAsync();
+            Assert.Equal(new[] { readable.Id, emoji.Id }.Order(), found.Order());
+            var kept = await db.Documents.AsNoTracking().Include(d => d.DocumentText).SingleAsync(d => d.Id == missing.Id);
+            Assert.Equal(DocOcrStatus.Succeeded, kept.OcrStatus);
+            Assert.Equal(cut, kept.DocumentText!.OcrText);
+            Assert.DoesNotContain(readable.Id, await catchUp.FindCutShortAsync(CancellationToken.None));
+        });
+    }
+
+    private sealed class StubRunner(Func<Document, Task<OcrRunResult>> run) : IDocumentOcrRunner
+    {
+        public Task<OcrRunResult> RunAsync(Document document, CancellationToken ct = default) => run(document);
+    }
+
     private static async Task WithDatabaseAsync(Func<string, ApplicationDbContext, Task> test)
     {
         var server = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("PRISM_TEST_POSTGRES_CONNECTION")!);

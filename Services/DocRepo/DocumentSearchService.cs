@@ -105,7 +105,11 @@ namespace ProjectManagement.Services.DocRepo
                         ? ApplicationDbContext.TsHeadline(
                             "english",
                             // you only have OCR text here
-                            (d.DocumentText.OcrText ?? ""),
+                            // (of a long document, the part around the match)
+                            ApplicationDbContext.DocRepoSnippetSource(
+                                d.DocumentText.OcrText ?? "",
+                                pageTerm ?? "",
+                                EF.Functions.WebSearchToTsQuery(SearchConfiguration, preparedQuery)),
                             EF.Functions.WebSearchToTsQuery(SearchConfiguration, preparedQuery),
                             "StartSel=<mark>, StopSel=</mark>, MaxFragments=2, MaxWords=20")
                         : null,
@@ -118,11 +122,9 @@ namespace ProjectManagement.Services.DocRepo
                         dt.Tag.Name == preparedQuery ||
                         dt.Tag.NormalizedName == normalizedQuery),
 
-                    MatchedInBody = d.DocumentText != null &&
-                        EF.Functions.ToTsVector(
-                            SearchConfiguration,
-                            d.DocumentText.OcrText ?? string.Empty)
-                        .Matches(EF.Functions.WebSearchToTsQuery(SearchConfiguration, preparedQuery)),
+                    // The body is the D part of the stored vector; no need to read the text again.
+                    MatchedInBody = ApplicationDbContext.DocRepoBodyMatches(
+                        d.SearchVector!, EF.Functions.WebSearchToTsQuery(SearchConfiguration, preparedQuery)),
 
                     MatchPage = pageTerm != null &&
                         d.DocumentText != null &&

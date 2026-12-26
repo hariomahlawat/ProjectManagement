@@ -540,6 +540,7 @@ builder.Services.AddScoped<OcrmypdfSharedRunner>();
 builder.Services.AddScoped<IDocRepoAuditService, DocRepoAuditService>();
 builder.Services.AddScoped<IDocRepoAccess, DocRepoAccess>();
 builder.Services.AddScoped<DocRepoOcrQueue>();
+builder.Services.AddScoped<DocRepoFullTextCatchUp>();
 builder.Services.AddScoped<IFileScanner, NoopFileScanner>();
 builder.Services.AddScoped<IDocumentOcrRunner, OcrmypdfDocumentOcrRunner>();
 builder.Services.AddScoped<IDocumentSearchService, DocumentSearchService>();
