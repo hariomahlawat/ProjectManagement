@@ -18,6 +18,7 @@ public interface IUrlBuilder
     string ActivityDetails(int activityId);
     string ProjectDocumentPreview(int documentId);
     string ProjectOverview(int projectId);
+    string ProjectRemarks(int projectId);
     string ProjectOfficeVisitDetails(Guid id);
     string ProjectOfficeSocialMediaDetails(Guid id);
     string ProjectOfficeTrainingView(Guid trainingId);

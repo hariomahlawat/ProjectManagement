@@ -153,8 +153,11 @@ public static partial class SearchMatchEvidenceResolver
         ? "document text"
         : string.Equals(entityType, "Project", StringComparison.OrdinalIgnoreCase)
             ? "Project Brief"
-            : "Description";
+            : entityType == "ProjectRemarks"
+                ? "Remarks"
+                : "Description";
 
+    // "projectBrief" reads "project Brief"; short forms (HoD, ToT) stay whole.
     private static string Humanize(string value)
     {
         if (string.IsNullOrWhiteSpace(value)) return "Metadata";
@@ -170,7 +173,7 @@ public static partial class SearchMatchEvidenceResolver
     [GeneratedRegex("[\\p{L}\\p{N}]+", RegexOptions.CultureInvariant)]
     private static partial Regex WordRegex();
 
-    [GeneratedRegex("([a-z0-9])([A-Z])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("([a-z0-9]{2})([A-Z])", RegexOptions.CultureInvariant)]
     private static partial Regex CamelBoundaryRegex();
 }
 

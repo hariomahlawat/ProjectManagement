@@ -110,6 +110,9 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
     /// </summary>
     internal const int DocumentPageSize = 100;
 
+    /// <summary>Characters of remarks indexed per project, newest remarks first.</summary>
+    internal const int RemarksTextLimit = 200_000;
+
     public async Task<IReadOnlyList<SearchProjection>> BuildAllAsync(CancellationToken cancellationToken)
     {
         var results = new List<SearchProjection>(4096);
@@ -152,6 +155,7 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
         yield return await BuildProliferationAsync(null, cancellationToken);
         yield return await BuildArppAsync(null, cancellationToken);
         yield return await BuildItProjectsAsync(null, cancellationToken);
+        yield return await BuildProjectRemarksAsync(null, cancellationToken);
     }
 
     public async Task<IReadOnlyList<SearchProjection>> BuildEntityAsync(
@@ -192,6 +196,8 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
                 => await BuildArppAsync(arppId, cancellationToken),
             "ItProject" when int.TryParse(entityKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var itProjectId)
                 => await BuildItProjectsAsync(itProjectId, cancellationToken),
+            "ProjectRemarks" when int.TryParse(entityKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var remarksProjectId)
+                => await BuildProjectRemarksAsync(remarksProjectId, cancellationToken),
             _ => Array.Empty<SearchProjection>()
         };
     }
@@ -201,7 +207,8 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
         var dependents = new List<SearchEntityRef>
         {
             // Keyed by project id; the builder decides whether the ToT is still eligible.
-            new("ProjectTot", projectId.ToString(CultureInfo.InvariantCulture))
+            new("ProjectTot", projectId.ToString(CultureInfo.InvariantCulture)),
+            new("ProjectRemarks", projectId.ToString(CultureInfo.InvariantCulture))
         };
 
         dependents.AddRange((await _db.IprRecords.AsNoTracking()
@@ -253,6 +260,8 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
                 project.Description,
                 project.CaseFileNumber,
                 project.ArmService,
+                project.LeadPoUserId,
+                project.HodUserId,
                 project.LifecycleStatus,
                 project.WorkflowVersion,
                 project.CreatedAt,
@@ -282,6 +291,18 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
                 .ToListAsync(cancellationToken))
             .GroupBy(row => row.ProjectId)
             .ToDictionary(group => group.Key, group => group.Select(row => row.Text).ToArray());
+
+        var keyPoints = (await _db.ProjectKeyPoints.AsNoTracking()
+                .Where(row => ids.Contains(row.ProjectId))
+                .OrderBy(row => row.Kind)
+                .Select(row => new { row.ProjectId, row.Text })
+                .ToListAsync(cancellationToken))
+            .GroupBy(row => row.ProjectId)
+            .ToDictionary(group => group.Key, group => string.Join(" · ", group.Select(row => row.Text)));
+
+        var officers = await LoadOfficerNamesAsync(
+            projects.SelectMany(project => new[] { project.LeadPoUserId, project.HodUserId }),
+            cancellationToken);
 
         var totSummaries = (await _db.ProjectTots.AsNoTracking()
                 .Where(ProjectTotApplicabilityPolicy.EligibleTotPredicate)
@@ -313,6 +334,9 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
             stages.TryGetValue(project.Id, out var currentStage);
             totSummaries.TryGetValue(project.Id, out var totSummary);
             iprSummaries.TryGetValue(project.Id, out var iprSummary);
+            keyPoints.TryGetValue(project.Id, out var keyPointText);
+            var projectOfficer = OfficerName(officers, project.LeadPoUserId);
+            var hod = OfficerName(officers, project.HodUserId);
             var aliases = ExtractAliases(project.Name);
             var identifiers = Values(project.CaseFileNumber);
             var structured = JoinNonEmpty(
@@ -322,14 +346,18 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
                 project.TechnicalCategory,
                 project.SponsoringUnit,
                 project.LineDirectorate,
+                // Names only: the words "Project Officer" here would make every project match them.
+                projectOfficer,
+                hod,
                 currentStage,
                 totSummary,
                 iprSummary,
+                keyPointText,
                 string.Join(" · ", capabilityRows ?? Array.Empty<string>()),
                 string.Join(" · ", specificationRows ?? Array.Empty<string>()));
 
             var narrative = JoinNonEmpty(project.ProjectBrief, project.Description);
-            var terms = BuildTerms(identifiers, aliases);
+            var terms = BuildTerms(identifiers, aliases, people: Values(projectOfficer, hod));
             var updatedAt = project.ContentUpdatedAtUtc
                 ?? new DateTimeOffset(DateTime.SpecifyKind(project.CreatedAt, DateTimeKind.Utc));
 
@@ -360,8 +388,11 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
                     matchFields = new Dictionary<string, string?>
                     {
                         ["Case File Number"] = project.CaseFileNumber,
+                        ["Project Officer"] = projectOfficer,
+                        ["HoD"] = hod,
                         ["Project Brief"] = project.ProjectBrief,
                         ["Description"] = project.Description,
+                        ["Key Points"] = keyPointText,
                         ["Capability"] = string.Join(" · ", capabilityRows ?? Array.Empty<string>()),
                         ["Technical Specification"] = string.Join(" · ", specificationRows ?? Array.Empty<string>()),
                         ["Category"] = JoinNonEmpty(project.Category, project.TechnicalCategory, project.ArmService),
@@ -1177,6 +1208,100 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
     /// (<see cref="ItProjectStatus"/>), in that module's words. Trashed projects are left out;
     /// dropped ones stay, marked Dropped, as their board keeps them.
     /// </summary>
+    /// <summary>
+    /// One row per project with its remarks (all three types and both scopes), newest first.
+    /// Every signed-in user who can open a project can read them on its remarks page, which the
+    /// row opens. A row of its own, clustered under the project like the ToT row, so long remarks
+    /// do not crowd the project's own text and a new remark does not re-index the project.
+    /// </summary>
+    private async Task<IReadOnlyList<SearchProjection>> BuildProjectRemarksAsync(int? projectId, CancellationToken cancellationToken)
+    {
+        var query = _db.Remarks.AsNoTracking()
+            .Where(remark => !remark.IsDeleted
+                             && !remark.Project!.IsDeleted
+                             && !remark.Project.IsArchived);
+        if (projectId.HasValue) query = query.Where(remark => remark.ProjectId == projectId.Value);
+        var rows = await query
+            .OrderByDescending(remark => remark.CreatedAtUtc)
+            .ThenByDescending(remark => remark.Id)
+            .Select(remark => new
+            {
+                remark.ProjectId,
+                ProjectName = remark.Project!.Name,
+                ProjectCase = remark.Project.CaseFileNumber,
+                remark.Body,
+                remark.CreatedAtUtc,
+                remark.LastEditedAtUtc
+            })
+            .ToListAsync(cancellationToken);
+        if (rows.Count == 0) return Array.Empty<SearchProjection>();
+
+        var projectContexts = await LoadProjectContextsAsync(rows.Select(row => row.ProjectId).Distinct(), cancellationToken);
+        var results = new List<SearchProjection>();
+        foreach (var group in rows.GroupBy(row => row.ProjectId))
+        {
+            var texts = group.Select(row => ProjectHeaderStripBuilder.RemarkText(row.Body)).Where(text => text.Length > 0).ToArray();
+            if (texts.Length == 0) continue;
+
+            var newest = group.First();
+            projectContexts.TryGetValue(group.Key, out var projectContext);
+            var key = group.Key.ToString(CultureInfo.InvariantCulture);
+            var latest = new DateTimeOffset(DateTime.SpecifyKind(newest.CreatedAtUtc, DateTimeKind.Utc));
+            var updated = new DateTimeOffset(DateTime.SpecifyKind(group.Max(row => row.LastEditedAtUtc ?? row.CreatedAtUtc), DateTimeKind.Utc));
+            results.Add(Project(
+                "ProjectRemarks",
+                key,
+                "Project",
+                key,
+                group.Key,
+                "Project remarks",
+                "Projects",
+                $"{newest.ProjectName} — Remarks",
+                texts.Length == 1 ? "1 remark" : $"{texts.Length.ToString(CultureInfo.InvariantCulture)} remarks",
+                _urls.ProjectRemarks(group.Key),
+                null,
+                null,
+                newest.ProjectCase,
+                Truncate(string.Join("\n", texts), RemarksTextLimit),
+                null,
+                null,
+                latest,
+                updated,
+                BuildTerms(contexts: Values(newest.ProjectCase, projectContext?.CurrentStage)),
+                new
+                {
+                    projectId = group.Key,
+                    currentStage = projectContext?.CurrentStage,
+                    parentProjectStatus = projectContext?.LifecycleStatus,
+                    matchFields = new Dictionary<string, string?>
+                    {
+                        ["Case File Number"] = newest.ProjectCase
+                    }
+                }));
+        }
+
+        return results;
+    }
+
+    /// <summary>Rank and name of each user, by id.</summary>
+    private async Task<IReadOnlyDictionary<string, string>> LoadOfficerNamesAsync(IEnumerable<string?> userIds, CancellationToken cancellationToken)
+    {
+        var ids = userIds.Where(id => !string.IsNullOrEmpty(id)).Select(id => id!).Distinct().ToArray();
+        return ids.Length == 0
+            ? new Dictionary<string, string>()
+            : await _db.Users.AsNoTracking()
+                .Where(user => ids.Contains(user.Id))
+                .Select(user => new { user.Id, user.FullName, user.Rank })
+                .ToDictionaryAsync(user => user.Id, user => string.Join(' ', Values(user.Rank, user.FullName)), cancellationToken);
+    }
+
+    private static string? OfficerName(IReadOnlyDictionary<string, string> officers, string? userId) =>
+        !string.IsNullOrEmpty(userId) && officers.TryGetValue(userId, out var name) && name.Length > 0 ? name : null;
+
+    // Never cuts between the two halves of a surrogate pair, which could not be stored as UTF-8.
+    private static string Truncate(string text, int limit) =>
+        text.Length <= limit ? text : text[..(char.IsHighSurrogate(text[limit - 1]) ? limit - 1 : limit)];
+
     private async Task<IReadOnlyList<SearchProjection>> BuildItProjectsAsync(int? itProjectId, CancellationToken cancellationToken)
     {
         var query = _db.ItProjects.AsNoTracking().Where(project => !project.IsDeleted);
@@ -1188,17 +1313,7 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
             .ToListAsync(cancellationToken);
         if (projects.Count == 0) return Array.Empty<SearchProjection>();
 
-        var officerIds = projects
-            .Select(project => project.ProjectOfficerUserId)
-            .Where(id => !string.IsNullOrEmpty(id))
-            .Distinct()
-            .ToArray();
-        var officers = officerIds.Length == 0
-            ? new Dictionary<string, string>()
-            : await _db.Users.AsNoTracking()
-                .Where(user => officerIds.Contains(user.Id))
-                .Select(user => new { user.Id, user.FullName, user.Rank })
-                .ToDictionaryAsync(user => user.Id, user => JoinNonEmpty(user.Rank, user.FullName)?.Replace(" · ", " ", StringComparison.Ordinal) ?? string.Empty, cancellationToken);
+        var officers = await LoadOfficerNamesAsync(projects.Select(project => project.ProjectOfficerUserId), cancellationToken);
 
         return projects
             .Where(project => ItProjectModules.IsKnown(project.Module))
@@ -1215,9 +1330,7 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
                 };
                 var fy = "FY " + Utilities.FinancialYearHelper.Format(project.FinancialYearStart);
                 var stage = status.Kind == ItProjectStatusKind.InProgress ? status.CurrentStageLabel : null;
-                var officer = project.ProjectOfficerUserId is { Length: > 0 } officerId && officers.TryGetValue(officerId, out var name) && name.Length > 0
-                    ? name
-                    : null;
+                var officer = OfficerName(officers, project.ProjectOfficerUserId);
                 // The case number of the project's first year and of every later year.
                 var references = Values(new[] { project.PppReferenceNumber }
                     .Concat(project.FinancialYears.OrderBy(year => year.FinancialYearStart).Select(year => year.PppReferenceNumber))

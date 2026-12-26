@@ -1637,6 +1637,78 @@ public sealed class SearchV2PostgresIntegrationTests : IClassFixture<SearchV2Pos
         }
     }
 
+    // A project is found by its Project Officer, HoD, key points and remarks, and a change to
+    // any of them reaches the index through its own trigger.
+    [SearchV2PostgresFact]
+    public async Task ProjectDetails_AreFoundAndKeptCurrent()
+    {
+        await using var host = _database.CreateHost();
+        var id = await host.SeedProjectAsync("Wexcombe range trainer");
+        var key = id.ToString();
+        await host.ResetIndexStateAsync();
+        Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+
+        async Task<SearchResult?> FindAsync(string query) =>
+            (await host.SearchAsync(query)).Results.SingleOrDefault(result => result.Url.EndsWith("/" + key, StringComparison.Ordinal));
+
+        try
+        {
+            // Assigning an officer and a HoD, and adding a key point, re-index the project.
+            await host.ExecuteAsync($"""UPDATE "Projects" SET "LeadPoUserId" = 'search-v2-test-user' WHERE "Id" = {id};""");
+            await host.ExecuteAsync($"""INSERT INTO "ProjectKeyPoints" ("ProjectId", "Kind", "Text") VALUES ({id}, 1, 'Closes the zephyrine gunnery gap');""");
+            Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+            await host.ExecuteAsync("""UPDATE "AspNetUsers" SET "FullName" = 'Thistledown Officer' WHERE "Id" = 'search-v2-test-user';""");
+            Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+
+            var byOfficer = await FindAsync("thistledown");
+            Assert.Equal("Project", byOfficer?.EntityType);
+            Assert.Equal("Project Officer", byOfficer?.MatchedField);
+            Assert.Equal("Key Points", (await FindAsync("zephyrine"))?.MatchedField);
+
+            await host.ExecuteAsync($"""UPDATE "Projects" SET "LeadPoUserId" = NULL, "HodUserId" = 'search-v2-test-user' WHERE "Id" = {id};""");
+            Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+            Assert.Equal("HoD", (await FindAsync("thistledown"))?.MatchedField);
+
+            // A remark of any type, without its markup, on the project's own remarks row.
+            foreach (var (type, word) in new[] { ("Internal", "quarrington"), ("External", "bellweather"), ("Conference", "sandlewick") })
+            {
+                await host.ExecuteAsync($"""
+                    INSERT INTO "Remarks" ("ProjectId", "AuthorUserId", "AuthorRole", "Type", "Scope", "Body", "EventDate", "CreatedAtUtc", "IsDeleted", "RowVersion")
+                    VALUES ({id}, 'search-v2-test-user', 'HeadOfDepartment', '{type}', 'General', '<p>Await the {word} trial report</p>', DATE '2026-12-01', NOW(), FALSE, decode('01', 'hex'));
+                    """);
+            }
+
+            Assert.Equal(0, await host.ScalarAsync<long>($"""SELECT COUNT(*) FROM "SearchIndexWorkItems" WHERE "EntityType" = 'Project' AND "EntityKey" = '{id}';"""));
+            Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+            foreach (var word in new[] { "quarrington", "bellweather", "sandlewick" })
+            {
+                var byRemark = await FindAsync(word);
+                Assert.Equal("ProjectRemarks", byRemark?.EntityType);
+                Assert.Equal("Remarks", byRemark?.MatchedField);
+                Assert.Equal($"/Projects/Remarks/{id}", byRemark?.Url);
+            }
+
+            Assert.Null(await FindAsync("<p>"));
+            // The project's own name still opens the project, once.
+            Assert.Equal($"/Projects/Overview/{id}", (await FindAsync("Wexcombe range trainer"))?.Url);
+
+            // A deleted remark, and the remarks of a trashed project, are no longer found.
+            await host.ExecuteAsync($"""UPDATE "Remarks" SET "IsDeleted" = TRUE WHERE "ProjectId" = {id} AND "Type" = 'Internal';""");
+            Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+            Assert.Null(await FindAsync("quarrington"));
+            Assert.NotNull(await FindAsync("bellweather"));
+            await host.ExecuteAsync($"""UPDATE "Projects" SET "IsDeleted" = TRUE WHERE "Id" = {id};""");
+            Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+            Assert.Null(await FindAsync("bellweather"));
+            Assert.Null(await FindAsync("thistledown"));
+        }
+        finally
+        {
+            await host.ExecuteAsync("""UPDATE "AspNetUsers" SET "FullName" = 'Search V2 Tester' WHERE "Id" = 'search-v2-test-user';""");
+            await host.ExecuteAsync($"""UPDATE "Projects" SET "IsDeleted" = TRUE WHERE "Id" = {id};""");
+        }
+    }
+
     [SearchV2PostgresFact]
     public async Task PostgreSql_SetLocalTrigramThresholdGovernsIndexedOperatorsForOneTransactionOnly()
     {
