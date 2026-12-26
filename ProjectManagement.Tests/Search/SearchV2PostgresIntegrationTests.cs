@@ -896,6 +896,24 @@ public sealed class SearchV2PostgresIntegrationTests : IClassFixture<SearchV2Pos
         Assert.Equal(2, (await host.SearchAsync("the dravidain")).Results.Count);
     }
 
+    // Titles say "Tk" and "Arty": the approved word list supplies the full word to offer.
+    [SearchV2PostgresFact]
+    public async Task DidYouMean_OffersAnApprovedWord_AlsoForALeftOutLetter()
+    {
+        await using var host = _database.CreateHost();
+        await host.ActivateAsync(Enumerable.Range(1, SearchCorrectionService.RecordsThatShowAWordIsRight)
+            .Select(index => host.Entry("Project", $"99{index}1", "Projects", "Projects", $"Tk Arty Sml {index}", null))
+            .Append(host.Entry("Project", "9950", "Projects", "Projects", "Zeno study", null))
+            .ToArray());
+
+        Assert.Equal("tank simulator", (await host.SearchAsync("tnk simulator")).CorrectedQuery);
+        Assert.Equal("tank", (await host.SearchAsync("tnk")).CorrectedQuery);
+        Assert.Equal("Artillery", (await host.SearchAsync("Artilery")).CorrectedQuery);
+        // In capitals it is an acronym; "zeno" is in one record only.
+        Assert.Null((await host.SearchAsync("TNK simulator")).CorrectedQuery);
+        Assert.Null((await host.SearchAsync("zen simulator")).CorrectedQuery);
+    }
+
     // "Holographic Sand Model" offered "Holographic Hand Mode".
     [SearchV2PostgresFact]
     public async Task DidYouMean_LeavesAWordThatSeveralRecordsUse()

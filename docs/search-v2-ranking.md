@@ -118,6 +118,10 @@ It makes one batched query against `"SearchVocabularyTerms"`. That table is kept
 date by triggers from entry titles and Name, Location and Organisation terms; Person
 terms and body text are not included. Only entries the user may search contribute.
 
+The approved full words (`SearchShortForms.FullWords`) can be offered too, because titles say
+"Tk" and "Arty": "artilery" offers "artillery". A three-letter word is corrected only when one
+letter was left out of a word that at least three records use ("tnk" offers "tank").
+
 A word that at least three records the user may see already use is taken as spelled right
 (`RecordsThatShowAWordIsRight`), so "Holographic Sand Model" no longer offers "Hand Mode".
 

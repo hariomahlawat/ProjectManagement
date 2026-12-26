@@ -742,7 +742,7 @@ public sealed class SearchEngine : ISearchV2Engine
     internal static bool ShouldOfferCorrection(NormalizedSearchQuery query, IReadOnlyList<SearchResultChannels> rows)
     {
         var tokenCount = query.Exact.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
-        if (tokenCount == 0 || tokenCount > 6 || query.Exact.Length is < 4 or > 96) return false;
+        if (tokenCount == 0 || tokenCount > 6 || query.Exact.Length is < 3 or > 96) return false;
 
         // Offer "did you mean" whenever nothing on the first page matched lexically: either
         // no results, or only trigram look-alikes (however many there are).
