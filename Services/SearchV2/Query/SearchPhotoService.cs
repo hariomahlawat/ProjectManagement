@@ -114,12 +114,12 @@ public sealed class SearchPhotoService : ISearchPhotoService
         // The same rules as the main search: letter and digit variants (T90 / T-90), short forms,
         // the last word as the start of a longer one unless it is itself a known term standing
         // alone, OR between words, and words in quotation marks together.
-        var typed = Either(normalized.Choices.Select(TypedWords));
+        var typed = Either(normalized.Choices.Select(choice => WithPhrase(choice, TypedWords(choice.Words))));
         if (typed.Length == 0) return null;
 
         return new SearchPhotoWords(
-            WithPhrase(typed),
-            WithPhrase(Either(normalized.Choices.SelectMany(AnyForm))),
+            typed,
+            Either(normalized.Choices.Select(choice => WithPhrase(choice, Either(AnyForm(choice.Words))))),
             SearchQueryNormalizer.BuildExclusionTsQuery(normalized.Excluded));
 
         static string TypedWords(string choice) => Either(SearchQueryNormalizer.AlphanumericVariants(choice)
@@ -134,7 +134,9 @@ public sealed class SearchPhotoService : ISearchPhotoService
             return [TypedWords(choice), expanded.AliasTsQuery, isFinished ? string.Empty : SearchQueryNormalizer.BuildPrefixTsQuery(choice)];
         }
 
-        string WithPhrase(string words) => normalized.PhraseTsQuery.Length == 0 ? words : $"({words}) & ({normalized.PhraseTsQuery})";
+        // Each side of an OR keeps its own phrase with its own words.
+        static string WithPhrase(SearchChoice choice, string words) =>
+            choice.PhraseTsQuery.Length == 0 || words.Length == 0 ? words : $"({words}) & {choice.PhraseTsQuery}";
 
         static string Either(IEnumerable<string> queries) => string.Join(" | ", queries
             .Where(query => query.Length > 0)

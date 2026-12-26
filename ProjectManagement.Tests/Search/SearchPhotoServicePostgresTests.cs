@@ -108,6 +108,8 @@ public sealed class SearchPhotoServicePostgresTests
             Assert.Equal(3, (await Find("\"driving simulator\"")).Length);
             Assert.Empty(await Find("\"simulator driving\""));
             Assert.Equal(new[] { album.Id }, await Find("\"quellingham exhibition\""));
+            Assert.Empty(await Find("\"cabin driving\" front OR \"driving simulator\" quellingham"));
+            Assert.Equal(new[] { typed2.Id }, await Find("\"driving simulator\" cabin OR \"simulator driving\""));
             Assert.Equal(new[] { visit.Id }, await Find("example gen"));
             Assert.All(hidden, asset => Assert.True(asset.Id > 0));
 

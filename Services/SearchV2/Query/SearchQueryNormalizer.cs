@@ -23,15 +23,16 @@ public sealed record NormalizedSearchQuery(
     /// <summary>The exclusions as typed, with their minus ("-drone"), to keep in a did-you-mean.</summary>
     public IReadOnlyList<string> ExcludedTyped { get; init; } = Array.Empty<string>();
 
-    /// <summary>The choices around a typed OR, normalised ("tank OR drone" is two); one when there is no OR.</summary>
-    public IReadOnlyList<string> Choices { get; init; } = Array.Empty<string>();
-
-    /// <summary>
-    /// The to_tsquery text for what was typed in quotation marks: those words, together and in
-    /// that order. Records without it are left out. Empty when nothing is quoted.
-    /// </summary>
-    public string PhraseTsQuery { get; init; } = string.Empty;
+    /// <summary>The choices around a typed OR ("tank OR drone" is two); one when there is no OR.</summary>
+    public IReadOnlyList<SearchChoice> Choices { get; init; } = Array.Empty<SearchChoice>();
 }
+
+/// <param name="Words">The words of this choice, normalised, quoted ones included.</param>
+/// <param name="PhraseTsQuery">
+/// The to_tsquery text for what was typed in quotation marks: those words, together and in that
+/// order. Empty when nothing is quoted.
+/// </param>
+public sealed record SearchChoice(string Words, string PhraseTsQuery);
 
 public interface ISearchQueryNormalizer
 {
@@ -100,11 +101,12 @@ public sealed partial class SearchQueryNormalizer : ISearchQueryNormalizer
             .OrderByDescending(value => value.Length)
             .ToArray();
 
-        var choices = SplitChoices(searched);
         return new NormalizedSearchQuery(original, exact, webSearch, highlights, expansions)
         {
-            Choices = choices.Select(NormalizeExact).Where(choice => choice.Length > 0).ToArray(),
-            PhraseTsQuery = BuildPhraseTsQuery(choices),
+            Choices = SplitChoices(searched)
+                .Select(choice => new SearchChoice(NormalizeExact(choice), BuildPhraseTsQuery(choice)))
+                .Where(choice => choice.Words.Length > 0)
+                .ToArray(),
             Excluded = excluded,
             Searched = searched,
             ExcludedTyped = excluding ? excludedWords.Select(word => "-" + word).ToArray() : Array.Empty<string>()
@@ -134,31 +136,16 @@ public sealed partial class SearchQueryNormalizer : ISearchQueryNormalizer
 
     // PostgreSQL reads a quoted operand of several words as those words in a row. The words are
     // given as typed and normalised, because "T-90" and "T 90" are different words to it.
-    private string BuildPhraseTsQuery(IReadOnlyList<string> choices)
-    {
-        var phrases = choices.Select(PhrasesOf).ToArray();
-        if (phrases.All(found => found.Length == 0)) return string.Empty;
-
-        // 'tank OR "fire control"': a choice without a phrase is met by its words.
-        return string.Join(" | ", choices
-            .Select((choice, index) => phrases[index].Length > 0
-                ? string.Join(" & ", phrases[index])
-                : BuildTokenTsQuery(NormalizeExact(choice)))
-            .Where(query => query.Length > 0)
-            .Select(query => $"({query})"));
-
-        string[] PhrasesOf(string choice) => QuotedRegex().Matches(choice)
-            .Select(match => match.Groups[1].Value.Trim())
-            .Select(phrase => new[] { phrase, NormalizeExact(phrase) }
-                .Select(TsOperand)
-                .Where(operand => operand.Length > 0)
-                .Distinct(StringComparer.Ordinal))
-            .Select(operands => string.Join(" | ", operands))
-            .Where(query => query.Length > 0)
-            .Select(query => $"({query})")
-            .Take(8)
-            .ToArray();
-    }
+    private string BuildPhraseTsQuery(string choice) => string.Join(" & ", QuotedRegex().Matches(choice)
+        .Select(match => match.Groups[1].Value.Trim())
+        .Select(phrase => new[] { phrase, NormalizeExact(phrase) }
+            .Select(TsOperand)
+            .Where(operand => operand.Length > 0)
+            .Distinct(StringComparer.Ordinal))
+        .Select(operands => string.Join(" | ", operands))
+        .Where(query => query.Length > 0)
+        .Select(query => $"({query})")
+        .Take(8));
 
     /// <summary>
     /// The excluded words as a to_tsquery OR: each word's tokens joined with AND ("anti tank"

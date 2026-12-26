@@ -112,12 +112,12 @@ public sealed class SearchEngine : ISearchV2Engine
         // Letter/digit variants (T90 / T-90) ride on the alias channels and the exact-title test.
         var variants = SearchQueryNormalizer.AlphanumericVariants(normalized.Exact);
         // Around an OR each side has its own: "tank OR drone" finds "Tk" records too.
-        var choices = normalized.Choices.Count > 1 ? normalized.Choices : Array.Empty<string>();
+        var choices = normalized.Choices.Count > 1 ? normalized.Choices : Array.Empty<SearchChoice>();
         var aliasTsQuery = string.Join(
             " | ",
-            variants.Concat(choices.SelectMany(SearchQueryNormalizer.AlphanumericVariants))
+            variants.Concat(choices.SelectMany(choice => SearchQueryNormalizer.AlphanumericVariants(choice.Words)))
                 .Select(SearchQueryNormalizer.BuildTokenTsQuery)
-                .Concat(choices.Select(choice => SearchAliasQueryExpander.Expand(choice, aliasRules).AliasTsQuery))
+                .Concat(choices.Select(choice => SearchAliasQueryExpander.Expand(choice.Words, aliasRules).AliasTsQuery))
                 .Prepend(expanded.AliasTsQuery)
                 .Where(query => query.Length > 0)
                 .Select(query => $"({query})"));
@@ -244,7 +244,7 @@ public sealed class SearchEngine : ISearchV2Engine
                 Add(command, "facetsOnly", request.FacetsOnly);
                 Add(command, "inflectionEndings", SearchInflections.RegexAlternation);
                 Add(command, "excludeTsQuery", SearchQueryNormalizer.BuildExclusionTsQuery(normalized.Excluded));
-                Add(command, "phraseTsQuery", normalized.PhraseTsQuery);
+                Add(command, "phraseTsQuery", BuildPhraseRequirement(normalized.Choices, aliasRules));
                 // Characters a typed word must have escaped before it goes into anchor_pattern.
                 Add(command, "regexSpecials", @"([.^$*+?()\[\]{}|\\])");
                 Add(command, "maxSnippetSourceCharacters", Math.Max(_options.MaxSnippetCharacters * 2, 600));
@@ -768,6 +768,28 @@ public sealed class SearchEngine : ISearchV2Engine
     /// (<paramref name="totalHits"/> counts every tab): the words are right, the tab is just
     /// empty, and All offers a correction if one is needed.
     /// </summary>
+    /// <summary>
+    /// What every result must hold when words were typed in quotation marks; empty when none were.
+    /// Around an OR each side keeps its own words with its own phrase, so that a record cannot
+    /// meet the words of one side and the phrase of the other.
+    /// </summary>
+    internal static string BuildPhraseRequirement(IReadOnlyList<SearchChoice> choices, IReadOnlyList<SearchAliasRule> aliases)
+    {
+        if (choices.All(choice => choice.PhraseTsQuery.Length == 0)) return string.Empty;
+        if (choices.Count == 1) return choices[0].PhraseTsQuery;
+
+        return string.Join(" | ", choices.Select(choice =>
+        {
+            var words = string.Join(" | ", SearchQueryNormalizer.AlphanumericVariants(choice.Words)
+                .Prepend(choice.Words)
+                .Select(SearchQueryNormalizer.BuildTokenTsQuery)
+                .Append(SearchAliasQueryExpander.Expand(choice.Words, aliases).AliasTsQuery)
+                .Where(query => query.Length > 0)
+                .Select(query => $"({query})"));
+            return choice.PhraseTsQuery.Length == 0 ? $"({words})" : $"(({words}) & {choice.PhraseTsQuery})";
+        }));
+    }
+
     internal static bool ShouldOfferCorrectionOnPage(NormalizedSearchQuery query, IReadOnlyList<SearchResultChannels> rows, long totalHits) =>
         !(rows.Count == 0 && totalHits > 0) && ShouldOfferCorrection(query, rows, totalHits);
 

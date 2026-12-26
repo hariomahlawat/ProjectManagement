@@ -917,6 +917,8 @@ public sealed class SearchV2PostgresIntegrationTests : IClassFixture<SearchV2Pos
         Assert.Equal(["9704"], await Find("quellmar \"anti-tank trials\""));
         Assert.Equal(["9701", "9703", "9704"], await Find("\"fire control\" OR \"anti-tank\""));
         Assert.Empty(await Find("\"control fire quellmar\""));
+        // Words of one side and the phrase of the other do not add up to a match.
+        Assert.Equal(["9702"], await Find("\"control of fire\" quellmar OR \"fire control\" trials"));
         // Near-miss matches follow the same rule.
         Assert.Empty(await Find("\"quellmarr control\""));
     }
