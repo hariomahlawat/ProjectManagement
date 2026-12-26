@@ -34,10 +34,10 @@ const markup = `
   <footer id="siteFooter">Footer</footer>`;
 
 let loaded = 0;
-async function loadPage({ narrow = false, wide = false, inside = '', facetsToLoad = false } = {}) {
+async function loadPage({ narrow = false, wide = false, inside = '', facetsToLoad = false, column = null } = {}) {
   let page = markup.replace('<div data-search-page>', `<div data-search-page>${inside}`);
   if (facetsToLoad) {
-    page = page.replace('data-facets-loaded="true"', 'open')
+    page = page.replace('data-facets-loaded="true"', wide ? '' : 'open')
       .replace('<p data-filter-pending>', '<div data-search-dynamic-facets></div><p data-filter-pending>');
   }
   const dom = new JSDOM(`<!doctype html><html><body>${page}</body></html>`, {
@@ -45,6 +45,7 @@ async function loadPage({ narrow = false, wide = false, inside = '', facetsToLoa
     pretendToBeVisual: true,
   });
   const { window } = dom;
+  if (column) window.localStorage.setItem('prism.search.filters', column);
   const createMedia = (matches) => ({
     matches,
     listeners: [],
@@ -175,7 +176,7 @@ test('the filters offer to sign in after the sign-in expired', async () => {
 
 const facetValues = (prefix, count) => Array.from({ length: count }, (_, index) => ({ value: `${prefix}${index + 1}`, count: 1 }));
 
-async function loadWide({ projects = 0, wide = true } = {}) {
+async function loadWide({ projects = 0, wide = true, column = 'open' } = {}) {
   let requests = 0;
   globalThis.fetch = async () => {
     requests += 1;
@@ -187,14 +188,36 @@ async function loadWide({ projects = 0, wide = true } = {}) {
       }),
     };
   };
-  const page = await loadPage({ wide, facetsToLoad: true });
+  const page = await loadPage({ wide, column, facetsToLoad: true });
   await new Promise((resolve) => setTimeout(resolve, 20));
   const details = page.document.querySelector('[data-search-filter]');
   const lists = (name) => Array.from(page.document.querySelectorAll(`input[name="${name}"]`));
   return { ...page, details, lists, requests: () => requests };
 }
 
-test('on a wide screen the filters open by themselves and a click elsewhere or Escape leaves them open', async () => {
+test('on a wide screen the filters start closed and load nothing; the button opens the column and it is remembered', async () => {
+  const { window, document, details, requests } = await loadWide({ column: null });
+  const column = () => document.documentElement.classList.contains('pm-gs-filters-open');
+  assert.equal(details.open, false);
+  assert.equal(column(), false);
+  assert.equal(requests(), 0);
+
+  document.getElementById('filtersToggle').click();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(details.open, true);
+  assert.equal(column(), true);
+  assert.equal(requests(), 1);
+  assert.equal(window.localStorage.getItem('prism.search.filters'), 'open');
+  assert.equal(document.activeElement, document.querySelector('[data-search-filter-form]'));
+
+  document.querySelector('button[data-filter-dismiss]').click();
+  assert.equal(details.open, false);
+  assert.equal(column(), false);
+  assert.equal(window.localStorage.getItem('prism.search.filters'), 'closed');
+  assert.equal(document.activeElement, document.getElementById('filtersToggle'));
+});
+
+test('a column left open opens again with the next search, and a click elsewhere or Escape leaves it open', async () => {
   const { window, document, details, requests } = await loadWide();
   assert.equal(details.open, true);
   assert.equal(details.classList.contains('is-docked'), true);
@@ -245,4 +268,21 @@ test('making the window narrow closes the column and keeps the button; wide agai
   assert.equal(details.open, false);
   wideMedia.set(true);
   assert.equal(details.open, true);
+});
+
+test('the pop-up on a narrower screen does not change the remembered choice', async () => {
+  const { window, document, details } = await loadWide({ wide: false, column: null });
+  details.open = true;
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  document.querySelector('button[data-filter-dismiss]').click();
+  assert.equal(details.open, false);
+  assert.equal(window.localStorage.getItem('prism.search.filters'), null);
+});
+
+test('the script that runs before the page is drawn uses the same key and class as search.js', () => {
+  const early = fs.readFileSync(path.join(__dirname, 'search-filters-early.js'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, 'search.js'), 'utf8');
+  for (const name of ["'prism.search.filters'", "'pm-gs-filters-open'"]) {
+    assert.ok(early.includes(name) && main.includes(name), name);
+  }
 });

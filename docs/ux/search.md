@@ -103,14 +103,15 @@ fixed example searches, because they may not match what this reader can see.
   on the cards.
   Active filter chips all read "Dimension: value"; a project chip is named from the facets or,
   when the project is not among them (for example with no results), from the project record.
-- **Wide screens** (from 1200px). The same panel is a column on the left, always open, and the
-  results use the rest of the page; text keeps to about 100 characters a line. The search box
-  and tabs line up with the results, and stay there when a search has no filters to show. The
-  counts load after the results (one `handler=Facets` request for each search). Source, Project,
-  Status and File type are open; a long list shows six choices and those chosen, then **Show
-  all**. Several choices can be ticked together: **Apply** appears while a change waits. The
-  column scrolls by itself when it is taller than the window. Without JavaScript the Filters
-  button stays, as on narrower screens.
+- **Wide screens** (from 1200px). The results use the page; text keeps to about 120 characters a
+  line. The **Filters** button opens the same panel as a column on the left, beside the results
+  and never over them. It starts closed; the choice is kept in the browser
+  (`prism.search.filters`), and `search-filters-early.js` applies it before the page is drawn, so
+  the results do not jump. The counts load only while the column is open (one `handler=Facets`
+  request for each search). Source, Project, Status and File type are open in it; a long list
+  shows six choices and those chosen, then **Show all**. Several choices can be ticked together:
+  **Apply** appears while a change waits. A click elsewhere or Escape leaves the column open; its
+  close button hides it.
 - **Category tabs** scroll sideways on narrow screens; the right edge fades while more tabs
   are hidden, and the chosen tab is scrolled into view.
 - **Touch targets** on phones are at least 44px: chips, date presets, filter options, the

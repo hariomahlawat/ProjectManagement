@@ -320,8 +320,8 @@ else
             @if (!search.IsUnavailable)
             {
                 @* One filter panel: a pop-up under its button, a sheet on phones, and from 1200px a column
-                   beside the results (search.js docks it there). *@
-                <div class="pm-gs-layout">
+                   beside the results, opened by the same button (search.js docks it there). *@
+                <div class="pm-gs-layout@(search.UsedSearchV2 && (search.TotalHits > 0 || activeFilterCount > 0) ? " pm-gs-layout--filters" : string.Empty)">
                     @if (search.UsedSearchV2 && (search.TotalHits > 0 || activeFilterCount > 0))
                     {
                         <details class="pm-gs-filter" data-search-filter data-facets-loaded="@(search.Facets.DetailedLoaded ? "true" : "false")">
@@ -757,6 +757,8 @@ else
 
 @section Styles {
     <link rel="stylesheet" href="~/css/pages/search.css" asp-append-version="true" />
+    @* Not deferred: it must run before the results are drawn. *@
+    <script src="~/js/pages/search-filters-early.js" asp-append-version="true"></script>
 }
 @section Scripts {
     <script type="module" src="~/js/pages/search.js" asp-append-version="true"></script>

@@ -408,7 +408,6 @@
 }
 
 .pm-gs-toolbar {
-    position: relative;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -485,7 +484,7 @@
     position: absolute;
     top: 0;
     right: 0;
-    z-index: 11;
+    /* No z-index: it would trap the phone sheet, and the backdrop, under the page headers. */
 }
 
 /* Only the column beside the results has these; see "Wide screens". */
@@ -1173,23 +1172,14 @@
     margin-top: 1.25rem;
 }
 
-/* Wide screens: the filters stay open in a column beside the results ------------------ */
+/* Wide screens: the results use the page, and the Filters button opens a column beside them
+   that stays open from then on (search.js; :root.pm-gs-filters-open is the remembered choice) */
 @media (min-width: 1200px) {
     .pm-gs-page {
         --pm-gs-width: calc(100% - 3rem);
         --pm-gs-side: 14.5rem;
         --pm-gs-side-gap: 2rem;
         --pm-gs-side-top: calc(var(--pm-header-height, 52px) + 7rem);
-    }
-
-    /* The search box, tabs and messages line up with the results, with or without filters, so
-       nothing moves sideways from one search to the next. */
-    .pm-gs-top__inner {
-        padding-left: calc(var(--pm-gs-side) + var(--pm-gs-side-gap));
-    }
-
-    .pm-gs-banner {
-        margin-left: calc(var(--pm-gs-side) + var(--pm-gs-side-gap));
     }
 
     .pm-gs-top__form,
@@ -1203,37 +1193,48 @@
         max-width: none;
     }
 
-    .pm-gs-layout {
+    .pm-gs-hit--with-cover {
+        grid-template-columns: minmax(0, 1fr) 128px;
+        gap: 1.5rem;
+    }
+
+    .pm-gs-hit__cover {
+        width: 128px;
+        height: 84px;
+    }
+
+    /* Lines of a length that is easy to read, however wide the page. */
+    .pm-gs-hit__subtitle,
+    .pm-gs-hit__snippet {
+        max-width: 120ch;
+    }
+
+    .pm-gs-hit__snippet {
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+    }
+
+    /* The column, when open. A search without filters has no panel, so no empty column. */
+    :root.pm-gs-filters-open .pm-gs-layout--filters {
         display: grid;
         grid-template-columns: var(--pm-gs-side) minmax(0, 1fr);
         column-gap: var(--pm-gs-side-gap);
     }
 
-    .pm-gs-main {
-        grid-column: 2;
-    }
-
-    .pm-gs-filter + .pm-gs-main .pm-gs-toolbar {
+    :root.pm-gs-filters-open .pm-gs-filter + .pm-gs-main .pm-gs-toolbar {
         padding-right: 0;
     }
 
-    .pm-gs-filter {
+    :root.pm-gs-filters-open .pm-gs-filter {
         position: sticky;
         top: var(--pm-gs-side-top);
         right: auto;
-        grid-column: 1;
         align-self: start;
         min-width: 0;
         z-index: 1;
     }
 
-    .pm-gs-filter:not(.is-docked) > .pm-gs-filter__panel {
-        right: auto;
-        left: 0;
-    }
-
-    .pm-gs-filter.is-docked > .pm-gs-filter__toggle,
-    .pm-gs-filter.is-docked .pm-gs-filter__close {
+    :root.pm-gs-filters-open .pm-gs-filter__toggle {
         display: none;
     }
 
@@ -1248,11 +1249,12 @@
 
     .is-docked .pm-gs-filter__header {
         min-height: 36px;
-        padding: .3rem .5rem .5rem;
+        padding: .15rem 0 .35rem .5rem;
     }
 
     .is-docked .pm-gs-filter__reset {
         display: inline;
+        margin-left: auto;
         color: var(--pm-primary-strong);
         font-size: .8125rem;
         font-weight: 600;
@@ -1292,27 +1294,6 @@
 
     .is-docked .pm-gs-filter__list-more {
         display: block;
-    }
-
-    .pm-gs-hit--with-cover {
-        grid-template-columns: minmax(0, 1fr) 128px;
-        gap: 1.5rem;
-    }
-
-    .pm-gs-hit__cover {
-        width: 128px;
-        height: 84px;
-    }
-
-    /* Lines of a length that is easy to read, however wide the page. */
-    .pm-gs-hit__subtitle,
-    .pm-gs-hit__snippet {
-        max-width: 100ch;
-    }
-
-    .pm-gs-hit__snippet {
-        -webkit-line-clamp: 2;
-        line-clamp: 2;
     }
 }
 
@@ -1487,7 +1468,8 @@
         background: none;
     }
 
-    .pm-gs-layout {
+    .pm-gs-layout,
+    :root.pm-gs-filters-open .pm-gs-layout--filters {
         display: block;
     }
 
@@ -1497,10 +1479,6 @@
     .pm-gs-toolbar {
         width: 100%;
         max-width: none;
-    }
-
-    .pm-gs-banner {
-        margin-left: 0;
     }
 
     .pm-gs-hit {

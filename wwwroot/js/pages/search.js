@@ -14,7 +14,11 @@ import {
  */
 
 const FILTER_NAMES = ['Source', 'Project', 'Status', 'FileType', 'Stage', 'DateFrom', 'DateTo'];
-// From this width the filters are a column beside the results (search.css, "Wide screens").
+// From this width the Filters button opens a column beside the results (search.css, "Wide
+// screens") instead of a pop-up, and the choice is kept in this browser. The key and the class
+// are also in search-filters-early.js, which applies them before the page is drawn.
+const COLUMN_KEY = 'prism.search.filters';
+const COLUMN_CLASS = 'pm-gs-filters-open';
 const DOCKED = '(min-width: 1200px)';
 // How many choices a list in that column shows before "Show all".
 const DOCKED_LIST_LIMIT = 6;
@@ -540,6 +544,14 @@ export function datePreset(kind, today = new Date()) {
   return { from: isoDate(start), to: isoDate(end) };
 }
 
+function readColumnChoice() {
+  try {
+    return window.localStorage.getItem(COLUMN_KEY) === 'open';
+  } catch {
+    return false;
+  }
+}
+
 function initFilterPanel(details) {
   const form = details.querySelector('[data-search-filter-form]');
   const summary = details.querySelector('summary');
@@ -553,6 +565,16 @@ function initFilterPanel(details) {
 
   const docked = window.matchMedia(DOCKED);
   const isDocked = () => details.classList.contains('is-docked');
+  let columnWanted = readColumnChoice();
+  const setColumn = (open) => {
+    columnWanted = open;
+    try {
+      window.localStorage.setItem(COLUMN_KEY, open ? 'open' : 'closed');
+    } catch {
+      // No storage: the choice lasts for this page.
+    }
+    syncDock();
+  };
 
   const refresh = () => {
     const dirty = isDirty();
@@ -578,6 +600,7 @@ function initFilterPanel(details) {
 
   const close = ({ discard = false, returnFocus = false } = {}) => {
     if (discard) revert();
+    if (isDocked()) setColumn(false);
     details.open = false;
     // The toggle event comes later; the button must stop being inert before it takes focus.
     setSheetModal(false);
@@ -614,6 +637,12 @@ function initFilterPanel(details) {
   };
 
   summary.addEventListener('click', (event) => {
+    if (docked.matches) {
+      event.preventDefault();
+      setColumn(true);
+      form.focus({ preventScroll: true });
+      return;
+    }
     if (details.open && isDirty()) {
       event.preventDefault();
       dismissSoftly();
@@ -694,12 +723,17 @@ function initFilterPanel(details) {
   initProjectFacets(form);
   initLongLists(form);
 
-  // Beside the results on a wide screen, always open; a pop-up closed to begin with otherwise.
+  // A column beside the results on a wide screen, when the reader has opened it.
   const syncDock = () => {
-    if (docked.matches === isDocked()) return;
-    details.classList.toggle('is-docked', docked.matches);
-    details.open = docked.matches;
-    if (docked.matches) openDockedSections();
+    document.documentElement.classList.toggle(COLUMN_CLASS, columnWanted);
+    const dock = docked.matches && columnWanted;
+    if (dock !== isDocked()) {
+      details.classList.toggle('is-docked', dock);
+      details.open = dock;
+      if (dock) openDockedSections();
+    } else if (docked.matches && !dock) {
+      details.open = false; // a pop-up left open as the window grew
+    }
     refresh();
   };
   docked.addEventListener?.('change', syncDock);
