@@ -229,14 +229,16 @@ public sealed class SearchPhotoService : ISearchPhotoService
         if (excluded.Length > 0)
         {
             described = described.Where(photo =>
-                !EF.Functions.ToTsVector("english", photo.Text).Matches(EF.Functions.ToTsQuery("english", excluded)));
+                !EF.Functions.ToTsVector("english", photo.Text).Matches(EF.Functions.ToTsQuery("english", excluded))
+                && !photo.Asset.AlbumItems.Any(item => !item.MediaAlbum.IsArchived
+                    && EF.Functions.ToTsVector("english", item.MediaAlbum.Name.Replace("-", " ").Replace("_", " ")).Matches(EF.Functions.ToTsQuery("english", excluded))));
         }
 
         var rows = await described
             .Where(photo =>
                 EF.Functions.ToTsVector("english", photo.Text).Matches(EF.Functions.ToTsQuery("english", any))
                 || photo.Asset.AlbumItems.Any(item => !item.MediaAlbum.IsArchived
-                    && EF.Functions.ToTsVector("english", item.MediaAlbum.Name).Matches(EF.Functions.ToTsQuery("english", any))))
+                    && EF.Functions.ToTsVector("english", item.MediaAlbum.Name.Replace("-", " ").Replace("_", " ")).Matches(EF.Functions.ToTsQuery("english", any))))
             // Before the limit: a chosen project's older photos must not be cut off by newer ones elsewhere.
             .OrderByDescending(photo => photo.Asset.ProjectId != null && projectIds.Contains(photo.Asset.ProjectId.Value))
             .ThenByDescending(photo => photo.Asset.MediaDateUtc)

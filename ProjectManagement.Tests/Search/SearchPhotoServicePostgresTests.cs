@@ -71,7 +71,7 @@ public sealed class SearchPhotoServicePostgresTests
             await db.SaveChangesAsync();
             db.Albums.Add(new MediaAlbum
             {
-                Id = Guid.NewGuid(), Name = "Quellingham exhibition", CreatedByUserId = "u", CreatedAtUtc = Day, UpdatedAtUtc = Day,
+                Id = Guid.NewGuid(), Name = "Quellingham_exhibition", CreatedByUserId = "u", CreatedAtUtc = Day, UpdatedAtUtc = Day,
                 Items = { new MediaAlbumItem { MediaAssetId = album.Id, AddedByUserId = "u", AddedAtUtc = Day } }
             });
             await db.SaveChangesAsync();
@@ -99,6 +99,7 @@ public sealed class SearchPhotoServicePostgresTests
             Assert.Equal(new[] { visit.Id }, await Find("drone"));
             Assert.Equal(new[] { visit.Id }, await Find("course visits"));
             Assert.Equal(new[] { album.Id }, await Find("quellingham"));
+            Assert.Empty(await Find("quellingham -exhibition"));
             Assert.Empty(await Find("hidden"));
             Assert.Empty(await Find("project media"));
             Assert.Null(await service.ReadWordsAsync("s", CancellationToken.None));
