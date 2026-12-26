@@ -37,6 +37,7 @@ public static class SearchV2ServiceCollectionExtensions
         services.AddScoped<ISearchV2Engine, SearchEngine>();
         services.AddScoped<ISearchAnalyticsService, SearchAnalyticsService>();
         services.AddScoped<ISearchGateway, SearchGateway>();
+        services.AddScoped<ISearchPhotoService, SearchPhotoService>();
         services.AddHostedService<SearchIndexWorker>();
         services.AddHostedService<SearchTelemetryRetentionWorker>();
         return services;

@@ -17,17 +17,27 @@ namespace ProjectManagement.Areas.Common.Pages.Search;
 [Authorize]
 public sealed class IndexModel : PageModel
 {
+    /// <summary>The tab of photos. Unlike the others it is not a category of the search index.</summary>
+    public const string PhotosCategory = "Photos";
+
+    private const int PhotoPageSize = 40;
+    // As many as the row can show on the widest screen (search.css shows the ones that fit).
+    private const int PhotoRowSize = 8;
+
     private readonly ISearchGateway _search;
     private readonly IWebHostEnvironment _environment;
     private readonly IAuthorizationService _authorization;
     private readonly ApplicationDbContext _db;
+    private readonly ISearchPhotoService _photos;
 
     public IndexModel(
         ISearchGateway search,
         IWebHostEnvironment environment,
         IAuthorizationService authorization,
-        ApplicationDbContext db)
+        ApplicationDbContext db,
+        ISearchPhotoService photos)
     {
+        _photos = photos ?? throw new ArgumentNullException(nameof(photos));
         _db = db ?? throw new ArgumentNullException(nameof(db));
         _search = search ?? throw new ArgumentNullException(nameof(search));
         _environment = environment ?? throw new ArgumentNullException(nameof(environment));
@@ -73,6 +83,26 @@ public sealed class IndexModel : PageModel
     [BindProperty(SupportsGet = true)]
     public DateOnly? DateTo { get; set; }
 
+    /// <summary>Which page of the Photos tab.</summary>
+    [BindProperty(SupportsGet = true)]
+    public int PhotoPage { get; set; } = 1;
+
+    /// <summary>
+    /// The photos to show: a page of them on the Photos tab, a row on the first page of All.
+    /// Empty on the other tabs, which only show <see cref="PhotoTotal"/>.
+    /// </summary>
+    public IReadOnlyList<SearchPhotoTile> Photos { get; private set; } = Array.Empty<SearchPhotoTile>();
+
+    /// <summary>Matching photos, or null when photos were not or could not be searched.</summary>
+    public int? PhotoTotal { get; private set; }
+
+    public bool HasMorePhotos { get; private set; }
+
+    public bool IsPhotosTab => string.Equals(
+        Category?.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)),
+        PhotosCategory,
+        StringComparison.OrdinalIgnoreCase);
+
     public SearchGatewayResponse Search { get; private set; } = SearchGatewayResponse.Empty(string.Empty);
 
     /// <summary>
@@ -87,15 +117,72 @@ public sealed class IndexModel : PageModel
         if (string.IsNullOrWhiteSpace(Q)) return;
 
         NormalizeDateRange();
-        Search = await _search.SearchAsync(
-            BuildSearchRequest(includeDetailedFacets: HasAdvancedFilters(), facetsOnly: false),
-            User,
-            cancellationToken);
+        // The photo library has its own database context, so both searches run together. The words
+        // are read first because the short forms may come from the context the main search uses.
+        var words = HasRecordOnlyFilters() ? null : await _photos.ReadWordsAsync(Q, cancellationToken);
+        var photoSearch = words is null
+            ? Task.FromResult<SearchPhotoResult?>(null)
+            : _photos.FindAsync(BuildPhotoRequest(words), cancellationToken);
+        try
+        {
+            Search = await _search.SearchAsync(
+                BuildSearchRequest(includeDetailedFacets: HasAdvancedFilters() && !IsPhotosTab, facetsOnly: false),
+                User,
+                cancellationToken);
+        }
+        finally
+        {
+            // Never left running once the request ends and its context is disposed.
+            await ((Task)photoSearch).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+        ShowPhotos(await photoSearch);
         ShowLatency = ShowEngineDiagnostics
             || (await _authorization.AuthorizeAsync(User, AdminPolicies.SecurityView)).Succeeded;
         SelectedProjectNames = await LoadSelectedProjectNamesAsync(cancellationToken);
         ProjectCovers = await LoadProjectCoversAsync(cancellationToken);
     }
+
+    private SearchPhotoRequest BuildPhotoRequest(SearchPhotoWords words) => new(
+        words,
+        IsPhotosTab ? PhotoPage : 1,
+        IsPhotosTab ? PhotoPageSize : PhotoRowSize,
+        Project?.Where(value => value > 0).Distinct().ToArray() ?? Array.Empty<int>(),
+        DateFrom,
+        DateTo);
+
+    private void ShowPhotos(SearchPhotoResult? found)
+    {
+        PhotoTotal = found?.Total;
+        var isFirstPageOfAll = string.IsNullOrWhiteSpace(Cursor)
+            && !(Category?.Any(value => !string.IsNullOrWhiteSpace(value)) ?? false);
+        if (found is not null && (IsPhotosTab || isFirstPageOfAll))
+        {
+            Photos = found.Photos.Select(photo => SearchPhotoTile.From(photo, Url)).ToArray();
+        }
+
+        if (!IsPhotosTab) return;
+
+        // On this tab the photos are the results; the main search only fills the other tabs' counts.
+        // It is available when photos are, even if the main search is not.
+        HasMorePhotos = found?.HasMore ?? false;
+        Search = Search with
+        {
+            Results = Array.Empty<SearchResult>(),
+            FilteredHits = found?.Total ?? 0,
+            NextCursor = null,
+            IsUnavailable = found is null && !Search.IsTooShort && !HasRecordOnlyFilters(),
+            Facets = SearchFacets.Empty with
+            {
+                Categories = Search.Facets.Categories,
+                Projects = found?.Projects ?? Array.Empty<SearchFacetValue>(),
+                DetailedLoaded = true
+            }
+        };
+    }
+
+    /// <summary>Filters a photo has no value for (source, status, file type, stage): none can match.</summary>
+    private bool HasRecordOnlyFilters() =>
+        new[] { Source, Status, FileType, Stage }.Any(values => values?.Any(value => !string.IsNullOrWhiteSpace(value)) ?? false);
 
     private async Task<IReadOnlyDictionary<int, string>> LoadProjectCoversAsync(CancellationToken cancellationToken)
     {
@@ -211,10 +298,11 @@ public sealed class IndexModel : PageModel
         Query: Q ?? string.Empty,
         // One tab at a time: the page shows the first category as the selected tab, so only
         // that one filters (a hand-edited URL with two must not filter on a tab not shown).
-        Categories: Category?.Where(value => !string.IsNullOrWhiteSpace(value)).Take(1).ToArray(),
+        // Photos is not a category of the index: its search only fills the other tabs' counts.
+        Categories: IsPhotosTab ? null : Category?.Where(value => !string.IsNullOrWhiteSpace(value)).Take(1).ToArray(),
         Sources: Source?.Where(value => !string.IsNullOrWhiteSpace(value)).ToArray(),
-        Cursor: facetsOnly ? null : Cursor,
-        PageSize: facetsOnly ? 5 : null,
+        Cursor: facetsOnly || IsPhotosTab ? null : Cursor,
+        PageSize: facetsOnly || IsPhotosTab ? 5 : null,
         ProjectIds: Project?.Where(value => value > 0).Distinct().ToArray(),
         Statuses: Status?.Where(value => !string.IsNullOrWhiteSpace(value)).ToArray(),
         FileTypes: FileType?.Where(value => !string.IsNullOrWhiteSpace(value)).ToArray(),

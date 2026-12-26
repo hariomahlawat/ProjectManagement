@@ -160,6 +160,18 @@ test('a project cover that fails to load is removed and the card goes back to te
   assert.equal(typeof module.dropCover, 'function');
 });
 
+test('a photo that fails to load keeps its name and says the picture is not available', async () => {
+  const { window, document } = await loadPage({
+    inside: '<div class="pm-gs-photo" data-search-hit><a class="pm-gs-photo__open" href="/x"><img id="photo" src="/missing.webp" alt=""></a><a class="pm-gs-photo__name" href="/p">Kestrel</a></div>',
+  });
+
+  document.getElementById('photo').dispatchEvent(new window.Event('error'));
+
+  assert.ok(document.querySelector('.pm-gs-photo__open').classList.contains('is-missing'));
+  assert.equal(document.querySelector('.pm-gs-photo img'), null);
+  assert.equal(document.querySelector('.pm-gs-photo__name').textContent, 'Kestrel');
+});
+
 test('the filters offer to sign in after the sign-in expired', async () => {
   globalThis.fetch = async () => ({ ok: true, status: 200, redirected: true, url: 'https://prism.local/Identity/Account/Login?ReturnUrl=x', json: async () => JSON.parse('<') });
   const { window } = await loadPage({ facetsToLoad: true });

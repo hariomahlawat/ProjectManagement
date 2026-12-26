@@ -1105,6 +1105,147 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* Photos -------------------------------------------------------------------- */
+/* The row on All: as many as fit on one line, never half a picture. The rest are on the tab. */
+.pm-gs-photo-row {
+    container-type: inline-size;
+    padding: 1rem 0 1.15rem;
+    border-top: 1px solid var(--pm-border);
+}
+
+.pm-gs-photo-row__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: .6rem;
+}
+
+.pm-gs-photo-row__head h2 {
+    margin: 0;
+    color: var(--pm-text-strong);
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.pm-gs-photo-row__head a {
+    font-size: .875rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.pm-gs-photo-row__head a:hover {
+    text-decoration: underline;
+}
+
+.pm-gs-photo-row__strip {
+    --pm-gs-photos-shown: 4;
+    display: grid;
+    grid-template-columns: repeat(var(--pm-gs-photos-shown), minmax(0, 1fr));
+    gap: .65rem;
+}
+
+.pm-gs-photo-row__strip > :nth-child(n + 5) {
+    display: none;
+}
+
+@container (min-width: 760px) {
+    .pm-gs-photo-row__strip { --pm-gs-photos-shown: 5; }
+    .pm-gs-photo-row__strip > :nth-child(5) { display: block; }
+}
+
+@container (min-width: 960px) {
+    .pm-gs-photo-row__strip { --pm-gs-photos-shown: 6; }
+    .pm-gs-photo-row__strip > :nth-child(6) { display: block; }
+}
+
+@container (min-width: 1300px) {
+    .pm-gs-photo-row__strip { --pm-gs-photos-shown: 7; }
+    .pm-gs-photo-row__strip > :nth-child(7) { display: block; }
+}
+
+@container (min-width: 1560px) {
+    .pm-gs-photo-row__strip { --pm-gs-photos-shown: 8; }
+    .pm-gs-photo-row__strip > :nth-child(8) { display: block; }
+}
+
+.pm-gs-photo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    gap: 1.15rem .75rem;
+    padding-top: .35rem;
+}
+
+.pm-gs-photo {
+    min-width: 0;
+}
+
+.pm-gs-photo__open {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 4 / 3;
+    overflow: hidden;
+    border: 1px solid var(--pm-border);
+    border-radius: 8px;
+    background: var(--pm-surface-subtle);
+    color: var(--pm-text-muted);
+    font-size: .75rem;
+}
+
+.pm-gs-photo__open img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    /* A cropped portrait keeps the heads. */
+    object-fit: cover;
+    object-position: center 25%;
+    transition: opacity .15s ease;
+}
+
+.pm-gs-photo__open:hover img {
+    opacity: .9;
+}
+
+.pm-gs-photo__open:focus-visible {
+    outline: 0;
+    box-shadow: var(--pm-gs-focus-ring);
+}
+
+.pm-gs-photo__open.is-missing::after {
+    content: "Picture not available";
+}
+
+.pm-gs-photo__name,
+.pm-gs-photo__about {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pm-gs-photo__name {
+    margin-top: .4rem;
+    color: var(--pm-text-strong);
+    font-size: .8125rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+a.pm-gs-photo__name:hover {
+    text-decoration: underline;
+}
+
+a.pm-gs-photo__name:focus-visible {
+    outline: 0;
+    border-radius: 3px;
+    box-shadow: var(--pm-gs-focus-ring);
+}
+
+.pm-gs-photo__about {
+    color: var(--pm-text-muted);
+    font-size: .75rem;
+}
+
 .pm-gs-pagination {
     display: flex;
     flex-wrap: wrap;
@@ -1343,6 +1484,33 @@
     .pm-gs-hit__cover {
         width: 56px;
         height: 42px;
+    }
+
+    /* The row is swiped sideways, with all its photos, up to the edge of the screen. */
+    .pm-gs-photo-row__strip {
+        display: flex;
+        overflow-x: auto;
+        margin-right: -1rem;
+        padding: 3px 1rem .35rem 3px;
+        margin-left: -3px;
+        scrollbar-width: none;
+        scroll-snap-type: x proximity;
+    }
+
+    .pm-gs-photo-row__strip > :nth-child(n) {
+        display: block;
+        flex: 0 0 38%;
+        scroll-snap-align: start;
+    }
+
+    .pm-gs-photo-row__head a,
+    .pm-gs-photo__name {
+        padding: .3rem 0;
+    }
+
+    .pm-gs-photo-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .9rem .5rem;
     }
 
     .pm-gs-hit__heading {

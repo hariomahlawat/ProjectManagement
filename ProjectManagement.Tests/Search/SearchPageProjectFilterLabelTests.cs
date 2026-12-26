@@ -33,7 +33,7 @@ public sealed class SearchPageProjectFilterLabelTests
         db.Projects.AddRange(live, deleted);
         await db.SaveChangesAsync();
 
-        var page = new IndexModel(new EmptyGateway(), new TestEnvironment(), new DenyAll(), db)
+        var page = new IndexModel(new EmptyGateway(), new TestEnvironment(), new DenyAll(), db, NoPhotos.Instance)
         {
             Q = "drone",
             Project = new[] { live.Id, deleted.Id, 0 },
