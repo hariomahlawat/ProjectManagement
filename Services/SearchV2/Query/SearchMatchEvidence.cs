@@ -40,9 +40,9 @@ public static partial class SearchMatchEvidenceResolver
         AddField(fields, "Title", title, terms,
             allowPrefix: ContainsChannel(channels, "title_token_prefix") || ContainsChannel(channels, "title_prefix"));
 
-        AddMetadataFields(fields, metadataJson, terms);
         // Details and body text are matched by English stem as well ("accepted" for
         // "acceptance"), so a word counts there when it starts with the typed word's stem.
+        AddMetadataFields(fields, metadataJson, terms, stems);
         AddField(fields, "structured details", structuredText, terms, allowPrefix: false, stems);
         AddField(fields, NarrativeLabel(entityType), narrativeText, terms, allowPrefix: false, stems);
 
@@ -78,7 +78,7 @@ public static partial class SearchMatchEvidenceResolver
         return fields.FirstOrDefault(field => field.CoveredTerms.Count > 0)?.Label;
     }
 
-    private static void AddMetadataFields(List<FieldCoverage> fields, string? metadataJson, IReadOnlyList<string> terms)
+    private static void AddMetadataFields(List<FieldCoverage> fields, string? metadataJson, IReadOnlyList<string> terms, IReadOnlyDictionary<string, string>? stems)
     {
         if (string.IsNullOrWhiteSpace(metadataJson)) return;
         try
@@ -93,7 +93,7 @@ public static partial class SearchMatchEvidenceResolver
             foreach (var property in matchFields.EnumerateObject())
             {
                 if (property.Value.ValueKind != JsonValueKind.String) continue;
-                AddField(fields, Humanize(property.Name), property.Value.GetString(), terms, allowPrefix: false);
+                AddField(fields, Humanize(property.Name), property.Value.GetString(), terms, allowPrefix: false, stems);
             }
         }
         catch (JsonException)

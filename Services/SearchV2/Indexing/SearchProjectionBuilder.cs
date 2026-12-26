@@ -15,6 +15,7 @@ using ProjectManagement.Models;
 using ProjectManagement.Models.Arpp;
 using ProjectManagement.Models.Execution;
 using ProjectManagement.Models.ItProjects;
+using ProjectManagement.Models.ProjectIdeas;
 using ProjectManagement.Services.Navigation;
 using ProjectManagement.Services.Projects;
 using ProjectManagement.Services.SearchV2.Models;
@@ -110,7 +111,7 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
     /// </summary>
     internal const int DocumentPageSize = 100;
 
-    /// <summary>Characters of remarks indexed per project, newest remarks first.</summary>
+    /// <summary>Characters of remarks (and of an idea's remarks and notes) indexed per record, newest first.</summary>
     internal const int RemarksTextLimit = 200_000;
 
     public async Task<IReadOnlyList<SearchProjection>> BuildAllAsync(CancellationToken cancellationToken)
@@ -156,6 +157,7 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
         yield return await BuildArppAsync(null, cancellationToken);
         yield return await BuildItProjectsAsync(null, cancellationToken);
         yield return await BuildProjectRemarksAsync(null, cancellationToken);
+        yield return await BuildProjectIdeasAsync(null, cancellationToken);
     }
 
     public async Task<IReadOnlyList<SearchProjection>> BuildEntityAsync(
@@ -198,6 +200,8 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
                 => await BuildItProjectsAsync(itProjectId, cancellationToken),
             "ProjectRemarks" when int.TryParse(entityKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var remarksProjectId)
                 => await BuildProjectRemarksAsync(remarksProjectId, cancellationToken),
+            "ProjectIdea" when int.TryParse(entityKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ideaId)
+                => await BuildProjectIdeasAsync(ideaId, cancellationToken),
             _ => Array.Empty<SearchProjection>()
         };
     }
@@ -1281,6 +1285,95 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// One row per project idea with its remarks, notes and file names. Every signed-in user can
+    /// open every idea that is not deleted (ProjectIdeaPermissionService.CanViewIdea); archived
+    /// ideas stay readable, so they stay searchable, marked Archived.
+    /// </summary>
+    private async Task<IReadOnlyList<SearchProjection>> BuildProjectIdeasAsync(int? ideaId, CancellationToken cancellationToken)
+    {
+        var query = _db.ProjectIdeas.AsNoTracking().Where(idea => !idea.IsDeleted);
+        if (ideaId.HasValue) query = query.Where(idea => idea.Id == ideaId.Value);
+        var ideas = await query
+            .Select(idea => new
+            {
+                idea.Id,
+                idea.Title,
+                idea.Description,
+                idea.Status,
+                idea.AssignedProjectOfficerUserId,
+                idea.AssignedHodUserId,
+                idea.UpdatedAt,
+                Remarks = idea.Comments
+                    .Where(comment => !comment.IsDeleted)
+                    .OrderByDescending(comment => comment.CreatedAt)
+                    .Select(comment => comment.CommentText)
+                    .ToList(),
+                Notes = idea.Notes
+                    .Where(note => !note.IsDeleted)
+                    .OrderByDescending(note => note.UpdatedAt)
+                    .Select(note => new { note.Title, note.Body })
+                    .ToList(),
+                Files = idea.Documents
+                    .Where(document => !document.IsDeleted)
+                    .OrderByDescending(document => document.UploadedAt)
+                    .Select(document => document.OriginalFileName)
+                    .ToList()
+            })
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+        if (ideas.Count == 0) return Array.Empty<SearchProjection>();
+
+        var officers = await LoadOfficerNamesAsync(
+            ideas.SelectMany(idea => new[] { idea.AssignedProjectOfficerUserId, idea.AssignedHodUserId }),
+            cancellationToken);
+
+        return ideas.Select(idea =>
+        {
+            var key = idea.Id.ToString(CultureInfo.InvariantCulture);
+            var status = ProjectIdeaStatuses.ToDisplay(idea.Status);
+            var officer = OfficerName(officers, idea.AssignedProjectOfficerUserId);
+            var hod = OfficerName(officers, idea.AssignedHodUserId);
+            var files = JoinNonEmpty(idea.Files.ToArray());
+            var remarks = Truncate(string.Join("\n", idea.Remarks), RemarksTextLimit);
+            var notes = Truncate(string.Join("\n", idea.Notes.Select(note => JoinNonEmpty(note.Title, note.Body))), RemarksTextLimit);
+            var updated = new DateTimeOffset(DateTime.SpecifyKind(idea.UpdatedAt, DateTimeKind.Utc));
+            return Project(
+                "ProjectIdea",
+                key,
+                "ProjectIdea",
+                key,
+                null,
+                "Project ideas",
+                "Projects",
+                idea.Title,
+                JoinNonEmpty("Project idea", status),
+                _urls.ProjectIdeaDetails(idea.Id),
+                null,
+                null,
+                JoinNonEmpty(officer, hod, files),
+                JoinNonEmpty(idea.Description, remarks, notes),
+                status,
+                null,
+                updated,
+                updated,
+                BuildTerms(people: Values(officer, hod), contexts: Values("Project idea")),
+                new
+                {
+                    projectIdeaId = idea.Id,
+                    matchFields = new Dictionary<string, string?>
+                    {
+                        ["Project Officer"] = officer,
+                        ["HoD"] = hod,
+                        ["Description"] = idea.Description,
+                        ["Remarks"] = remarks,
+                        ["Notes"] = notes,
+                        ["File Names"] = files
+                    }
+                });
+        }).ToArray();
     }
 
     /// <summary>Rank and name of each user, by id.</summary>
