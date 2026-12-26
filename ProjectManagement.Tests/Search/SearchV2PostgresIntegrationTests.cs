@@ -11,6 +11,7 @@ using ProjectManagement.Areas.ProjectOfficeReports.Domain;
 using ProjectManagement.Configuration;
 using ProjectManagement.Data;
 using ProjectManagement.Models;
+using ProjectManagement.Models.IndustryPartners;
 using ProjectManagement.Models.ItProjects;
 using ProjectManagement.Models.ProjectIdeas;
 using ProjectManagement.Services.Navigation;
@@ -1773,6 +1774,74 @@ public sealed class SearchV2PostgresIntegrationTests : IClassFixture<SearchV2Pos
             await host.ExecuteAsync($"""UPDATE "AspNetUsers" SET "FullName" = 'Search V2 Tester' WHERE "Id" = '{user}';""");
             await host.ExecuteAsync($"""UPDATE "ProjectIdeas" SET "IsDeleted" = TRUE WHERE "Id" = {id};""");
         }
+    }
+
+    // An organisation is found by its name, address, contacts, linked projects, notes and file
+    // names, needs the module's own policy, and is kept current by its triggers.
+    [SearchV2PostgresFact]
+    public async Task IndustryPartners_AreFoundAndKeptCurrent()
+    {
+        await using var host = _database.CreateHost();
+        var projectId = await host.SeedProjectAsync("Osterwick turret trainer");
+        await host.ResetIndexStateAsync();
+        Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+
+        const string user = "search-v2-test-user";
+        int id;
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var partner = new IndustryPartner
+            {
+                Name = "Tessamere Dynamics",
+                NormalizedName = "TESSAMERE DYNAMICS",
+                Location = "Plot 4, Calverhay Estate",
+                Remarks = "Strong in haptic gloves",
+                CreatedByUserId = user,
+                RowVersion = new byte[] { 1 }
+            };
+            partner.Contacts.Add(new IndustryPartnerContact { Name = "Iolanthe Quarmby", Phone = "9000011122", Email = "iq@example.test", RowVersion = new byte[] { 1 } });
+            partner.PartnerProjects.Add(new IndustryPartnerProject { ProjectId = projectId, LinkedByUserId = user, RowVersion = new byte[] { 1 } });
+            partner.Attachments.Add(new IndustryPartnerAttachment { OriginalFileName = "velloway-brochure.pdf", StorageKey = "k", ContentType = "application/pdf", Sha256 = "0", UploadedByUserId = user, RowVersion = new byte[] { 1 } });
+            db.IndustryPartners.Add(partner);
+            await db.SaveChangesAsync();
+            id = partner.Id;
+        }
+
+        Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+        async Task<SearchResult?> FindAsync(string query) =>
+            (await host.SearchAsync(query)).Results.SingleOrDefault(result => result.EntityType == "IndustryPartner" && result.EntityKey == id.ToString());
+
+        host.Access.Policies = Array.Empty<string>();
+        Assert.Null(await FindAsync("tessamere"));
+        host.Access.Policies = new[] { Policies.IndustryPartners.View };
+
+        Assert.Equal($"/IndustryPartners/{id}", (await FindAsync("tessamere"))?.Url);
+        Assert.Equal("Address", (await FindAsync("calverhay"))?.MatchedField);
+        Assert.Equal("Contacts", (await FindAsync("quarmby"))?.MatchedField);
+        Assert.Equal("Contacts", (await FindAsync("9000011122"))?.MatchedField);
+        Assert.Equal("Linked Projects", (await FindAsync("osterwick"))?.MatchedField);
+        Assert.Equal("Notes", (await FindAsync("haptic"))?.MatchedField);
+        Assert.Equal("File Names", (await FindAsync("velloway"))?.MatchedField);
+
+        // A renamed project, then a trashed one, reaches the organisations linked to it.
+        await host.ExecuteAsync($"""UPDATE "Projects" SET "Name" = 'Brackenfell turret trainer' WHERE "Id" = {projectId};""");
+        await host.ExecuteAsync($"""DELETE FROM "IndustryPartnerContacts" WHERE "IndustryPartnerId" = {id};""");
+        Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+        Assert.Null(await FindAsync("quarmby"));
+        Assert.NotNull(await FindAsync("brackenfell"));
+        await host.ExecuteAsync($"""UPDATE "Projects" SET "IsDeleted" = TRUE WHERE "Id" = {projectId};""");
+        Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+        Assert.Null(await FindAsync("brackenfell"));
+
+        foreach (var table in new[] { "IndustryPartnerProjects", "IndustryPartnerAttachments" })
+        {
+            await host.ExecuteAsync($"""DELETE FROM "{table}" WHERE "IndustryPartnerId" = {id};""");
+        }
+
+        await host.ExecuteAsync($"""DELETE FROM "IndustryPartners" WHERE "Id" = {id};""");
+        Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+        Assert.Null(await FindAsync("tessamere"));
     }
 
     [SearchV2PostgresFact]

@@ -123,6 +123,7 @@ public sealed class SearchProjectionBuilderVisibilityTests
         db.ProliferationGranularEntries.Add(Proliferation(proliferationId, projectId: 1, ApprovalStatus.Pending));
         var trainingId = Guid.NewGuid();
         db.TrainingProjects.Add(new TrainingProject { TrainingId = trainingId, ProjectId = 1 });
+        db.IndustryPartnerProjects.Add(new ProjectManagement.Models.IndustryPartners.IndustryPartnerProject { IndustryPartnerId = 9, ProjectId = 1, LinkedByUserId = "u" });
         await db.SaveChangesAsync();
 
         var dependents = await CreateBuilder(db).FindProjectDependentsAsync(1, CancellationToken.None);
@@ -134,7 +135,8 @@ public sealed class SearchProjectionBuilderVisibilityTests
                 new SearchEntityRef("ProjectRemarks", "1"),
                 new SearchEntityRef("IprRecord", "5"),
                 new SearchEntityRef("ProliferationGranular", proliferationId.ToString()),
-                new SearchEntityRef("Training", trainingId.ToString())
+                new SearchEntityRef("Training", trainingId.ToString()),
+                new SearchEntityRef("IndustryPartner", "9")
             },
             dependents);
     }

@@ -158,6 +158,7 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
         yield return await BuildItProjectsAsync(null, cancellationToken);
         yield return await BuildProjectRemarksAsync(null, cancellationToken);
         yield return await BuildProjectIdeasAsync(null, cancellationToken);
+        yield return await BuildIndustryPartnersAsync(null, cancellationToken);
     }
 
     public async Task<IReadOnlyList<SearchProjection>> BuildEntityAsync(
@@ -202,6 +203,8 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
                 => await BuildProjectRemarksAsync(remarksProjectId, cancellationToken),
             "ProjectIdea" when int.TryParse(entityKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ideaId)
                 => await BuildProjectIdeasAsync(ideaId, cancellationToken),
+            "IndustryPartner" when int.TryParse(entityKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var partnerId)
+                => await BuildIndustryPartnersAsync(partnerId, cancellationToken),
             _ => Array.Empty<SearchProjection>()
         };
     }
@@ -243,6 +246,11 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
                 .Distinct()
                 .ToListAsync(cancellationToken))
             .Select(id => new SearchEntityRef("ArppIssue", id.ToString(CultureInfo.InvariantCulture))));
+        dependents.AddRange((await _db.IndustryPartnerProjects.AsNoTracking()
+                .Where(row => row.ProjectId == projectId)
+                .Select(row => row.IndustryPartnerId)
+                .ToListAsync(cancellationToken))
+            .Select(id => new SearchEntityRef("IndustryPartner", id.ToString(CultureInfo.InvariantCulture))));
 
         return dependents;
     }
@@ -1370,6 +1378,82 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
                         ["Description"] = idea.Description,
                         ["Remarks"] = remarks,
                         ["Notes"] = notes,
+                        ["File Names"] = files
+                    }
+                });
+        }).ToArray();
+    }
+
+    /// <summary>One row per industry partner organisation with its contacts, linked projects and file names.</summary>
+    private async Task<IReadOnlyList<SearchProjection>> BuildIndustryPartnersAsync(int? partnerId, CancellationToken cancellationToken)
+    {
+        var query = _db.IndustryPartners.AsNoTracking();
+        if (partnerId.HasValue) query = query.Where(partner => partner.Id == partnerId.Value);
+        var partners = await query
+            .Select(partner => new
+            {
+                partner.Id,
+                partner.Name,
+                partner.Location,
+                partner.Remarks,
+                partner.CreatedUtc,
+                partner.UpdatedUtc,
+                Contacts = partner.Contacts
+                    .OrderBy(contact => contact.Id)
+                    .Select(contact => new { contact.Name, contact.Phone, contact.Email })
+                    .ToList(),
+                // Trashed and archived projects are not in Search, so neither are their names.
+                Projects = partner.PartnerProjects
+                    .Where(link => !link.Project.IsDeleted && !link.Project.IsArchived)
+                    .OrderBy(link => link.Project.Name)
+                    .Select(link => link.Project.Name)
+                    .ToList(),
+                Files = partner.Attachments
+                    .OrderByDescending(file => file.UploadedUtc)
+                    .Select(file => file.OriginalFileName)
+                    .ToList()
+            })
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+
+        return partners.Select(partner =>
+        {
+            var key = partner.Id.ToString(CultureInfo.InvariantCulture);
+            var contacts = JoinNonEmpty(partner.Contacts.Select(contact => JoinNonEmpty(contact.Name, contact.Phone, contact.Email)).ToArray());
+            var projects = JoinNonEmpty(partner.Projects.ToArray());
+            var files = JoinNonEmpty(partner.Files.ToArray());
+            return Project(
+                "IndustryPartner",
+                key,
+                "IndustryPartner",
+                key,
+                null,
+                "Industry partners",
+                "Organisation",
+                partner.Name,
+                "Industry partner",
+                _urls.IndustryPartnerDetails(partner.Id),
+                null,
+                string.Join(' ', ExtractAliases(partner.Name)),
+                JoinNonEmpty(partner.Location, contacts, projects, files),
+                partner.Remarks,
+                null,
+                null,
+                null,
+                partner.UpdatedUtc ?? partner.CreatedUtc,
+                BuildTerms(
+                    aliases: ExtractAliases(partner.Name),
+                    organisations: Values(partner.Name),
+                    people: partner.Contacts.Select(contact => contact.Name ?? string.Empty)),
+                new
+                {
+                    industryPartnerId = partner.Id,
+                    matchFields = new Dictionary<string, string?>
+                    {
+                        ["Address"] = partner.Location,
+                        ["Contacts"] = contacts,
+                        ["Linked Projects"] = projects,
+                        ["Notes"] = partner.Remarks,
                         ["File Names"] = files
                     }
                 });

@@ -20,6 +20,7 @@ public interface IUrlBuilder
     string ProjectOverview(int projectId);
     string ProjectRemarks(int projectId);
     string ProjectIdeaDetails(int ideaId);
+    string IndustryPartnerDetails(int partnerId);
     string ProjectOfficeVisitDetails(Guid id);
     string ProjectOfficeSocialMediaDetails(Guid id);
     string ProjectOfficeTrainingView(Guid trainingId);

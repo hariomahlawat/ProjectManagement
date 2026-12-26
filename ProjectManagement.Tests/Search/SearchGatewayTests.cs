@@ -440,6 +440,7 @@ public sealed class SearchSourcePoliciesTests
             {
                 Policies.Documents.View,
                 Policies.Ipr.View,
+                Policies.IndustryPartners.View,
                 ProjectOfficeReportsPolicies.ViewVisits,
                 ProjectOfficeReportsPolicies.ViewTotTracker,
                 ProjectOfficeReportsPolicies.ViewTrainingTracker,
