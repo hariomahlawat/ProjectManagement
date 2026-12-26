@@ -173,7 +173,10 @@ public static class SearchAliasQueryExpander
             OtherMeaning(
                 segments.Append(new Segment([lastWord], begun.Concat(begunPhrases.SelectMany(item => item.Rules)).ToArray())),
                 catalogue,
-                longest));
+                longest))
+        {
+            IsKnownTerm = segments.Count == 1 && last.Rules.Length > 0
+        };
 
         SearchAliasRule[] Begun(string text, bool phrases) => catalogue
             .Where(item => item.Key.Length > text.Length
@@ -185,6 +188,13 @@ public static class SearchAliasQueryExpander
         string Forms(string[] words) => TsQuery(Split(words, catalogue, longest, wholeAllowed: true), catalogue, longest);
 
         static string And(string left, string right) => left.Length == 0 ? right : $"{left} & {right}";
+    }
+
+    /// <summary>Every word, each as typed or in its other form, as a tsquery.</summary>
+    public static string AllWordsTsQuery(string[] words, IReadOnlyList<SearchAliasRule> rules)
+    {
+        var (catalogue, longest) = Catalogue(rules);
+        return TsQuery(words.Select(word => new Segment([word], catalogue.GetValueOrDefault(word) ?? [])), catalogue, longest);
     }
 
     private const int MinimumUnfinishedWordCharacters = 4;
@@ -318,6 +328,9 @@ public static class SearchAliasQueryExpander
 /// <param name="OtherMeaningTsQuery">As <see cref="ExpandedSearchQuery.OtherMeaningTsQuery"/>.</param>
 public sealed record SearchSuggestionQuery(string AliasTsQuery, string OtherMeaningTsQuery)
 {
+    /// <summary>The whole text typed is one known term ("ar"), though it may also begin a longer word.</summary>
+    public bool IsKnownTerm { get; init; }
+
     public static readonly SearchSuggestionQuery None = new(string.Empty, string.Empty);
 }
 

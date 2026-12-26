@@ -116,6 +116,20 @@ public static class SearchShortForms
 
     public static IReadOnlyList<SearchAliasRule> Rules { get; } = Entries.SelectMany(ToRules).ToArray();
 
+    private static readonly HashSet<string> Terms = Rules.Select(rule => rule.NormalizedAlias).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    public static bool IsKnown(string word) => Terms.Contains(word);
+
+    /// <summary>
+    /// The full words, for spelling help: titles say "Tk" and "Arty", so "tank" and "artillery"
+    /// are often in no title to correct a typing mistake to.
+    /// </summary>
+    public static IReadOnlyList<string> FullWords { get; } = Entries
+        .SelectMany(entry => entry.Meanings)
+        .Where(word => word.Length >= 4 && word.All(char.IsLetter))
+        .Distinct(StringComparer.Ordinal)
+        .ToArray();
+
     private static Entry Word(string shortForm, params string[] meanings) => new([shortForm], meanings, [], true);
 
     /// <summary>A word with no plural in use (training, artillery), or a phrase whose last word is not the plural.</summary>

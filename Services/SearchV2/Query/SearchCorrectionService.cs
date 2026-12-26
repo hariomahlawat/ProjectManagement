@@ -31,6 +31,16 @@ public interface ISearchCorrectionService
 /// </summary>
 public sealed partial class SearchCorrectionService : ISearchCorrectionService
 {
+    /// <summary>One or two records may share a typing mistake; more use the word on purpose.</summary>
+    internal const int RecordsThatShowAWordIsRight = 3;
+
+    /// <summary>As sure as a location or organisation name: the word list is approved.</summary>
+    private const int KnownWordAuthority = 4;
+
+    private static readonly string[] KnownWordForms = SearchShortForms.FullWords
+        .Select(word => SearchAliasQueryExpander.AllWordsTsQuery([word], SearchShortForms.Rules))
+        .ToArray();
+
     private readonly SearchV2Options _options;
     private readonly ISearchQueryNormalizer _normalizer;
     private readonly ILogger<SearchCorrectionService> _logger;
@@ -73,7 +83,8 @@ public sealed partial class SearchCorrectionService : ISearchCorrectionService
         for (var index = 0; index < normalizedTokens.Length; index++)
         {
             var token = normalizedTokens[index];
-            if (token.Length < _options.CorrectionMinTokenLength) continue;
+            if (token.Length < _options.CorrectionMinTokenLength && !SearchCorrectionScorer.IsShortWord(token)) continue;
+            if (SearchShortForms.IsKnown(token)) continue;
             if (protectedTokens[index]) continue;
             eligible.Add(index);
         }
@@ -169,9 +180,22 @@ public sealed partial class SearchCorrectionService : ISearchCorrectionService
                 SELECT "ActiveGeneration" AS generation, "IndexVersion" AS version
                 FROM "SearchIndexState"
                 WHERE "Id" = 1 AND "IndexVersion" BETWEEN @minIndexVersion AND @indexVersion
+            ), words AS MATERIALIZED (
+                -- A word that several records use is spelled right: "sand" is not "hand",
+                -- "technologies" not "technology". Only records the user may see count.
+                SELECT w.token
+                FROM unnest(@tokens) AS w(token)
+                WHERE (SELECT COUNT(*) FROM (
+                           SELECT 1
+                           FROM "SearchEntries" e
+                           WHERE e."SearchVectorEnglish" @@ plainto_tsquery('english', w.token)
+                             AND e."Generation" = (SELECT generation FROM state)
+                             AND e."IndexVersion" = (SELECT version FROM state)
+                             {authorization}
+                           LIMIT @recordsThatShowAWordIsRight) used) < @recordsThatShowAWordIsRight
             )
             SELECT q.token AS input, c.token, c.frequency, c.authority, c.trigram_similarity
-            FROM unnest(@tokens) AS q(token)
+            FROM words q
             CROSS JOIN LATERAL (
                 SELECT v."Token" AS token,
                        COUNT(DISTINCT v."SearchEntryId")::int AS frequency,
@@ -196,12 +220,37 @@ public sealed partial class SearchCorrectionService : ISearchCorrectionService
                     ABS(LENGTH(v."Token") - LENGTH(q.token)),
                     v."Token"
                 LIMIT @candidateLimit
-            ) c;
+            ) c
+            UNION ALL
+            -- The approved full words, when a record the user may see has either form.
+            SELECT q.token, k.word, u.frequency, @knownWordAuthority, k.trigram_similarity
+            FROM words q
+            CROSS JOIN LATERAL (
+                SELECT x.word, x.forms, similarity(x.word, q.token)::double precision AS trigram_similarity
+                FROM unnest(@knownWords, @knownWordForms) AS x(word, forms)
+                WHERE similarity(x.word, q.token) >= @candidateThreshold
+                  AND ABS(LENGTH(x.word) - LENGTH(q.token)) <= @maxLengthDelta
+            ) k
+            CROSS JOIN LATERAL (
+                SELECT COUNT(*)::int AS frequency
+                FROM (SELECT 1
+                      FROM "SearchEntries" e
+                      WHERE e."SearchVectorEnglish" @@ to_tsquery('english', k.forms)
+                        AND e."Generation" = (SELECT generation FROM state)
+                        AND e."IndexVersion" = (SELECT version FROM state)
+                        {authorization}
+                      LIMIT 50) hits
+            ) u
+            WHERE u.frequency > 0;
             """;
 
         Add(command, "indexVersion", _options.ProjectionVersion);
         Add(command, "minIndexVersion", _options.MinimumServableProjectionVersion);
         Add(command, "tokens", tokens);
+        Add(command, "knownWords", SearchShortForms.FullWords.ToArray());
+        Add(command, "knownWordForms", KnownWordForms);
+        Add(command, "knownWordAuthority", KnownWordAuthority);
+        Add(command, "recordsThatShowAWordIsRight", RecordsThatShowAWordIsRight);
         Add(command, "minTokenLength", _options.CorrectionMinTokenLength);
         Add(command, "maxLengthDelta", _options.CorrectionMaxLengthDelta);
         Add(command, "candidateThreshold", _options.CorrectionCandidateTrigramThreshold);
@@ -262,6 +311,19 @@ public static partial class SearchCorrectionScorer
         ArgumentNullException.ThrowIfNull(options);
         if (string.IsNullOrWhiteSpace(input)) return null;
 
+        if (IsShortWord(input) && input.Length < options.CorrectionMinTokenLength)
+        {
+            // Three letters are close to too many words. Only a left-out letter counts ("tnk" is
+            // "tank"), and only for a word that several records use.
+            return candidates
+                .Where(candidate => candidate.Frequency >= SearchCorrectionService.RecordsThatShowAWordIsRight)
+                .Where(candidate => IsOneLetterLeftOut(input, candidate.Token))
+                .OrderByDescending(candidate => candidate.Authority)
+                .ThenByDescending(candidate => candidate.Frequency)
+                .ThenBy(candidate => candidate.Token, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+        }
+
         var ranked = candidates
             .Where(candidate => !string.Equals(candidate.Token, input, StringComparison.OrdinalIgnoreCase))
             .Select(candidate => candidate with
@@ -279,6 +341,13 @@ public static partial class SearchCorrectionScorer
 
         return ranked;
     }
+
+    public static bool IsShortWord(string token) => token.Length == 3 && token.All(char.IsLetter);
+
+    /// <summary>The word with one letter missing after its first ("tnk" for "tank").</summary>
+    internal static bool IsOneLetterLeftOut(string typed, string word) =>
+        word.Length == typed.Length + 1
+        && Enumerable.Range(1, typed.Length).Any(at => string.Equals(word.Remove(at, 1), typed, StringComparison.OrdinalIgnoreCase));
 
     public static double Score(
         string input,

@@ -15,7 +15,9 @@ uses it through `navigation/global-search.js` (loaded by `site.js`); the Search 
   `aria-activedescendant`. Every row, including **See all results**, is a `role="option"`
   reachable with the arrow keys. A polite live region announces how many suggestions there are.
 - **States.** Loading, no quick matches and suggestions unavailable each show their own row.
-  A failed request never reads as "no matches"; Enter still runs the full search.
+  A failed request never reads as "no matches"; Enter still runs the full search. When the
+  sign-in has expired the box and the Filters panel say so; Enter, or **Sign in**, goes through
+  the sign-in page and back to the search.
 - **Escape** closes the suggestions and never clears the text (browsers clear `type="search"`
   on Escape by default). An empty submit is ignored.
 - **Suggestion links** are followed only when they stay on this site's origin.

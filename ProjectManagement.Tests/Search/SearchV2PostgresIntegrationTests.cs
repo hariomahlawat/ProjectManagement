@@ -881,6 +881,55 @@ public sealed class SearchV2PostgresIntegrationTests : IClassFixture<SearchV2Pos
         Assert.Equal(SearchEngine.NearMissTier, hit.MatchTier);
     }
 
+    // "Zen Technologies" listed every "Transfer of Technology" record: "zen" was too short to
+    // compare and was ignored. It must be in the record, in either form.
+    [SearchV2PostgresFact]
+    public async Task NearMiss_NeedsTheShortWordsInTheRecord()
+    {
+        await using var host = _database.CreateHost();
+        await host.ActivateAsync(
+            host.Entry("Project", "9803", "Projects", "Projects", "Dravidian corridor training", null),
+            host.Entry("Project", "9804", "Projects", "Projects", "Dravidian corridor survey", null));
+
+        Assert.Empty((await host.SearchAsync("zen dravidain")).Results);
+        Assert.Equal("9803", Assert.Single((await host.SearchAsync("trg dravidain")).Results).EntityKey);
+        Assert.Equal(2, (await host.SearchAsync("the dravidain")).Results.Count);
+    }
+
+    // Titles say "Tk" and "Arty": the approved word list supplies the full word to offer.
+    [SearchV2PostgresFact]
+    public async Task DidYouMean_OffersAnApprovedWord_AlsoForALeftOutLetter()
+    {
+        await using var host = _database.CreateHost();
+        await host.ActivateAsync(Enumerable.Range(1, SearchCorrectionService.RecordsThatShowAWordIsRight)
+            .Select(index => host.Entry("Project", $"99{index}1", "Projects", "Projects", $"Tk Arty Sml {index}", null))
+            .Append(host.Entry("Project", "9950", "Projects", "Projects", "Zeno study", null))
+            .ToArray());
+
+        Assert.Equal("tank simulator", (await host.SearchAsync("tnk simulator")).CorrectedQuery);
+        Assert.Equal("tank", (await host.SearchAsync("tnk")).CorrectedQuery);
+        Assert.Equal("Artillery", (await host.SearchAsync("Artilery")).CorrectedQuery);
+        // In capitals it is an acronym; "zeno" is in one record only.
+        Assert.Null((await host.SearchAsync("TNK simulator")).CorrectedQuery);
+        Assert.Null((await host.SearchAsync("zen simulator")).CorrectedQuery);
+    }
+
+    // "Holographic Sand Model" offered "Holographic Hand Mode".
+    [SearchV2PostgresFact]
+    public async Task DidYouMean_LeavesAWordThatSeveralRecordsUse()
+    {
+        await using var host = _database.CreateHost();
+        await host.ActivateAsync(Enumerable.Range(1, SearchCorrectionService.RecordsThatShowAWordIsRight)
+            .Select(index => host.Entry("ProjectDocument", $"98{index}0", "Project documents", "Documents", $"Range file {index}", null)
+                with { NarrativeText = "Laid out on a sand table." })
+            .Append(host.Entry("Project", "9805", "Projects", "Projects", "Hand gesture trials", null))
+            .Append(host.Entry("Project", "9806", "Projects", "Projects", "Hyderabad visit", null))
+            .ToArray());
+
+        Assert.Null((await host.SearchAsync("sand kaleidoscope")).CorrectedQuery);
+        Assert.Equal("sand hyderabad", (await host.SearchAsync("sand hydrbad")).CorrectedQuery);
+    }
+
     // An exact match on another tab must not turn off near-miss matches for this one.
     [SearchV2PostgresFact]
     public async Task NearMiss_OnAFilteredTab_IsNotTurnedOffByAnExactMatchOutsideIt()
@@ -1118,6 +1167,21 @@ public sealed class SearchV2PostgresIntegrationTests : IClassFixture<SearchV2Pos
 
         Assert.Equal("AR Rifle Trainer", Assert.Single(await host.SuggestAsync("augmented reality")).Title);
         Assert.Equal("AR Rifle Trainer", Assert.Single(await host.SuggestAsync("augmented real")).Title);
+    }
+
+    // "AR" is a word of its own: records about AR come before those numbered "ARPP …".
+    [SearchV2PostgresFact]
+    public async Task AKnownShortForm_PutsItsOwnRecordsBeforeLongerWords()
+    {
+        await using var host = _database.CreateHost();
+        await host.ActivateAsync(
+            host.Entry("DocRepoDocument", "9907", "Document repository", "Documents", "ARPP 2026-27", null)
+                with { Terms = [new SearchProjectionTerm("ARPP 2026-27", "arpp 2026 27", SearchTermKinds.Identifier)] },
+            host.Entry("Project", "9908", "Projects", "Projects", "Mannequin with AR overlay", null));
+
+        Assert.Equal("Mannequin with AR overlay", (await host.SuggestAsync("ar"))[0].Title);
+        Assert.Equal("ARPP 2026-27", (await host.SuggestAsync("arp"))[0].Title);
+        Assert.Equal("9908", Assert.Single((await host.SearchAsync("ar")).Results).EntityKey);
     }
 
     // The drop-down knows the short forms too, while the last word is still being typed. Titles

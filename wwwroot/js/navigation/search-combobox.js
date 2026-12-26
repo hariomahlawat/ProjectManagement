@@ -86,6 +86,12 @@ export function sameOriginUrl(url, location = globalThis.window?.location) {
   }
 }
 
+/** The sign-in expired: PRISM answers with the sign-in page instead of what was asked for. */
+export function signedOut(response) {
+  return response.status === 401
+    || Boolean(response.redirected && /\/Identity\/Account\/Login$/i.test(new URL(response.url).pathname));
+}
+
 export function resultsUrl(query) {
   return `${RESULTS_PAGE}?q=${encodeURIComponent(query)}`;
 }
@@ -407,13 +413,14 @@ export function createSearchCombobox(input, options = {}) {
       : `${count} suggestion${count === 1 ? '' : 's'}. Use the up and down arrows to review.`);
   };
 
-  const renderError = (query) => {
+  // After an expired sign-in Enter still works: it opens the results through the sign-in page.
+  const renderError = (query, message = 'Suggestions are unavailable. Press Enter to search.') => {
     reset();
-    setStatus('error', 'Suggestions are unavailable. Press Enter to search.');
+    setStatus('error', message);
     listbox.append(seeAllOption(query));
     lastQuery = query;
     open();
-    announce('Suggestions are unavailable. Press Enter to search.');
+    announce(message);
   };
 
   const load = async (query) => {
@@ -432,6 +439,12 @@ export function createSearchCombobox(input, options = {}) {
         signal: controller.signal,
         credentials: 'same-origin'
       });
+      if (signedOut(response)) {
+        if (request === controller && input.value.trim() === query && doc.activeElement === input) {
+          renderError(query, 'Your sign-in has expired. Press Enter to sign in and search.');
+        }
+        return;
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const payload = await response.json();
       if (request !== controller || input.value.trim() !== query) return;
