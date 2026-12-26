@@ -21,6 +21,7 @@ public static class SearchSourcePolicies
             ["Projects"] = null,
             ["Project documents"] = null,
             ["Project remarks"] = null,
+            ["Project ideas"] = null,
             ["Document repository"] = Policies.Documents.View,
             ["FFC"] = null,
             ["IPR"] = Policies.Ipr.View,

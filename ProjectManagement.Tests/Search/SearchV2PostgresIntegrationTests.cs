@@ -12,6 +12,7 @@ using ProjectManagement.Configuration;
 using ProjectManagement.Data;
 using ProjectManagement.Models;
 using ProjectManagement.Models.ItProjects;
+using ProjectManagement.Models.ProjectIdeas;
 using ProjectManagement.Services.Navigation;
 using ProjectManagement.Services.SearchV2;
 using ProjectManagement.Services.SearchV2.Analytics;
@@ -1706,6 +1707,71 @@ public sealed class SearchV2PostgresIntegrationTests : IClassFixture<SearchV2Pos
         {
             await host.ExecuteAsync("""UPDATE "AspNetUsers" SET "FullName" = 'Search V2 Tester' WHERE "Id" = 'search-v2-test-user';""");
             await host.ExecuteAsync($"""UPDATE "Projects" SET "IsDeleted" = TRUE WHERE "Id" = {id};""");
+        }
+    }
+
+    // A project idea is found by its title, description, officer, remarks, notes and file names,
+    // and changes reach the index through the idea triggers.
+    [SearchV2PostgresFact]
+    public async Task ProjectIdeas_AreFoundAndKeptCurrent()
+    {
+        await using var host = _database.CreateHost();
+        await host.SeedProjectAsync("Idea author seed");
+        await host.ResetIndexStateAsync();
+        Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+
+        const string user = "search-v2-test-user";
+        int id;
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var idea = new ProjectIdea
+            {
+                Title = "Marlingford bridge trainer",
+                Description = "A pontoon crossing drill for sappers",
+                Status = ProjectIdeaStatuses.OnHold,
+                AssignedProjectOfficerUserId = user,
+                CreatedByUserId = user,
+                RowVersion = new byte[] { 1 }
+            };
+            idea.Comments.Add(new ProjectIdeaComment { CommentText = "Discuss in the corvelline meeting", CreatedByUserId = user, RowVersion = new byte[] { 1 } });
+            idea.Notes.Add(new ProjectIdeaNote { Title = "Vendor call", Body = "Needs a hydrofoil estimate", CreatedByUserId = user });
+            idea.Documents.Add(new ProjectIdeaDocument { OriginalFileName = "ospringe-layout.pdf", StoredFileName = "a.pdf", FilePath = "ideas/a.pdf", UploadedByUserId = user });
+            db.ProjectIdeas.Add(idea);
+            await db.SaveChangesAsync();
+            id = idea.Id;
+        }
+
+        Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+        async Task<SearchResult?> FindAsync(string query) =>
+            (await host.SearchAsync(query)).Results.SingleOrDefault(result => result.EntityType == "ProjectIdea" && result.EntityKey == id.ToString());
+
+        try
+        {
+            var byTitle = await FindAsync("marlingford");
+            Assert.Equal($"/ProjectIdeas/Details/{id}", byTitle?.Url);
+            Assert.Equal("Project idea · On Hold", byTitle?.Subtitle);
+            Assert.Equal("Description", (await FindAsync("pontoon"))?.MatchedField);
+            Assert.Equal("Remarks", (await FindAsync("corvelline"))?.MatchedField);
+            Assert.Equal("Notes", (await FindAsync("hydrofoils"))?.MatchedField);
+            Assert.Equal("File Names", (await FindAsync("ospringe"))?.MatchedField);
+
+            await host.ExecuteAsync($"""UPDATE "AspNetUsers" SET "FullName" = 'Farnhollow Officer' WHERE "Id" = '{user}';""");
+            await host.ExecuteAsync($"""UPDATE "ProjectIdeaComments" SET "IsDeleted" = TRUE WHERE "ProjectIdeaId" = {id};""");
+            await host.ExecuteAsync($"""UPDATE "ProjectIdeaDocuments" SET "IsDeleted" = TRUE WHERE "ProjectIdeaId" = {id};""");
+            Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+            Assert.Equal("Project Officer", (await FindAsync("farnhollow"))?.MatchedField);
+            Assert.Null(await FindAsync("corvelline"));
+            Assert.Null(await FindAsync("ospringe"));
+
+            await host.ExecuteAsync($"""UPDATE "ProjectIdeas" SET "IsDeleted" = TRUE WHERE "Id" = {id};""");
+            Assert.True(await host.Worker.RunOnceAsync(CancellationToken.None));
+            Assert.Null(await FindAsync("marlingford"));
+        }
+        finally
+        {
+            await host.ExecuteAsync($"""UPDATE "AspNetUsers" SET "FullName" = 'Search V2 Tester' WHERE "Id" = '{user}';""");
+            await host.ExecuteAsync($"""UPDATE "ProjectIdeas" SET "IsDeleted" = TRUE WHERE "Id" = {id};""");
         }
     }
 

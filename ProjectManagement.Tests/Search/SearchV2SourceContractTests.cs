@@ -198,7 +198,7 @@ public sealed class SearchV2SourceContractTests
         Assert.Contains("5 AS tier", engine, StringComparison.Ordinal);
         Assert.Contains("searchTextQuality", engine, StringComparison.Ordinal);
         Assert.Contains("searchTextQuality", projection, StringComparison.Ordinal);
-        Assert.Contains("public int ProjectionVersion { get; set; } = 12;", options, StringComparison.Ordinal);
+        Assert.Contains("public int ProjectionVersion { get; set; } = 13;", options, StringComparison.Ordinal);
     }
 
     [Fact]
