@@ -98,12 +98,7 @@ public static class SearchAliasQueryExpander
     {
         exact = NormalizeAlias(exact);
         var tokens = exact.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var catalogue = rules
-            .Select(rule => (Key: NormalizeAlias(rule.NormalizedAlias), Rule: rule))
-            .Where(item => item.Key.Length > 0 && CleanExpansion(item.Rule.Expansion).Length > 0)
-            .GroupBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.Select(item => item.Rule).ToArray(), StringComparer.OrdinalIgnoreCase);
-        var longest = catalogue.Count == 0 ? 0 : catalogue.Keys.Max(key => key.Count(ch => ch == ' ') + 1);
+        var (catalogue, longest) = Catalogue(rules);
         var segments = Split(tokens, catalogue, longest, wholeAllowed: true);
 
         if (segments.All(segment => segment.Rules.Length == 0))
@@ -134,6 +129,58 @@ public static class SearchAliasQueryExpander
             EndsWithKnownTerm = segments[^1].Rules.Length > 0,
             OtherMeaningTsQuery = OtherMeaning(segments, catalogue, longest)
         };
+    }
+
+    /// <summary>
+    /// The titles to suggest while a query is being typed, as a tsquery with the other forms of
+    /// its words. The last word may be unfinished: it also matches as a prefix, and from four
+    /// letters it stands for the terms it begins ("artil" also finds "Arty"). Empty when no
+    /// word has another form.
+    /// </summary>
+    public static string SuggestionTsQuery(string typed, IReadOnlyList<SearchAliasRule> rules)
+    {
+        var tokens = NormalizeAlias(typed).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length == 0) return string.Empty;
+
+        var (catalogue, longest) = Catalogue(rules);
+        var segments = Split(tokens, catalogue, longest, wholeAllowed: true);
+        var lastWord = tokens[^1];
+        var begun = lastWord.Length < MinimumUnfinishedWordCharacters
+            ? Array.Empty<SearchAliasRule>()
+            : catalogue
+                .Where(item => item.Key.Length > lastWord.Length
+                               && !item.Key.Contains(' ')
+                               && item.Key.StartsWith(lastWord, StringComparison.OrdinalIgnoreCase))
+                .SelectMany(item => item.Value)
+                .ToArray();
+        if (begun.Length == 0 && segments.All(segment => segment.Rules.Length == 0)) return string.Empty;
+
+        // The other forms of the finished words, then the last word: finished, begun or as typed.
+        var last = segments[^1];
+        var before = TsQuery(segments.Take(segments.Count - 1), catalogue, longest);
+        var innerBefore = last.Words.Length == 1
+            ? string.Empty
+            : TsQuery(Split(last.Words[..^1], catalogue, longest, wholeAllowed: true), catalogue, longest);
+        var unfinished = new[] { SearchQueryNormalizer.BuildPrefixTsQuery(lastWord) }
+            .Concat(begun.Select(rule => TsQuery([new Segment([lastWord], [rule])], catalogue, longest)))
+            .Where(option => option.Length > 0)
+            .Distinct(StringComparer.Ordinal);
+        var asTyped = And(innerBefore, $"({string.Join(" | ", unfinished)})");
+        return And(before, $"({TsQuery([last], catalogue, longest)} | ({asTyped}))");
+
+        static string And(string left, string right) => left.Length == 0 ? right : $"{left} & {right}";
+    }
+
+    private const int MinimumUnfinishedWordCharacters = 4;
+
+    private static (IReadOnlyDictionary<string, SearchAliasRule[]> Catalogue, int Longest) Catalogue(IReadOnlyList<SearchAliasRule> rules)
+    {
+        var catalogue = rules
+            .Select(rule => (Key: NormalizeAlias(rule.NormalizedAlias), Rule: rule))
+            .Where(item => item.Key.Length > 0 && CleanExpansion(item.Rule.Expansion).Length > 0)
+            .GroupBy(item => item.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Select(item => item.Rule).ToArray(), StringComparer.OrdinalIgnoreCase);
+        return (catalogue, catalogue.Count == 0 ? 0 : catalogue.Keys.Max(key => key.Count(ch => ch == ' ') + 1));
     }
 
     private sealed record Segment(string[] Words, SearchAliasRule[] Rules)
