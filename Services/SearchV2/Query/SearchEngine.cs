@@ -35,7 +35,10 @@ public sealed class SearchEngine : ISearchV2Engine
     internal const int SuggestionCandidatesPerBranch = 200;
 
     /// <summary>The tier of near-miss (trigram) matches: the page says so when the best result has it.</summary>
-    public const int NearMissTier = 7;
+    public const int NearMissTier = 8;
+
+    /// <summary>A longer word that starts with a last word which is itself a known term ("tech", "technologies").</summary>
+    internal const int LongerWordTier = 7;
 
     /// <summary>
     /// Shortest word that takes part in near-miss matching. At the word-similarity threshold a
@@ -108,9 +111,13 @@ public sealed class SearchEngine : ISearchV2Engine
         };
         // Letter/digit variants (T90 / T-90) ride on the alias channels and the exact-title test.
         var variants = SearchQueryNormalizer.AlphanumericVariants(normalized.Exact);
+        // Around an OR each side has its own: "tank OR drone" finds "Tk" records too.
+        var choices = normalized.Choices.Count > 1 ? normalized.Choices : Array.Empty<SearchChoice>();
         var aliasTsQuery = string.Join(
             " | ",
-            variants.Select(SearchQueryNormalizer.BuildTokenTsQuery)
+            variants.Concat(choices.SelectMany(choice => SearchQueryNormalizer.AlphanumericVariants(choice.Words)))
+                .Select(SearchQueryNormalizer.BuildTokenTsQuery)
+                .Concat(choices.Select(choice => SearchAliasQueryExpander.Expand(choice.Words, aliasRules).AliasTsQuery))
                 .Prepend(expanded.AliasTsQuery)
                 .Where(query => query.Length > 0)
                 .Select(query => $"({query})"));
@@ -208,6 +215,7 @@ public sealed class SearchEngine : ISearchV2Engine
                 Add(command, "expansionsTsQuery", string.Join(" | ", expanded.Expansions.Select(SearchAliasQueryExpander.Phrase).Where(phrase => phrase.Length > 0)));
                 Add(command, "exactTokenTsQuery", terms.ExactTokenTsQuery);
                 Add(command, "prefixTsQuery", terms.PrefixTsQuery);
+                Add(command, "prefixTier", expanded.EndsWithKnownTerm ? LongerWordTier : 4);
                 Add(command, "prefixLike", terms.PrefixLike);
                 Add(command, "prefixLike160", terms.IndexedPrefixLike);
                 Add(command, "containsLike", terms.ContainsLike);
@@ -236,6 +244,7 @@ public sealed class SearchEngine : ISearchV2Engine
                 Add(command, "facetsOnly", request.FacetsOnly);
                 Add(command, "inflectionEndings", SearchInflections.RegexAlternation);
                 Add(command, "excludeTsQuery", SearchQueryNormalizer.BuildExclusionTsQuery(normalized.Excluded));
+                Add(command, "phraseTsQuery", BuildPhraseRequirement(normalized.Choices, aliasRules));
                 // Characters a typed word must have escaped before it goes into anchor_pattern.
                 Add(command, "regexSpecials", @"([.^$*+?()\[\]{}|\\])");
                 Add(command, "maxSnippetSourceCharacters", Math.Max(_options.MaxSnippetCharacters * 2, 600));
@@ -759,6 +768,28 @@ public sealed class SearchEngine : ISearchV2Engine
     /// (<paramref name="totalHits"/> counts every tab): the words are right, the tab is just
     /// empty, and All offers a correction if one is needed.
     /// </summary>
+    /// <summary>
+    /// What every result must hold when words were typed in quotation marks; empty when none were.
+    /// Around an OR each side keeps its own words with its own phrase, so that a record cannot
+    /// meet the words of one side and the phrase of the other.
+    /// </summary>
+    internal static string BuildPhraseRequirement(IReadOnlyList<SearchChoice> choices, IReadOnlyList<SearchAliasRule> aliases)
+    {
+        if (choices.All(choice => choice.PhraseTsQuery.Length == 0)) return string.Empty;
+        if (choices.Count == 1) return choices[0].PhraseTsQuery;
+
+        return string.Join(" | ", choices.Select(choice =>
+        {
+            var words = string.Join(" | ", SearchQueryNormalizer.AlphanumericVariants(choice.Words)
+                .Prepend(choice.Words)
+                .Select(SearchQueryNormalizer.BuildTokenTsQuery)
+                .Append(SearchAliasQueryExpander.Expand(choice.Words, aliases).AliasTsQuery)
+                .Where(query => query.Length > 0)
+                .Select(query => $"({query})"));
+            return choice.PhraseTsQuery.Length == 0 ? $"({words})" : $"(({words}) & {choice.PhraseTsQuery})";
+        }));
+    }
+
     internal static bool ShouldOfferCorrectionOnPage(NormalizedSearchQuery query, IReadOnlyList<SearchResultChannels> rows, long totalHits) =>
         !(rows.Count == 0 && totalHits > 0) && ShouldOfferCorrection(query, rows, totalHits);
 
@@ -978,7 +1009,7 @@ public sealed class SearchEngine : ISearchV2Engine
                 GROUP BY e."Id", e."UpdatedAtUtc"
             ) x
         ), title_token_prefix AS (
-            SELECT e."Id", 4 AS tier,
+            SELECT e."Id", @prefixTier AS tier,
                    ROW_NUMBER() OVER (
                        ORDER BY ts_rank_cd(to_tsvector('simple', e."Title"), to_tsquery('simple', @prefixTsQuery)) DESC,
                                 LENGTH(e."NormalizedTitle"),
@@ -1087,7 +1118,10 @@ public sealed class SearchEngine : ISearchV2Engine
               -- Excluded records must not turn off near-miss matching either.
               AND (@excludeTsQuery = ''
                    OR NOT (c."SearchVectorSimple" @@ to_tsquery('simple', @excludeTsQuery)
-                           OR c."SearchVectorEnglish" @@ to_tsquery('english', @excludeTsQuery)))) d
+                           OR c."SearchVectorEnglish" @@ to_tsquery('english', @excludeTsQuery)))
+              AND (@phraseTsQuery = ''
+                   OR c."SearchVectorSimple" @@ to_tsquery('simple', @phraseTsQuery)
+                   OR c."SearchVectorEnglish" @@ to_tsquery('english', @phraseTsQuery))) d
         ), title_fuzzy AS (
             -- % and <% honour pg_trgm.similarity_threshold / word_similarity_threshold, which the
             -- engine sets per transaction from FuzzyThreshold / FuzzyWordSimilarityThreshold.
@@ -1172,9 +1206,13 @@ public sealed class SearchEngine : ISearchV2Engine
             JOIN "SearchEntries" e ON e."Id" = f."Id"
             -- Records with an excluded word ("-drone") are left out of results, counts and
             -- facets; English as well as exact words, so "-drone" also drops "drones".
-            WHERE @excludeTsQuery = ''
+            WHERE (@excludeTsQuery = ''
                OR NOT (e."SearchVectorSimple" @@ to_tsquery('simple', @excludeTsQuery)
-                       OR e."SearchVectorEnglish" @@ to_tsquery('english', @excludeTsQuery))
+                       OR e."SearchVectorEnglish" @@ to_tsquery('english', @excludeTsQuery)))
+              -- And only records with the words typed in quotation marks, together.
+              AND (@phraseTsQuery = ''
+                   OR e."SearchVectorSimple" @@ to_tsquery('simple', @phraseTsQuery)
+                   OR e."SearchVectorEnglish" @@ to_tsquery('english', @phraseTsQuery))
         ), match_stamp AS (
             -- Every matching record (before filters, which apply after fusion). Re-indexing
             -- deletes and re-inserts an entry under a new id, so this changes exactly when
@@ -1775,7 +1813,11 @@ internal sealed record SearchQueryTerms(
         return new SearchQueryTerms(
             exact,
             SearchQueryNormalizer.BuildTokenTsQuery(exact),
-            longEnoughForPartialMatches && !lastWordIsComplete ? SearchQueryNormalizer.BuildPrefixTsQuery(exact) : string.Empty,
+            // A last word that is itself a known term is complete ("tk" is not the start of a word),
+            // but after another word it may still be a longer one: "zen tech", "Zen Technologies".
+            // Those come below every other match (LongerWordTier).
+            longEnoughForPartialMatches && (!lastWordIsComplete || (tokens.Length > 1 && tokens[^1].Length >= MinimumPartialMatchCharacters))
+                ? SearchQueryNormalizer.BuildPrefixTsQuery(exact) : string.Empty,
             SearchQueryNormalizer.EscapeLike(exact) + prefixWildcard,
             SearchQueryNormalizer.EscapeLike(indexedPrefix) + prefixWildcard,
             longEnoughForPartialMatches ? "%" + SearchQueryNormalizer.EscapeLike(exact) + "%" : string.Empty,

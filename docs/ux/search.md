@@ -92,6 +92,20 @@ fixed example searches, because they may not match what this reader can see.
   same place; only the number of pages and the position are kept, in that history entry.
 - **Too short.** A search with fewer than two letters or digits runs no engine and says
   "Type at least two letters or digits" instead of "No results".
+- **Photos.** On the first page of All, a row of up to eight photos after the third result, with
+  **See all**; and a **Photos** tab with a grid of 40 at a time. A photo is found by the name of
+  the project, visit, activity or event it belongs to, its title and captions, and its albums;
+  never by who is in it. One photo of each record comes first, then a second of each. The picture
+  opens in the shared viewer, the name opens its record. Photos follow the Photos page's
+  visibility rule and are read live, not from the index. The project and date filters apply;
+  with a source, status, file type or stage filter there are none, as a photo has no such value.
+  **Show more photos** continues after the last photo shown and leaves out ones added since the
+  first page. If photos cannot be searched, All says so with **Try again** and shows the records;
+  with the photo library switched off there is no row or tab, and an old link says so.
+- **Words.** `-word` leaves out records with the word; `tank OR drone` finds either; words in
+  quotation marks must appear together, in that order (word endings may differ). PostgreSQL keeps
+  word positions for about the first 16,000 words of a text, so a phrase deeper in a very long
+  document is not found in quotation marks; the zero-results page offers the search without them.
 - **Did you mean** shows above the results when nothing matched the words themselves, or when
   only one or two records did: a scanned document can hold the same mistake.
 - **Zero results.** Offers the did-you-mean search (filters kept), **Remove all filters**,

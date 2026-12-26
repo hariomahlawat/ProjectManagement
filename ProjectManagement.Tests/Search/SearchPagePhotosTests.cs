@@ -3,10 +3,15 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.Mvc.Razor;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.Routing;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using ProjectManagement.Areas.Common.Pages.Search;
@@ -101,6 +106,42 @@ public sealed class SearchPagePhotosTests
         // On their own tab the reader is told, not shown "No photos".
         var tab = await RunAsync(new StubPhotos(null), page => page.Category = ["Photos"]);
         Assert.True(tab.Search.IsUnavailable);
+        Assert.False(tab.PhotosOff);
+    }
+
+    [Fact]
+    public async Task WithThePhotoLibrarySwitchedOff_AnOldPhotosLinkSaysSo_NotTryAgain()
+    {
+        var tab = await RunAsync(new StubPhotos(null, isOn: false), page => page.Category = ["Photos"]);
+        Assert.True(tab.PhotosOff);
+        Assert.False(tab.Search.IsUnavailable);
+
+        var all = await RunAsync(new StubPhotos(null, isOn: false), page => { });
+        Assert.False(all.PhotosOff);
+        Assert.False(all.PhotosFailed);
+    }
+
+    // Razor writes a null data attribute as an empty one: the row's photos were taken for
+    // numbered results, and a click on one was refused.
+    [Fact]
+    public async Task OnlyAPhotoInTheGrid_IsMarkedAsAResult_AndBothSendTheirClick()
+    {
+        var photo = new SearchPhotoTile(5, "asset-9", "/t", "/d", null, null, "/r", "Kestrel", "Project", "1 Jan 2026", null);
+        var row = await RenderTileAsync((photo, false));
+        var grid = await RenderTileAsync((photo, true));
+
+        Assert.DoesNotContain("data-search-hit", row);
+        Assert.DoesNotContain("data-search-result", row);
+        Assert.Contains("data-search-photo", row);
+        Assert.Contains("data-search-hit", grid);
+        Assert.Contains("data-search-result", grid);
+        Assert.All(new[] { row, grid }, html =>
+        {
+            Assert.Contains("data-search-entity-type=\"Photo\"", html);
+            Assert.Contains("data-search-entity-key=\"asset-9\"", html);
+            Assert.Contains("data-search-rank=\"5\"", html);
+            Assert.Contains("data-search-source=\"Photos\"", html);
+        });
     }
 
     // Without a tick box the next Apply dropped the filter without a word.
@@ -144,12 +185,32 @@ public sealed class SearchPagePhotosTests
         return page;
     }
 
-    private sealed class StubPhotos(SearchPhotoResult? result) : ISearchPhotoService
+    private static async Task<string> RenderTileAsync((SearchPhotoTile Photo, bool InGrid) model)
+    {
+        var environment = new TestEnvironment { ApplicationName = typeof(IndexModel).Assembly.GetName().Name! };
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IWebHostEnvironment>(environment);
+        services.AddSingleton<IHostEnvironment>(environment);
+        services.AddSingleton(new System.Diagnostics.DiagnosticListener("tests"));
+        services.AddSingleton<System.Diagnostics.DiagnosticSource>(provider => provider.GetRequiredService<System.Diagnostics.DiagnosticListener>());
+        services.AddRazorPages().AddApplicationPart(typeof(IndexModel).Assembly);
+        await using var provider = services.BuildServiceProvider();
+        var action = new ActionContext(new DefaultHttpContext { RequestServices = provider }, new RouteData(), new Microsoft.AspNetCore.Mvc.Abstractions.ActionDescriptor());
+        var view = provider.GetRequiredService<IRazorViewEngine>().GetView(null, "/Areas/Common/Pages/Search/_PhotoTile.cshtml", isMainPage: false).View!;
+        await using var writer = new StringWriter();
+        var data = new ViewDataDictionary<(SearchPhotoTile, bool)>(new EmptyModelMetadataProvider(), new ModelStateDictionary()) { Model = model };
+        await view.RenderAsync(new ViewContext(
+            action, view, data, new TempDataDictionary(action.HttpContext, provider.GetRequiredService<ITempDataProvider>()), writer, new HtmlHelperOptions()));
+        return writer.ToString();
+    }
+
+    private sealed class StubPhotos(SearchPhotoResult? result, bool isOn = true) : ISearchPhotoService
     {
         public SearchPhotoRequest? Asked { get; private set; }
 
         public Task<SearchPhotoWords?> ReadWordsAsync(string? query, CancellationToken cancellationToken)
-            => Task.FromResult<SearchPhotoWords?>(new SearchPhotoWords("'kestrel'", "'kestrel'", string.Empty));
+            => Task.FromResult(isOn ? new SearchPhotoWords("'kestrel'", "'kestrel'", string.Empty) : null);
 
         public Task<SearchPhotoResult?> FindAsync(SearchPhotoRequest request, CancellationToken cancellationToken)
         {

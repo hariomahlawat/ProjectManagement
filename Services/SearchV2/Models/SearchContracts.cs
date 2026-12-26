@@ -80,7 +80,14 @@ public sealed record SearchRequest(
     DateOnly? DateFrom = null,
     DateOnly? DateTo = null,
     bool IncludeDetailedFacets = true,
-    bool FacetsOnly = false);
+    bool FacetsOnly = false)
+{
+    /// <summary>
+    /// Matches the page shows beside the records (photos), asked only when no record matches, so
+    /// that a search which found something is not logged as finding nothing.
+    /// </summary>
+    public Func<Task<long>>? OtherMatches { get; init; }
+}
 
 public sealed record SearchResponse(
     string Query,

@@ -546,6 +546,23 @@ public sealed class SearchV2QueryTests
         Assert.All(normalized.Excluded, word => Assert.DoesNotContain(word, normalized.HighlightTerms, StringComparer.OrdinalIgnoreCase));
     }
 
+    [Theory]
+    [InlineData("tank simulator", "tank simulator", "")]
+    [InlineData("tank OR drone sight", "tank|drone sight", "|")]
+    [InlineData("or tank or", "tank", "")]
+    [InlineData("\"tank or drone\"", "tank or drone", "('tank or drone')")]
+    [InlineData("night \"Fire Control\"", "night fire control", "('Fire Control' | 'fire control')")]
+    [InlineData("tank OR \"fire control\"", "tank|fire control", "|('fire control')")]
+    [InlineData("5\" gun 6\" shell", "5 gun 6 shell", "")]
+    [InlineData("\"\" tank", "tank", "")]
+    public void Normalizer_ReadsOrAndQuotationMarks(string query, string choices, string phrase)
+    {
+        var normalized = new SearchQueryNormalizer().Normalize(query);
+
+        Assert.Equal(choices, string.Join('|', normalized.Choices.Select(choice => choice.Words)));
+        Assert.Equal(phrase, string.Join('|', normalized.Choices.Select(choice => choice.PhraseTsQuery)));
+    }
+
     [Fact]
     public void DidYouMean_IsNotOfferedOnAnEmptyTabOfASearchThatFoundResults()
     {

@@ -95,7 +95,7 @@ function initClickTelemetry(root) {
 
   const onClick = (event) => {
     if (event.type === 'auxclick' && event.button !== 1) return;
-    const link = event.target instanceof Element ? event.target.closest('a[data-search-result]') : null;
+    const link = event.target instanceof Element ? event.target.closest('a[data-search-result], a[data-search-photo]') : null;
     if (link instanceof HTMLAnchorElement) send(link);
   };
 
@@ -128,7 +128,12 @@ async function appendNextPage(root, results, url) {
   const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-  const hits = Array.from(page.querySelectorAll('[data-search-results] [data-search-hit]'));
+  // Photos continue after the last one shown, so their numbers may move when one is removed
+  // meanwhile; a photo already in the grid is left out instead.
+  const photoKey = (hit) => hit.querySelector('a[data-search-entity-type="Photo"]')?.dataset.searchEntityKey;
+  const shownPhotos = new Set(Array.from(results.querySelectorAll('[data-search-hit]'), photoKey).filter(Boolean));
+  const hits = Array.from(page.querySelectorAll('[data-search-results] [data-search-hit]'))
+    .filter((hit) => !shownPhotos.has(photoKey(hit)));
   if (hits.length === 0) throw new Error('No further results in the response.');
 
   // If the index changed (StaleCursor), the server restarts from the first result: never
@@ -136,7 +141,7 @@ async function appendNextPage(root, results, url) {
   const rankOf = (anchor) => Number(anchor?.dataset.searchRank || 0);
   const shownRanks = Array.from(results.querySelectorAll('a[data-search-result]'), rankOf);
   const firstNew = rankOf(hits[0].querySelector('a[data-search-result]'));
-  if (page.querySelector('[data-search-stale-cursor]') || firstNew <= Math.max(0, ...shownRanks)) {
+  if (page.querySelector('[data-search-stale-cursor]') || (!photoKey(hits[0]) && firstNew <= Math.max(0, ...shownRanks))) {
     throw new Error('Results restarted from the beginning.');
   }
 

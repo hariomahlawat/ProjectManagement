@@ -22,7 +22,17 @@ public sealed record NormalizedSearchQuery(
 
     /// <summary>The exclusions as typed, with their minus ("-drone"), to keep in a did-you-mean.</summary>
     public IReadOnlyList<string> ExcludedTyped { get; init; } = Array.Empty<string>();
+
+    /// <summary>The choices around a typed OR ("tank OR drone" is two); one when there is no OR.</summary>
+    public IReadOnlyList<SearchChoice> Choices { get; init; } = Array.Empty<SearchChoice>();
 }
+
+/// <param name="Words">The words of this choice, normalised, quoted ones included.</param>
+/// <param name="PhraseTsQuery">
+/// The to_tsquery text for what was typed in quotation marks: those words, together and in that
+/// order. Empty when nothing is quoted.
+/// </param>
+public sealed record SearchChoice(string Words, string PhraseTsQuery);
 
 public interface ISearchQueryNormalizer
 {
@@ -93,11 +103,49 @@ public sealed partial class SearchQueryNormalizer : ISearchQueryNormalizer
 
         return new NormalizedSearchQuery(original, exact, webSearch, highlights, expansions)
         {
+            Choices = SplitChoices(searched)
+                .Select(choice => new SearchChoice(NormalizeExact(choice), BuildPhraseTsQuery(choice)))
+                .Where(choice => choice.Words.Length > 0)
+                .ToArray(),
             Excluded = excluded,
             Searched = searched,
             ExcludedTyped = excluding ? excludedWords.Select(word => "-" + word).ToArray() : Array.Empty<string>()
         };
     }
+
+    /// <summary>Splits at each OR outside quotation marks, as PostgreSQL's websearch_to_tsquery does.</summary>
+    private static IReadOnlyList<string> SplitChoices(string searched)
+    {
+        var choices = new List<string>();
+        var words = new List<string>();
+        foreach (var part in ChoicePartRegex().Matches(searched).Select(match => match.Value))
+        {
+            if (!string.Equals(part, "or", StringComparison.OrdinalIgnoreCase))
+            {
+                words.Add(part);
+                continue;
+            }
+
+            if (words.Count > 0) choices.Add(string.Join(' ', words));
+            words.Clear();
+        }
+
+        if (words.Count > 0) choices.Add(string.Join(' ', words));
+        return choices.Count > 0 ? choices : new[] { searched };
+    }
+
+    // PostgreSQL reads a quoted operand of several words as those words in a row. The words are
+    // given as typed and normalised, because "T-90" and "T 90" are different words to it.
+    private string BuildPhraseTsQuery(string choice) => string.Join(" & ", QuotedRegex().Matches(choice)
+        .Select(match => match.Groups[1].Value.Trim())
+        .Select(phrase => new[] { phrase, NormalizeExact(phrase) }
+            .Select(TsOperand)
+            .Where(operand => operand.Length > 0)
+            .Distinct(StringComparer.Ordinal))
+        .Select(operands => string.Join(" | ", operands))
+        .Where(query => query.Length > 0)
+        .Select(query => $"({query})")
+        .Take(8));
 
     /// <summary>
     /// The excluded words as a to_tsquery OR: each word's tokens joined with AND ("anti tank"
@@ -303,6 +351,13 @@ public sealed partial class SearchQueryNormalizer : ISearchQueryNormalizer
     // A minus that starts a word (after a space or at the start), not one inside "anti-tank".
     [GeneratedRegex("(?<!\\S)-([\\p{L}\\p{M}\\p{N}]\\S*)", RegexOptions.CultureInvariant)]
     private static partial Regex ExclusionRegex();
+
+    [GeneratedRegex("[\"\u201C\u201D\u201E][^\"\u201C\u201D\u201E]*[\"\u201C\u201D\u201E]|\\S+", RegexOptions.CultureInvariant)]
+    private static partial Regex ChoicePartRegex();
+
+    // A phrase starts and ends at a word's edge, so the inch marks in 5" and 6" are not quotes.
+    [GeneratedRegex("(?<![\\p{L}\\p{N}-])[\"\u201C\u201D\u201E]([^\"\u201C\u201D\u201E]+)[\"\u201C\u201D\u201E](?![\\p{L}\\p{N}])", RegexOptions.CultureInvariant)]
+    private static partial Regex QuotedRegex();
 
     [GeneratedRegex("(?<=\\p{L})(?=\\p{Nd})|(?<=\\p{Nd})(?=\\p{L})", RegexOptions.CultureInvariant)]
     private static partial Regex LetterDigitBoundaryRegex();

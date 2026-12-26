@@ -113,6 +113,17 @@ test('coming back from a result loads the added pages again and returns to the s
   assert.deepEqual(back.scrolled, [900]);
 });
 
+test('photos continue in place when an earlier one was removed, without showing one twice', async () => {
+  const photo = (key, rank) => `<div data-search-hit><a href="/p${key}" data-search-result data-search-entity-type="Photo" data-search-entity-key="asset-${key}" data-search-rank="${rank}">P</a></div>`;
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => `<section data-search-results>${photo(1, 1)}${photo(3, 2)}</section>` });
+  const { document } = await loadPage();
+  document.querySelector('[data-search-results]').innerHTML = photo(1, 1) + photo(2, 2);
+  document.getElementById('more').click();
+  await settle();
+  const keys = Array.from(document.querySelectorAll('[data-search-entity-key]'), (link) => link.dataset.searchEntityKey);
+  assert.deepEqual(keys, ['asset-1', 'asset-2', 'asset-3']);
+});
+
 test('a list that changed meanwhile stays at its first results, without leaving the page', async () => {
   globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => nextPage(1) });
   const { window, document } = await loadPage({ state: { prismSearch: { pages: 2, y: 900 } } });

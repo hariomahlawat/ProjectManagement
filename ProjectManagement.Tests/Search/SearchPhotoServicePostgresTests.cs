@@ -103,6 +103,14 @@ public sealed class SearchPhotoServicePostgresTests
             Assert.Empty(await Find("hidden"));
             Assert.Empty(await Find("project media"));
             Assert.Null(await service.ReadWordsAsync("s", CancellationToken.None));
+            // OR, words in quotation marks, and a longer word after a known short form.
+            Assert.Equal(new[] { visit.Id, album.Id }, await Find("drone OR quellingham"));
+            Assert.Equal(3, (await Find("\"driving simulator\"")).Length);
+            Assert.Empty(await Find("\"simulator driving\""));
+            Assert.Equal(new[] { album.Id }, await Find("\"quellingham exhibition\""));
+            Assert.Empty(await Find("\"cabin driving\" front OR \"driving simulator\" quellingham"));
+            Assert.Equal(new[] { typed2.Id }, await Find("\"driving simulator\" cabin OR \"simulator driving\""));
+            Assert.Equal(new[] { visit.Id }, await Find("example gen"));
             Assert.All(hidden, asset => Assert.True(asset.Id > 0));
 
             // Pages follow one another, and the count is of every match.
@@ -110,6 +118,24 @@ public sealed class SearchPhotoServicePostgresTests
             Assert.Equal((4, false), (second!.Total, second.HasMore));
             Assert.Equal((4, typed2.Id), (Assert.Single(second.Photos).Rank, second.Photos[0].Item.Id));
             Assert.Empty((await Search(service, "simulator", page: int.MaxValue))!.Photos);
+            var firstThree = await Search(service, "simulator", pageSize: 3);
+            var newer = Add("project:2", "Gunnery Sml", change: asset => (asset.IsCover, asset.MediaDateUtc) = (true, Day.AddDays(9)));
+            await db.SaveChangesAsync();
+            async Task<SearchPhotoResult?> Next() => await service.FindAsync(
+                new SearchPhotoRequest((await service.ReadWordsAsync("simulator", CancellationToken.None))!, 2, 3, [], null, null,
+                    AfterId: firstThree!.Photos[^1].Item.Id, UpToId: firstThree.UpToId),
+                CancellationToken.None);
+            // A photo added meanwhile neither repeats nor pushes out one of the next page.
+            Assert.Equal(new[] { typed2.Id }, (await Next())!.Photos.Select(photo => photo.Item.Id));
+            // One removed meanwhile does not make the next page start one too late.
+            shortForm.IsDeleted = true;
+            db.Update(shortForm);
+            await db.SaveChangesAsync();
+            Assert.Equal(new[] { typed2.Id }, (await Next())!.Photos.Select(photo => photo.Item.Id));
+            shortForm.IsDeleted = false;
+            newer.IsDeleted = true;
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
 
             // The project filter narrows the photos, not the projects offered.
             var filtered = await Search(service, "simulator", projects: [2]);
