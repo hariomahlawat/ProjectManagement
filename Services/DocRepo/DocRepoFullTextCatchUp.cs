@@ -13,7 +13,8 @@ namespace ProjectManagement.Services.DocRepo;
 /// </summary>
 public sealed class DocRepoFullTextCatchUp
 {
-    // Text of exactly this length was cut there.
+    // Text of exactly this length was cut there. The old cut counted as C# does, where a character
+    // such as an emoji is two; PostgreSQL counts it as one, so the length is checked here.
     public const int OldTextLimit = OcrTextLimiter.MaxExtractedTextLength;
 
     private readonly ApplicationDbContext _db;
@@ -27,21 +28,39 @@ public sealed class DocRepoFullTextCatchUp
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
 
-    public Task<List<Guid>> FindCutShortAsync(CancellationToken cancellationToken)
-        => _db.DocumentTexts.AsNoTracking()
-            .Where(text => text.OcrText != null && text.OcrText.Length == OldTextLimit
+    public async Task<List<Guid>> FindCutShortAsync(CancellationToken cancellationToken)
+    {
+        var candidates = _db.DocumentTexts.AsNoTracking()
+            .Where(text => text.OcrText != null
+                && text.OcrText.Length <= OldTextLimit && text.OcrText.Length >= OldTextLimit / 2
                 && !text.Document.IsDeleted
                 && text.Document.OcrStatus == DocOcrStatus.Succeeded)
             .OrderBy(text => text.DocumentId)
-            .Select(text => text.DocumentId)
-            .ToListAsync(cancellationToken);
+            .Select(text => new { text.DocumentId, text.OcrText })
+            .AsAsyncEnumerable();
+
+        var cut = new List<Guid>();
+        await foreach (var candidate in candidates.WithCancellation(cancellationToken))
+        {
+            if (candidate.OcrText!.Length == OldTextLimit)
+            {
+                cut.Add(candidate.DocumentId);
+            }
+        }
+
+        return cut;
+    }
 
     /// <summary>Reads one document again; true when its longer text was saved.</summary>
     public async Task<bool> ReadAgainAsync(Guid documentId, CancellationToken cancellationToken)
     {
         var document = await _db.Documents.AsNoTracking()
             .FirstOrDefaultAsync(d => d.Id == documentId && !d.IsDeleted && d.OcrStatus == DocOcrStatus.Succeeded, cancellationToken);
-        if (document is null)
+        var present = await _db.DocumentTexts.AsNoTracking()
+            .Where(t => t.DocumentId == documentId)
+            .Select(t => new { t.OcrText, t.UpdatedAtUtc })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (document is null || present?.OcrText?.Length != OldTextLimit)
         {
             return false;
         }
@@ -58,7 +77,7 @@ public sealed class DocRepoFullTextCatchUp
         var now = _clock.UtcNow.UtcDateTime;
         return await _db.DocumentTexts
             .Where(t => t.DocumentId == documentId
-                && t.OcrText != null && t.OcrText.Length == OldTextLimit
+                && t.OcrText != null && t.UpdatedAtUtc == present.UpdatedAtUtc
                 && !t.Document.IsDeleted
                 && t.Document.OcrStatus == DocOcrStatus.Succeeded
                 && t.Document.Sha256 == document.Sha256)

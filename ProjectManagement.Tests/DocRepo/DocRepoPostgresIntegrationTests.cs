@@ -253,7 +253,7 @@ public sealed class DocRepoPostgresIntegrationTests
             await db.SaveChangesAsync();
             var queue = new DocRepoOcrQueue(db, FakeClock.AtUtc(Now));
 
-            var body = string.Concat(Enumerable.Repeat("stores and services are bought by tender\n", 20_000)) + "\fthe quagmire clause applies";
+            var body = string.Concat(Enumerable.Repeat("the stores and services are bought by tender\n", 20_000)) + "\fthe quagmire clause applies";
             Assert.True(body.Length > 800_000);
             Assert.True(await queue.CompleteAsync((await queue.ClaimNextAsync(CancellationToken.None))!, OcrRunResult.Ok(body), CancellationToken.None));
 
@@ -268,6 +268,13 @@ public sealed class DocRepoPostgresIntegrationTests
             Assert.False(hit.MatchedInSubject);
             Assert.Equal(2, hit.MatchPage);
             Assert.Contains("<mark>quagmire</mark>", hit.Snippet);
+            // "the" is ignored by search and "tend" is part of "tender": neither may fix the excerpt
+            // to the start of the document.
+            foreach (var words in new[] { "\"the quagmire\"", "the quagmire", "tend OR quagmire" })
+            {
+                var again = await search.ApplySearchProjected(db.Documents.AsNoTracking(), words).SingleAsync(d => d.Id == document.Id);
+                Assert.Contains("<mark>quagmire</mark>", again.Snippet);
+            }
 
             // Found by its title and by its opening words; not marked as a match inside the title.
             Assert.Equal(strange.Id, (await search.ApplySearchProjected(db.Documents.AsNoTracking(), "serial0number0").SingleAsync()).Id);
@@ -294,6 +301,8 @@ public sealed class DocRepoPostgresIntegrationTests
             }
 
             var readable = Add("Readable", cut);
+            // Cut at 200,000 as C# counts; PostgreSQL counts one character fewer.
+            var emoji = Add("With an emoji", "\U0001F600" + cut[2..]);
             var missing = Add("File missing", cut);
             var replaced = Add("Replaced meanwhile", cut);
             var shortOne = Add("Short", "radar");
@@ -313,15 +322,17 @@ public sealed class DocRepoPostgresIntegrationTests
             var catchUp = new DocRepoFullTextCatchUp(db, runner, FakeClock.AtUtc(Now));
 
             var ids = await catchUp.FindCutShortAsync(CancellationToken.None);
-            Assert.Equal(new[] { readable.Id, missing.Id, replaced.Id }.Order(), ids.Order());
+            Assert.Equal(new[] { readable.Id, emoji.Id, missing.Id, replaced.Id }.Order(), ids.Order());
 
             Assert.True(await catchUp.ReadAgainAsync(readable.Id, CancellationToken.None));
+            Assert.True(await catchUp.ReadAgainAsync(emoji.Id, CancellationToken.None));
+            Assert.False(await catchUp.ReadAgainAsync(shortOne.Id, CancellationToken.None));
             // The runner throws when the file is gone.
             await Assert.ThrowsAsync<FileNotFoundException>(() => catchUp.ReadAgainAsync(missing.Id, CancellationToken.None));
             Assert.False(await catchUp.ReadAgainAsync(replaced.Id, CancellationToken.None));
 
             var found = await new DocumentSearchService().ApplyMatch(db.Documents.AsNoTracking(), "quagmire").Select(d => d.Id).ToListAsync();
-            Assert.Equal(new[] { readable.Id }, found);
+            Assert.Equal(new[] { readable.Id, emoji.Id }.Order(), found.Order());
             var kept = await db.Documents.AsNoTracking().Include(d => d.DocumentText).SingleAsync(d => d.Id == missing.Id);
             Assert.Equal(DocOcrStatus.Succeeded, kept.OcrStatus);
             Assert.Equal(cut, kept.DocumentText!.OcrText);

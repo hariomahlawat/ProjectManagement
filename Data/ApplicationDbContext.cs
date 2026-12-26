@@ -212,6 +212,9 @@ namespace ProjectManagement.Data
         /// <summary>Whether a document's own text matches, from the stored vector (weight D).</summary>
         public static bool DocRepoBodyMatches(NpgsqlTsVector vector, NpgsqlTsQuery query) => throw new NotSupportedException();
 
+        /// <summary>The part of a document's text to take a search snippet from.</summary>
+        public static string DocRepoSnippetSource(string text, string term, NpgsqlTsQuery query) => throw new NotSupportedException();
+
         public static float? TsRankCd(NpgsqlTsVector vector, NpgsqlTsQuery query) => throw new NotSupportedException();
 
         protected override void OnModelCreating(ModelBuilder builder)
@@ -231,6 +234,10 @@ namespace ProjectManagement.Data
                 builder
                     .HasDbFunction(typeof(ApplicationDbContext).GetMethod(nameof(DocRepoBodyMatches))!)
                     .HasName("docrepo_body_matches");
+
+                builder
+                    .HasDbFunction(typeof(ApplicationDbContext).GetMethod(nameof(DocRepoSnippetSource))!)
+                    .HasName("docrepo_snippet_source");
 
                 builder
                     .HasDbFunction(typeof(ApplicationDbContext).GetMethod(nameof(TsRankCd))!)

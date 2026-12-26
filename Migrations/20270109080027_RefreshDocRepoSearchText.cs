@@ -64,6 +64,33 @@ namespace ProjectManagement.Migrations
                 IMMUTABLE
                 AS $$ SELECT ts_filter(p_vector, '{d}') @@ p_query $$;
 
+                -- What ts_headline reads for a search snippet; it parses all it is given. Of a long
+                -- document it gets 200,000 characters from just before the first place the word
+                -- stands, but only if the search really matches in them: the word may be one that
+                -- search ignores ("the") or part of another word. Otherwise it gets everything.
+                CREATE OR REPLACE FUNCTION docrepo_snippet_source(p_text text, p_term text, p_query tsquery)
+                RETURNS text
+                LANGUAGE plpgsql
+                STABLE
+                AS $$
+                DECLARE
+                    v_hit    integer;
+                    v_window text;
+                BEGIN
+                    IF p_term = '' OR length(p_text) <= 200000 THEN
+                        RETURN p_text;
+                    END IF;
+                    v_hit := strpos(lower(p_text), p_term);
+                    IF v_hit > 0 THEN
+                        v_window := substr(p_text, greatest(1, v_hit - 500), 200000);
+                        IF search_body_tsvector('english', v_window) @@ p_query THEN
+                            RETURN v_window;
+                        END IF;
+                    END IF;
+                    RETURN p_text;
+                END;
+                $$;
+
                 CREATE OR REPLACE FUNCTION docrepo_documents_build_search_vector(
                     p_document_id uuid,
                     p_subject text,

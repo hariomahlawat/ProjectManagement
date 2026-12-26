@@ -67,10 +67,6 @@ namespace ProjectManagement.Services.DocRepo
             // match is one more than the form feeds before it.
             var pageTerm = FirstSearchWord(preparedQuery);
             const string PageBreak = "\f";
-            // ts_headline reads all it is given. For a long document it gets this much from just
-            // before the first hit, or everything when the word itself is not there (a stem match).
-            const int SnippetLead = 500;
-            const int SnippetWindow = 200_000;
 
             return source
                 // 1) full-text filter, fully inlined
@@ -109,15 +105,11 @@ namespace ProjectManagement.Services.DocRepo
                         ? ApplicationDbContext.TsHeadline(
                             "english",
                             // you only have OCR text here
-                            d.DocumentText.OcrText == null ? ""
-                                : pageTerm == null || d.DocumentText.OcrText.Length <= SnippetWindow
-                                    || d.DocumentText.OcrText.ToLower().IndexOf(pageTerm) < 0
-                                    ? d.DocumentText.OcrText
-                                    : d.DocumentText.OcrText.Substring(
-                                        d.DocumentText.OcrText.ToLower().IndexOf(pageTerm) > SnippetLead
-                                            ? d.DocumentText.OcrText.ToLower().IndexOf(pageTerm) - SnippetLead
-                                            : 0,
-                                        SnippetWindow),
+                            // (of a long document, the part around the match)
+                            ApplicationDbContext.DocRepoSnippetSource(
+                                d.DocumentText.OcrText ?? "",
+                                pageTerm ?? "",
+                                EF.Functions.WebSearchToTsQuery(SearchConfiguration, preparedQuery)),
                             EF.Functions.WebSearchToTsQuery(SearchConfiguration, preparedQuery),
                             "StartSel=<mark>, StopSel=</mark>, MaxFragments=2, MaxWords=20")
                         : null,
