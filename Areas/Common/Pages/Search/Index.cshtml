@@ -431,7 +431,7 @@ else
                                                 <summary>Status <span class="pm-gs-filter__selection-count" data-filter-selected-count hidden="@(selectedStatuses.Count == 0)">@selectedStatuses.Count</span></summary>
                                                 <div class="pm-gs-filter__section-body">
                                                     @{ var statusIndex = 0; }
-                                                    @foreach (var statusFacet in search.Facets.Statuses.Take(20))
+                                                    @foreach (var statusFacet in search.Facets.Statuses.Where((facet, index) => index < 20 || selectedStatuses.Contains(facet.Value)))
                                                     {
                                                         var statusId = $"status-{statusIndex++}";
                                                         <label class="pm-gs-filter__option" for="@statusId">
@@ -552,6 +552,13 @@ else
                         {
                             <p class="pm-gs-correction">
                                 Did you mean <a href="@BuildUrl(search.CorrectedQuery, selectedCategory)"><strong>@search.CorrectedQuery</strong></a>?
+                            </p>
+                        }
+
+                        @if (Model.PhotosFailed)
+                        {
+                            <p class="pm-gs-correction" role="status" data-search-photos-failed>
+                                Photos could not be searched this time. <a href="@BuildUrl(Model.Q!, null)">Try again</a>
                             </p>
                         }
 

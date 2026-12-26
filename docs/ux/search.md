@@ -88,8 +88,12 @@ fixed example searches, because they may not match what this reader can see.
   added, removed or changed since the previous page (`StaleCursor`), the
   engine restarts from the first result and the page says so in a blue `role="status"` notice;
   **Show more** opens that page instead of appending results the reader has already seen.
+  Back from a result (or a refresh) loads the added pages again, up to ten, and returns to the
+  same place; only the number of pages and the position are kept, in that history entry.
 - **Too short.** A search with fewer than two letters or digits runs no engine and says
   "Type at least two letters or digits" instead of "No results".
+- **Did you mean** shows above the results when nothing matched the words themselves, or when
+  only one or two records did: a scanned document can hold the same mistake.
 - **Zero results.** Offers the did-you-mean search (filters kept), **Remove all filters**,
   **Search all categories**, recent searches and search tips.
 - **Filters panel.** Anchored under the Filters button; header and Apply/Clear stay visible
@@ -99,6 +103,7 @@ fixed example searches, because they may not match what this reader can see.
   keeps the panel open and says "Changes not applied yet"; Escape or the close button discards
   them and returns focus to the button. On phones the sheet is a modal dialog
   (`role="dialog"`, `aria-modal`) and the rest of the page is `inert` while it is open.
+  Every applied filter has its tick box, at 0 and first in its list when it matches nothing.
   Date presets: last 30 days, last 12 months, this year. Dates are IST days, in the filter and
   on the cards.
   Active filter chips all read "Dimension: value"; a project chip is named from the facets or,

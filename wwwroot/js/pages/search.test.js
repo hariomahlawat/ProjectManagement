@@ -34,7 +34,7 @@ const markup = `
   <footer id="siteFooter">Footer</footer>`;
 
 let loaded = 0;
-async function loadPage({ narrow = false, wide = false, inside = '', facetsToLoad = false, column = null } = {}) {
+async function loadPage({ narrow = false, wide = false, inside = '', facetsToLoad = false, column = null, state = null } = {}) {
   let page = markup.replace('<div data-search-page>', `<div data-search-page>${inside}`);
   if (facetsToLoad) {
     page = page.replace('data-facets-loaded="true"', wide ? '' : 'open')
@@ -45,6 +45,9 @@ async function loadPage({ narrow = false, wide = false, inside = '', facetsToLoa
     pretendToBeVisual: true,
   });
   const { window } = dom;
+  if (state) window.history.replaceState(state, '');
+  const scrolled = [];
+  window.scrollTo = ({ top }) => scrolled.push(top);
   if (column) window.localStorage.setItem('prism.search.filters', column);
   const createMedia = (matches) => ({
     matches,
@@ -68,7 +71,7 @@ async function loadPage({ narrow = false, wide = false, inside = '', facetsToLoa
     .replace("'../navigation/search-combobox.js'", "'../navigation/search-combobox.mjs'");
   fs.writeFileSync(path.join(root, 'pages', 'search.mjs'), source);
   const module = await import(pathToFileURL(path.join(root, 'pages', 'search.mjs')).href);
-  return { window, document: window.document, module, media, wideMedia };
+  return { window, document: window.document, module, media, wideMedia, scrolled };
 }
 
 test('a second tap on Show more while it loads does not follow the link', async () => {
@@ -80,6 +83,43 @@ test('a second tap on Show more while it loads does not follow the link', async 
   more.dispatchEvent(click);
 
   assert.equal(click.defaultPrevented, true);
+});
+
+const nextPage = (rank, more = true) => `<section data-search-results><article data-search-hit><h2><a href="/r${rank}" data-search-result data-search-rank="${rank}">R${rank}</a></h2></article></section>
+  ${more ? `<nav data-search-pagination><a href="/Common/Search?q=x&amp;Cursor=c${rank}" data-search-load-more>Show more</a></nav>` : ''}`;
+const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+test('coming back from a result loads the added pages again and returns to the same place', async () => {
+  const pages = [nextPage(2), nextPage(3, false)];
+  const asked = [];
+  globalThis.fetch = async (url) => { asked.push(String(url)); return { ok: true, status: 200, text: async () => pages[asked.length - 1] }; };
+  const first = await loadPage();
+  first.document.getElementById('more').click();
+  await settle();
+  first.document.getElementById('more').click();
+  await settle();
+  assert.equal(first.window.history.state.prismSearch.pages, 2);
+  first.window.scrollY = 900;
+  first.window.dispatchEvent(new first.window.Event('pagehide'));
+  const state = first.window.history.state;
+  assert.equal(state.prismSearch.y, 900);
+
+  asked.length = 0;
+  const back = await loadPage({ state });
+  await settle();
+  assert.equal(asked.length, 2);
+  assert.equal(back.document.querySelectorAll('[data-search-hit]').length, 3);
+  assert.equal(back.document.querySelector('[data-search-pagination]'), null);
+  assert.deepEqual(back.scrolled, [900]);
+});
+
+test('a list that changed meanwhile stays at its first results, without leaving the page', async () => {
+  globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => nextPage(1) });
+  const { window, document } = await loadPage({ state: { prismSearch: { pages: 2, y: 900 } } });
+  await settle();
+  assert.equal(document.querySelectorAll('[data-search-hit]').length, 1);
+  assert.equal(document.getElementById('more').hasAttribute('aria-disabled'), false);
+  assert.equal(window.history.state.prismSearch.pages, 0);
 });
 
 test('rotating to a wide screen while the sheet is open gives the page back, and back again', async () => {

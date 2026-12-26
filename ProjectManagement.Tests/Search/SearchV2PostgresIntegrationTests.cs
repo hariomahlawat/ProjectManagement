@@ -906,11 +906,16 @@ public sealed class SearchV2PostgresIntegrationTests : IClassFixture<SearchV2Pos
         await host.ActivateAsync(Enumerable.Range(1, SearchCorrectionService.RecordsThatShowAWordIsRight)
             .Select(index => host.Entry("Project", $"99{index}1", "Projects", "Projects", $"Tk Arty Sml {index}", null))
             .Append(host.Entry("Project", "9950", "Projects", "Projects", "Zeno study", null))
+            .Append(host.Entry("ProjectDocument", "9951", "Project documents", "Documents", "Scanned noting", null)
+                with { NarrativeText = "A growing interest in the artilery trainer." })
             .ToArray());
 
         Assert.Equal("tank simulator", (await host.SearchAsync("tnk simulator")).CorrectedQuery);
         Assert.Equal("tank", (await host.SearchAsync("tnk")).CorrectedQuery);
-        Assert.Equal("Artillery", (await host.SearchAsync("Artilery")).CorrectedQuery);
+        // One scanned document has the same mistake: it is found, and the word is still offered.
+        var misspelt = await host.SearchAsync("Artilery");
+        Assert.Contains(misspelt.Results, result => result.EntityKey == "9951");
+        Assert.Equal("Artillery", misspelt.CorrectedQuery);
         // In capitals it is an acronym; "zeno" is in one record only.
         Assert.Null((await host.SearchAsync("TNK simulator")).CorrectedQuery);
         Assert.Null((await host.SearchAsync("zen simulator")).CorrectedQuery);
