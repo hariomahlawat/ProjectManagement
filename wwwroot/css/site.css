@@ -6149,6 +6149,7 @@ body {
     --pm-shell-wide: 100rem;     /* 1600px */
     --pm-shell-calendar: 115rem; /* 1840px */
     --pm-shell-analytics: 108rem;/* 1728px */
+    --pm-shell-library: 155rem;  /* 2480px: Document library on 2200px and wider */
     --pm-shell-landing: 96rem;   /* 1536px */
     --pm-shell-desk: 140rem;     /* 2240px: My Workspace pages (briefing desk lays cards in two columns) */
     --pm-shell-desk-gutter: clamp(.75rem, 1.2vw, 1.5rem);
@@ -6177,6 +6178,12 @@ body {
     max-width: none;
 }
 .pm-page-shell--analytics { --pm-page-shell-max: var(--pm-shell-analytics); }
+/* Document library: the usual module width, then wider from 2200px so filters, list and the open
+   document fit side by side. The top bar keeps its width. */
+.pm-page-shell--library { --pm-page-shell-max: var(--pm-shell-analytics); }
+@media (min-width: 2200px) {
+    .pm-page-shell--library { width: min(calc(100% - 10rem), var(--pm-shell-library)); }
+}
 /* My Workspace pages: the side rail plus the desk, capped and centred so a wide monitor keeps
    a readable column. The top bar, sub-nav and footer take the same width on these pages
    (pm-chrome-shell--desk) so the rail lines up with the menu button above it. */

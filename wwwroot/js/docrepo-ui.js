@@ -15,7 +15,8 @@
     const body = root.querySelector(".library-body");
     const searchForm = root.querySelector("[data-library-search]");
     const token = root.querySelector('#libraryToken input[name="__RequestVerificationToken"]')?.value || "";
-    // From 1600px the reading pane keeps its own column, so opening a document never reflows the list.
+    // From 1600px a document opens beside the list. It takes the place of the filters, which then
+    // open from the Filters button; from 2200px all three fit (docrepo-ui.css, "Wide screens").
     const wideQuery = window.matchMedia("(min-width: 1600px)");
     const narrowQuery = window.matchMedia("(max-width: 767.98px)");
     const filterKeys = ["officeCategoryId", "documentCategoryId", "year", "tag", "from", "includeInactive", "sort"];
@@ -265,6 +266,16 @@
         }
     }
 
+    // On the front page one document can be on a shelf and in the list: the copy that was used is
+    // the one the page stays with.
+    let usedItem = null;
+    const itemFor = id => usedItem?.isConnected && usedItem.dataset.docId === id ? usedItem
+        : results.querySelector(`[data-doc-id="${CSS.escape(id || "")}"][data-library-item]`);
+    function openItem(item, options) {
+        usedItem = item;
+        openPane(item.dataset.docId, options);
+    }
+
     // SECTION: Rows and covers open the reader, or the reading pane on wide screens
     const interactive = "a, button, input, select, textarea, label, .dropdown-menu";
 
@@ -272,7 +283,7 @@
         const item = event.target.closest("[data-library-item]");
         if (!item || event.target.closest(interactive)) return;
         if (window.getSelection()?.toString()) return;
-        if (wideQuery.matches) openPane(item.dataset.docId);
+        if (wideQuery.matches) openItem(item);
         else window.location.assign(item.dataset.href);
     });
 
@@ -280,16 +291,53 @@
         const open = event.target.closest("a[data-library-open]");
         if (!open || !wideQuery.matches || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
         event.preventDefault();
-        openPane(open.closest("[data-library-item]").dataset.docId);
+        openItem(open.closest("[data-library-item]"));
     });
 
-    function showPanePlaceholder() {
-        if (!pane || !wideQuery.matches || !results) return;
-        destroyPaneViewer();
-        pane.innerHTML = `<div class="library-pane__empty"><i class="bi bi-hand-index" aria-hidden="true"></i><p>Choose a document to read it here.</p><p class="library-pane__keys"><kbd>↑</kbd> <kbd>↓</kbd> move between documents · <kbd>Esc</kbd> closes</p></div>`;
-        pane.hidden = false;
-        body.classList.add("has-pane");
+    // Showing or hiding the pane changes the width of the list, so the document in hand is kept
+    // where it was on the screen.
+    function setPaneShown(shown, id) {
+        if (shown === body.classList.contains("has-pane")) return;
+        const item = id ? itemFor(id) : null;
+        const before = item?.getBoundingClientRect().top;
+        pane.hidden = !shown;
+        body.classList.toggle("has-pane", shown);
+        setFiltersOpen(false);
+        updateShelfArrows();
+        if (!item) return;
+        window.scrollBy({ top: item.getBoundingClientRect().top - before, behavior: "instant" });
+        item.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
     }
+
+    function hidePane(id) {
+        destroyPaneViewer();
+        pane.innerHTML = "";
+        setPaneShown(false, id);
+    }
+
+    // SECTION: Filters over the list, while an open document has their place
+    // The front page has two Filters buttons, above the shelves and above the results; closing
+    // returns to the one that was used.
+    let filtersOpener = null;
+    function setFiltersOpen(open, { focus = false } = {}) {
+        const was = body.classList.contains("is-filters-open");
+        body.classList.toggle("is-filters-open", open);
+        const toggles = [...results.querySelectorAll("[data-library-filters-toggle]")];
+        toggles.forEach(toggle => toggle.setAttribute("aria-expanded", open ? "true" : "false"));
+        if (!focus || was === open) return;
+        (open ? results.querySelector("[data-library-filters-close]") : toggles.includes(filtersOpener) ? filtersOpener : toggles[0])?.focus({ preventScroll: true });
+    }
+
+    root.addEventListener("click", event => {
+        if (!results) return;
+        const toggle = event.target.closest("[data-library-filters-toggle]");
+        if (toggle) {
+            filtersOpener = toggle;
+            setFiltersOpen(!body.classList.contains("is-filters-open"), { focus: true });
+        }
+        else if (event.target.closest("[data-library-filters-close]")) setFiltersOpen(false, { focus: true });
+        else if (event.target.isConnected && !event.target.closest(".library-side")) setFiltersOpen(false);
+    });
 
     function rememberSelection(id) {
         const url = new URL(window.location.href);
@@ -327,8 +375,7 @@
             if (signal.aborted || selectedId !== id) return;
             destroyPaneViewer();
             pane.innerHTML = html;
-            pane.hidden = false;
-            body.classList.add("has-pane");
+            setPaneShown(true, id);
             // Keyboard browsing keeps focus on the row link so the next arrow press still moves.
             if (focusPreview) pane.querySelector(".library-preview__title")?.focus({ preventScroll: true });
             mountPaneViewer(id, query);
@@ -336,7 +383,7 @@
             if (error?.name === "AbortError" || selectedId !== id) return;
             const item = results.querySelector(`[data-doc-id="${CSS.escape(id)}"]`);
             if (item) window.location.assign(item.dataset.href);
-            else { selectedId = null; rememberSelection(null); showPanePlaceholder(); }
+            else { selectedId = null; rememberSelection(null); hidePane(); }
         }
     }
 
@@ -369,24 +416,21 @@
         if (open && open !== selectedId) openPane(open, { focusPreview: false });
         else if (!open && selectedId) {
             previewRequest?.abort();
+            hidePane(selectedId);
             selectedId = null;
             markSelected();
-            showPanePlaceholder();
         }
     }
 
     function closePane() {
         if (!pane || pane.hidden) return;
         const id = selectedId;
-        destroyPaneViewer();
-        pane.hidden = true;
-        pane.innerHTML = "";
-        body.classList.remove("has-pane");
+        previewRequest?.abort();
+        hidePane(id);
         selectedId = null;
         markSelected();
         rememberSelection(null);
-        showPanePlaceholder();
-        results.querySelector(`[data-doc-id="${CSS.escape(id || "")}"] [data-library-open]`)?.focus();
+        itemFor(id)?.querySelector("[data-library-open]")?.focus({ preventScroll: true });
     }
 
     function markSelected() {
@@ -400,24 +444,26 @@
     });
 
     wideQuery.addEventListener("change", event => {
-        if (event.matches) showPanePlaceholder();
-        else { closePane(); if (pane) { pane.hidden = true; body.classList.remove("has-pane"); } }
+        if (!event.matches) closePane();
     });
 
     // A shared or reloaded link with ?open=<id> opens that document again.
     if (results && wideQuery.matches) {
         const open = new URLSearchParams(window.location.search).get("open");
         if (open) openPane(open);
-        else showPanePlaceholder();
     }
 
     // SECTION: Keyboard: arrows move between documents, Escape closes the pane, "/" searches
+    // Escape is heard on the document: after a filter changes the list, focus can be on the page itself.
+    document.addEventListener("keydown", event => {
+        if (event.key !== "Escape" || event.defaultPrevented || !results || document.querySelector(".modal.show")) return;
+        if (event.target !== document.body && !root.contains(event.target)) return;
+        if (body.classList.contains("is-filters-open")) setFiltersOpen(false, { focus: true });
+        else if (pane && !pane.hidden && selectedId) closePane();
+    });
+
     root.addEventListener("keydown", event => {
         if (!results) return;
-        if (event.key === "Escape" && pane && !pane.hidden && selectedId && !document.querySelector(".modal.show")) {
-            closePane();
-            return;
-        }
         const keys = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"];
         if (!keys.includes(event.key)) return;
         // From a document link, or from inside the reading pane (a click focuses its heading),
@@ -425,7 +471,7 @@
         const inPane = pane && !pane.hidden && pane.contains(event.target)
             && !event.target.closest("input, textarea, select, .dropdown-menu, [data-viewer-stage]");
         const current = event.target.closest("[data-library-open]")
-            ?? (inPane && selectedId ? results.querySelector(`[data-doc-id="${CSS.escape(selectedId)}"] [data-library-open]`) : null);
+            ?? (inPane && selectedId ? itemFor(selectedId)?.querySelector("[data-library-open]") : null);
         if (!current) return;
         // Left and right only move along covers (a shelf or the Covers layout).
         const sideways = event.key === "ArrowLeft" || event.key === "ArrowRight";
@@ -442,7 +488,7 @@
         event.preventDefault();
         next.focus();
         next.closest("[data-library-item]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-        if (wideQuery.matches && pane && !pane.hidden && selectedId) openPane(next.closest("[data-library-item]").dataset.docId, { focusPreview: false });
+        if (wideQuery.matches && pane && !pane.hidden && selectedId) openItem(next.closest("[data-library-item]"), { focusPreview: false });
     });
 
     // SECTION: Quick search ("/" outside a field; Ctrl+K stays PRISM's own search)
@@ -784,6 +830,11 @@
     }
 
     function enhanceRegion() {
+        // The region is new: its Filters button and focus follow the filters still open over the list.
+        if (results && body.classList.contains("is-filters-open")) {
+            setFiltersOpen(true);
+            if (document.activeElement === document.body) results.querySelector("[data-library-filters-close]")?.focus({ preventScroll: true });
+        }
         foldFilters();
         updateShelfArrows();
         fillContinueReading();

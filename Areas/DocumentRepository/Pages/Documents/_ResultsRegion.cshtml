@@ -22,9 +22,18 @@
         : Model.IsHome ? "Everything in the library" : "Documents";
 }
 
+<!-- SECTION: Browse: on wide screens the filters stand beside the shelves and the results -->
+<div class="library-browsing @(activeFilters > 0 ? "has-filters" : null)" id="libraryBrowse">
 @if (Model.IsHome)
 {
-    <!-- SECTION: Shelves (front page only) -->
+    @* Shown with a document open on wide screens, where it takes the place of the filters. *@
+    <div class="library-filterbar">
+        <button class="library-toolbtn library-filterbtn" type="button" data-library-filters-toggle aria-expanded="false" aria-controls="libraryFilters">
+            <i class="bi bi-funnel" aria-hidden="true"></i><span>Filters</span>
+        </button>
+    </div>
+
+    <!-- SECTION: Shelves -->
     <div class="library-shelves">
         <section class="library-shelf" aria-labelledby="shelfContinue" data-shelf-continue hidden>
             <header class="library-shelf__head">
@@ -124,9 +133,8 @@
     </div>
 }
 
-<!-- SECTION: Browse: filters beside the results -->
-<div class="library-browsing @(activeFilters > 0 ? "has-filters" : null)" id="libraryBrowse">
-    <details class="library-side" open data-library-filterbox>
+    <!-- SECTION: Filters -->
+    <details class="library-side" id="libraryFilters" open data-library-filterbox>
         <summary class="library-side__toggle">
             <i class="bi bi-funnel" aria-hidden="true"></i>Filters
             @if (activeFilters > 0)
@@ -134,6 +142,10 @@
                 <span class="library-side__count">@activeFilters</span>
             }
         </summary>
+        <div class="library-side__head">
+            <h2>Filters</h2>
+            <button type="button" class="library-iconbtn" data-library-filters-close aria-label="Close filters"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </div>
         <div class="library-side__body" aria-label="Filter documents">
             @if (Model.OfficeFacets.Any(facet => facet.Count > 0 || facet.Value == officeValue))
             {
@@ -252,6 +264,13 @@
                 </p>
             </div>
             <div class="library-status__tools">
+                <button class="library-toolbtn library-filterbtn" type="button" data-library-filters-toggle aria-expanded="false" aria-controls="libraryFilters">
+                    <i class="bi bi-funnel" aria-hidden="true"></i><span>Filters</span>
+                    @if (activeFilters > 0)
+                    {
+                        <span class="library-side__count">@activeFilters</span>
+                    }
+                </button>
                 <div class="dropdown">
                     <button class="library-toolbtn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                         <i class="bi bi-sort-down" aria-hidden="true"></i><span>@sortLabel</span>
