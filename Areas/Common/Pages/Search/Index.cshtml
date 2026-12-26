@@ -38,11 +38,16 @@
         _ => $"{string.Join(", ", unappliedFilterNames.Take(unappliedFilterNames.Count - 1))} and {unappliedFilterNames[^1]} filters"
     };
     var unappliedVerb = unappliedFilterNames.Count == 1 ? "was" : "were";
-    var CategoryOrder = new[] { "Projects", "Documents", "Trackers", "Organisation" };
+    var isPhotosTab = Model.IsPhotosTab;
+    // The project and date filters always apply to photos; the basic engine applies neither.
+    var filtersApply = search.UsedSearchV2 || isPhotosTab;
+    var CategoryOrder = new[] { "Projects", "Documents", IndexModel.PhotosCategory, "Trackers", "Organisation" };
     // The selected tab always shows, at 0 when a filter leaves it empty, so the reader can see
     // where they are and step back to All.
     var orderedCategoryFacets = CategoryOrder
-        .Select(category => search.Facets.Categories.FirstOrDefault(facet => string.Equals(facet.Value, category, StringComparison.OrdinalIgnoreCase))
+        .Select(category => category == IndexModel.PhotosCategory && Model.PhotoTotal is > 0
+            ? new SearchFacetValue(category, Model.PhotoTotal.Value)
+            : search.Facets.Categories.FirstOrDefault(facet => string.Equals(facet.Value, category, StringComparison.OrdinalIgnoreCase))
             ?? (string.Equals(selectedCategory, category, StringComparison.OrdinalIgnoreCase) ? new SearchFacetValue(category, 0) : null))
         .Where(facet => facet is not null)
         .Cast<SearchFacetValue>()
@@ -179,13 +184,32 @@
             ? projectName
             : $"Project {projectValue}");
 
+    // On All: a row of photos after the third result, so the best records stay on top.
+    const int PhotosAfter = 3;
+    var showPhotoRow = !isPhotosTab && Model.Photos.Count > 0;
+    async Task PhotoRowAsync()
+    {
+        <section class="pm-gs-photo-row" aria-labelledby="searchPhotosTitle" data-search-photo-row>
+            <div class="pm-gs-photo-row__head">
+                <h2 id="searchPhotosTitle">Photos</h2>
+                <a href="@BuildUrl(Model.Q!, IndexModel.PhotosCategory)">@(Model.PhotoTotal > 1 ? $"See all {Count(Model.PhotoTotal.Value)} photos" : "See in Photos")</a>
+            </div>
+            <div class="pm-gs-photo-row__strip">
+                @foreach (var photo in Model.Photos)
+                {
+                    <partial name="_PhotoTile" model="(photo, false)" />
+                }
+            </div>
+        </section>
+    }
+
     ViewData["Title"] = !hasQuery
         ? "Search"
         : search.IsUnavailable
             ? $"“{Model.Q}” – Search unavailable – Search"
             : search.IsTooShort
                 ? $"“{Model.Q}” – too short – Search"
-                : $"“{Model.Q}” – {Count(search.FilteredHits)} result{(search.FilteredHits == 1 ? "" : "s")} – Search";
+                : $"“{Model.Q}” – {Count(search.FilteredHits)} {(isPhotosTab ? "photo" : "result")}{(search.FilteredHits == 1 ? "" : "s")} – Search";
 }
 
 <div class="pm-gs-page" data-search-page>
@@ -279,7 +303,7 @@ else
                     </div>
                 </div>
             }
-            else if (search.IsDegraded)
+            else if (search.IsDegraded && !isPhotosTab)
             {
                 <div class="pm-gs-banner pm-gs-banner--warning" role="status">
                     <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
@@ -293,7 +317,7 @@ else
                     </div>
                 </div>
             }
-            else if (!search.UsedSearchV2 && unappliedFilters.Length > 0)
+            else if (!filtersApply && unappliedFilters.Length > 0)
             {
                 <div class="pm-gs-banner pm-gs-banner--warning" role="status">
                     <i class="bi bi-funnel" aria-hidden="true"></i>
@@ -321,8 +345,8 @@ else
             {
                 @* One filter panel: a pop-up under its button, a sheet on phones, and from 1200px a column
                    beside the results, opened by the same button (search.js docks it there). *@
-                <div class="pm-gs-layout@(search.UsedSearchV2 && (search.TotalHits > 0 || activeFilterCount > 0) ? " pm-gs-layout--filters" : string.Empty)">
-                    @if (search.UsedSearchV2 && (search.TotalHits > 0 || activeFilterCount > 0))
+                <div class="pm-gs-layout@(filtersApply && (search.FilteredHits > 0 || search.TotalHits > 0 || activeFilterCount > 0) ? " pm-gs-layout--filters" : string.Empty)">
+                    @if (filtersApply && (search.FilteredHits > 0 || search.TotalHits > 0 || activeFilterCount > 0))
                     {
                         <details class="pm-gs-filter" data-search-filter data-facets-loaded="@(search.Facets.DetailedLoaded ? "true" : "false")">
                             <summary class="pm-gs-filter__toggle">
@@ -488,8 +512,19 @@ else
                 <div class="pm-gs-main">
                 <section class="pm-gs-toolbar" aria-label="Search result controls">
                     <div class="pm-gs-toolbar__summary">
-                        <p class="pm-gs-meta" role="status" data-search-range data-total="@search.FilteredHits">
-                            @if (showRange)
+                        <p class="pm-gs-meta" role="status" data-search-range data-noun="@(isPhotosTab ? "photos" : "results")" data-total="@search.FilteredHits">
+                            @if (isPhotosTab)
+                            {
+                                @if (Model.Photos.Count > 0 && (Model.HasMorePhotos || Model.Photos[0].Rank > 1))
+                                {
+                                    <text>Showing <strong>@Count(Model.Photos[0].Rank)–@Count(Model.Photos[^1].Rank)</strong> of <strong>@Count(search.FilteredHits)</strong> photos</text>
+                                }
+                                else
+                                {
+                                    <text><strong>@Count(search.FilteredHits)</strong> photo@(search.FilteredHits == 1 ? "" : "s")</text>
+                                }
+                            }
+                            else if (showRange)
                             {
                                 <text>Showing <strong>@Count(firstRank)–@Count(lastRank)</strong> of <strong>@Count(search.FilteredHits)</strong> results</text>
                             }
@@ -537,36 +572,36 @@ else
                     </div>
                 </section>
 
-                @if ((search.UsedSearchV2 && activeFilterCount > 0) || (!search.UsedSearchV2 && selectedSources.Count > 0))
+                @if ((filtersApply && activeFilterCount > 0) || (!filtersApply && selectedSources.Count > 0))
                 {
                     <nav class="pm-gs-active-filters" aria-label="Active search filters">
                         @foreach (var source in selectedSources)
                         {
                             <a class="pm-gs-active-filter" href="@BuildUrlRemoving("Source", source)" aria-label="Remove filter Source: @source"><span>Source: @source</span><i class="bi bi-x-lg" aria-hidden="true"></i></a>
                         }
-                        @foreach (var project in search.UsedSearchV2 ? selectedProjects : Enumerable.Empty<int>())
+                        @foreach (var project in filtersApply ? selectedProjects : Enumerable.Empty<int>())
                         {
                             var projectValue = project.ToString(CultureInfo.InvariantCulture);
                             var projectLabel = ProjectFacetLabel(projectValue);
                             <a class="pm-gs-active-filter" href="@BuildUrlRemoving("Project", projectValue)" aria-label="Remove filter Project: @projectLabel"><span>Project: @projectLabel</span><i class="bi bi-x-lg" aria-hidden="true"></i></a>
                         }
-                        @foreach (var status in search.UsedSearchV2 ? selectedStatuses : Enumerable.Empty<string>())
+                        @foreach (var status in filtersApply ? selectedStatuses : Enumerable.Empty<string>())
                         {
                             <a class="pm-gs-active-filter" href="@BuildUrlRemoving("Status", status)" aria-label="Remove filter Status: @DisplayToken(status)"><span>Status: @DisplayToken(status)</span><i class="bi bi-x-lg" aria-hidden="true"></i></a>
                         }
-                        @foreach (var fileType in search.UsedSearchV2 ? selectedFileTypes : Enumerable.Empty<string>())
+                        @foreach (var fileType in filtersApply ? selectedFileTypes : Enumerable.Empty<string>())
                         {
                             <a class="pm-gs-active-filter" href="@BuildUrlRemoving("FileType", fileType)" aria-label="Remove filter File type: @fileType"><span>File type: @fileType</span><i class="bi bi-x-lg" aria-hidden="true"></i></a>
                         }
-                        @foreach (var stage in search.UsedSearchV2 ? selectedStages : Enumerable.Empty<string>())
+                        @foreach (var stage in filtersApply ? selectedStages : Enumerable.Empty<string>())
                         {
                             <a class="pm-gs-active-filter" href="@BuildUrlRemoving("Stage", stage)" aria-label="Remove filter Stage: @DisplayToken(stage)"><span>Stage: @DisplayToken(stage)</span><i class="bi bi-x-lg" aria-hidden="true"></i></a>
                         }
-                        @if (search.UsedSearchV2 && Model.DateFrom.HasValue)
+                        @if (filtersApply && Model.DateFrom.HasValue)
                         {
                             <a class="pm-gs-active-filter" href="@BuildUrlRemoving("DateFrom", string.Empty)" aria-label="Remove filter From @Model.DateFrom.Value.ToString("dd MMM yyyy")"><span>From: @Model.DateFrom.Value.ToString("dd MMM yyyy")</span><i class="bi bi-x-lg" aria-hidden="true"></i></a>
                         }
-                        @if (search.UsedSearchV2 && Model.DateTo.HasValue)
+                        @if (filtersApply && Model.DateTo.HasValue)
                         {
                             <a class="pm-gs-active-filter" href="@BuildUrlRemoving("DateTo", string.Empty)" aria-label="Remove filter To @Model.DateTo.Value.ToString("dd MMM yyyy")"><span>To: @Model.DateTo.Value.ToString("dd MMM yyyy")</span><i class="bi bi-x-lg" aria-hidden="true"></i></a>
                         }
@@ -574,11 +609,39 @@ else
                     </nav>
                 }
 
-                @if (results.Count > 0)
+                @if (isPhotosTab && Model.Photos.Count > 0)
+                {
+                    <section class="pm-gs-photo-grid" aria-label="Photos" data-search-results>
+                        @foreach (var photo in Model.Photos)
+                        {
+                            <partial name="_PhotoTile" model="(photo, true)" />
+                        }
+                    </section>
+
+                    @if (Model.HasMorePhotos || Model.Photos[0].Rank > 1)
+                    {
+                        <nav class="pm-gs-pagination" aria-label="More photos" data-search-pagination>
+                            @if (Model.Photos[0].Rank > 1)
+                            {
+                                <a class="btn btn-outline-secondary" href="@BuildUrl(Model.Q!, selectedCategory)"><i class="bi bi-arrow-left" aria-hidden="true"></i> First photos</a>
+                            }
+                            @if (Model.HasMorePhotos)
+                            {
+                                <a class="btn btn-outline-primary" href="@(BuildUrl(Model.Q!, selectedCategory))&PhotoPage=@(Math.Max(1, Model.PhotoPage) + 1)" data-search-load-more>Show more photos <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
+                            }
+                        </nav>
+                    }
+                }
+                else if (results.Count > 0)
                 {
                     <section class="pm-gs-results" aria-label="Search results" data-search-results>
+                        @{ var shown = 0; }
                         @foreach (var hit in results)
                         {
+                            @if (shown++ == PhotosAfter && showPhotoRow)
+                            {
+                                await PhotoRowAsync();
+                            }
                             var projectName = IndexModel.ProjectNameFor(hit);
                             if (projectName is not null && hit.Subtitle?.Contains(projectName, StringComparison.OrdinalIgnoreCase) == true)
                             {
@@ -681,6 +744,10 @@ else
                                 }
                             </article>
                         }
+                        @if (shown <= PhotosAfter && showPhotoRow)
+                        {
+                            await PhotoRowAsync();
+                        }
                     </section>
 
                     @if (!string.IsNullOrWhiteSpace(search.NextCursor) || firstRank > 1)
@@ -699,6 +766,10 @@ else
                 }
                 else
                 {
+                    if (showPhotoRow)
+                    {
+                        await PhotoRowAsync();
+                    }
                     <section class="pm-gs-nores" aria-labelledby="searchNoResultsTitle">
                         <div class="pm-gs-nores__icon" aria-hidden="true"><i class="bi bi-search"></i></div>
                         <div class="pm-gs-nores__body">
@@ -709,7 +780,7 @@ else
                             }
                             else
                             {
-                            <h2 id="searchNoResultsTitle">No results for “@Model.Q”@(selectedCategory is null ? string.Empty : $" in {CategoryLabel(selectedCategory)}")@(activeFilterCount > 0 ? " with these filters" : string.Empty)</h2>
+                            <h2 id="searchNoResultsTitle">No @(showPhotoRow ? "other results" : isPhotosTab ? "photos" : "results") for “@Model.Q”@(selectedCategory is null || isPhotosTab ? string.Empty : $" in {CategoryLabel(selectedCategory)}")@(activeFilterCount > 0 ? " with these filters" : string.Empty)</h2>
 
                             @if (activeFilterCount > 0 || selectedCategory is not null || !string.IsNullOrWhiteSpace(search.CorrectedQuery))
                             {
@@ -749,6 +820,11 @@ else
         </div>
     </div>
 
+    if (Model.Photos.Count > 0)
+    {
+        <partial name="_MediaViewer" />
+    }
+
     <form method="post" class="d-none" data-search-click-token aria-hidden="true">
         @Html.AntiForgeryToken()
     </form>
@@ -757,9 +833,17 @@ else
 
 @section Styles {
     <link rel="stylesheet" href="~/css/pages/search.css" asp-append-version="true" />
+    @if (Model.Photos.Count > 0)
+    {
+        <link rel="stylesheet" href="~/css/widgets/media-viewer.css" asp-append-version="true" />
+    }
     @* Not deferred: it must run before the results are drawn. *@
     <script src="~/js/pages/search-filters-early.js" asp-append-version="true"></script>
 }
 @section Scripts {
+    @if (Model.Photos.Count > 0)
+    {
+        <script src="~/js/widgets/media-viewer.js" asp-append-version="true"></script>
+    }
     <script type="module" src="~/js/pages/search.js" asp-append-version="true"></script>
 }

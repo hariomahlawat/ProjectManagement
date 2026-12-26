@@ -1,0 +1,49 @@
+@model (SearchPhotoTile Photo, bool InGrid)
+@using ProjectManagement.Areas.Common.Pages.Search
+@{
+    var photo = Model.Photo;
+    var hasPicture = !string.IsNullOrEmpty(photo.ThumbnailUrl);
+    var label = photo.Caption is null ? $"Open photo: {photo.RecordName}" : $"Open photo: {photo.RecordName}, {photo.Caption}";
+}
+@* In the grid a tile is a search result (rank, click telemetry, Show more). In the row on the All
+   tab it is not one of the page's numbered results. Without JavaScript the picture is a plain link. *@
+<div class="pm-gs-photo" data-search-hit="@(Model.InGrid ? "" : null)">
+    <a class="pm-gs-photo__open@(hasPicture ? "" : " is-missing")"
+       href="@photo.DisplayUrl"
+       aria-label="@label"
+       title="@photo.Caption"
+       data-search-result="@(Model.InGrid ? "" : null)"
+       data-search-entity-type="@(Model.InGrid ? "Photo" : null)"
+       data-search-entity-key="@(Model.InGrid ? photo.Key : null)"
+       data-search-rank="@(Model.InGrid ? photo.Rank : null)"
+       data-search-source="@(Model.InGrid ? "Photos" : null)"
+       data-media-viewer-item
+       data-media-viewer-group="search-photos"
+       data-media-viewer-open="search-photos"
+       data-media-viewer-key="@photo.Key"
+       data-kind="photo"
+       data-display-url="@photo.DisplayUrl"
+       data-original-url="@photo.OriginalUrl"
+       data-download-url="@photo.DownloadUrl"
+       data-title="@(photo.Caption ?? photo.RecordName)"
+       data-alt="@(photo.Caption ?? photo.RecordName)"
+       data-context="@(photo.Caption is null ? photo.Kind : photo.RecordName)"
+       data-date="@photo.Date">
+        @if (hasPicture)
+        {
+            <img src="@photo.ThumbnailUrl" alt="" loading="lazy" decoding="async" />
+        }
+    </a>
+    @if (string.IsNullOrEmpty(photo.RecordUrl))
+    {
+        <span class="pm-gs-photo__name">@photo.RecordName</span>
+    }
+    else
+    {
+        <a class="pm-gs-photo__name" href="@photo.RecordUrl" title="@photo.RecordName">@photo.RecordName</a>
+    }
+    @if (Model.InGrid)
+    {
+        <span class="pm-gs-photo__about">@photo.Kind · @photo.Date</span>
+    }
+</div>

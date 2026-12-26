@@ -120,7 +120,7 @@ function setRange(range, first, last) {
     strong(`${numberFormat.format(first)}–${numberFormat.format(last)}`),
     ' of ',
     strong(numberFormat.format(total)),
-    ' results');
+    ` ${range.dataset.noun || 'results'}`);
 }
 
 function initLoadMore(root) {
@@ -142,7 +142,7 @@ function initLoadMore(root) {
     const label = Array.from(link.childNodes, (node) => node.cloneNode(true));
     const restoreLabel = () => link.replaceChildren(...label.map((node) => node.cloneNode(true)));
     link.setAttribute('aria-disabled', 'true');
-    link.textContent = 'Loading more results…';
+    link.textContent = results.matches('.pm-gs-photo-grid') ? 'Loading more photos…' : 'Loading more results…';
     results.setAttribute('aria-busy', 'true');
 
     try {
@@ -768,7 +768,7 @@ function initTabs(root) {
     tabs.classList.toggle('has-more', more);
   };
   // The chosen category stays in view on a narrow screen.
-  tabs.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  tabs.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
   tabs.addEventListener('scroll', update, { passive: true });
   window.addEventListener('resize', update);
   update();
@@ -788,6 +788,13 @@ function initFilters(root) {
 // falls back to text instead of showing an empty box. Covers added by Show more are covered
 // too: error events are caught on the way down (they do not bubble).
 export function dropCover(img) {
+  // A photo result keeps its place and its name, and says why there is no picture.
+  const photo = img.closest('.pm-gs-photo__open');
+  if (photo) {
+    photo.classList.add('is-missing');
+    img.remove();
+    return;
+  }
   const cover = img.closest('.pm-gs-hit__cover');
   if (!cover) return;
   cover.closest('[data-search-hit]')?.classList.remove('pm-gs-hit--with-cover');
@@ -799,7 +806,7 @@ function initCoverFallback(root) {
     if (event.target instanceof HTMLImageElement) dropCover(event.target);
   }, true);
   // Images that failed before this script ran.
-  root.querySelectorAll('.pm-gs-hit__cover img').forEach((img) => {
+  root.querySelectorAll('.pm-gs-hit__cover img, .pm-gs-photo__open img').forEach((img) => {
     if (img instanceof HTMLImageElement && img.complete && img.naturalWidth === 0 && img.getAttribute('src')) dropCover(img);
   });
 }

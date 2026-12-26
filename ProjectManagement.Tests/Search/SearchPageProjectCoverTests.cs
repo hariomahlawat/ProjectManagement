@@ -43,7 +43,7 @@ public sealed class SearchPageProjectCoverTests
             Result("Project", trashed.Id.ToString()),
             Result("ProjectTot", withCover.Id.ToString()));
         var urls = new RecordingUrlHelper();
-        var page = new IndexModel(gateway, new TestEnvironment(), new DenyAll(), db)
+        var page = new IndexModel(gateway, new TestEnvironment(), new DenyAll(), db, NoPhotos.Instance)
         {
             Q = "kestrel",
             PageContext = new PageContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity("Test")) } },
@@ -64,7 +64,7 @@ public sealed class SearchPageProjectCoverTests
         var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
         await using var db = new ApplicationDbContext(options);
         var gateway = new FixedGateway();
-        var page = new IndexModel(gateway, new TestEnvironment(), new DenyAll(), db)
+        var page = new IndexModel(gateway, new TestEnvironment(), new DenyAll(), db, NoPhotos.Instance)
         {
             Q = "kestrel",
             Category = new[] { " ", "Projects", "Documents" },
