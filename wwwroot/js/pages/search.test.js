@@ -34,7 +34,7 @@ const markup = `
   <footer id="siteFooter">Footer</footer>`;
 
 let loaded = 0;
-async function loadPage({ narrow = false, inside = '', facetsToLoad = false } = {}) {
+async function loadPage({ narrow = false, wide = false, inside = '', facetsToLoad = false } = {}) {
   let page = markup.replace('<div data-search-page>', `<div data-search-page>${inside}`);
   if (facetsToLoad) {
     page = page.replace('data-facets-loaded="true"', 'open')
@@ -45,15 +45,17 @@ async function loadPage({ narrow = false, inside = '', facetsToLoad = false } = 
     pretendToBeVisual: true,
   });
   const { window } = dom;
-  const media = {
-    matches: narrow,
+  const createMedia = (matches) => ({
+    matches,
     listeners: [],
     addEventListener(type, listener) { if (type === 'change') this.listeners.push(listener); },
     removeEventListener() {},
     set(value) { this.matches = value; this.listeners.forEach((listener) => listener({ matches: value })); },
-  };
-  window.matchMedia = () => media;
-  for (const name of ['window', 'document', 'Element', 'HTMLElement', 'HTMLAnchorElement', 'HTMLImageElement', 'HTMLInputElement', 'HTMLDetailsElement', 'HTMLFormElement', 'DOMParser', 'FormData', 'Event', 'MouseEvent', 'KeyboardEvent', 'Node', 'location', 'localStorage', 'navigator']) {
+  });
+  const media = createMedia(narrow);
+  const wideMedia = createMedia(wide);
+  window.matchMedia = (query) => (query.includes('min-width') ? wideMedia : media);
+  for (const name of ['window', 'document', 'Element', 'HTMLElement', 'HTMLAnchorElement', 'HTMLButtonElement', 'HTMLImageElement', 'HTMLInputElement', 'HTMLDetailsElement', 'HTMLFormElement', 'DOMParser', 'FormData', 'Event', 'MouseEvent', 'KeyboardEvent', 'Node', 'location', 'localStorage', 'navigator']) {
     Object.defineProperty(globalThis, name, { configurable: true, writable: true, value: window[name] });
   }
 
@@ -65,7 +67,7 @@ async function loadPage({ narrow = false, inside = '', facetsToLoad = false } = 
     .replace("'../navigation/search-combobox.js'", "'../navigation/search-combobox.mjs'");
   fs.writeFileSync(path.join(root, 'pages', 'search.mjs'), source);
   const module = await import(pathToFileURL(path.join(root, 'pages', 'search.mjs')).href);
-  return { window, document: window.document, module, media };
+  return { window, document: window.document, module, media, wideMedia };
 }
 
 test('a second tap on Show more while it loads does not follow the link', async () => {
@@ -165,4 +167,82 @@ test('the filters offer to sign in after the sign-in expired', async () => {
   const alert = window.document.querySelector('[data-search-dynamic-facets] [role="alert"]');
   assert.match(alert.textContent, /sign-in has expired/i);
   assert.equal(alert.querySelector('a').href, window.location.href);
+});
+
+// -----------------------------------------------------------------------------
+// Wide screens: the filters are a column beside the results
+// -----------------------------------------------------------------------------
+
+const facetValues = (prefix, count) => Array.from({ length: count }, (_, index) => ({ value: `${prefix}${index + 1}`, count: 1 }));
+
+async function loadWide({ projects = 0, wide = true } = {}) {
+  let requests = 0;
+  globalThis.fetch = async () => {
+    requests += 1;
+    return {
+      ok: true, status: 200, redirected: false, url: 'https://prism.local/Common/Search?q=x&handler=Facets',
+      json: async () => ({
+        ok: true, detailedLoaded: true,
+        sources: facetValues('S', 9), projects: facetValues('P', projects), statuses: facetValues('T', 7), fileTypes: [], stages: facetValues('G', 2),
+      }),
+    };
+  };
+  const page = await loadPage({ wide, facetsToLoad: true });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  const details = page.document.querySelector('[data-search-filter]');
+  const lists = (name) => Array.from(page.document.querySelectorAll(`input[name="${name}"]`));
+  return { ...page, details, lists, requests: () => requests };
+}
+
+test('on a wide screen the filters open by themselves and a click elsewhere or Escape leaves them open', async () => {
+  const { window, document, details, requests } = await loadWide();
+  assert.equal(details.open, true);
+  assert.equal(details.classList.contains('is-docked'), true);
+  assert.equal(requests(), 1);
+
+  document.getElementById('siteFooter').dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.equal(details.open, true);
+
+  const open = Array.from(document.querySelectorAll('[data-filter-section]')).filter((section) => section.open).map((section) => section.querySelector('input').name);
+  assert.deepEqual(open, ['Source', 'Status'], 'Stage waits for a click');
+});
+
+test('a long list in the column shows six choices and those chosen, then all of them', async () => {
+  const { document, lists } = await loadWide();
+  const extra = () => lists('Source').filter((input) => input.closest('label').classList.contains('is-extra')).length;
+  assert.equal(extra(), 3);
+  assert.equal(lists('Status').some((input) => input.closest('label').classList.contains('is-extra')), false, 'no button to save one line');
+
+  const more = document.querySelector('.pm-gs-filter__list-more');
+  assert.equal(more.textContent, 'Show all 9');
+  more.click();
+  assert.equal(extra(), 0);
+  assert.equal(more.getAttribute('aria-expanded'), 'true');
+});
+
+test('up to eight projects have no Show all button, so none is left out', async () => {
+  const { lists } = await loadWide({ projects: 8 });
+  assert.equal(lists('Project').some((input) => input.closest('label').classList.contains('is-collapsed')), false);
+});
+
+test('Apply shows in the column only while a choice waits to be applied', async () => {
+  const { window, details, lists } = await loadWide();
+  assert.equal(details.classList.contains('has-pending'), false);
+  const [first] = lists('Source');
+  first.checked = true;
+  first.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(details.classList.contains('has-pending'), true);
+  first.checked = false;
+  first.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(details.classList.contains('has-pending'), false);
+});
+
+test('making the window narrow closes the column and keeps the button; wide again reopens it', async () => {
+  const { details, wideMedia } = await loadWide();
+  wideMedia.set(false);
+  assert.equal(details.classList.contains('is-docked'), false);
+  assert.equal(details.open, false);
+  wideMedia.set(true);
+  assert.equal(details.open, true);
 });

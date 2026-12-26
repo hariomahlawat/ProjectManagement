@@ -14,6 +14,11 @@ import {
  */
 
 const FILTER_NAMES = ['Source', 'Project', 'Status', 'FileType', 'Stage', 'DateFrom', 'DateTo'];
+// From this width the filters are a column beside the results (search.css, "Wide screens").
+const DOCKED = '(min-width: 1200px)';
+// How many choices a list in that column shows before "Show all".
+const DOCKED_LIST_LIMIT = 6;
+const DOCKED_OPEN_SECTIONS = ['Source', 'Project', 'Status', 'FileType'];
 const numberFormat = new Intl.NumberFormat('en-US');
 
 // -----------------------------------------------------------------------------
@@ -193,7 +198,12 @@ function initProjectFacets(root = document) {
     const more = container.querySelector('[data-project-facet-more]');
     const facets = Array.from(container.querySelectorAll('[data-project-facet]'))
       .filter((node) => node instanceof HTMLElement);
-    const initialLimit = 8;
+    const docked = window.matchMedia(DOCKED);
+    // Without the button (up to eight projects) nothing may be left out.
+    const limit = () => {
+      if (!(more instanceof HTMLButtonElement)) return facets.length;
+      return docked.matches ? DOCKED_LIST_LIMIT : 8;
+    };
     let expanded = false;
 
     const isSelected = (facet) => {
@@ -209,12 +219,12 @@ function initProjectFacets(root = document) {
         const matches = term.length === 0 || label.includes(term);
         const visible = term.length > 0
           ? matches
-          : (expanded || index < initialLimit || isSelected(facet));
+          : (expanded || index < limit() || isSelected(facet));
         facet.classList.toggle('is-collapsed', !visible);
       });
 
       if (more instanceof HTMLButtonElement) {
-        const canExpand = term.length === 0 && facets.length > initialLimit;
+        const canExpand = term.length === 0 && facets.length > limit();
         more.hidden = !canExpand;
         more.textContent = expanded ? 'Show fewer' : `Show all ${facets.length} projects`;
         more.setAttribute('aria-expanded', expanded ? 'true' : 'false');
@@ -244,8 +254,39 @@ function initProjectFacets(root = document) {
     facets.forEach((facet) => {
       facet.querySelector('input[type="checkbox"]')?.addEventListener('change', applyVisibility);
     });
+    docked.addEventListener?.('change', applyVisibility);
 
     applyVisibility();
+  });
+}
+
+// The other lists: in the column a long one shows its first choices and those chosen, then
+// "Show all". The CSS hides the rest there only; the pop-up and the sheet scroll instead.
+export function initLongLists(root = document) {
+  root.querySelectorAll('.pm-gs-filter__section-body').forEach((body) => {
+    if (body.matches('[data-project-facet-list]') || body.dataset.longListInit === 'true') return;
+    const options = Array.from(body.querySelectorAll('.pm-gs-filter__option'));
+    if (options.length <= DOCKED_LIST_LIMIT + 1) return; // "Show all" would take the one line it saves
+    body.dataset.longListInit = 'true';
+
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'pm-gs-filter__show-more pm-gs-filter__list-more';
+    let expanded = false;
+    const apply = () => {
+      options.forEach((option, index) => {
+        const chosen = option.querySelector('input')?.checked === true;
+        option.classList.toggle('is-extra', !expanded && index >= DOCKED_LIST_LIMIT && !chosen);
+      });
+      more.textContent = expanded ? 'Show fewer' : `Show all ${options.length}`;
+      more.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    };
+    more.addEventListener('click', () => {
+      expanded = !expanded;
+      apply();
+    });
+    body.append(more);
+    apply();
   });
 }
 
@@ -428,6 +469,7 @@ function initLazyFacets(details, onLoaded) {
       renderDetailedFacets(dynamic, payload);
       details.dataset.facetsLoaded = 'true';
       initProjectFacets(dynamic);
+      initLongLists(dynamic);
       onLoaded();
     } catch (error) {
       if (signal.aborted) return;
@@ -509,10 +551,15 @@ function initFilterPanel(details) {
   const isDirty = () => current() !== applied();
   const narrow = window.matchMedia('(max-width: 767.98px)');
 
+  const docked = window.matchMedia(DOCKED);
+  const isDocked = () => details.classList.contains('is-docked');
+
   const refresh = () => {
+    const dirty = isDirty();
     updateFilterSelectionCounts(details, form);
+    details.classList.toggle('has-pending', dirty);
     if (pending instanceof HTMLElement) {
-      pending.textContent = isDirty() ? 'Changes not applied yet' : '';
+      pending.textContent = dirty ? 'Changes not applied yet' : '';
     }
   };
 
@@ -602,7 +649,7 @@ function initFilterPanel(details) {
 
   // On the document: focus may have left the panel after a click elsewhere.
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && details.open && !event.defaultPrevented) {
+    if (event.key === 'Escape' && details.open && !isDocked() && !event.defaultPrevented) {
       event.preventDefault();
       close({ discard: true, returnFocus: true });
     }
@@ -616,7 +663,7 @@ function initFilterPanel(details) {
   });
 
   document.addEventListener('pointerdown', (event) => {
-    if (details.open && !details.contains(event.target)) dismissSoftly();
+    if (details.open && !isDocked() && !details.contains(event.target)) dismissSoftly();
   });
 
   form.querySelectorAll('[data-date-preset]').forEach((button) => {
@@ -632,8 +679,31 @@ function initFilterPanel(details) {
   });
 
   form.tabIndex = -1;
-  initLazyFacets(details, refresh);
+
+  // The column shows the lists worth a glance; the rest open on a click, or when in use.
+  const openDockedSections = () => {
+    form.querySelectorAll('[data-filter-section]').forEach((section) => {
+      if (DOCKED_OPEN_SECTIONS.includes(section.querySelector('input[name]')?.name)) section.open = true;
+    });
+  };
+
+  initLazyFacets(details, () => {
+    if (isDocked()) openDockedSections();
+    refresh();
+  });
   initProjectFacets(form);
+  initLongLists(form);
+
+  // Beside the results on a wide screen, always open; a pop-up closed to begin with otherwise.
+  const syncDock = () => {
+    if (docked.matches === isDocked()) return;
+    details.classList.toggle('is-docked', docked.matches);
+    details.open = docked.matches;
+    if (docked.matches) openDockedSections();
+    refresh();
+  };
+  docked.addEventListener?.('change', syncDock);
+  syncDock();
   refresh();
 }
 
