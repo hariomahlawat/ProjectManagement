@@ -123,7 +123,9 @@ public sealed class SearchV2SourceContractTests
         Assert.DoesNotContain("Proliferation/Project?id=", urls, StringComparison.Ordinal);
         Assert.Contains("SearchLikePattern.Contains(preparedQuery)", documents, StringComparison.Ordinal);
         Assert.Contains("EF.Functions.ILike(d.Subject, literalPattern, SearchLikePattern.EscapeCharacter)", documents, StringComparison.Ordinal);
-        Assert.Contains("d.DocumentText.OcrText ?? string.Empty", documents, StringComparison.Ordinal);
+        // The "in the text" hint comes from the stored vector, never from parsing whole bodies again.
+        Assert.Contains("ApplicationDbContext.DocRepoBodyMatches(", documents, StringComparison.Ordinal);
+        Assert.DoesNotContain("EF.Functions.ToTsVector(", documents, StringComparison.Ordinal);
     }
 
     [Fact]

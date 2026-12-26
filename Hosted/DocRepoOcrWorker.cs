@@ -19,6 +19,9 @@ public sealed class DocRepoOcrWorker : BackgroundService
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<DocRepoOcrWorker> _logger;
 
+    // Documents to read again for their full text; listed once per start (DocRepoFullTextCatchUp).
+    private Queue<Guid>? _cutShort;
+
     public DocRepoOcrWorker(IServiceProvider serviceProvider, ILogger<DocRepoOcrWorker> logger)
     {
         _serviceProvider = serviceProvider;
@@ -32,7 +35,7 @@ public sealed class DocRepoOcrWorker : BackgroundService
         {
             try
             {
-                if (!await ProcessNextAsync(stoppingToken))
+                if (!await ProcessNextAsync(stoppingToken) && !await CatchUpNextAsync(stoppingToken))
                 {
                     await Task.Delay(IdleDelay, stoppingToken);
                 }
@@ -92,6 +95,45 @@ public sealed class DocRepoOcrWorker : BackgroundService
         else
         {
             _logger.LogWarning("OCR failed for document {DocumentId}: {Reason}", documentId, result.Error);
+        }
+
+        return true;
+    }
+
+    // One document at a time, so new uploads never wait behind more than one of these.
+    // Returns false when there is none left.
+    private async Task<bool> CatchUpNextAsync(CancellationToken stoppingToken)
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var catchUp = scope.ServiceProvider.GetRequiredService<DocRepoFullTextCatchUp>();
+        _cutShort ??= new Queue<Guid>(await catchUp.FindCutShortAsync(stoppingToken));
+        if (!_cutShort.TryDequeue(out var documentId))
+        {
+            return false;
+        }
+
+        var saved = false;
+        Exception? error = null;
+        try
+        {
+            saved = await catchUp.ReadAgainAsync(documentId, stoppingToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+        {
+            // A missing file, for example. The document keeps the text it has.
+            error = ex;
+        }
+
+        if (saved)
+        {
+            _logger.LogInformation("Document {DocumentId} now has its full text for search.", documentId);
+        }
+        else
+        {
+            _logger.LogWarning(
+                error,
+                "Document {DocumentId} keeps its first {Length} characters for search: its full text could not be read.",
+                documentId, DocRepoFullTextCatchUp.OldTextLimit);
         }
 
         return true;

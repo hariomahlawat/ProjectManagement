@@ -67,6 +67,10 @@ namespace ProjectManagement.Services.DocRepo
             // match is one more than the form feeds before it.
             var pageTerm = FirstSearchWord(preparedQuery);
             const string PageBreak = "\f";
+            // ts_headline reads all it is given. For a long document it gets this much from just
+            // before the first hit, or everything when the word itself is not there (a stem match).
+            const int SnippetLead = 500;
+            const int SnippetWindow = 200_000;
 
             return source
                 // 1) full-text filter, fully inlined
@@ -105,7 +109,15 @@ namespace ProjectManagement.Services.DocRepo
                         ? ApplicationDbContext.TsHeadline(
                             "english",
                             // you only have OCR text here
-                            (d.DocumentText.OcrText ?? ""),
+                            d.DocumentText.OcrText == null ? ""
+                                : pageTerm == null || d.DocumentText.OcrText.Length <= SnippetWindow
+                                    || d.DocumentText.OcrText.ToLower().IndexOf(pageTerm) < 0
+                                    ? d.DocumentText.OcrText
+                                    : d.DocumentText.OcrText.Substring(
+                                        d.DocumentText.OcrText.ToLower().IndexOf(pageTerm) > SnippetLead
+                                            ? d.DocumentText.OcrText.ToLower().IndexOf(pageTerm) - SnippetLead
+                                            : 0,
+                                        SnippetWindow),
                             EF.Functions.WebSearchToTsQuery(SearchConfiguration, preparedQuery),
                             "StartSel=<mark>, StopSel=</mark>, MaxFragments=2, MaxWords=20")
                         : null,
@@ -118,11 +130,9 @@ namespace ProjectManagement.Services.DocRepo
                         dt.Tag.Name == preparedQuery ||
                         dt.Tag.NormalizedName == normalizedQuery),
 
-                    MatchedInBody = d.DocumentText != null &&
-                        EF.Functions.ToTsVector(
-                            SearchConfiguration,
-                            d.DocumentText.OcrText ?? string.Empty)
-                        .Matches(EF.Functions.WebSearchToTsQuery(SearchConfiguration, preparedQuery)),
+                    // The body is the D part of the stored vector; no need to read the text again.
+                    MatchedInBody = ApplicationDbContext.DocRepoBodyMatches(
+                        d.SearchVector!, EF.Functions.WebSearchToTsQuery(SearchConfiguration, preparedQuery)),
 
                     MatchPage = pageTerm != null &&
                         d.DocumentText != null &&

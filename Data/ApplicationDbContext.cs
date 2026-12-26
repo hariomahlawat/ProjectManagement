@@ -209,6 +209,9 @@ namespace ProjectManagement.Data
         // SECTION: PostgreSQL text search helpers
         public static string TsHeadline(string config, string text, NpgsqlTsQuery query, string options) => throw new NotSupportedException();
 
+        /// <summary>Whether a document's own text matches, from the stored vector (weight D).</summary>
+        public static bool DocRepoBodyMatches(NpgsqlTsVector vector, NpgsqlTsQuery query) => throw new NotSupportedException();
+
         public static float? TsRankCd(NpgsqlTsVector vector, NpgsqlTsQuery query) => throw new NotSupportedException();
 
         protected override void OnModelCreating(ModelBuilder builder)
@@ -224,6 +227,10 @@ namespace ProjectManagement.Data
                 builder
                     .HasDbFunction(typeof(ApplicationDbContext).GetMethod(nameof(TsHeadline))!)
                     .HasName("ts_headline");
+
+                builder
+                    .HasDbFunction(typeof(ApplicationDbContext).GetMethod(nameof(DocRepoBodyMatches))!)
+                    .HasName("docrepo_body_matches");
 
                 builder
                     .HasDbFunction(typeof(ApplicationDbContext).GetMethod(nameof(TsRankCd))!)
