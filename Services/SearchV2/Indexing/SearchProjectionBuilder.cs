@@ -114,6 +114,12 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
     /// <summary>Characters of remarks (and of an idea's remarks and notes) indexed per record, newest first.</summary>
     internal const int RemarksTextLimit = 200_000;
 
+    /// <summary>
+    /// Characters of a long text repeated in "matchFields", which is read with every result only
+    /// to name where the match was found. The whole text is in the body, which is searched.
+    /// </summary>
+    internal const int MatchFieldTextLimit = 10_000;
+
     public async Task<IReadOnlyList<SearchProjection>> BuildAllAsync(CancellationToken cancellationToken)
     {
         var results = new List<SearchProjection>(4096);
@@ -1214,13 +1220,6 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
     }
 
     /// <summary>
-    /// IT, MOLTI and SRE projects (one table, <see cref="ItProject.Module"/> tells them apart).
-    /// Each module is its own source, so each follows its own pages' policy, and its rows
-    /// open that module's page. Status and stage come from the module's own rule
-    /// (<see cref="ItProjectStatus"/>), in that module's words. Trashed projects are left out;
-    /// dropped ones stay, marked Dropped, as their board keeps them.
-    /// </summary>
-    /// <summary>
     /// One row per project with its remarks (all three types and both scopes), newest first.
     /// Every signed-in user who can open a project can read them on its remarks page, which the
     /// row opens. A row of its own, clustered under the project like the ToT row, so long remarks
@@ -1376,8 +1375,8 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
                         ["Project Officer"] = officer,
                         ["HoD"] = hod,
                         ["Description"] = idea.Description,
-                        ["Remarks"] = remarks,
-                        ["Notes"] = notes,
+                        ["Remarks"] = Truncate(remarks, MatchFieldTextLimit),
+                        ["Notes"] = Truncate(notes, MatchFieldTextLimit),
                         ["File Names"] = files
                     }
                 });
@@ -1479,6 +1478,13 @@ public sealed partial class SearchProjectionBuilder : ISearchProjectionBuilder
     private static string Truncate(string text, int limit) =>
         text.Length <= limit ? text : text[..(char.IsHighSurrogate(text[limit - 1]) ? limit - 1 : limit)];
 
+    /// <summary>
+    /// IT, MOLTI and SRE projects (one table, <see cref="ItProject.Module"/> tells them apart).
+    /// Each module is its own source, so each follows its own pages' policy, and its rows
+    /// open that module's page. Status and stage come from the module's own rule
+    /// (<see cref="ItProjectStatus"/>), in that module's words. Trashed projects are left out;
+    /// dropped ones stay, marked Dropped, as their board keeps them.
+    /// </summary>
     private async Task<IReadOnlyList<SearchProjection>> BuildItProjectsAsync(int? itProjectId, CancellationToken cancellationToken)
     {
         var query = _db.ItProjects.AsNoTracking().Where(project => !project.IsDeleted);

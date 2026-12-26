@@ -16,13 +16,17 @@ namespace ProjectManagement.Services.SearchV2.Query;
 /// <param name="Excluded">Words typed with a minus; empty when there are none.</param>
 public sealed record SearchPhotoWords(string Typed, string Any, string Excluded);
 
+/// <param name="AfterId">The last photo already shown: the page starts after it, wherever it now is.</param>
+/// <param name="UpToId">The newest photo when the first page was shown; later ones would move the others.</param>
 public sealed record SearchPhotoRequest(
     SearchPhotoWords Words,
     int Page,
     int PageSize,
     IReadOnlyList<int> ProjectIds,
     DateOnly? DateFrom,
-    DateOnly? DateTo);
+    DateOnly? DateTo,
+    long? AfterId = null,
+    long? UpToId = null);
 
 /// <summary>One matching photo, with what its addresses and labels are made from.</summary>
 public sealed record SearchPhoto(int Rank, MediaLibraryQueryItem Item);
@@ -33,7 +37,8 @@ public sealed record SearchPhotoResult(
     int Total,
     IReadOnlyList<SearchPhoto> Photos,
     bool HasMore,
-    IReadOnlyList<SearchFacetValue> Projects);
+    IReadOnlyList<SearchFacetValue> Projects,
+    long? UpToId = null);
 
 public interface ISearchPhotoService
 {
@@ -107,21 +112,29 @@ public sealed class SearchPhotoService : ISearchPhotoService
     internal static SearchPhotoWords? BuildWords(NormalizedSearchQuery normalized, IReadOnlyList<SearchAliasRule> aliases)
     {
         // The same rules as the main search: letter and digit variants (T90 / T-90), short forms,
-        // and the last word as the start of a longer one unless it is itself a known term.
-        var typed = Either(SearchQueryNormalizer.AlphanumericVariants(normalized.Exact)
-            .Prepend(normalized.Exact)
-            .Select(SearchQueryNormalizer.BuildTokenTsQuery));
+        // the last word as the start of a longer one unless it is itself a known term standing
+        // alone, OR between words, and words in quotation marks together.
+        var typed = Either(normalized.Choices.Select(TypedWords));
         if (typed.Length == 0) return null;
 
-        var expanded = SearchAliasQueryExpander.Expand(normalized.Exact, aliases);
-        var lastWord = normalized.Exact.Split(' ')[^1];
-        var unfinished = expanded.EndsWithKnownTerm || lastWord.Length < MinimumUnfinishedWordCharacters
-            ? string.Empty
-            : SearchQueryNormalizer.BuildPrefixTsQuery(normalized.Exact);
         return new SearchPhotoWords(
-            typed,
-            Either([typed, expanded.AliasTsQuery, unfinished]),
+            WithPhrase(typed),
+            WithPhrase(Either(normalized.Choices.SelectMany(AnyForm))),
             SearchQueryNormalizer.BuildExclusionTsQuery(normalized.Excluded));
+
+        static string TypedWords(string choice) => Either(SearchQueryNormalizer.AlphanumericVariants(choice)
+            .Prepend(choice)
+            .Select(SearchQueryNormalizer.BuildTokenTsQuery));
+
+        IEnumerable<string> AnyForm(string choice)
+        {
+            var expanded = SearchAliasQueryExpander.Expand(choice, aliases);
+            var words = choice.Split(' ');
+            var isFinished = words[^1].Length < MinimumUnfinishedWordCharacters || (expanded.EndsWithKnownTerm && words.Length == 1);
+            return [TypedWords(choice), expanded.AliasTsQuery, isFinished ? string.Empty : SearchQueryNormalizer.BuildPrefixTsQuery(choice)];
+        }
+
+        string WithPhrase(string words) => normalized.PhraseTsQuery.Length == 0 ? words : $"({words}) & ({normalized.PhraseTsQuery})";
 
         static string Either(IEnumerable<string> queries) => string.Join(" | ", queries
             .Where(query => query.Length > 0)
@@ -149,6 +162,8 @@ public sealed class SearchPhotoService : ISearchPhotoService
                 photos = photos.Where(asset => asset.MediaDateUtc < end);
             }
 
+            if (request.UpToId is { } newest) photos = photos.Where(asset => asset.Id <= newest);
+
             // Small rows for every match: the order, the count and the project filter are worked
             // out from them, then only the page shown is read in full.
             var matches = await MatchAsync(photos, request.Words, request.ProjectIds.ToArray(), cancellationToken);
@@ -168,7 +183,9 @@ public sealed class SearchPhotoService : ISearchPhotoService
                 ? matches
                 : matches.Where(match => match.ProjectId is { } id && request.ProjectIds.Contains(id)));
             var pageSize = Math.Clamp(request.PageSize, 1, MaximumPageSize);
-            var skip = (int)Math.Min((long)(Math.Max(1, request.Page) - 1) * pageSize, ordered.Count);
+            // By place only when the last photo shown has gone meanwhile.
+            var after = request.AfterId is { } shown ? ordered.FindIndex(match => match.Id == shown) : -1;
+            var skip = after >= 0 ? after + 1 : (int)Math.Min((long)(Math.Max(1, request.Page) - 1) * pageSize, ordered.Count);
             var ids = ordered.Skip(skip).Take(pageSize).Select(match => match.Id).ToArray();
             var items = await LoadAsync(ids, cancellationToken);
 
@@ -179,7 +196,8 @@ public sealed class SearchPhotoService : ISearchPhotoService
                     .Select(photo => new SearchPhoto(photo.Rank, photo.Item!))
                     .ToArray(),
                 skip + ids.Length < ordered.Count,
-                projects);
+                projects,
+                request.UpToId ?? (matches.Count == 0 ? null : matches.Max(match => match.Id)));
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {

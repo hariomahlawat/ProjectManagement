@@ -5,18 +5,19 @@
     var hasPicture = !string.IsNullOrEmpty(photo.ThumbnailUrl);
     var label = photo.Caption is null ? $"Open photo: {photo.RecordName}" : $"Open photo: {photo.RecordName}, {photo.Caption}";
 }
-@* In the grid a tile is a search result (rank, click telemetry, Show more). In the row on the All
-   tab it is not one of the page's numbered results. Without JavaScript the picture is a plain link. *@
-<div class="pm-gs-photo" data-search-hit="@(Model.InGrid ? "" : null)">
+@* In the grid a tile is a search result (Show more counts and continues from it). In the row on the
+   All tab it is not one of the page's numbered results; its clicks are counted all the same. Razor
+   writes a null data attribute as an empty one, so the two markers are written whole. Without JavaScript the picture is a plain link. *@
+<div class="pm-gs-photo" @(Model.InGrid ? "data-search-hit" : null)>
     <a class="pm-gs-photo__open@(hasPicture ? "" : " is-missing")"
        href="@photo.DisplayUrl"
        aria-label="@label"
        title="@photo.Caption"
-       data-search-result="@(Model.InGrid ? "" : null)"
-       data-search-entity-type="@(Model.InGrid ? "Photo" : null)"
-       data-search-entity-key="@(Model.InGrid ? photo.Key : null)"
-       data-search-rank="@(Model.InGrid ? photo.Rank : null)"
-       data-search-source="@(Model.InGrid ? "Photos" : null)"
+       @(Model.InGrid ? "data-search-result" : "data-search-photo")
+       data-search-entity-type="Photo"
+       data-search-entity-key="@photo.Key"
+       data-search-rank="@photo.Rank"
+       data-search-source="Photos"
        data-media-viewer-item
        data-media-viewer-group="search-photos"
        data-media-viewer-open="search-photos"

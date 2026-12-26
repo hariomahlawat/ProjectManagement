@@ -106,7 +106,7 @@ public sealed class SearchGateway : ISearchGateway
                     await SafeQueryLogAsync(
                         normalized.Original,
                         user,
-                        v2Response.FilteredHits,
+                        await CountForLogAsync(request, v2Response.FilteredHits),
                         gatewayLatencyMs,
                         "V2",
                         v2Response.CorrectedQuery,
@@ -196,7 +196,7 @@ public sealed class SearchGateway : ISearchGateway
         await SafeQueryLogAsync(
             normalized.Original,
             user,
-            adapted.Length,
+            await CountForLogAsync(request, adapted.Length),
             stopwatch.ElapsedMilliseconds,
             fellBackToLegacy ? "Legacy-Fallback" : "Legacy",
             null,
@@ -552,6 +552,9 @@ public sealed class SearchGateway : ISearchGateway
 
     private static string CreateDiagnosticId() =>
         Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+
+    private static async Task<long> CountForLogAsync(SearchRequest request, long records) =>
+        records > 0 || request.OtherMatches is null ? records : await request.OtherMatches();
 
     private async Task SafeQueryLogAsync(
         string query,

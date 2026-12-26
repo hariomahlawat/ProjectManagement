@@ -95,7 +95,7 @@ function initClickTelemetry(root) {
 
   const onClick = (event) => {
     if (event.type === 'auxclick' && event.button !== 1) return;
-    const link = event.target instanceof Element ? event.target.closest('a[data-search-result]') : null;
+    const link = event.target instanceof Element ? event.target.closest('a[data-search-result], a[data-search-photo]') : null;
     if (link instanceof HTMLAnchorElement) send(link);
   };
 

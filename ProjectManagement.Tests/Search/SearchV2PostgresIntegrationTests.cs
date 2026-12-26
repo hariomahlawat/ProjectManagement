@@ -898,6 +898,57 @@ public sealed class SearchV2PostgresIntegrationTests : IClassFixture<SearchV2Pos
         Assert.Equal(2, (await host.SearchAsync("the dravidain")).Results.Count);
     }
 
+    [SearchV2PostgresFact]
+    public async Task WordsInQuotationMarks_MustAppearTogether()
+    {
+        await using var host = _database.CreateHost();
+        await host.ActivateAsync(
+            host.Entry("Project", "9701", "Projects", "Projects", "Quellmar fire control unit", null),
+            host.Entry("Project", "9702", "Projects", "Projects", "Quellmar control of fire", null),
+            host.Entry("Project", "9704", "Projects", "Projects", "Quellmar anti-tank trials", null),
+            host.Entry("ProjectDocument", "9703", "Project documents", "Documents", "Quellmar noting", null)
+                with { NarrativeText = "The fire control panel was seen." });
+
+        async Task<string[]> Find(string query) =>
+            (await host.SearchAsync(query)).Results.Select(result => result.EntityKey).Order().ToArray();
+        Assert.Equal(["9701", "9702", "9703"], await Find("quellmar fire control"));
+        Assert.Equal(["9701", "9703"], await Find("quellmar \"fire control\""));
+        Assert.Equal(["9704"], await Find("\u201Canti tank\u201D quellmar"));
+        Assert.Equal(["9704"], await Find("quellmar \"anti-tank trials\""));
+        Assert.Equal(["9701", "9703", "9704"], await Find("\"fire control\" OR \"anti-tank\""));
+        Assert.Empty(await Find("\"control fire quellmar\""));
+        // Near-miss matches follow the same rule.
+        Assert.Empty(await Find("\"quellmarr control\""));
+    }
+
+    [SearchV2PostgresFact]
+    public async Task ShortForms_AreFoundOnBothSidesOfAnOr()
+    {
+        await using var host = _database.CreateHost();
+        await host.ActivateAsync(
+            host.Entry("Project", "9721", "Projects", "Projects", "Quorndon Tk", null),
+            host.Entry("Project", "9722", "Projects", "Projects", "Vexmoor Sml", null),
+            host.Entry("Project", "9723", "Projects", "Projects", "Vexmoor radar", null));
+
+        Assert.Equal(
+            ["9721", "9722"],
+            (await host.SearchAsync("quorndon tank OR vexmoor simulator")).Results.Select(result => result.EntityKey).Order());
+    }
+
+    // "tech" is a known term, so "zen tech" missed the firm as soon as another record had both words.
+    [SearchV2PostgresFact]
+    public async Task AKnownTermAfterAnotherWord_AlsoFindsLongerWords_BelowTheRest()
+    {
+        await using var host = _database.CreateHost();
+        await host.ActivateAsync(
+            host.Entry("Project", "9711", "Projects", "Projects", "Zenquill Technologies", null),
+            host.Entry("ProjectDocument", "9712", "Project documents", "Documents", "Minutes", null)
+                with { NarrativeText = "Zenquill gave the tech details." });
+
+        Assert.Equal(["9712", "9711"], (await host.SearchAsync("zenquill tech")).Results.Select(result => result.EntityKey));
+        Assert.DoesNotContain((await host.SearchAsync("tech")).Results, result => result.EntityKey == "9711" && result.MatchTier == SearchEngine.LongerWordTier);
+    }
+
     // Titles say "Tk" and "Arty": the approved word list supplies the full word to offer.
     [SearchV2PostgresFact]
     public async Task DidYouMean_OffersAnApprovedWord_AlsoForALeftOutLetter()

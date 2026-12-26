@@ -87,6 +87,13 @@ public sealed class IndexModel : PageModel
     [BindProperty(SupportsGet = true)]
     public int PhotoPage { get; set; } = 1;
 
+    /// <summary>Show more photos: the last photo shown, and the newest when the first page was.</summary>
+    [BindProperty(SupportsGet = true)]
+    public long? PhotoAfter { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public long? PhotoUpTo { get; set; }
+
     /// <summary>
     /// The photos to show: a page of them on the Photos tab, a row on the first page of All.
     /// Empty on the other tabs, which only show <see cref="PhotoTotal"/>.
@@ -100,6 +107,9 @@ public sealed class IndexModel : PageModel
 
     /// <summary>All would show a row of photos, but they could not be searched: the page says so.</summary>
     public bool PhotosFailed { get; private set; }
+
+    /// <summary>The Photos tab was opened (an old link), but the photo library is switched off.</summary>
+    public bool PhotosOff { get; private set; }
 
     public bool IsPhotosTab => string.Equals(
         Category?.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)),
@@ -129,7 +139,10 @@ public sealed class IndexModel : PageModel
         try
         {
             Search = await _search.SearchAsync(
-                BuildSearchRequest(includeDetailedFacets: HasAdvancedFilters() && !IsPhotosTab, facetsOnly: false),
+                BuildSearchRequest(includeDetailedFacets: HasAdvancedFilters() && !IsPhotosTab, facetsOnly: false) with
+                {
+                    OtherMatches = async () => (await photoSearch)?.Total ?? 0
+                },
                 User,
                 cancellationToken);
         }
@@ -152,7 +165,9 @@ public sealed class IndexModel : PageModel
         IsPhotosTab ? PhotoPageSize : PhotoRowSize,
         Project?.Where(value => value > 0).Distinct().ToArray() ?? Array.Empty<int>(),
         DateFrom,
-        DateTo);
+        DateTo,
+        IsPhotosTab ? PhotoAfter : null,
+        IsPhotosTab ? PhotoUpTo : null);
 
     private void ShowPhotos(SearchPhotoResult? found, bool asked)
     {
@@ -170,12 +185,15 @@ public sealed class IndexModel : PageModel
         // On this tab the photos are the results; the main search only fills the other tabs' counts.
         // It is available when photos are, even if the main search is not.
         HasMorePhotos = found?.HasMore ?? false;
+        PhotoAfter = found is { Photos.Count: > 0 } ? found.Photos[^1].Item.Id : null;
+        PhotoUpTo = found?.UpToId;
+        PhotosOff = !asked && !Search.IsTooShort && !HasRecordOnlyFilters();
         Search = Search with
         {
             Results = Array.Empty<SearchResult>(),
             FilteredHits = found?.Total ?? 0,
             NextCursor = null,
-            IsUnavailable = found is null && !Search.IsTooShort && !HasRecordOnlyFilters(),
+            IsUnavailable = asked && found is null,
             Facets = SearchFacets.Empty with
             {
                 Categories = Search.Facets.Categories,

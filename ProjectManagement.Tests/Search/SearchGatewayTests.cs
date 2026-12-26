@@ -86,6 +86,18 @@ public sealed class SearchGatewayTests
     }
 
     [Fact]
+    public async Task ASearchThatFoundOnlyPhotos_IsNotLoggedAsFindingNothing()
+    {
+        var harness = new Harness(new SearchV2Options { ServeV2 = false });
+        harness.Legacy.Hits = Array.Empty<GlobalSearchHit>();
+
+        await harness.Gateway.SearchAsync(new SearchRequest("radar") { OtherMatches = () => Task.FromResult(4L) }, User(), CancellationToken.None);
+        await harness.Gateway.SearchAsync(new SearchRequest("sonar"), User(), CancellationToken.None);
+
+        Assert.Equal(new long[] { 4, 0 }, harness.Analytics.ResultCounts);
+    }
+
+    [Fact]
     public async Task CursorPages_AreNeverShadowed()
     {
         var harness = new Harness(new SearchV2Options { ServeV2 = true, ShadowMode = true, ShadowSampleRate = 1 });
@@ -384,10 +396,12 @@ public sealed class SearchGatewayTests
     private sealed class FakeAnalytics : ISearchAnalyticsService
     {
         public List<string> QueryEngines { get; } = new();
+        public List<long> ResultCounts { get; } = new();
 
         public Task LogQueryAsync(string query, ClaimsPrincipal user, long resultCount, long latencyMs, string engine, string? correction, CancellationToken cancellationToken)
         {
             QueryEngines.Add(engine);
+            ResultCounts.Add(resultCount);
             return Task.CompletedTask;
         }
 

@@ -22,6 +22,15 @@ public sealed record NormalizedSearchQuery(
 
     /// <summary>The exclusions as typed, with their minus ("-drone"), to keep in a did-you-mean.</summary>
     public IReadOnlyList<string> ExcludedTyped { get; init; } = Array.Empty<string>();
+
+    /// <summary>The choices around a typed OR, normalised ("tank OR drone" is two); one when there is no OR.</summary>
+    public IReadOnlyList<string> Choices { get; init; } = Array.Empty<string>();
+
+    /// <summary>
+    /// The to_tsquery text for what was typed in quotation marks: those words, together and in
+    /// that order. Records without it are left out. Empty when nothing is quoted.
+    /// </summary>
+    public string PhraseTsQuery { get; init; } = string.Empty;
 }
 
 public interface ISearchQueryNormalizer
@@ -91,12 +100,64 @@ public sealed partial class SearchQueryNormalizer : ISearchQueryNormalizer
             .OrderByDescending(value => value.Length)
             .ToArray();
 
+        var choices = SplitChoices(searched);
         return new NormalizedSearchQuery(original, exact, webSearch, highlights, expansions)
         {
+            Choices = choices.Select(NormalizeExact).Where(choice => choice.Length > 0).ToArray(),
+            PhraseTsQuery = BuildPhraseTsQuery(choices),
             Excluded = excluded,
             Searched = searched,
             ExcludedTyped = excluding ? excludedWords.Select(word => "-" + word).ToArray() : Array.Empty<string>()
         };
+    }
+
+    /// <summary>Splits at each OR outside quotation marks, as PostgreSQL's websearch_to_tsquery does.</summary>
+    private static IReadOnlyList<string> SplitChoices(string searched)
+    {
+        var choices = new List<string>();
+        var words = new List<string>();
+        foreach (var part in ChoicePartRegex().Matches(searched).Select(match => match.Value))
+        {
+            if (!string.Equals(part, "or", StringComparison.OrdinalIgnoreCase))
+            {
+                words.Add(part);
+                continue;
+            }
+
+            if (words.Count > 0) choices.Add(string.Join(' ', words));
+            words.Clear();
+        }
+
+        if (words.Count > 0) choices.Add(string.Join(' ', words));
+        return choices.Count > 0 ? choices : new[] { searched };
+    }
+
+    // PostgreSQL reads a quoted operand of several words as those words in a row. The words are
+    // given as typed and normalised, because "T-90" and "T 90" are different words to it.
+    private string BuildPhraseTsQuery(IReadOnlyList<string> choices)
+    {
+        var phrases = choices.Select(PhrasesOf).ToArray();
+        if (phrases.All(found => found.Length == 0)) return string.Empty;
+
+        // 'tank OR "fire control"': a choice without a phrase is met by its words.
+        return string.Join(" | ", choices
+            .Select((choice, index) => phrases[index].Length > 0
+                ? string.Join(" & ", phrases[index])
+                : BuildTokenTsQuery(NormalizeExact(choice)))
+            .Where(query => query.Length > 0)
+            .Select(query => $"({query})"));
+
+        string[] PhrasesOf(string choice) => QuotedRegex().Matches(choice)
+            .Select(match => match.Groups[1].Value.Trim())
+            .Select(phrase => new[] { phrase, NormalizeExact(phrase) }
+                .Select(TsOperand)
+                .Where(operand => operand.Length > 0)
+                .Distinct(StringComparer.Ordinal))
+            .Select(operands => string.Join(" | ", operands))
+            .Where(query => query.Length > 0)
+            .Select(query => $"({query})")
+            .Take(8)
+            .ToArray();
     }
 
     /// <summary>
@@ -303,6 +364,13 @@ public sealed partial class SearchQueryNormalizer : ISearchQueryNormalizer
     // A minus that starts a word (after a space or at the start), not one inside "anti-tank".
     [GeneratedRegex("(?<!\\S)-([\\p{L}\\p{M}\\p{N}]\\S*)", RegexOptions.CultureInvariant)]
     private static partial Regex ExclusionRegex();
+
+    [GeneratedRegex("[\"\u201C\u201D\u201E][^\"\u201C\u201D\u201E]*[\"\u201C\u201D\u201E]|\\S+", RegexOptions.CultureInvariant)]
+    private static partial Regex ChoicePartRegex();
+
+    // A phrase starts and ends at a word's edge, so the inch marks in 5" and 6" are not quotes.
+    [GeneratedRegex("(?<![\\p{L}\\p{N}-])[\"\u201C\u201D\u201E]([^\"\u201C\u201D\u201E]+)[\"\u201C\u201D\u201E](?![\\p{L}\\p{N}])", RegexOptions.CultureInvariant)]
+    private static partial Regex QuotedRegex();
 
     [GeneratedRegex("(?<=\\p{L})(?=\\p{Nd})|(?<=\\p{Nd})(?=\\p{L})", RegexOptions.CultureInvariant)]
     private static partial Regex LetterDigitBoundaryRegex();

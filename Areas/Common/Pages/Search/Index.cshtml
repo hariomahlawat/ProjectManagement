@@ -39,6 +39,7 @@
     };
     var unappliedVerb = unappliedFilterNames.Count == 1 ? "was" : "were";
     var isPhotosTab = Model.IsPhotosTab;
+    char[] QuotationMarks = ['"', '\u201C', '\u201D', '\u201E'];
     // The project and date filters always apply to photos; the basic engine applies neither.
     var filtersApply = search.UsedSearchV2 || isPhotosTab;
     var CategoryOrder = new[] { "Projects", "Documents", IndexModel.PhotosCategory, "Trackers", "Organisation" };
@@ -263,7 +264,7 @@ else
                            spellcheck="false"
                            enterkeyhint="search"
                            data-search-combobox
-                           data-search-record-recent="@(results.Count > 0 ? "true" : "false")" />
+                           data-search-record-recent="@(results.Count > 0 || Model.Photos.Count > 0 ? "true" : "false")" />
                     <button class="pm-gs-top__clear" type="button" data-clear aria-label="Clear search" hidden><i class="bi bi-x-lg" aria-hidden="true"></i></button>
                 </div>
                 <button class="btn btn-primary pm-gs-top__button" type="submit">Search</button>
@@ -634,7 +635,7 @@ else
                             }
                             @if (Model.HasMorePhotos)
                             {
-                                <a class="btn btn-outline-primary" href="@(BuildUrl(Model.Q!, selectedCategory))&PhotoPage=@(Math.Max(1, Model.PhotoPage) + 1)" data-search-load-more>Show more photos <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
+                                <a class="btn btn-outline-primary" href="@(BuildUrl(Model.Q!, selectedCategory))&PhotoPage=@(Math.Max(1, Model.PhotoPage) + 1)&PhotoAfter=@Model.PhotoAfter&PhotoUpTo=@Model.PhotoUpTo" data-search-load-more>Show more photos <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
                             }
                         </nav>
                     }
@@ -785,6 +786,11 @@ else
                                 <h2 id="searchNoResultsTitle">Type at least two letters or digits</h2>
                                 <p class="pm-gs-nores__hint">One character matches almost everything. Add a letter or two, or search by an acronym, case number or file number.</p>
                             }
+                            else if (Model.PhotosOff)
+                            {
+                                <h2 id="searchNoResultsTitle">Photos are not part of Search here</h2>
+                                <p class="pm-gs-nores__hint">The photo library is switched off in this PRISM. <a href="@BuildUrl(Model.Q!, null)">Search everything else</a></p>
+                            }
                             else
                             {
                             <h2 id="searchNoResultsTitle">No @(showPhotoRow ? "other results" : isPhotosTab ? "photos" : "results") for “@Model.Q”@(selectedCategory is null || isPhotosTab ? string.Empty : $" in {CategoryLabel(selectedCategory)}")@(activeFilterCount > 0 ? " with these filters" : string.Empty)</h2>
@@ -808,6 +814,10 @@ else
                             }
 
                             <ul class="pm-gs-nores__tips">
+                                @if (Model.Q!.IndexOfAny(QuotationMarks) >= 0)
+                                {
+                                    <li>Words in quotation marks must appear together. <a href="@BuildUrl(string.Join(' ', Model.Q!.Split(QuotationMarks, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)), selectedCategory)">Search without them</a></li>
+                                }
                                 <li>Check the spelling, or try fewer words.</li>
                                 <li>Search by a project acronym, case number or file number.</li>
                                 <li>Use a word you expect in the title, such as a place or an organisation.</li>
