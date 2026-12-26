@@ -34,8 +34,12 @@ const markup = `
   <footer id="siteFooter">Footer</footer>`;
 
 let loaded = 0;
-async function loadPage({ narrow = false, inside = '' } = {}) {
-  const page = markup.replace('<div data-search-page>', `<div data-search-page>${inside}`);
+async function loadPage({ narrow = false, inside = '', facetsToLoad = false } = {}) {
+  let page = markup.replace('<div data-search-page>', `<div data-search-page>${inside}`);
+  if (facetsToLoad) {
+    page = page.replace('data-facets-loaded="true"', 'open')
+      .replace('<p data-filter-pending>', '<div data-search-dynamic-facets></div><p data-filter-pending>');
+  }
   const dom = new JSDOM(`<!doctype html><html><body>${page}</body></html>`, {
     url: 'https://prism.local/Common/Search?q=x',
     pretendToBeVisual: true,
@@ -151,4 +155,14 @@ test('a project cover that fails to load is removed and the card goes back to te
   assert.equal(document.querySelector('.pm-gs-hit__cover'), null);
   assert.equal(document.querySelector('[data-search-hit]').classList.contains('pm-gs-hit--with-cover'), false);
   assert.equal(typeof module.dropCover, 'function');
+});
+
+test('the filters offer to sign in after the sign-in expired', async () => {
+  globalThis.fetch = async () => ({ ok: true, status: 200, redirected: true, url: 'https://prism.local/Identity/Account/Login?ReturnUrl=x', json: async () => JSON.parse('<') });
+  const { window } = await loadPage({ facetsToLoad: true });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  const alert = window.document.querySelector('[data-search-dynamic-facets] [role="alert"]');
+  assert.match(alert.textContent, /sign-in has expired/i);
+  assert.equal(alert.querySelector('a').href, window.location.href);
 });

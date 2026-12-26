@@ -31,6 +31,9 @@ public interface ISearchCorrectionService
 /// </summary>
 public sealed partial class SearchCorrectionService : ISearchCorrectionService
 {
+    /// <summary>One or two records may share a typing mistake; more use the word on purpose.</summary>
+    internal const int RecordsThatShowAWordIsRight = 3;
+
     private readonly SearchV2Options _options;
     private readonly ISearchQueryNormalizer _normalizer;
     private readonly ILogger<SearchCorrectionService> _logger;
@@ -171,7 +174,20 @@ public sealed partial class SearchCorrectionService : ISearchCorrectionService
                 WHERE "Id" = 1 AND "IndexVersion" BETWEEN @minIndexVersion AND @indexVersion
             )
             SELECT q.token AS input, c.token, c.frequency, c.authority, c.trigram_similarity
-            FROM unnest(@tokens) AS q(token)
+            FROM (
+                -- A word that several records use is spelled right: "sand" is not "hand",
+                -- "technologies" not "technology". Only records the user may see count.
+                SELECT w.token
+                FROM unnest(@tokens) AS w(token)
+                WHERE (SELECT COUNT(*) FROM (
+                           SELECT 1
+                           FROM "SearchEntries" e
+                           WHERE e."SearchVectorEnglish" @@ plainto_tsquery('english', w.token)
+                             AND e."Generation" = (SELECT generation FROM state)
+                             AND e."IndexVersion" = (SELECT version FROM state)
+                             {authorization}
+                           LIMIT @recordsThatShowAWordIsRight) used) < @recordsThatShowAWordIsRight
+            ) q
             CROSS JOIN LATERAL (
                 SELECT v."Token" AS token,
                        COUNT(DISTINCT v."SearchEntryId")::int AS frequency,
@@ -202,6 +218,7 @@ public sealed partial class SearchCorrectionService : ISearchCorrectionService
         Add(command, "indexVersion", _options.ProjectionVersion);
         Add(command, "minIndexVersion", _options.MinimumServableProjectionVersion);
         Add(command, "tokens", tokens);
+        Add(command, "recordsThatShowAWordIsRight", RecordsThatShowAWordIsRight);
         Add(command, "minTokenLength", _options.CorrectionMinTokenLength);
         Add(command, "maxLengthDelta", _options.CorrectionMaxLengthDelta);
         Add(command, "candidateThreshold", _options.CorrectionCandidateTrigramThreshold);

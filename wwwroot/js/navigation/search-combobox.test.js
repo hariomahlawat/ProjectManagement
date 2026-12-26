@@ -167,6 +167,18 @@ test('shows an error row, not "no matches", when suggestions fail', async () => 
   }
 });
 
+test('says the sign-in has expired, and Enter still searches', async () => {
+  const { createSearchCombobox } = await loadModule();
+  const { window, document } = createDom();
+  const input = document.getElementById('q');
+  const answer = { ok: true, status: 200, redirected: true, url: 'https://prism.local/Identity/Account/Login?ReturnUrl=x', json: () => Promise.reject(new SyntaxError('<')) };
+  const { popup, listbox } = createSearchCombobox(input, { fetchImpl: () => Promise.resolve(answer), debounceMs: 0 });
+  await typeQuery(window, input, 'aura');
+
+  assert.match(popup.querySelector('.pm-search-popup__status').textContent, /sign-in has expired/i);
+  assert.equal(listbox.querySelectorAll('[role="option"]').length, 1, '"See all results" remains');
+});
+
 test('says when there are no quick matches', async () => {
   const { createSearchCombobox } = await loadModule();
   const { window, document } = createDom();

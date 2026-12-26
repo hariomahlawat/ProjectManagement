@@ -3,7 +3,8 @@ import {
   readRecentSearches,
   rememberSearch,
   resultsUrl,
-  sameOriginUrl
+  sameOriginUrl,
+  signedOut
 } from '../navigation/search-combobox.js';
 
 /**
@@ -377,6 +378,21 @@ function renderFacetError(container, retry) {
   container.replaceChildren(message);
 }
 
+function renderFacetSignIn(container) {
+  const message = document.createElement('div');
+  message.className = 'pm-gs-filter__error';
+  message.setAttribute('role', 'alert');
+  const text = document.createElement('span');
+  text.textContent = 'Your sign-in has expired.';
+  // This page again: PRISM asks for the sign-in first and then comes back to this search.
+  const link = document.createElement('a');
+  link.className = 'btn btn-sm btn-outline-secondary';
+  link.href = window.location.href;
+  link.textContent = 'Sign in';
+  message.append(text, link);
+  container.replaceChildren(message);
+}
+
 function initLazyFacets(details, onLoaded) {
   const dynamic = details.querySelector('[data-search-dynamic-facets]');
   if (!(dynamic instanceof HTMLElement)) return;
@@ -401,6 +417,10 @@ function initLazyFacets(details, onLoaded) {
         credentials: 'same-origin',
         signal
       });
+      if (signedOut(response)) {
+        if (!signal.aborted) renderFacetSignIn(dynamic);
+        return;
+      }
       if (!response.ok) throw new Error(`Search facets failed with HTTP ${response.status}.`);
       const payload = await response.json();
       if (!payload?.ok || !payload?.detailedLoaded) throw new Error('Search facets are unavailable.');

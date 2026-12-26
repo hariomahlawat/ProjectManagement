@@ -216,6 +216,9 @@ public sealed class SearchEngine : ISearchV2Engine
                 Add(command, "identifierDigits", terms.IdentifierDigits);
                 Add(command, "aliasPhrases", terms.AliasPhrases);
                 Add(command, "fuzzyTokens", terms.FuzzyTokens);
+                Add(command, "shortWordsTsQuery", SearchAliasQueryExpander.AllWordsTsQuery(
+                    normalized.Exact.Split(' ').Where(word => word.Length < MinimumNearMissCharacters).ToArray(),
+                    aliasRules));
                 Add(command, "fuzzyLead", terms.FuzzyLead);
                 Add(command, "fuzzyStrongThreshold", _options.FuzzyFallbackStrongCandidateThreshold);
                 Add(command, "canonicalEntityBoost", _options.CanonicalEntityBoost);
@@ -485,7 +488,8 @@ public sealed class SearchEngine : ISearchV2Engine
             SELECT {SuggestionColumns},
                    MIN(CASE
                        WHEN t."TermType" = 'Identifier' AND t."NormalizedTerm" = @exact THEN 0
-                       WHEN t."TermType" = 'Identifier' THEN 1
+                       -- "ar" is a word of its own: titles with it come before "ARPP 2026-27".
+                       WHEN t."TermType" = 'Identifier' THEN CASE WHEN @wordIsKnownTerm THEN 5 ELSE 1 END
                        WHEN t."NormalizedTerm" = @exact THEN 7
                        ELSE 8
                    END) AS p
@@ -541,13 +545,17 @@ public sealed class SearchEngine : ISearchV2Engine
                            WHEN EXISTS (
                                SELECT 1 FROM "SearchEntryTerms" t
                                WHERE t."SearchEntryId" = e."Id"
-                                 AND ((t."TermType" = 'Identifier' AND t."NormalizedTerm" LIKE @prefixLike)
+                                 AND ((t."TermType" = 'Identifier' AND t."NormalizedTerm" LIKE @prefixLike AND NOT @wordIsKnownTerm)
                                    OR (LENGTH(@identifierKey) >= 3 AND t."TermType" = 'IdentifierKey' AND t."NormalizedTerm" LIKE @identifierKeyPrefixLike))
                            ) THEN 1
                            WHEN e."NormalizedTitle" = @exact THEN 2
                            WHEN @exactTokenTsQuery <> '' AND to_tsvector('simple', e."Title") @@ to_tsquery('simple', @exactTokenTsQuery) THEN 3
                            WHEN e."NormalizedTitle" LIKE @prefixLike THEN 4
                            WHEN @prefixTsQuery <> '' AND to_tsvector('simple', e."Title") @@ to_tsquery('simple', @prefixTsQuery) THEN 5
+                           WHEN @wordIsKnownTerm AND EXISTS (
+                               SELECT 1 FROM "SearchEntryTerms" t
+                               WHERE t."SearchEntryId" = e."Id" AND t."TermType" = 'Identifier' AND t."NormalizedTerm" LIKE @prefixLike
+                           ) THEN 5
                            WHEN @aliasTsQuery <> '' AND to_tsvector('simple', e."Title") @@ to_tsquery('simple', @aliasTsQuery) THEN 6
                            WHEN EXISTS (
                                SELECT 1 FROM "SearchEntryTerms" t
@@ -599,6 +607,7 @@ public sealed class SearchEngine : ISearchV2Engine
         // Kept at or above pg_trgm's default 0.3 so the GIN-backed % operator needs no SET LOCAL.
         Add(command, "aliasTsQuery", otherForms.AliasTsQuery);
         Add(command, "otherMeaningTsQuery", otherForms.OtherMeaningTsQuery);
+        Add(command, "wordIsKnownTerm", otherForms.IsKnownTerm);
         Add(command, "suggestionFuzzyThreshold", Math.Max(_options.FuzzyThreshold, 0.42));
         Add(command, "branchLimit", SuggestionCandidatesPerBranch);
         Add(command, "take", take);
@@ -1090,6 +1099,11 @@ public sealed class SearchEngine : ISearchV2Engine
               AND (SELECT value FROM strong_candidate_count) < @fuzzyStrongThreshold
               AND {scopeWhere}
               AND (e."NormalizedTitle" % @exact OR @exact <% e."NormalizedTitle")
+              -- Words too short to compare must be in the record as they are, in either form:
+              -- "Zen Technologies" listed every "Transfer of Technology" record.
+              AND (numnode(to_tsquery('english', @shortWordsTsQuery)) = 0
+                   OR e."SearchVectorSimple" @@ to_tsquery('simple', @shortWordsTsQuery)
+                   OR e."SearchVectorEnglish" @@ to_tsquery('english', @shortWordsTsQuery))
         ), fuzzy_matches AS (
             -- Every query token must have a close word somewhere in the record. Word
             -- similarity, unlike similarity(), does not decay with the record's length.
@@ -1106,6 +1120,9 @@ public sealed class SearchEngine : ISearchV2Engine
               AND NOT EXISTS (
                   SELECT 1 FROM unnest(@fuzzyTokens) AS q(token)
                   WHERE NOT (q.token <% e."FuzzyText"))
+              AND (numnode(to_tsquery('english', @shortWordsTsQuery)) = 0
+                   OR e."SearchVectorSimple" @@ to_tsquery('simple', @shortWordsTsQuery)
+                   OR e."SearchVectorEnglish" @@ to_tsquery('english', @shortWordsTsQuery))
         ), channels AS (
             SELECT * FROM exact_identifier
             UNION ALL SELECT * FROM exact_title

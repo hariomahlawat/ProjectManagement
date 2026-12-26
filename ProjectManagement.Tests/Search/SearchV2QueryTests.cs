@@ -168,6 +168,17 @@ public sealed class SearchV2QueryTests
         Assert.Empty(SearchAliasQueryExpander.Suggest(typed, SearchShortForms.Rules).AliasTsQuery);
     }
 
+    // "of" marked "office" and "on" marked "online". Kept when nothing else was typed.
+    [Theory]
+    [InlineData("transfer of technology", new[] { "technology", "transfer" })]
+    [InlineData("of the", new[] { "the", "of" })]
+    [InlineData("IT equipment", new[] { "equipment", "IT" })]
+    [InlineData("it equipment", new[] { "equipment" })]
+    public void SmallWordsAreNotMarked(string typed, string[] marked)
+    {
+        Assert.Equal(marked, new SearchQueryNormalizer().Normalize(typed).HighlightTerms);
+    }
+
     // The approved list in one place: a form listed twice would silently mix two meanings.
     [Fact]
     public void ShortForms_AreLowerCaseAndListedOnce()

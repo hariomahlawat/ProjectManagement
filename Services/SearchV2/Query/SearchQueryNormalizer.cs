@@ -38,6 +38,16 @@ public sealed partial class SearchQueryNormalizer : ISearchQueryNormalizer
     /// </summary>
     public const int MaxQueryLength = 256;
 
+    /// <summary>The words PostgreSQL's English search ignores that people type in a search.</summary>
+    private static readonly HashSet<string> SmallWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "a", "about", "after", "all", "an", "and", "any", "are", "as", "at", "be", "been", "before", "between", "both",
+        "but", "by", "did", "do", "does", "during", "for", "from", "had", "has", "have", "how", "if", "in", "into", "is",
+        "it", "its", "my", "no", "nor", "not", "of", "on", "or", "our", "own", "so", "such", "than", "that", "the",
+        "their", "them", "then", "there", "these", "they", "this", "those", "through", "to", "under", "until", "was",
+        "we", "were", "what", "when", "where", "which", "while", "who", "why", "will", "with", "you", "your"
+    };
+
     public NormalizedSearchQuery Normalize(string query)
     {
         var original = string.Join(' ', ClampLength(query)
@@ -69,6 +79,14 @@ public sealed partial class SearchQueryNormalizer : ISearchQueryNormalizer
             .Select(match => match.Value.Trim('"', '\'', '(', ')'))
             .Concat(exact.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             .Where(value => value.Length >= 2)
+            .ToArray();
+        // "of" and "on" say nothing about why a record matched, and as word starts they marked
+        // "office" and "online". "IT" typed in capitals is a name, not the small word.
+        var hasLowerCase = searched.Any(char.IsLower);
+        var telling = highlights
+            .Where(value => !SmallWords.Contains(value) || (hasLowerCase && value.All(char.IsUpper)))
+            .ToArray();
+        highlights = (telling.Length > 0 ? telling : highlights)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(value => value.Length)
             .ToArray();

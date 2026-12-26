@@ -59,7 +59,7 @@ indexes.
 | 4 | title word prefix, title prefix, alias prefix, English-stemmed title match, all title words in either form |
 | 5 | any-field simple full-text |
 | 6 | English body full-text, alias full-text |
-| 7 | near-miss (trigram) fallback: only when there are fewer than `FuzzyFallbackStrongCandidateThreshold` lexical candidates inside the active filters, and only for words of four letters or more |
+| 7 | near-miss (trigram) fallback: only when there are fewer than `FuzzyFallbackStrongCandidateThreshold` lexical candidates inside the active filters, and only for words of four letters or more; shorter words must be in the record, in either form |
 
 Within a channel, term matches are aggregated per entry before ranking. Channel ranks
 are fused with reciprocal-rank fusion (`SUM(weight / (k + rank))`).
@@ -106,6 +106,9 @@ order (projects, closeness, most recently updated), so a common prefix no longer
 thousands of rows per keystroke and the six suggestions shown are the same. It never calls
 spelling correction, and repeated identical titles are shown once.
 
+A known term typed whole ("ar") ranks titles with that word before identifiers that only
+begin with it ("ARPP 2026-27").
+
 Suggestions know the short forms too (`SearchAliasQueryExpander.Suggest`):
 "artillery" also suggests "Fd Arty …", after the titles that hold the typed word. The last word
 may be unfinished, so from four letters it also stands for the terms it begins ("artil").
@@ -114,6 +117,9 @@ Did-you-mean runs only for committed searches whose first page has no lexical ma
 It makes one batched query against `"SearchVocabularyTerms"`. That table is kept up to
 date by triggers from entry titles and Name, Location and Organisation terms; Person
 terms and body text are not included. Only entries the user may search contribute.
+
+A word that at least three records the user may see already use is taken as spelled right
+(`RecordsThatShowAWordIsRight`), so "Holographic Sand Model" no longer offers "Hand Mode".
 
 Each normalised token is checked against its own typed spelling, found inside the word it
 came from: in "anti-tank ATGM" the acronym "ATGM" is protected and "anti" and "tank" are
