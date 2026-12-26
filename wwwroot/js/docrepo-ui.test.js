@@ -35,16 +35,19 @@ async function open(t, { width = 1920, url = 'https://prism.test/lib', preview =
   { url, runScripts: 'outside-only' });
   t.after(() => dom.window.close());
   const { window } = dom;
+  const listeners = [];
+  let previewHeld = null;
   window.matchMedia = query => {
     const min = /min-width: ([\d.]+)px/.exec(query);
     const max = /max-width: ([\d.]+)px/.exec(query);
-    return { matches: (!min || width >= Number(min[1])) && (!max || width <= Number(max[1])), addEventListener() {} };
+    return { matches: (!min || width >= Number(min[1])) && (!max || width <= Number(max[1])), addEventListener(type, listener) { if (min?.[1] === '1600') listeners.push(listener); } };
   };
   window.CSS = { escape: String };
   window.scrollBy = () => {};
   window.Element.prototype.scrollIntoView = () => {};
   window.fetch = async target => {
     const isPreview = String(target).includes('/preview');
+    if (isPreview) await previewHeld;
     return {
       ok: isPreview ? preview : true,
       status: 200,
@@ -61,6 +64,8 @@ async function open(t, { width = 1920, url = 'https://prism.test/lib', preview =
     window, $,
     body: $('.library-body'),
     pane: $('#libraryPane'),
+    holdPreview: () => { let release; previewHeld = new Promise(resolve => { release = resolve; }); return release; },
+    narrow: () => { width = 1366; listeners.forEach(listener => listener({ matches: false })); },
     click: async selector => { $(selector).click(); await settle(); },
     escape: async () => {
       (window.document.activeElement || window.document.body).dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -138,4 +143,17 @@ test('a document that is on a shelf and in the list returns to the copy that was
   await page.click('.library-main [data-doc-id="a"] [data-library-open]');
   await page.click('[data-library-pane-close]');
   assert.equal(page.window.document.activeElement, page.$('.library-main [data-doc-id="a"] [data-library-open]'));
+});
+
+test('narrowing the window while a document is loading cancels it', async t => {
+  const page = await open(t);
+  const release = page.holdPreview();
+  await page.click('[data-doc-id="a"] [data-library-open]');
+  assert.equal(page.pane.hidden, true);
+  page.narrow();
+  release();
+  await settle();
+  assert.equal(page.pane.hidden, true);
+  assert.equal(page.body.classList.contains('has-pane'), false);
+  assert.equal(page.window.location.search, '');
 });

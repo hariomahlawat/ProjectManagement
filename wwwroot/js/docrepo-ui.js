@@ -423,14 +423,16 @@
     }
 
     function closePane() {
-        if (!pane || pane.hidden) return;
+        // A document still being fetched has no pane yet; it is cancelled all the same.
+        if (!pane || (pane.hidden && !selectedId)) return;
         const id = selectedId;
+        const wasShown = !pane.hidden;
         previewRequest?.abort();
         hidePane(id);
         selectedId = null;
         markSelected();
         rememberSelection(null);
-        itemFor(id)?.querySelector("[data-library-open]")?.focus({ preventScroll: true });
+        if (wasShown) itemFor(id)?.querySelector("[data-library-open]")?.focus({ preventScroll: true });
     }
 
     function markSelected() {
