@@ -34,14 +34,14 @@ const markup = `
   <footer id="siteFooter">Footer</footer>`;
 
 let loaded = 0;
-async function loadPage({ narrow = false, wide = false, inside = '', facetsToLoad = false, column = null, state = null } = {}) {
+async function loadPage({ narrow = false, wide = false, inside = '', facetsToLoad = false, column = null, state = null, url = 'https://prism.local/Common/Search?q=x', combobox = null } = {}) {
   let page = markup.replace('<div data-search-page>', `<div data-search-page>${inside}`);
   if (facetsToLoad) {
     page = page.replace('data-facets-loaded="true"', wide ? '' : 'open')
       .replace('<p data-filter-pending>', '<div data-search-dynamic-facets></div><p data-filter-pending>');
   }
   const dom = new JSDOM(`<!doctype html><html><body>${page}</body></html>`, {
-    url: 'https://prism.local/Common/Search?q=x',
+    url,
     pretendToBeVisual: true,
   });
   const { window } = dom;
@@ -66,7 +66,9 @@ async function loadPage({ narrow = false, wide = false, inside = '', facetsToLoa
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `prism-search-page-${process.pid}-${loaded++}-`));
   fs.mkdirSync(path.join(root, 'pages'));
   fs.mkdirSync(path.join(root, 'navigation'));
-  fs.copyFileSync(path.join(__dirname, '..', 'navigation', 'search-combobox.js'), path.join(root, 'navigation', 'search-combobox.mjs'));
+  const comboboxFile = path.join(root, 'navigation', 'search-combobox.mjs');
+  if (combobox) fs.writeFileSync(comboboxFile, combobox);
+  else fs.copyFileSync(path.join(__dirname, '..', 'navigation', 'search-combobox.js'), comboboxFile);
   const source = fs.readFileSync(path.join(__dirname, 'search.js'), 'utf8')
     .replace("'../navigation/search-combobox.js'", "'../navigation/search-combobox.mjs'");
   fs.writeFileSync(path.join(root, 'pages', 'search.mjs'), source);
@@ -221,6 +223,38 @@ test('a photo that fails to load keeps its name and says the picture is not avai
   assert.ok(document.querySelector('.pm-gs-photo__open').classList.contains('is-missing'));
   assert.equal(document.querySelector('.pm-gs-photo img'), null);
   assert.equal(document.querySelector('.pm-gs-photo__name').textContent, 'Kestrel');
+});
+
+// What search-combobox.js exported in v1.0.0. Its address carries no version, so after an update a
+// browser may still use that file with the new search.js. Add a name only once it has been in a
+// release that production has run for some weeks.
+const RELEASED_COMBOBOX_EXPORTS = ['SUGGESTION_ENDPOINT', 'RESULTS_PAGE', 'RECENT_KEY', 'RECENT_LIMIT', 'readRecentSearches',
+  'rememberSearch', 'clearRecentSearches', 'sameOriginUrl', 'resultsUrl', 'iconFor', 'isApplePlatform', 'shortcutLabel',
+  'appendHighlighted', 'createSearchCombobox', 'initSearchShortcuts'];
+
+test('the page works with the search box script of the previous release still in the browser cache', async () => {
+  const combobox = RELEASED_COMBOBOX_EXPORTS.map((name) => `export function ${name}() { return []; }`).join('\n');
+  const { window, document } = await loadPage({ narrow: true, combobox });
+  const details = document.querySelector('[data-search-filter]');
+  details.open = true;
+  details.dispatchEvent(new window.Event('toggle'));
+  details.querySelector('button[data-filter-dismiss]').click();
+  assert.equal(details.open, false);
+});
+
+test('dates typed the wrong way round are not a change that waits to be applied', async () => {
+  const dates = '<input type="date" name="DateFrom" value="2026-01-01"><input type="date" name="DateTo" value="2026-12-31">';
+  const url = 'https://prism.local/Common/Search?q=x&DateFrom=2026-12-31&DateTo=2026-01-01';
+  const { window, document } = await loadPage({ url });
+  const form = document.querySelector('[data-search-filter-form]');
+  form.insertAdjacentHTML('afterbegin', dates);
+  const details = document.querySelector('[data-search-filter]');
+  const from = form.querySelector('[name="DateFrom"]');
+  from.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(details.classList.contains('has-pending'), false);
+  from.value = '2026-02-01';
+  from.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(details.classList.contains('has-pending'), true);
 });
 
 test('the filters offer to sign in after the sign-in expired', async () => {

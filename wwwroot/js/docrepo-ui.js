@@ -351,6 +351,12 @@
 
     root.addEventListener("click", event => {
         if (!results) return;
+        if (event.target.closest("[data-library-skip-filters]")) {
+            // Following the link would change the address, which loads the results again.
+            event.preventDefault();
+            results.querySelector(".library-side__body :is(a[href], button, input, select)")?.focus();
+            return;
+        }
         const toggle = event.target.closest("[data-library-filters-toggle]");
         if (toggle) {
             filtersOpener = toggle;

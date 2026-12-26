@@ -3,9 +3,10 @@ import {
   readRecentSearches,
   rememberSearch,
   resultsUrl,
-  sameOriginUrl,
-  signedOut
+  sameOriginUrl
 } from '../navigation/search-combobox.js';
+// Import only names the previous release already exported: this address carries no version, so
+// after an update a browser may still hold the old file, and a missing name stops this script.
 
 /**
  * PRISM Search page: search boxes, recent searches, result click telemetry, "Show more
@@ -559,8 +560,23 @@ function initLazyFacets(details, onLoaded) {
 // Filters: panel behaviour, counts, pending changes and date presets
 // -----------------------------------------------------------------------------
 
+// The sign-in expired: PRISM answers with the sign-in page instead of what was asked for.
+function signedOut(response) {
+  return response.status === 401
+    || Boolean(response.redirected && /\/Identity\/Account\/Login$/i.test(new URL(response.url).pathname));
+}
+
+/** The server swaps dates typed the wrong way round, so compare and restore them in order too. */
+function inDateOrder(entries) {
+  const values = new Map(entries);
+  const from = values.get('DateFrom');
+  const to = values.get('DateTo');
+  if (!from || !to || from <= to) return entries;
+  return entries.map(([name, value]) => [name, name === 'DateFrom' ? to : name === 'DateTo' ? from : value]);
+}
+
 function selectionKey(entries) {
-  return entries
+  return inDateOrder(entries)
     .filter(([name, value]) => FILTER_NAMES.includes(name) && String(value).trim())
     .map(([name, value]) => `${name}=${String(value).trim().toLocaleLowerCase()}`)
     .sort()
@@ -647,7 +663,7 @@ function initFilterPanel(details) {
 
   // Put every control back to the filters the results were built with.
   const revert = () => {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(inDateOrder(Array.from(new URLSearchParams(window.location.search).entries())));
     form.querySelectorAll('input[type="checkbox"]').forEach((input) => {
       const values = params.getAll(input.name).map((value) => value.toLocaleLowerCase());
       input.checked = values.includes(input.value.toLocaleLowerCase());

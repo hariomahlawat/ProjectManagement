@@ -222,7 +222,9 @@
             ? $"“{Model.Q}” – Search unavailable – Search"
             : search.IsTooShort
                 ? $"“{Model.Q}” – too short – Search"
-                : $"“{Model.Q}” – {Count(search.FilteredHits)} {(isPhotosTab ? "photo" : "result")}{(search.FilteredHits == 1 ? "" : "s")} – Search";
+                : Model.OnlyPhotosMatch
+                    ? $"“{Model.Q}” – {Count(Model.PhotoTotal ?? 0)} photo{(Model.PhotoTotal == 1 ? "" : "s")} – Search"
+                    : $"“{Model.Q}” – {Count(search.FilteredHits)} {(isPhotosTab ? "photo" : "result")}{(search.FilteredHits == 1 ? "" : "s")} – Search";
 }
 
 <div class="pm-gs-page" data-search-page>
@@ -288,7 +290,12 @@ else
                     <a class="pm-gs-tab @(selectedCategory is null ? "is-active" : string.Empty)"
                        href="@BuildUrl(Model.Q!, null)"
                        aria-current="@(selectedCategory is null ? "page" : null)"
-                       title="Each project counts once here, with its ToT, IPR and other linked records">All <span class="pm-gs-tab__count">@Model.Search.TotalHits.ToString("N0", CultureInfo.InvariantCulture)</span></a>
+                       title="Each project counts once here, with its ToT, IPR and other linked records">All
+                        @if (!Model.OnlyPhotosMatch)
+                        {
+                            <span class="pm-gs-tab__count">@Model.Search.TotalHits.ToString("N0", CultureInfo.InvariantCulture)</span>
+                        }
+                    </a>
                     @foreach (var facet in orderedCategoryFacets)
                     {
                         var isActive = string.Equals(selectedCategory, facet.Value, StringComparison.OrdinalIgnoreCase);
@@ -536,6 +543,10 @@ else
                                 {
                                     <text><strong>@Count(search.FilteredHits)</strong> photo@(search.FilteredHits == 1 ? "" : "s")</text>
                                 }
+                            }
+                            else if (Model.OnlyPhotosMatch)
+                            {
+                                <text><strong>@Count(Model.PhotoTotal ?? 0)</strong> photo@(Model.PhotoTotal == 1 ? "" : "s")</text>
                             }
                             else if (showRange)
                             {

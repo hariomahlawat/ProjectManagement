@@ -26,6 +26,9 @@
 <div class="library-browsing @(activeFilters > 0 ? "has-filters" : null)" id="libraryBrowse">
 @if (Model.IsHome)
 {
+    @* On wide screens the filters stand first on the screen but come after the shelves here. *@
+    <a class="library-skipfilters" href="#libraryFilters" data-library-skip-filters>Go to filters</a>
+
     @* Shown with a document open on wide screens, where it takes the place of the filters. *@
     <div class="library-filterbar">
         <button class="library-toolbtn library-filterbtn" type="button" data-library-filters-toggle aria-expanded="false" aria-controls="libraryFilters">

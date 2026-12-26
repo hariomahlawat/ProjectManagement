@@ -107,6 +107,9 @@ public sealed class IndexModel : PageModel
     /// <summary>Matching photos, or null when photos were not or could not be searched.</summary>
     public int? PhotoTotal { get; private set; }
 
+    /// <summary>All matched photos and no records, so the page counts the photos, not "0 results".</summary>
+    public bool OnlyPhotosMatch => !IsPhotosTab && Photos.Count > 0 && Search.FilteredHits == 0 && Search.Results.Count == 0;
+
     public bool HasMorePhotos { get; private set; }
 
     /// <summary>People with the searched-for name who are tagged in the photos; each has a link to all of theirs.</summary>

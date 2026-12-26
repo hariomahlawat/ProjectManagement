@@ -365,6 +365,15 @@ public sealed class SearchV2SourceContractTests
         Assert.DoesNotContain("ALTER TABLE", migration, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void SearchPage_DoesNotPrintCodeAsText()
+    {
+        // Straight after a word of plain text Razor reads "@if (" as text, like the @ of an e-mail address.
+        var view = ReadRepoFile("Areas", "Common", "Pages", "Search", "Index.cshtml");
+
+        Assert.DoesNotMatch(@"(?<![@.\w])\w+@(if|foreach|for|switch|while)\s*\(", view);
+    }
+
     private static string ReadRepoFile(params string[] parts)
     {
         var path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", Path.Combine(parts)));
