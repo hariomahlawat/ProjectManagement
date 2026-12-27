@@ -411,7 +411,8 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   The page keeps them current from pushed messages and edits (`noteLast`), asks the list again
   when the latest message is unsent, and keeps a pushed message that is newer than a list
   answer on its way (`keepLiveLast`), unless that message is known to be unsent (also when
-  the unsend was learnt by catching up after a dropped connection). The time shown and the
+  the unsend was learnt by catching up after a dropped connection). An edit of the latest
+  message that arrives after a list was asked for is kept the same way (`lastSeq`). The time shown and the
   order of Recent use `lastMessageSentUtc`: `lastMessageUtc` is the conversation's latest
   activity, which a group notice (a rename, someone added) or an unsend leaves later than the
   message shown.

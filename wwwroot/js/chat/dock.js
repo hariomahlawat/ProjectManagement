@@ -414,9 +414,10 @@
     if (this.stopped) return;
     try {
       const since = this.unreadSeq;
+      const lastSince = this.lastSeq;
       const contacts = await this.request('GET', '/contacts');
       const previous = this.contacts;
-      const fresh = new Map(contacts.map((c) => [c.userId, this.keepLiveLast(this.keepLiveUnread(c, c.userId, previous.get(c.userId), since), previous.get(c.userId))]));
+      const fresh = new Map(contacts.map((c) => [c.userId, this.keepLiveLast(this.keepLiveUnread(c, c.userId, previous.get(c.userId), since), previous.get(c.userId), lastSince)]));
       this.contacts = fresh;
       this.contactsLoaded = true;
       this.renderContacts();

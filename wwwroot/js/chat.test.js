@@ -5059,6 +5059,45 @@ test('a latest message unsent while the connection was down gives way to the lis
   }
 });
 
+test('an edit that arrives while the list is on its way is not undone by that older answer', async () => {
+  const before = { lastMessageUtc: '2026-12-27T05:00:00Z', lastMessageSentUtc: '2026-12-27T05:00:00Z', lastMessageId: 5, lastMessageSenderUserId: 'b', lastMessagePreview: 'Meeting at 1400 h' };
+  const after = { ...before, lastMessagePreview: 'Meeting at 1500 h' };
+  let answer = [person('b', 'Bharat Singh', before)];
+  let hold = null;
+  const window = bootApp(async (url) => {
+    if (url.endsWith('/contacts')) {
+      const now = answer; // read before any wait, as the server reads before it answers
+      if (hold) await hold;
+      return now;
+    }
+    return recentHandler([], [])(url);
+  }, '', '', (w) => w.localStorage.setItem('prism.chat.tips.me', 'done'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const line = () => (app.recentList.querySelector('[data-focus-key="contact:b"] .pm-chat__contact-last') || {}).textContent;
+    assert.equal(line(), 'Meeting at 1400 h');
+
+    let release;
+    hold = new Promise((resolve) => { release = resolve; });
+    const slow = app.refreshContacts(); // reads the message as it was
+    await tick();
+    app.onEdited({ id: 5, senderUserId: 'b', recipientUserId: 'me', body: 'Meeting at 1500 h', editedUtc: '2026-12-27T05:02:00Z' });
+    assert.equal(line(), 'Meeting at 1500 h');
+    release();
+    await slow; await tick();
+    assert.equal(line(), 'Meeting at 1500 h', 'the older answer does not bring the old words back');
+
+    // A list asked for after the edit is the truth again (here: edited once more elsewhere).
+    hold = null;
+    answer = [person('b', 'Bharat Singh', { ...after, lastMessagePreview: 'Meeting at 1600 h' })];
+    await app.refreshContacts();
+    assert.equal(line(), 'Meeting at 1600 h');
+  } finally {
+    window.close();
+  }
+});
+
 test('tips are for people who have not chatted yet: with a conversation they go, in any browser', async () => {
   const fresh = (w) => w.localStorage.removeItem('prism.chat.tips.me');
   const none = bootApp(recentHandler([person('a', 'Asha Rao')]), '', '', fresh);

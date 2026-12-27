@@ -71,6 +71,7 @@
     // A contacts or groups list requested before such a change answers with an older count, so
     // the refresh keeps this tab's count for that conversation instead (touchUnread).
     this.unreadSeq = 0;
+    this.lastSeq = 0; // counts live changes to a conversation's latest message (noteLast)
     this.unsending = new Set(); // message ids with an unsend request in flight
     this.unreadTouched = new Map();
     this.windows = new Map(); // conversation key -> window state (docked, or embedded in the Messages page)
