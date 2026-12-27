@@ -67,6 +67,7 @@
     this.dndKey = `prism.chat.dnd.${this.me}`;
     this.settingsSyncedKey = `prism.chat.settings.synced.${this.me}`;
     this.settingsOnServer = false; // until GET /settings has answered (an older server has none)
+    this.settingsWaiting = []; // choices made before that answer (saveSetting)
     this.contacts = new Map();
     this.groups = new Map(); // groupId -> { id, title, managerUserId, memberCount, unreadCount, lastMessageUtc }
     // Live unread changes (a message pushed, a conversation read) by conversation key, numbered.
@@ -349,10 +350,7 @@
     this.applyMutedChange(next);
     // Kept with the person's account, so their other computers follow. Should this fail, the
     // choice still holds in this browser.
-    this.settingsSeq = (this.settingsSeq || 0) + 1;
-    if (this.settingsOnServer) {
-      this.request('POST', `/groups/${groupId}/mute`, { muted: !!muted }).catch(() => {});
-    }
+    this.saveSetting(() => this.request('POST', `/groups/${groupId}/mute`, { muted: !!muted }));
   };
 
   ChatApp.prototype.storeMuted = function (muted) {
@@ -376,6 +374,20 @@
     return this.settingsLoading;
   };
 
+  /**
+   * Sends a mute or do-not-disturb choice to the account. Until the first answer says whether
+   * this server keeps settings at all, the choice waits (it already holds in this browser) and
+   * goes up before that answer is applied, so the answer cannot undo it.
+   */
+  ChatApp.prototype.saveSetting = function (send) {
+    this.settingsSeq = (this.settingsSeq || 0) + 1;
+    if (this.settingsOnServer) {
+      send().catch(() => {});
+    } else if (this.settingsWaiting) {
+      this.settingsWaiting.push(send);
+    }
+  };
+
   ChatApp.prototype.fetchSettings = async function () {
     // An answer is only as new as its request. If mute or do not disturb changed while it was on
     // its way (here, or pushed from another computer), it is asked for again, not applied.
@@ -384,11 +396,22 @@
       let settings = null;
       try {
         settings = await this.request('GET', '/settings');
-      } catch (_) {
-        return; // an older server, or no connection: this browser's own copy stands
+      } catch (error) {
+        // An older server keeps no settings: nothing waits for it. No connection: this browser's
+        // own copy stands, and what was chosen meanwhile still goes up when the answer comes.
+        if (!mayPassLater(error)) this.settingsWaiting = null;
+        return;
       }
       if (!settings || !Array.isArray(settings.mutedGroupIds)) return;
       this.settingsOnServer = true;
+      // Choices made while this was on its way go up now; the answer is then asked for again.
+      const waiting = this.settingsWaiting || [];
+      this.settingsWaiting = null;
+      for (const send of waiting) {
+        try {
+          await send();
+        } catch (_) { /* holds in this browser */ }
+      }
       await this.offerLocalSettings(settings);
       if ((this.settingsSeq || 0) !== asked && attempt < 2) continue;
       this.applySettings(settings, true);
@@ -447,7 +470,10 @@
         settings.mutedGroupIds.push(groupId);
       }
     }
-    if (local && !settings.doNotDisturbUntilUtc) {
+    // The account's own do not disturb wins only while it is still running: one that has run
+    // out is left there until a page tidies it, and must not push aside a running one from here.
+    const serverUntil = Date.parse(settings.doNotDisturbUntilUtc || '') || 0;
+    if (local && serverUntil <= Date.now()) {
       try {
         const kept = await this.request('POST', '/settings/do-not-disturb', { untilUtc: new Date(local.until).toISOString(), status: local.status });
         settings.doNotDisturbUntilUtc = kept.doNotDisturbUntilUtc;
@@ -571,14 +597,11 @@
       else global.localStorage.removeItem(this.dndKey);
     } catch (_) { /* this page only */ }
     this.applyDnd(next);
-    this.settingsSeq = (this.settingsSeq || 0) + 1;
-    if (this.settingsOnServer) {
-      // With the account, so the person's other computers go quiet (or loud again) too.
-      this.request('POST', '/settings/do-not-disturb', {
-        untilUtc: next ? new Date(next.until).toISOString() : null,
-        status: next ? next.status : null,
-      }).catch(() => {});
-    }
+    // With the account, so the person's other computers go quiet (or loud again) too.
+    this.saveSetting(() => this.request('POST', '/settings/do-not-disturb', {
+      untilUtc: next ? new Date(next.until).toISOString() : null,
+      status: next ? next.status : null,
+    }));
     if (next && next.status) {
       await this.setStatusText(next.status);
     } else if (previous && previous.status && this.myStatus === previous.status) {

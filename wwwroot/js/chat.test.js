@@ -5533,6 +5533,40 @@ test('an upload that fails for now is kept here and offered again; a stale answe
   }
 });
 
+test('a choice made before the first settings answer goes up; a run-out account record does not beat a running one here', async () => {
+  // The account still holds a do not disturb that ran out; this browser has one running.
+  const state = { muted: [], until: new Date(Date.now() - 3600000).toISOString(), status: null };
+  const { handler, posts } = settingsServer(state, teamGroups);
+  let release;
+  let hold = true;
+  const slow = async (url, init = {}) => {
+    const answer = await handler(url, init);
+    if (hold && url.endsWith('/settings') && (init.method || 'GET') === 'GET') {
+      hold = false;
+      await new Promise((resolve) => { release = resolve; });
+    }
+    return answer;
+  };
+  const window = bootApp(slow, '', '', (w) => {
+    w.localStorage.setItem('prism.chat.dnd.me', JSON.stringify({ until: Date.now() + 3600000, status: null }));
+  });
+  try {
+    await settle();
+    const app = window.PMChat;
+    // The first answer is still on its way; the person mutes a group.
+    app.setMuted(8, true);
+    assert.deepEqual(posts, [], 'nothing sent before the server is known to keep settings');
+    release();
+    await settle(); await settle();
+    assert.deepEqual(state.muted, [8], 'the choice went up');
+    assert.equal(app.isMuted(8), true, 'and was not undone by the answer');
+    assert.ok(Date.parse(state.until) > Date.now(), 'the running do not disturb replaced the run-out record');
+    assert.equal(app.isQuiet(), true);
+  } finally {
+    window.close();
+  }
+});
+
 test('with a server from before account settings, mute and do not disturb stay in this browser', async () => {
   const state = { missing: true, muted: [], until: null, status: null };
   const { handler, posts } = settingsServer(state, teamGroups);
