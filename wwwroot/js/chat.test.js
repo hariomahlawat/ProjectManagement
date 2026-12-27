@@ -5362,9 +5362,12 @@ test('muted groups and do not disturb come from the account, whatever this brows
     app.setMuted(7, true);
     await app.setDnd(null);
     await settle();
-    assert.deepEqual(posts.map((p) => p[0]), ['/groups/7/mute', '/settings/do-not-disturb', '/status']);
-    assert.deepEqual(posts[0][1], { muted: true });
-    assert.deepEqual(posts[1][1], { untilUtc: null, status: null });
+    // The two settings go up one after the other, in the order chosen (the status is its own request).
+    const settingsPosts = posts.filter((p) => p[0] !== '/status');
+    assert.deepEqual(settingsPosts.map((p) => p[0]), ['/groups/7/mute', '/settings/do-not-disturb']);
+    assert.deepEqual(settingsPosts[0][1], { muted: true });
+    assert.deepEqual(settingsPosts[1][1], { untilUtc: null, status: null });
+    assert.equal(posts.length, 3);
     assert.equal(state.myStatus, null, 'the status message do not disturb had set is gone');
 
     // And a change made on another computer arrives as a push.
@@ -5542,6 +5545,51 @@ test('a choice made before the first settings answer goes up; a run-out account 
     assert.equal(app.isMuted(8), true, 'and was not undone by the answer');
     assert.ok(Date.parse(state.until) > Date.now(), 'the running do not disturb replaced the run-out record');
     assert.equal(app.isQuiet(), true);
+  } finally {
+    window.close();
+  }
+});
+
+test('settings changes reach the server in the order chosen; a run-out record waits for the status', async () => {
+  const past = new Date(Date.now() - 60000).toISOString();
+  const state = { muted: [], until: past, status: 'Do not disturb until 10:00', myStatus: 'Do not disturb until 10:00' };
+  const { handler, posts } = settingsServer(state, teamGroups);
+  let releaseStatus;
+  let releaseMute;
+  const sent = [];
+  const slow = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    if (url.endsWith('/status') && method === 'GET') await new Promise((resolve) => { releaseStatus = resolve; });
+    if (/mute$/.test(url)) sent.push(JSON.parse(init.body).muted);
+    if (/groups\/8\/mute$/.test(url) && JSON.parse(init.body).muted) await new Promise((resolve) => { releaseMute = resolve; });
+    return handler(url, init);
+  };
+  const window = bootApp(slow);
+  try {
+    await settle();
+    const app = window.PMChat;
+    // The connection is up before the status has loaded: the settings are read, but the record
+    // of the run-out do not disturb is left until its status message can be checked.
+    app.resync();
+    await settle();
+    assert.deepEqual(posts, []);
+    assert.equal(state.until, past);
+    releaseStatus();
+    await settle(); await settle();
+    assert.equal(state.myStatus, null, 'its status message is removed');
+    assert.equal(state.until, null, 'and then the record');
+
+    // Mute, then unmute at once, while the first is still on its way.
+    posts.length = 0;
+    app.setMuted(8, true);
+    app.setMuted(8, false);
+    await settle();
+    assert.deepEqual(sent, [true], 'the second waits for the first');
+    releaseMute();
+    await settle();
+    assert.deepEqual(posts.map((p) => p[1].muted), [true, false]);
+    assert.deepEqual(state.muted, []);
+    assert.equal(app.isMuted(8), false);
   } finally {
     window.close();
   }
