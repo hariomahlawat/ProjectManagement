@@ -251,15 +251,21 @@
     const rows = this.unreadConversations().filter((r) => r.entry.lastMessageId);
     const results = await Promise.all(rows.map((r) => {
       const path = r.group ? `/groups/${r.group.id}/read` : `/with/${encodeURIComponent(r.contact.userId)}/read`;
-      return this.request('POST', path, { upToMessageId: r.entry.lastMessageId }).then(() => {
-        r.entry.unreadCount = 0;
+      // What is asked for now: a message arriving while this is on its way is not covered by
+      // it and stays unread.
+      const upTo = r.entry.lastMessageId;
+      return this.request('POST', path, { upToMessageId: upTo }).then(() => {
         const win = this.windows.get(r.key);
-        if (win) {
-          win.lastReadId = Math.max(win.lastReadId || 0, r.entry.lastMessageId);
-          win.unreadFromId = 0;
-          win.attention = false;
-          this.renderWindowState(win);
+        if (win) win.lastReadId = Math.max(win.lastReadId || 0, upTo);
+        if (r.entry.lastMessageId === upTo) {
+          r.entry.unreadCount = 0;
+          if (win) {
+            win.unreadFromId = 0;
+            win.attention = false;
+            this.renderWindowState(win);
+          }
         }
+        // Otherwise something arrived meanwhile: the refresh below brings the server's count.
         return true;
       }, () => false);
     }));

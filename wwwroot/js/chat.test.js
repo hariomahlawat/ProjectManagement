@@ -6511,3 +6511,41 @@ test('Mark everything as read asks for a second click, then clears every unread 
     window.close();
   }
 });
+
+test('a message that arrives while everything is being marked read stays unread', async () => {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const people = [{ ...contact, unreadCount: 12, lastMessageUtc: '2026-12-25T09:35:00Z', lastMessagePreview: 'hello', lastMessageId: 40, lastMessageSenderUserId: 'peer' }];
+  const sent = [];
+  const window = bootApp(async (url, init) => {
+    if (init && init.method === 'POST' && url.endsWith('/read')) {
+      sent.push(JSON.parse(init.body).upToMessageId);
+      await held;
+      return { status: 204, body: null };
+    }
+    if (url.endsWith('/contacts')) return people.map((c) => ({ ...c, unreadCount: sent.length ? 1 : c.unreadCount }));
+    if (url.includes('/with/peer/messages')) return pageOf([39, 40], false);
+    return { status: 204, body: null };
+  });
+  try {
+    await settle();
+    const app = window.PMChat;
+    const win = app.openWindow('peer', { focus: false });
+    win.minimized = true; // open, but not being read
+    await settle();
+    app.openCatchUp(null);
+    await settle();
+    const button = () => Array.from(window.document.querySelectorAll('.pm-chat-catchup__foot button')).pop();
+    button().click();
+    button().click();
+    await tick();
+    app.onMessage(directMessage(41, 'peer', 'one more'));
+    release();
+    await settle(); await settle();
+    assert.deepEqual(sent.filter((id) => id === 40).length, 1, 'asked to mark up to the message known then');
+    assert.equal(win.lastReadId, 40, 'not past what the server was asked to mark');
+    assert.ok(app.contacts.get('peer').unreadCount >= 1, 'the newcomer still counts as unread');
+  } finally {
+    window.close();
+  }
+});
