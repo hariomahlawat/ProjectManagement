@@ -502,6 +502,16 @@ public sealed class ChatService
         return end > 0 && words[end - 1] is '?' or '\uFF1F';
     }
 
+    /// <summary>
+    /// The path of a record page chat gives a card for (ChatLinkPreviewService), as the chat
+    /// scripts recognise it (RECORD_PATH in wwwroot/js/chat/core.js). The site may sit under a
+    /// folder, so anything may come before.
+    /// </summary>
+    private static readonly System.Text.RegularExpressions.Regex RecordPath = new(
+        @"^(?:/[\w-]+)*?/(?:Projects/Overview/\d{1,9}|Projects/Documents/Preview|ActionTasks/Details/\d{1,9}|ProjectIdeas/Details/\d{1,9}|DocumentRepository/Documents/(?:Reader/[0-9a-f-]{36}|View))/?(?:\?[^\s#]*)?(?:#\S*)?$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(100));
+
     /// <summary>The message without the links (and blank space) at its end.</summary>
     private static string WithoutClosingLinks(string body)
     {
@@ -515,8 +525,10 @@ public sealed class ChatService
             }
 
             var last = text[start..];
-            // A record sent with "Chat about this" is its path on this site, with no host.
-            var sitePath = last.Length > 2 && last[0] == '/' && char.IsLetter(last[1]) && last.IndexOf('/', 1) > 0;
+            // A record sent with "Chat about this" is its path on this site, with no host, on a
+            // line of its own. Any other path, or one at the end of a sentence ("shall I put it
+            // in /shared/reports?"), is part of what was said.
+            var sitePath = RecordPath.IsMatch(last) && (start == 0 || text[..start].TrimEnd(' ', '\t').EndsWith('\n'));
             if (!sitePath && !last.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !last.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
                 break;

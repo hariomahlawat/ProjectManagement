@@ -6736,18 +6736,36 @@ test('a record sent as a path reads as a link and a card on whichever address th
   const origin = 'https://prism.local';
   const links = (text) => Array.from(PMChatParts.linkParts(text, origin)).filter((p) => p.url).map((p) => p.url.href);
   assert.deepEqual(links('Please see.\n/Projects/Overview/12'), ['https://prism.local/Projects/Overview/12']);
-  assert.deepEqual(links('  /ActionTasks/Details?id=4  \r'), ['https://prism.local/ActionTasks/Details?id=4']);
+  assert.deepEqual(links('  /ActionTasks/Details/4?tab=notes  \r'), ['https://prism.local/ActionTasks/Details/4?tab=notes']);
+  assert.deepEqual(links('/prism/DocumentRepository/Documents/Reader/0f8fad5b-d9cb-469f-a165-70867728950e'), ['https://prism.local/prism/DocumentRepository/Documents/Reader/0f8fad5b-d9cb-469f-a165-70867728950e'], 'the site may sit under a folder');
+  assert.deepEqual(links('/Projects/Overview/12#stage'), ['https://prism.local/Projects/Overview/12#stage'], 'a place inside the record');
   assert.equal(PMChatParts.linkParts('a\n/Projects/Overview/12\nb', origin).map((p) => p.text).join(''), 'a\n/Projects/Overview/12\nb', 'nothing of the text is lost');
   // Only a whole line, and only a path on this site.
   assert.deepEqual(links('see /Projects/Overview/12 please'), []);
   assert.deepEqual(links('/shrug'), []);
   assert.deepEqual(links('//evil.example/Projects/Overview/12'), []);
-  assert.deepEqual(links('/Projects/Overview/12#stage'), []);
+  // Only record pages: what someone types about files and folders stays as they typed it.
+  for (const typed of ['/etc/hosts', '/usr/local/bin', '/home/hari/report.docx', '/shared/reports/2026', '/Projects/Overview', '/Projects/Overview/abc']) {
+    assert.deepEqual(links(typed), [], typed);
+  }
+  // Nor a path that would open somewhere other than it reads.
+  assert.deepEqual(links('/Projects/Overview/12/../../Identity/Account/Logout'), []);
+  assert.deepEqual(links('/Projects/Overview/12/%2e%2e/%2e%2e/Identity/Account/Logout'), []);
+  assert.deepEqual(links('/x\\..\\Projects/Overview/12'), []);
   assert.equal(PMChatParts.linkParts('/Projects/Overview/12').filter((p) => p.url).length, 0, 'without an address to resolve against, it is text');
   assert.deepEqual(Array.from(PMChatParts.previewLinks('Words\n/Projects/Overview/12\nhttps://prism.local/ActionTasks/Details/3', origin)), ['/Projects/Overview/12', '/ActionTasks/Details/3']);
   assert.equal(PMChatParts.previewWords('The PDR date needs a relook. /Projects/Overview/12', origin), 'The PDR date needs a relook.');
   assert.equal(PMChatParts.previewWords('The PDR date needs a relook. /Projects/Over…', origin), 'The PDR date needs a relook.');
   assert.equal(PMChatParts.previewWords('/Projects/Overview/12', origin), '/Projects/Overview/12', 'only the record: it stays');
+  assert.equal(PMChatParts.previewWords('save it to /shared/reports/2026', origin), 'save it to /shared/reports/2026', 'a path someone typed is part of what they said');
+  assert.equal(PMChatParts.previewWords('save it to /shared/rep…', origin), 'save it to /shared/rep…');
+  assert.equal(PMChatParts.previewWords('See this. /prism/ActionTasks/Det…', origin), 'See this.');
+  // A quote or an announcement says the words; Copy carries a usable address.
+  assert.equal(PMChatParts.wordsOnly('Please see.\n/Projects/Overview/12'), 'Please see.');
+  assert.equal(PMChatParts.wordsOnly('/Projects/Overview/12'), '/Projects/Overview/12');
+  assert.equal(PMChatParts.wordsOnly('put it in /shared/reports'), 'put it in /shared/reports');
+  assert.equal(PMChatParts.withAddress('Please see.\n/Projects/Overview/12', origin), 'Please see.\nhttps://prism.local/Projects/Overview/12');
+  assert.equal(PMChatParts.withAddress('see /etc/hosts\n/etc/hosts', origin), 'see /etc/hosts\n/etc/hosts');
 
   const window = groupApp(async (url) => (url.includes('/previews?')
     ? [{ link: '/Projects/Overview/12', kind: 'project', title: 'Simulator Upgrade', subtitle: 'Project officer: Bob Bhatia', imageUrl: null }]
@@ -6766,6 +6784,26 @@ test('a record sent as a path reads as a link and a card on whichever address th
     assert.equal(win.log.querySelectorAll('.pm-chat__card').length, 1);
     const plain = bubbles.find((b) => b.textContent.includes('No card')).querySelector('a.pm-chat__link');
     assert.equal(plain.href, 'https://prism.local/Projects/Overview/99', 'no card: a link on this address all the same');
+  } finally {
+    window.close();
+  }
+});
+
+test('the pop-up switch stays off, and says why, where the browser will not make a pop-up', async () => {
+  const window = popupApp((w) => {
+    withNotifications('granted')(w);
+    const refused = function () { throw new TypeError('Illegal constructor'); };
+    refused.permission = 'granted';
+    refused.requestPermission = async () => 'granted';
+    w.Notification = refused;
+  });
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    await app.setPopup(true);
+    assert.equal(window.localStorage.getItem('prism.chat.popup.me'), 'off');
+    assert.equal(app.popupOn(), false);
+    assert.match(app.popupNote.textContent, /cannot show pop-ups/);
   } finally {
     window.close();
   }

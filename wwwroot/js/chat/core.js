@@ -165,8 +165,11 @@
   function previewWords(preview, origin) {
     const text = preview == null ? '' : String(preview);
     // A record sent as a path alone (no host): the same, whatever address it was sent from.
-    const path = /^(.*\S)\s+\/[A-Za-z][\w-]*(?:\/[\w.~%?=&-]*)+…?$/.exec(text);
+    // Only a record's path: any other path someone typed is part of what they said.
+    const path = SITE_PATH_END.exec(text);
     if (path) return path[1];
+    const cut = /^(.*\S)\s+(\/\S*)…$/.exec(text);
+    if (cut && cutRecordPath(cut[2])) return cut[1];
     const match = /^(.*\S)\s+(https?:\/\/\S*?)…?$/.exec(text);
     if (!match) return text;
     const address = match[2];
@@ -457,11 +460,33 @@
    * a closing bracket the link did not open.
    */
   /**
-   * A line that is nothing but a path on this site, as "Chat about this" sends a record
-   * (/Projects/Overview/12): no host in it, so it opens on whichever address the reader uses
-   * for PRISM. At least two parts, so a lone "/word" someone types stays text.
+   * The record pages chat knows (the ones Services/Chat/ChatLinkPreviewService.cs gives a card
+   * for), as the end of a path: the site may sit under a folder, so anything may come before.
    */
-  const SITE_PATH_LINE = /^(\s*)(\/[A-Za-z][\w-]*(?:\/[\w.~%-]+)+(?:\?[^\s#]*)?)(\s*)$/;
+  const RECORD_ROUTES = [
+    '/Projects/Overview/', '/Projects/Documents/Preview', '/ActionTasks/Details/', '/ProjectIdeas/Details/',
+    '/DocumentRepository/Documents/Reader/', '/DocumentRepository/Documents/View',
+  ];
+  const RECORD_PATH = '(?:\\/[\\w-]+)*?\\/(?:Projects\\/Overview\\/\\d{1,9}|Projects\\/Documents\\/Preview|ActionTasks\\/Details\\/\\d{1,9}'
+    + '|ProjectIdeas\\/Details\\/\\d{1,9}|DocumentRepository\\/Documents\\/(?:Reader\\/[0-9a-f-]{36}|View))\\/?(?:\\?[^\\s#]*)?(?:#\\S*)?';
+
+  /**
+   * A line that is nothing but the path of a record on this site, as "Chat about this" sends
+   * it (/Projects/Overview/12): no host in it, so it opens on whichever address the reader
+   * uses for PRISM. Only record pages: any other path someone types (/etc/hosts) stays text,
+   * and so does a path with ".." in it, whose link would not go where it reads.
+   */
+  const SITE_PATH_LINE = new RegExp(`^(\\s*)(${RECORD_PATH})(\\s*)$`, 'i');
+  const SITE_PATH_END = new RegExp(`^(.*\\S)\\s+${RECORD_PATH}$`, 'i');
+
+  /** Whether `token` could be a record's path that a preview cut short ("/Projects/Over"). */
+  function cutRecordPath(token) {
+    for (let at = token.indexOf('/'); at >= 0; at = token.indexOf('/', at + 1)) {
+      const rest = token.slice(at).toLowerCase();
+      if (RECORD_ROUTES.some((route) => route.toLowerCase().startsWith(rest))) return true;
+    }
+    return false;
+  }
 
   /**
    * The text split into words and links. With `origin` (this PRISM address), a line that is
@@ -506,6 +531,26 @@
     }
     if (last < text.length) parts.push({ text: text.slice(last) });
     return parts;
+  }
+
+  /**
+   * A message's words without the record attached to it (a record's path on a line of its
+   * own): for a reply quote or a spoken announcement, where the bare path says nothing. A
+   * message that is only the record stays as it is.
+   */
+  function wordsOnly(text) {
+    const value = text == null ? '' : String(text);
+    const kept = value.split('\n').filter((line) => !SITE_PATH_LINE.test(line));
+    return kept.some((line) => line.trim()) ? kept.join('\n') : value;
+  }
+
+  /** The text for use outside PRISM (Copy): a record's path line gets this address in front. */
+  function withAddress(text, origin) {
+    const value = text == null ? '' : String(text);
+    return value.split('\n').map((line) => {
+      const match = SITE_PATH_LINE.exec(line);
+      return match ? `${match[1]}${origin}${match[2]}${match[3]}` : line;
+    }).join('\n');
   }
 
   /** Writes message text with its links as anchors; links off this PRISM server open a new tab. */
@@ -643,7 +688,7 @@
 
   // Handed to the other chat scripts (chat/app.js … chat/page.js), loaded after this one.
   global.PMChatParts = {
-    countLabel, unreadBadge, newestId, linkParts, appendLinked, onlyCardLinks, withoutCardLines, previewWords, previewLinks, previewCard, PREVIEW_KINDS,
+    countLabel, unreadBadge, newestId, linkParts, wordsOnly, withAddress, appendLinked, onlyCardLinks, withoutCardLines, previewWords, previewLinks, previewCard, PREVIEW_KINDS,
     TIME_ZONE, HISTORY_PAGE, POLL_MS, CATCH_UP_PAGES, WINDOW_WIDTH, BUDDY_WIDTH,
     DOCK_GAP, TYPING_SEND_MS, TYPING_SHOW_MS, IDLE_MS, IDLE_CHECK_MS, SEARCH_DELAY_MS,
     UNSENT_RETRY_MS, GROUP_LIMIT, ARM_MS, PICKER_MAX, SERVER_TIMEOUT_MS, UNSENT_LOOKBACK_MS,

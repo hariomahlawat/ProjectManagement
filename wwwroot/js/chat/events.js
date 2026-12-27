@@ -8,7 +8,7 @@
 
   const document = global.document;
   const {
-    ChatApp, TYPING_SHOW_MS, groupKey,
+    ChatApp, TYPING_SHOW_MS, groupKey, wordsOnly,
   } = global.PMChatParts;
 
   // ----- incoming ----------------------------------------------------------------------
@@ -130,7 +130,8 @@
     const who = this.nameOf(message.senderUserId, win);
     const from = group ? `${who} in ${group.title}` : who;
     if (win && this.isAttended(win)) {
-      const text = message.body.length > 200 ? `${message.body.slice(0, 200)}…` : message.body;
+      const said = wordsOnly(message.body); // not the path of a record attached to it
+      const text = said.length > 200 ? `${said.slice(0, 200)}…` : said;
       this.announce(`${from}: ${text}`);
     } else {
       this.announce(`New message from ${from}`);

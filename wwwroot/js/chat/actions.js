@@ -15,7 +15,7 @@
   'use strict';
 
   const document = global.document;
-  const { ChatApp, el, icon, mergeMessages } = global.PMChatParts;
+  const { ChatApp, el, icon, mergeMessages, wordsOnly, withAddress } = global.PMChatParts;
 
   /**
    * The reactions offered, in order (ChatReactionKind on the server). Drawn with the shipped
@@ -45,7 +45,8 @@
   }
 
   function snippet(text) {
-    const flat = (text || '').replace(/\s+/g, ' ').trim();
+    // Without an attached record's path: the quote is of what was said.
+    const flat = wordsOnly(text || '').replace(/\s+/g, ' ').trim();
     return flat.length > QUOTE_LENGTH ? `${flat.slice(0, QUOTE_LENGTH)}…` : flat;
   }
 
@@ -184,7 +185,8 @@
     let copy = null;
     if (message.body) {
       copy = add('icon:copy', `Copy message from ${mine ? 'you' : who}`, `copy:${message.id}`, async () => {
-        const ok = await copyText(message.body);
+        // An attached record goes out with this PRISM address: a bare path is no use elsewhere.
+        const ok = await copyText(withAddress(message.body, global.location.origin));
         this.announce(ok ? 'Message copied.' : 'The message could not be copied. Select the text and press Ctrl+C.');
         if (!ok) return;
         copy.replaceChildren(icon('check2'));
