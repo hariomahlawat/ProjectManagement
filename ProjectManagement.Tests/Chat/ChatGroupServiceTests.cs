@@ -671,6 +671,13 @@ public sealed class ChatGroupServiceTests
     [InlineData("Done.\n/Projects/Overview/7", false)]
     [InlineData("/Projects/Overview/7", false)]
     [InlineData("is it this and/or that?", true)]
+    [InlineData("Shall I put it in /shared/reports?", true)]
+    [InlineData("Is it in\n/shared/reports?", true)]
+    [InlineData("Is /Projects/Overview/7 the one?", true)]
+    [InlineData("See /Projects/Overview/7", false)]
+    [InlineData("Clear it?\n  /prism/ActionTasks/Details/4  \n", true)]
+    [InlineData("Clear it?\n/Projects/Overview/7#stage", true)]
+    [InlineData("Is it /etc/hosts", false)]
     [InlineData("", false)]
     public void AsksSomething_LooksAtTheLastLineOfWords(string body, bool expected)
         => Assert.Equal(expected, ChatService.AsksSomething(body));
@@ -685,6 +692,15 @@ public sealed class ChatGroupServiceTests
         Assert.StartsWith("…", body);
         Assert.EndsWith("so shall I send it today?", body);
         Assert.True(body.Length <= 201);
+    }
+
+    [Fact]
+    public async Task CatchUp_APathSomeoneTyped_StaysInTheWords()
+    {
+        await using var scope = await GroupScope.CreateAsync();
+        await scope.Chat.SendAsync("alice", Direct("bob", "Shall I put it in /shared/reports?"));
+
+        Assert.Equal("Shall I put it in /shared/reports?", Assert.Single((await scope.Chat.GetCatchUpAsync("bob")).Questions).Body);
     }
 
     [Fact]

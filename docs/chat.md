@@ -120,7 +120,7 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   browser then asks its own question once. After that the button beside the sound button
   switches it. It is a choice per browser, like the sound, because the browser's permission
   is. If the browser is set to block notifications for PRISM, turning it on explains where to
-  allow them. Turning it on shows a sample pop-up.
+  allow them. Turning it on shows a sample pop-up; where the browser allows notifications but will not make one from a page (a phone's browser), the switch stays off and says so.
 
   Limits: it needs PRISM opened over https (browsers give notifications to secure pages
   only); where it is not, or the browser has none, the offer and the button do not show. A
@@ -301,8 +301,12 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   the address. A reader who may not open it sees the plain link, as for any record link. The
   record travels as its path on this site with no host (`/Projects/Overview/12` on a line of
   its own), because people may reach PRISM by different addresses (a name, an IP address): a
-  line that is only such a path is read as a link to the reader's own PRISM address, and gets
-  its card there. A full address pasted or inserted with `#` still carries the sender's host,
+  line that is only the path of a record page (the pages `ChatLinkPreviewService` gives a card
+  for; `RECORD_PATH` in `chat/core.js`, mirrored by `ChatService.RecordPath`) is read as a link
+  to the reader's own PRISM address, and gets its card there. Any other path someone types
+  (`/etc/hosts`, `/shared/reports`), a record's path inside a sentence, and a path with `..`
+  in it stay text. A reply quote and the screen-reader announcement leave the path out; Copy
+  puts this PRISM address in front of it. A full address pasted or inserted with `#` still carries the sender's host,
   and reads as an outside link to someone on another address. The
   record keeps no list of the conversations about it, and nobody else can see that it was
   discussed. The button is hidden where chat does not run for the person. A page offers the
@@ -545,8 +549,8 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
 - **Catch up** (`GET /api/chat/catch-up`) joins through the caller's own participant rows
   too: unread group messages that mention the caller (from when they last joined the group),
   and for each direct conversation the latest message of the last 7 days from the other
-  person whose words end in a question mark (`ChatService.AsksSomething`; links at the end
-  are skipped and dropped from the text sent back, and a bracket, quote or smiley after the
+  person whose words end in a question mark (`ChatService.AsksSomething`; links at the end,
+  and a record's path alone on the last line, are skipped and dropped from the text sent back, and a bracket, quote or smiley after the
   question mark does not count against it). The database makes a first cut (the message has
   a "?" somewhere) and the rule is applied to batches of 100 rows, up to 20 batches, so a run
   of shared links cannot push a real question out of reach, after which the caller has sent nothing there and to

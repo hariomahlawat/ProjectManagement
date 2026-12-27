@@ -66,10 +66,15 @@
     if (permission === 'default') permission = await askBrowser();
     if (this.stopped) return;
     if (permission === 'granted') {
-      this.storePopupChoice('on');
-      this.popupNoteText('');
-      // What it will look like, and proof that this computer shows it.
-      this.showPopup('prism-chat-sample', 'PRISM chat', 'This is how a new message will show.', null);
+      // What it will look like, and proof that this browser shows it. Some allow notifications
+      // yet refuse to make one from a page (a phone's browser): then it is not on.
+      if (this.showPopup('prism-chat-sample', 'PRISM chat', 'This is how a new message will show.', null)) {
+        this.storePopupChoice('on');
+        this.popupNoteText('');
+      } else {
+        this.storePopupChoice('off');
+        this.popupNoteText('This browser cannot show pop-ups from PRISM. The sound and the count on the chat button still tell you.');
+      }
     } else if (permission === 'denied') {
       // The browser will not ask again; only its own site settings can change that.
       this.storePopupChoice('off');
@@ -192,7 +197,10 @@
     }, CLAIM_WAIT_MS);
   };
 
-  /** One pop-up per conversation: the same tag replaces the earlier one instead of piling up. */
+  /**
+   * One pop-up per conversation: the same tag replaces the earlier one instead of piling up.
+   * Answers whether the browser made it.
+   */
   ChatApp.prototype.showPopup = function (tag, title, body, key) {
     let note;
     try {
@@ -200,7 +208,7 @@
       // silent: PRISM's own chime is the sound, and it follows the sound switch.
       note = new global.Notification(title, { body, tag, silent: true, icon: image ? image.href : undefined });
     } catch (_) {
-      return; // e.g. a browser that only allows notifications from a service worker
+      return false; // e.g. a browser that only allows notifications from a service worker
     }
     if (!this.popups) this.popups = new Map();
     this.popups.set(tag, note);
@@ -210,6 +218,7 @@
       note.close();
     };
     note.onclose = () => { if (this.popups.get(tag) === note) this.popups.delete(tag); };
+    return true;
   };
 
   /** Back in PRISM: what the pop-ups said is on screen now. */

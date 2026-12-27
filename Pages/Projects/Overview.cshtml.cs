@@ -13,6 +13,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using System.Text.Json;
 using ProjectManagement.Data;
 using ProjectManagement.Configuration;
@@ -684,10 +686,15 @@ namespace ProjectManagement.Pages.Projects
                 .Take(2)
                 .ToList();
 
-            McoUserIds = (await _users.GetUsersInRoleAsync(RoleNames.Mco))
-                .Where(user => !user.IsDisabled)
-                .Select(user => user.Id)
-                .ToList();
+            // Only where chat is switched on: the marks are for its button and nothing else.
+            var chat = HttpContext.RequestServices.GetService<IOptionsMonitor<ChatOptions>>();
+            if (chat?.CurrentValue.Enabled == true)
+            {
+                McoUserIds = (await _users.GetUsersInRoleAsync(RoleNames.Mco))
+                    .Where(user => !user.IsDisabled)
+                    .Select(user => user.Id)
+                    .ToList();
+            }
 
             return Page();
         }
