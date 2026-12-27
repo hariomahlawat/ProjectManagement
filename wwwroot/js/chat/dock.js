@@ -467,7 +467,10 @@
       return;
     }
     this.statusSaving = text;
-    this.statusLatest = text; // an older save that answers later is out of date
+    // Each try has its number (the same words may be saved twice): one that answers after a
+    // later try was made is out of date.
+    this.statusAttempt = (this.statusAttempt || 0) + 1;
+    const attempt = this.statusAttempt;
     this.statusError.hidden = true; // a new try: a second failure is then said afresh
     try {
       const status = await this.request('POST', '/status', { message: text });
@@ -477,7 +480,7 @@
       // tries again. It does not take the cursor from wherever the person has gone.
       // Not when a newer save has been made since, nor when the box is open again: what is
       // being typed there now is newer, and its own save follows.
-      if (text !== this.statusLatest || !this.statusInput.hidden) return;
+      if (attempt !== this.statusAttempt || !this.statusInput.hidden) return;
       // Enter left the cursor on the line, which now goes: it moves into the box with it.
       const onLine = document.activeElement === this.statusShow;
       this.statusShow.hidden = true;
@@ -493,7 +496,7 @@
     }
     // An older save that goes through after a newer one failed: the status is now what it
     // saved, but the newer words stay in the box with their error (renderMyStatus leaves them).
-    if (text === this.statusLatest) this.statusError.hidden = true;
+    if (attempt === this.statusAttempt) this.statusError.hidden = true;
     this.renderMyStatus();
   };
 

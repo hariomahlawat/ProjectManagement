@@ -7312,3 +7312,46 @@ test('an older status save that goes through does not clear a newer one that fai
     window.close();
   }
 });
+
+test('the first of two saves of the same words failing late does not report the later one as failed', async () => {
+  let failFirst;
+  let seen = 0;
+  const window = bootApp(async (url, init) => {
+    if (url.endsWith('/status') && init.method === 'POST') {
+      const message = JSON.parse(init.body).message;
+      seen += 1;
+      if (seen === 1) {
+        await new Promise((resolve) => { failFirst = resolve; });
+        return { status: 500, body: null };
+      }
+      return { userId: 'me', message };
+    }
+    if (url.endsWith('/status')) return { userId: 'me', message: null };
+    if (url.endsWith('/contacts')) return [contact];
+    return [];
+  });
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    const save = async (words) => {
+      app.statusShow.click();
+      app.statusInput.value = words;
+      app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      await tick(); await tick(); await tick();
+    };
+    await save('A'); // slow, and will fail
+    await save('B');
+    await save('A'); // the same words again: saved
+    assert.equal(seen, 3);
+    assert.equal(app.statusShow.textContent, 'Your status: A');
+
+    failFirst();
+    await tick(); await tick(); await tick();
+    assert.equal(app.statusError.hidden, true, 'no false "could not be saved"');
+    assert.equal(app.statusInput.hidden, true);
+    assert.equal(app.statusShow.textContent, 'Your status: A');
+  } finally {
+    window.close();
+  }
+});
