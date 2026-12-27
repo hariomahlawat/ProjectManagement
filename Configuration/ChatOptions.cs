@@ -44,6 +44,13 @@ public sealed class ChatOptions
     /// </summary>
     public int EditWindowMinutes { get; set; } = 15;
 
+    /// <summary>
+    /// How long someone whose last PRISM tab closed still shows as they were, before others are
+    /// told they went offline. Opening another PRISM page closes the connection and opens a new
+    /// one; without the wait everyone saw that as offline, then online. 0 tells at once; at most 60.
+    /// </summary>
+    public int OfflineGraceSeconds { get; set; } = 8;
+
     /// <summary>File attachments (docs/chat-attachments.md). Off until switched on.</summary>
     public ChatAttachmentOptions Attachments { get; set; } = new();
 }

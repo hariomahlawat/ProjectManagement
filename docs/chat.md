@@ -103,6 +103,10 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   (`prism.chat.sound.{userId}`).
 - **Online / away / offline**: online while any PRISM tab is open and in use; **away** after
   five minutes without mouse or keyboard activity in every open tab; offline with no tab open.
+  Opening another PRISM page closes the live connection and opens a new one: the server waits
+  `Chat:OfflineGraceSeconds` (8) after someone's last connection closes before telling others
+  they are offline, and says nothing if they are back by then (`ChatPresenceTracker.DisconnectWithGrace`,
+  `ChatHub.ExpireAsync`). So someone who really leaves shows as online for those seconds more.
 - **Status message** (Yahoo-style): a box at the top of the buddy list, "Set a status
   message". Up to 140 characters on one line; Enter or leaving the box saves, Esc cancels,
   clearing it removes it. Everyone sees it under your name in their buddy list and in your
@@ -490,6 +494,7 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
 | `Chat:Attachments:UndoHours` | `24` | How long a removal can be undone before the file is deleted from disk (unsending is final). |
 | `Chat:Attachments:UploadPermitLimit` / `UploadWindowSeconds` | `30` / `60` | Uploads one person may start per window. |
 | `Chat:UnsendWindowMinutes` | `5` | How long after sending a message its sender may unsend it. `0` turns unsend off. |
+| `Chat:OfflineGraceSeconds` | `8` | How long after someone's last PRISM tab closes others are told they went offline; opening another page within it shows no change. `0` tells at once (as before 27 Dec 2026); at most 60. |
 | `Chat:EditWindowMinutes` | `15` | How long after sending a message its sender may edit it. `0` turns editing off (the Edit button is not offered). |
 
 ## Deployment notes
