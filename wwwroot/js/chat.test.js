@@ -6573,6 +6573,11 @@ test('an unread chat opened from Catch up goes to the latest, also after a menti
     await settle();
     assert.equal(jumped, 1);
     assert.equal(win.hasNewer, false);
+  } finally {
+    window.close();
+  }
+});
+
 test('Discuss suggests a person the page marks without showing, such as the MCO on a project', async () => {
   const page = `<section data-chat-record>
     <span data-chat-user="peer" data-chat-role="Project officer">PO Peer Person</span>
