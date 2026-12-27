@@ -6,8 +6,11 @@ using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Extensions.Logging.Abstractions;
+using ProjectManagement.Contracts.Activities;
 using ProjectManagement.Models.Activities;
 using ProjectManagement.Pages.Activities;
 using ProjectManagement.Services.Activities;
@@ -37,7 +40,24 @@ public sealed class ActivityEditUploadErrorTests
 
     [Fact]
     public async Task FileTheValidatorRefuses_IsRefusedUnderTheFileField()
-        => Assert.Equal("Not this one.", OnlyFileError(await PostAsync(File("refused.pdf", 10))));
+        => Assert.Equal("refused.pdf: Not this one.", OnlyFileError(await PostAsync(File("refused.pdf", 10))));
+
+    [Fact]
+    public async Task EveryReason_IsShown()
+        => Assert.Equal("a.pdf is empty. refused.pdf: Not this one.", OnlyFileError(await PostAsync(File("a.pdf", 0), File("refused.pdf", 10))));
+
+    [Fact]
+    public async Task ActivitySavedButAFileFailed_SaysSoOnTheActivity()
+    {
+        var service = new FailingFiles();
+        var page = CreatePage(service, File("a.pdf", 10));
+
+        var redirect = Assert.IsType<RedirectToPageResult>(await page.OnPostAsync(null, CancellationToken.None));
+
+        Assert.Equal("./Details", redirect.PageName);
+        Assert.Equal(7, redirect.RouteValues!["id"]);
+        Assert.Equal("Activity saved, but not all files were added. Check the files here and add the rest.", page.TempData["ToastError"]);
+    }
 
     [Fact]
     public async Task TooManyFiles_AreRefusedUnderTheFileField()
@@ -49,14 +69,20 @@ public sealed class ActivityEditUploadErrorTests
 
     private static string OnlyFileError(EditModel page)
     {
-        Assert.Equal("Input.Files", Assert.Single(page.ModelState, entry => entry.Value!.Errors.Count > 0).Key);
+        Assert.Equal(new[] { "", "Input.Files" }, page.ModelState.Where(entry => entry.Value!.Errors.Count > 0).Select(entry => entry.Key).Order());
         return Assert.Single(page.ModelState["Input.Files"]!.Errors).ErrorMessage;
     }
 
     private static async Task<EditModel> PostAsync(params IFormFile[] files)
     {
         // The activity service is never reached: the files are refused before anything is saved.
-        var page = new EditModel(null!, new NoActivityTypes(), new RefusingValidator(), NullLogger<EditModel>.Instance)
+        var page = CreatePage(null!, files);
+        Assert.IsType<PageResult>(await page.OnPostAsync(null, CancellationToken.None));
+        return page;
+    }
+
+    private static EditModel CreatePage(IActivityService service, params IFormFile[] files)
+        => new(service, new NoActivityTypes(), new RefusingValidator(), NullLogger<EditModel>.Instance)
         {
             PageContext = new PageContext
             {
@@ -69,6 +95,7 @@ public sealed class ActivityEditUploadErrorTests
                     }, "Test"))
                 }
             },
+            TempData = new TempDataDictionary(new DefaultHttpContext(), new NoTempData()),
             Input = new EditModel.InputModel
             {
                 Title = "Demonstration",
@@ -77,10 +104,6 @@ public sealed class ActivityEditUploadErrorTests
                 Files = files.ToList()
             }
         };
-
-        Assert.IsType<PageResult>(await page.OnPostAsync(null, CancellationToken.None));
-        return page;
-    }
 
     private static IFormFile File(string name, long length) => new FormFile(Stream.Null, 0, length, "Input.Files", name)
     {
@@ -97,6 +120,38 @@ public sealed class ActivityEditUploadErrorTests
                 throw new ActivityValidationException(new Dictionary<string, List<string>> { ["ContentType"] = new() { "Not this one." } });
             }
         }
+    }
+
+    private sealed class NoTempData : ITempDataProvider
+    {
+        public IDictionary<string, object> LoadTempData(HttpContext context) => new Dictionary<string, object>();
+
+        public void SaveTempData(HttpContext context, IDictionary<string, object> values)
+        {
+        }
+    }
+
+    private sealed class FailingFiles : IActivityService
+    {
+        public Task<Activity> CreateAsync(ActivityInput input, CancellationToken cancellationToken = default) => Task.FromResult(new Activity { Id = 7 });
+
+        public Task<ActivityAttachment> AddAttachmentAsync(int activityId, ActivityAttachmentUpload upload, CancellationToken cancellationToken = default) => throw new IOException("Disk full.");
+
+        public Task<Activity> UpdateAsync(int activityId, ActivityInput input, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task DeleteAsync(int activityId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<Activity?> GetAsync(int activityId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Activity>> ListByTypeAsync(int activityTypeId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<ActivityListResult> ListAsync(ActivityListRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<ActivityReviewSummaryResult> GetReviewSummaryAsync(ActivityListRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ActivityAttachmentMetadata>> GetAttachmentMetadataAsync(int activityId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task RemoveAttachmentAsync(int attachmentId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
     private sealed class NoActivityTypes : IActivityTypeService

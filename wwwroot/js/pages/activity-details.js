@@ -38,8 +38,9 @@
                 }
 
                 if (errorHost) {
-                    errorHost.textContent = message;
-                    errorHost.hidden = !message;
+                    // Files document-requests.js left out are named, but do not stop the save.
+                    errorHost.textContent = [input.dataset.leftOut, message].filter(Boolean).join(' ');
+                    errorHost.hidden = !errorHost.textContent;
                 }
 
                 input.setCustomValidity(message);

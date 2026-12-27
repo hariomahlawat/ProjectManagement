@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.Extensions.Logging;
 using ProjectManagement.Contracts.Activities;
 using ProjectManagement.Infrastructure;
+using ProjectManagement.Infrastructure.Ui;
 using ProjectManagement.Models.Activities;
 using ProjectManagement.Services.Activities;
 
@@ -177,7 +178,7 @@ public sealed class EditModel : PageModel
             existing = await _activityService.GetAsync(Input.Id.Value, cancellationToken);
             if (existing is null)
             {
-                TempData["Error"] = "The selected activity could not be found.";
+                TempData.ToastError("The selected activity could not be found.");
                 return RedirectToPage("./Index");
             }
 
@@ -260,12 +261,12 @@ public sealed class EditModel : PageModel
         }
         catch (ActivityAuthorizationException)
         {
-            TempData["Error"] = "You are not authorised to manage this activity.";
+            TempData.ToastError("You are not authorised to manage this activity.");
             return RedirectToPage("./Index");
         }
         catch (KeyNotFoundException)
         {
-            TempData["Error"] = "The selected activity could not be found.";
+            TempData.ToastError("The selected activity could not be found.");
             return RedirectToPage("./Index");
         }
 
@@ -275,16 +276,12 @@ public sealed class EditModel : PageModel
         }
         catch (ActivityValidationException ex)
         {
-            AddErrorsToModelState(ex);
-            ApplyActivityToInput(activity);
-            await PopulateActivityTypesAsync(Input.ActivityTypeId, cancellationToken);
-            return Page();
+            return SavedWithoutAllFiles(activity.Id, ex.Errors.SelectMany(pair => pair.Value).FirstOrDefault());
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to upload attachments for activity {ActivityId}", activity.Id);
-            TempData["Error"] = "Activity saved, but attachments could not be uploaded.";
-            return RedirectToPage("./Index");
+            return SavedWithoutAllFiles(activity.Id, reason: null);
         }
 
         if (isNew && string.Equals(SaveMode, "save-add-another", StringComparison.OrdinalIgnoreCase))
@@ -295,6 +292,14 @@ public sealed class EditModel : PageModel
 
         TempData["ToastMessage"] = isNew ? "Activity created." : "Activity updated.";
         return RedirectToPage("./Index");
+    }
+
+    // The activity exists by now, so the form is not shown again: saving it twice would add a
+    // second activity. The activity's own page shows which files were added.
+    private IActionResult SavedWithoutAllFiles(int activityId, string? reason)
+    {
+        TempData.ToastError($"Activity saved, but not all files were added. {reason} Check the files here and add the rest.".Replace("  ", " "));
+        return RedirectToPage("./Details", new { id = activityId });
     }
 
     private async Task PopulateActivityTypesAsync(int? selectedTypeId, CancellationToken cancellationToken)
@@ -345,12 +350,26 @@ public sealed class EditModel : PageModel
             return;
         }
 
+        var problems = new List<string>();
+        CollectFileProblems(files, existingActivity, problems);
+        if (problems.Count == 0)
+        {
+            return;
+        }
+
+        // One entry, because the page shows only the first error of a field.
+        ModelState.AddModelError(FilesFieldKey, string.Join(" ", problems));
+        ModelState.AddModelError(string.Empty, "The files were not accepted. See the reason under Media / Documents, then choose the files again.");
+    }
+
+    private void CollectFileProblems(IList<IFormFile> files, Activity? existingActivity, List<string> problems)
+    {
         var existingCount = existingActivity?.Attachments?.Count ?? 0;
         var remainingSlots = ActivityAttachmentManager.MaxAttachmentsPerActivity - existingCount;
 
         if (remainingSlots <= 0)
         {
-            ModelState.AddModelError(FilesFieldKey, "This activity already has the maximum number of attachments.");
+            problems.Add("This activity already has the maximum number of attachments.");
             return;
         }
 
@@ -359,12 +378,12 @@ public sealed class EditModel : PageModel
             var message = remainingSlots == 1
                 ? "Only one additional attachment can be uploaded."
                 : $"Only {remainingSlots} additional attachments can be uploaded.";
-            ModelState.AddModelError(FilesFieldKey, message);
+            problems.Add(message);
         }
 
         if (files.Where(file => file is not null).Sum(file => file!.Length) > ActivityAttachmentValidator.MaxUploadBatchSizeBytes)
         {
-            ModelState.AddModelError(FilesFieldKey, $"Together these files exceed {ActivityAttachmentValidator.MaxUploadBatchSizeBytes / (1024 * 1024)} MB. Add fewer now and the rest afterwards.");
+            problems.Add($"Together these files exceed {ActivityAttachmentValidator.MaxUploadBatchSizeBytes / (1024 * 1024)} MB. Add fewer now and the rest afterwards.");
         }
 
         foreach (var file in files)
@@ -376,7 +395,7 @@ public sealed class EditModel : PageModel
 
             if (file.Length <= 0)
             {
-                ModelState.AddModelError(FilesFieldKey, $"{file.FileName} is empty.");
+                problems.Add($"{file.FileName} is empty.");
                 continue;
             }
 
@@ -390,13 +409,13 @@ public sealed class EditModel : PageModel
             {
                 foreach (var error in ex.Errors.SelectMany(pair => pair.Value))
                 {
-                    ModelState.AddModelError(FilesFieldKey, error);
+                    problems.Add($"{file.FileName}: {error}");
                 }
             }
             catch (IOException ex)
             {
                 _logger.LogWarning(ex, "Failed to read uploaded file {FileName}", file.FileName);
-                ModelState.AddModelError(FilesFieldKey, $"Could not read {file.FileName}.");
+                problems.Add($"Could not read {file.FileName}.");
             }
         }
     }

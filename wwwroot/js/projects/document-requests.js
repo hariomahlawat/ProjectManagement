@@ -16,6 +16,7 @@
         const maxFilesRaw = parseInt(input.dataset.maxFiles || '0', 10);
         const maxFiles = Number.isNaN(maxFilesRaw) || maxFilesRaw <= 0 ? Number.POSITIVE_INFINITY : maxFilesRaw;
         const allowMultiple = input.hasAttribute('multiple');
+        let announcing = false;
 
         const allowedTypes = new Set((input.dataset.allowed || '')
             .split(',')
@@ -87,6 +88,37 @@
             return { valid: true };
         }
 
+        // Several files: keep the good ones and name the others in data-left-out, which the
+        // page shows. Emptying the choice would let the form go without files nobody missed.
+        function keepAllowedFiles(files, triggerChangeEvent) {
+            const results = files.map(validateFile);
+            const allowed = files.filter((file, index) => results[index].valid);
+            const kept = allowed.slice(0, maxFiles);
+            const problems = results.filter((result) => !result.valid).map((result) => result.error);
+            if (allowed.length > kept.length) {
+                problems.push(`Only ${maxFiles} more file${maxFiles === 1 ? '' : 's'} can be added; ${allowed.length - kept.length} left out.`);
+            }
+
+            if (triggerChangeEvent || kept.length < files.length) {
+                const transfer = new DataTransfer();
+                kept.forEach((file) => transfer.items.add(file));
+                input.files = transfer.files;
+            }
+
+            input.dataset.leftOut = problems.length > 0 ? `Not added. ${problems.join(' ')}` : '';
+            input.setCustomValidity('');
+            const summary = kept.length === 1
+                ? describeFile(kept[0])
+                : `${kept.length} files ready: ${kept.map((file) => file.name).join(', ')}`;
+            setFileFeedback(kept.length > 0 ? summary : '', problems.length > 0);
+
+            if (triggerChangeEvent) {
+                announcing = true;
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                announcing = false;
+            }
+        }
+
         function updateFileSelection(fileList, triggerChangeEvent) {
             if (!fileList || fileList.length === 0) {
                 input.value = '';
@@ -95,7 +127,12 @@
                 return;
             }
 
-            const files = allowMultiple ? Array.from(fileList) : [fileList[0]];
+            if (allowMultiple) {
+                keepAllowedFiles(Array.from(fileList), triggerChangeEvent);
+                return;
+            }
+
+            const files = [fileList[0]];
             const results = files.map(validateFile);
             const errors = results.filter((result) => !result.valid).map((result) => result.error).filter(Boolean);
 
@@ -106,14 +143,6 @@
                 return;
             }
 
-            if (maxFiles !== Number.POSITIVE_INFINITY && files.length > maxFiles) {
-                const error = `Select up to ${maxFiles} file${maxFiles === 1 ? '' : 's'}.`;
-                input.value = '';
-                input.setCustomValidity(error);
-                setFileFeedback(error, true);
-                return;
-            }
-
             if (triggerChangeEvent && typeof DataTransfer !== 'undefined') {
                 const transfer = new DataTransfer();
                 files.forEach((file) => transfer.items.add(file));
@@ -121,15 +150,7 @@
             }
 
             input.setCustomValidity('');
-
-            if (allowMultiple) {
-                const summary = files.length === 1
-                    ? describeFile(files[0])
-                    : `${files.length} files ready: ${files.map((file) => file.name).join(', ')}`;
-                setFileFeedback(summary, false);
-            } else {
-                setFileFeedback(describeFile(files[0]), false);
-            }
+            setFileFeedback(describeFile(files[0]), false);
 
             if (triggerChangeEvent) {
                 const changeEvent = new Event('change', { bubbles: true });
@@ -146,11 +167,16 @@
         });
 
         input.addEventListener('change', () => {
+            if (announcing) {
+                return;
+            }
+
             if (input.files && input.files.length > 0) {
                 updateFileSelection(input.files, false);
                 const event = new Event('input', { bubbles: true });
                 input.dispatchEvent(event);
             } else {
+                input.dataset.leftOut = '';
                 setFileFeedback('', false);
                 input.setCustomValidity('');
             }

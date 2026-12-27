@@ -119,3 +119,67 @@ test('the task remark file input can be reached with the keyboard', () => {
         assert.doesNotMatch(input, /\shidden[\s>]/);
     }
 });
+
+test('activity form: refused files are named in red and the good ones stay', () => {
+    const { window, doc } = open(`<form><div data-doc-dropzone><div data-doc-drop-target><span data-doc-drop-label></span><span data-doc-drop-filename></span></div>
+        <input type="file" multiple data-doc-file data-activity-upload-input data-extensions="pdf" data-max-files="2"
+            data-standard-max="${25 * MB}" data-video-max="${200 * MB}" data-batch-max="${200 * MB}">
+        <span data-activity-upload-error>What the server said.</span></div></form>`, '');
+    window.DataTransfer = class { constructor() { this.files = []; this.items = { add: (item) => this.files.push(item) }; } };
+    window.eval(script('../projects/document-requests.js'));
+    window.eval(script('activity-details.js'));
+    window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
+    const input = doc.querySelector('input');
+    const error = doc.querySelector('[data-activity-upload-error]');
+    const names = () => Array.from(input.files, (chosen) => chosen.name);
+    const choose = (files) => {
+        Object.defineProperty(input, 'files', { configurable: true, writable: true, value: files });
+        input.dispatchEvent(new window.Event('change', { bubbles: true }));
+    };
+    const drop = (files) => {
+        const event = new window.Event('drop', { bubbles: true, cancelable: true });
+        event.dataTransfer = { files };
+        doc.querySelector('[data-doc-drop-target]').dispatchEvent(event);
+    };
+
+    choose([file('good.pdf', 1), file('x.exe', 1), file('none.pdf', 0)]);
+    assert.deepEqual(names(), ['good.pdf']);
+    assert.equal(error.textContent, 'Not added. File extension not allowed: x.exe. none.pdf is empty.');
+    assert.equal(error.hidden, false);
+    assert.equal(input.validationMessage, '', 'the good file can be sent');
+
+    drop([file('a.pdf', 1), file('b.pdf', 1), file('c.pdf', 1)]);
+    assert.deepEqual(names(), ['a.pdf', 'b.pdf']);
+    assert.equal(error.textContent, 'Not added. Only 2 more files can be added; 1 left out.');
+
+    drop([file('large.pdf', 26)]);
+    assert.match(error.textContent, /large\.pdf exceeds the 25 MB limit/);
+    drop([file('x.exe', 1)]);
+    assert.deepEqual(names(), []);
+    assert.equal(error.textContent, 'Not added. File extension not allowed: x.exe.', 'no message is left from the files before');
+
+    choose([file('good.pdf', 1)]);
+    assert.equal(error.hidden, true);
+    window.close();
+});
+
+test('activity form: the page has the places the scripts and the server write to', () => {
+    const markup = script('../../../Pages/Activities/Edit.cshtml');
+    assert.match(markup, /<span asp-validation-for="Input\.Files"[^>]*data-activity-upload-error/);
+    assert.match(markup, /data-doc-file\s+data-activity-upload-input/);
+});
+
+test('task remarks: what Conference asks for does not hold back a General remark', () => {
+    const { window, doc, choose, submit } = open(`<form data-at-v2-remark-composer>
+        <input type="hidden" data-at-v2-remark-type value="Conference">
+        <button type="button" data-at-v2-remark-option="Comment"></button><button type="button" data-at-v2-remark-option="Conference"></button>
+        <textarea data-at-v2-remark-body></textarea>
+        <input type="file" multiple data-at-v2-file-input></form>`, script('action-tasks/task-interaction.js'));
+    const form = doc.querySelector('form');
+    choose(doc.querySelector('[type="file"]'), [file('a.pdf', 1)]);
+    assert.equal(submit(form), false);
+    doc.querySelector('[data-at-v2-remark-option="Comment"]').click();
+    assert.equal(form.checkValidity(), true, 'the browser lets Post through');
+    assert.equal(submit(form), true);
+    window.close();
+});

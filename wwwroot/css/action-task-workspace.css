@@ -145,6 +145,8 @@
 .at-v2-file-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; color: #73839a; font-size: .72rem; text-overflow: ellipsis; white-space: nowrap; }
 /* The file input inside is visually hidden, so the label shows its keyboard focus. */
 .at-v2-attach-button:has(:focus-visible) { border-radius: .3rem; outline: 2px solid var(--pm-primary); outline-offset: 2px; }
+/* Older browsers without :has(): the same, from the class wwwroot/js/core/has-fallback.js sets. */
+.pm-no-has .at-v2-attach-button.pm-has-focus-visible { border-radius: .3rem; outline: 2px solid var(--pm-primary); outline-offset: 2px; }
 /* A refused attachment is a sentence: show all of it. */
 .at-v2-file-summary.text-danger { overflow-wrap: anywhere; white-space: normal; }
 .at-v2-update-stream { display: grid; }

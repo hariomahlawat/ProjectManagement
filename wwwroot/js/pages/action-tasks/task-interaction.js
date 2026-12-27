@@ -148,6 +148,7 @@
             options.forEach((option) => {
                 option.addEventListener('click', () => {
                     applyType(option.getAttribute('data-at-v2-remark-option'));
+                    clearComposerValidity(); // what one type asks for may not hold for the other
                     body?.focus({ preventScroll: true });
                 });
             });
