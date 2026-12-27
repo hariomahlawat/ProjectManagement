@@ -353,6 +353,7 @@
     const contact = this.contacts.get(win.peerId);
     if (contact) {
       win.name.textContent = contact.displayName;
+      win.name.title = contact.displayName; // a long name is cut after two lines
       win.face.querySelector('.pm-chat__initials').textContent = contact.initials;
       win.node.setAttribute('aria-label', `Chat with ${contact.displayName}`);
       win.input.setAttribute('aria-label', `Message ${contact.displayName}`);
@@ -374,6 +375,7 @@
     const group = this.groups.get(win.groupId);
     const title = group ? group.title : (win.name.textContent || 'Group');
     win.name.textContent = title;
+    win.name.title = title;
     win.face.title = title;
     win.node.setAttribute('aria-label', `Group chat ${title}`);
     win.input.setAttribute('aria-label', `Message ${title}`); // follows a rename

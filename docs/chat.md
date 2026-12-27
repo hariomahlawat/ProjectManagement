@@ -77,6 +77,7 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   and every window say so ("New messages may take up to 30 seconds to appear", the polling
   interval) and screen readers hear it; it clears, with "Chat is connected again", on
   reconnecting. Short blips show nothing.
+- A docked window's title shows a long name on up to two lines, and in full as its tooltip.
 - **Open in Messages** (expand icon) in a docked window's title bar opens the same conversation
   on the Messages page.
 - **Alt+C** anywhere in PRISM opens the contact list with the cursor in its search: type a
@@ -217,6 +218,11 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   - **Project idea** (`/ProjectIdeas/Details/{id}`): title and status;
   - **Repository document** (`/DocumentRepository/Documents/Reader/{id}` or `View?id=`):
     subject, office and category.
+
+  Where a card is shown the address is not shown as well: a message that is nothing but
+  record links (each with a card) shows the cards alone, and inside a sentence the link reads as
+  the record's name, with the address as its tooltip (Copy still copies what was typed). A link
+  without a card (not a record, or not one this person may open) stays as typed.
 
   Each person sees a card only for a record they may open, under the same rule as the record's
   own page, applied by the server with that person's permissions: deleted projects, ideas,
