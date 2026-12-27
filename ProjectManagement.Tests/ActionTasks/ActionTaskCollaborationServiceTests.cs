@@ -50,6 +50,10 @@ public class ActionTaskCollaborationServiceTests
             service.AddUpdateAsync(task.Id, "body", ActionTaskUpdateTypes.Comment, "owner", RoleNames.Ta, files));
 
         Assert.StartsWith("Together these files exceed 200 MB.", exception.Message);
+
+        exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.AddUpdateAndMaybeChangeStatusAsync(task.Id, "body", ActionTaskStatuses.InProgress, "owner", RoleNames.Ta, files, task.RowVersion));
+        Assert.StartsWith("Together these files exceed 200 MB.", exception.Message);
         Assert.Empty(await db.ActionTaskUpdates.Where(update => update.TaskId == task.Id).ToListAsync());
     }
 

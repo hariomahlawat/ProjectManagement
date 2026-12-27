@@ -69,6 +69,22 @@ public class ActivityAttachmentManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task AddAsync_StoresTheRealTypeWhenTheBrowserDidNotKnowIt()
+    {
+        var activity = await CreateActivityAsync();
+        await using var stream = new MemoryStream("\0\0\0\u0018ftypisom"u8.ToArray());
+
+        var attachment = await _manager.AddAsync(
+            activity,
+            new ActivityAttachmentUpload(stream, "clip.mp4", "application/octet-stream", stream.Length),
+            "user-1",
+            CancellationToken.None);
+
+        Assert.Equal("video/mp4", attachment.ContentType);
+        Assert.Equal(ActivityAttachmentKind.Video, ActivityAttachmentClassifier.Classify(attachment.OriginalFileName, attachment.ContentType));
+    }
+
+    [Fact]
     public async Task RemoveAsync_DeletesFromStorage()
     {
         var activity = await CreateActivityAsync();

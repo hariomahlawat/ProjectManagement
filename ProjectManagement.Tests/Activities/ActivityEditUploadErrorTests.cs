@@ -60,6 +60,43 @@ public sealed class ActivityEditUploadErrorTests
     }
 
     [Fact]
+    public async Task AddingToAnActivity_NamesTheRefusedFilesAndKeepsTheOthers()
+    {
+        var service = new RefusingFiles();
+        var page = CreateDetails(service, "a.pdf", "refused1.pdf", "b.pdf", "refused2.pdf");
+
+        await page.OnPostUploadAsync(7, CancellationToken.None);
+
+        Assert.Equal(new[] { "a.pdf", "b.pdf" }, service.Added);
+        Assert.Equal("Not added. refused1.pdf: Not this one. refused2.pdf: Not this one.", page.TempData["ToastError"]);
+        Assert.Equal("2 attachments uploaded.", page.TempData["ToastMessage"]);
+    }
+
+    [Fact]
+    public async Task AddingToAnActivity_StopsWhenStorageFails_AndSaysWhichFilesAreMissing()
+    {
+        var service = new RefusingFiles();
+        var page = CreateDetails(service, "a.pdf", "diskfull.pdf", "b.pdf");
+
+        await page.OnPostUploadAsync(7, CancellationToken.None);
+
+        Assert.Equal(new[] { "a.pdf" }, service.Added);
+        Assert.Equal("Not added. Could not read diskfull.pdf. Files after it were not added.", page.TempData["ToastError"]);
+        Assert.Equal("Attachment uploaded.", page.TempData["ToastMessage"]);
+    }
+
+    [Fact]
+    public async Task AddingToAnActivity_KeepsALongListOfReasonsShort()
+    {
+        var page = CreateDetails(new RefusingFiles(), Enumerable.Range(1, 8).Select(n => $"refused{n}.pdf").ToArray());
+
+        await page.OnPostUploadAsync(7, CancellationToken.None);
+
+        Assert.EndsWith("refused8.pdf: Not this one. And 3 more.", (string)page.TempData["ToastError"]!);
+        Assert.Null(page.TempData["ToastMessage"]);
+    }
+
+    [Fact]
     public async Task TooManyFiles_AreRefusedUnderTheFileField()
     {
         var files = Enumerable.Range(1, ActivityAttachmentManager.MaxAttachmentsPerActivity + 1).Select(n => File($"{n}.pdf", 1)).ToArray();
@@ -81,20 +118,30 @@ public sealed class ActivityEditUploadErrorTests
         return page;
     }
 
+    private static PageContext AdminContext() => new()
+    {
+        HttpContext = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(new[]
+            {
+                new Claim(ClaimTypes.NameIdentifier, "user"),
+                new Claim(ClaimTypes.Role, "Admin")
+            }, "Test"))
+        }
+    };
+
+    private static DetailsModel CreateDetails(IActivityService service, params string[] names)
+        => new(service, NullLogger<DetailsModel>.Instance)
+        {
+            PageContext = AdminContext(),
+            TempData = new TempDataDictionary(new DefaultHttpContext(), new NoTempData()),
+            Uploads = names.Select(name => File(name, 10)).ToList()
+        };
+
     private static EditModel CreatePage(IActivityService service, params IFormFile[] files)
         => new(service, new NoActivityTypes(), new RefusingValidator(), NullLogger<EditModel>.Instance)
         {
-            PageContext = new PageContext
-            {
-                HttpContext = new DefaultHttpContext
-                {
-                    User = new ClaimsPrincipal(new ClaimsIdentity(new[]
-                    {
-                        new Claim(ClaimTypes.NameIdentifier, "user"),
-                        new Claim(ClaimTypes.Role, "Admin")
-                    }, "Test"))
-                }
-            },
+            PageContext = AdminContext(),
             TempData = new TempDataDictionary(new DefaultHttpContext(), new NoTempData()),
             Input = new EditModel.InputModel
             {
@@ -131,17 +178,40 @@ public sealed class ActivityEditUploadErrorTests
         }
     }
 
-    private sealed class FailingFiles : IActivityService
+    private sealed class RefusingFiles : FailingFiles
+    {
+        public List<string> Added { get; } = new();
+
+        public override Task<Activity?> GetAsync(int activityId, CancellationToken cancellationToken = default) => Task.FromResult<Activity?>(new Activity { Id = activityId });
+
+        public override Task<ActivityAttachment> AddAttachmentAsync(int activityId, ActivityAttachmentUpload upload, CancellationToken cancellationToken = default)
+        {
+            if (upload.FileName == "diskfull.pdf")
+            {
+                throw new IOException("Disk full.");
+            }
+
+            if (upload.FileName.StartsWith("refused", StringComparison.Ordinal))
+            {
+                throw new ActivityValidationException(new Dictionary<string, List<string>> { ["ContentType"] = new() { "Not this one." } });
+            }
+
+            Added.Add(upload.FileName);
+            return Task.FromResult(new ActivityAttachment());
+        }
+    }
+
+    private class FailingFiles : IActivityService
     {
         public Task<Activity> CreateAsync(ActivityInput input, CancellationToken cancellationToken = default) => Task.FromResult(new Activity { Id = 7 });
 
-        public Task<ActivityAttachment> AddAttachmentAsync(int activityId, ActivityAttachmentUpload upload, CancellationToken cancellationToken = default) => throw new IOException("Disk full.");
+        public virtual Task<ActivityAttachment> AddAttachmentAsync(int activityId, ActivityAttachmentUpload upload, CancellationToken cancellationToken = default) => throw new IOException("Disk full.");
 
         public Task<Activity> UpdateAsync(int activityId, ActivityInput input, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task DeleteAsync(int activityId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public Task<Activity?> GetAsync(int activityId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public virtual Task<Activity?> GetAsync(int activityId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<Activity>> ListByTypeAsync(int activityTypeId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 

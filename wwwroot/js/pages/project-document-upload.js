@@ -49,7 +49,7 @@
     }
 
     function validate(file) {
-      if (!file || file.size <= 0) return 'One of the selected files is empty.';
+      if (file.size <= 0) return `${file.name} is empty.`;
       const ext = extensionOf(file.name);
       const type = (file.type || '').toLowerCase();
       if (allowedExtensions.size && !allowedExtensions.has(ext)) return `${file.name} is not a supported document.`;
