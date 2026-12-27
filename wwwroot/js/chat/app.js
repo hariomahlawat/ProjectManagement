@@ -64,7 +64,7 @@
     this.soundKey = `prism.chat.sound.${this.me}`;
     this.dingKey = `prism.chat.ding.${this.me}`;
     this.popupKey = `prism.chat.popup.${this.me}`; // the pop-up on this computer: 'on' / 'off' (chat/notify.js)
-    this.poppedKey = `prism.chat.popped.${this.me}`; // the latest message some tab has answered for
+    this.poppedKey = `prism.chat.popped.${this.me}`; // the messages some tab has answered for
     this.muteKey = `prism.chat.muted.${this.me}`;
     this.dndKey = `prism.chat.dnd.${this.me}`;
     this.settingsSyncedKey = `prism.chat.settings.synced.${this.me}`;

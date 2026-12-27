@@ -6220,7 +6220,7 @@ test('no pop-up while PRISM is in front, and that tab answers for the others', a
     app.onMessage(directMessage(73, 'peer', 'hello'));
     await wait(320);
     assert.equal(window.shown.length, 0);
-    assert.equal(window.localStorage.getItem('prism.chat.popped.me'), '73');
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('prism.chat.popped.me')), [73]);
 
     // A background tab receiving the same message finds it answered for.
     window.inFront = false;
@@ -6228,6 +6228,25 @@ test('no pop-up while PRISM is in front, and that tab answers for the others', a
     app.onMessage(directMessage(73, 'peer', 'hello'));
     await wait(320);
     assert.equal(window.shown.length, 0);
+  } finally {
+    window.close();
+  }
+});
+
+test('messages pushed out of order each get their pop-up', async () => {
+  const window = bootApp(async (url) => {
+    if (url.endsWith('/contacts')) return [{ ...contact, unreadCount: 0 }, { ...contact, userId: 'third', displayName: 'Third Officer', initials: 'TO', unreadCount: 0 }];
+    return { status: 204, body: null };
+  }, '', '', withNotifications('granted'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    window.localStorage.setItem('prism.chat.popup.me', 'on');
+    // Two people send at the same moment; the higher id is pushed first.
+    app.onMessage(directMessage(102, 'peer', 'from one'));
+    app.onMessage({ ...directMessage(101, 'third', 'from the other'), senderUserId: 'third' });
+    await wait(320);
+    assert.deepEqual(window.shown.map((n) => n.title).sort(), ['Peer Person', 'Third Officer']);
   } finally {
     window.close();
   }
@@ -6252,7 +6271,7 @@ test('the cursor left in a conversation does not hold the pop-up back; coming ba
     window.inFront = true;
     await wait(320);
     assert.equal(window.shown.length, 1);
-    assert.equal(window.localStorage.getItem('prism.chat.popped.me'), '81');
+    assert.ok(JSON.parse(window.localStorage.getItem('prism.chat.popped.me')).includes(81));
   } finally {
     window.close();
   }
