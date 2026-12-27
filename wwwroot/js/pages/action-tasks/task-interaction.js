@@ -156,7 +156,10 @@
                 applyType(typeInput.value || 'Comment');
             }
 
-            const clearComposerValidity = () => body?.setCustomValidity('');
+            const clearComposerValidity = () => {
+                body?.setCustomValidity('');
+                fileInput?.setCustomValidity('');
+            };
             const validateComposer = () => {
                 if (!body) return true;
 
@@ -167,7 +170,10 @@
                 const filesProblem = remarkFilesProblem(fileInput);
 
                 if (filesProblem) {
-                    body.setCustomValidity(filesProblem);
+                    // Said at Attach, where the files are changed, not at the text.
+                    fileInput.setCustomValidity(filesProblem);
+                    fileInput.reportValidity();
+                    return false;
                 } else if (isConference && !text) {
                     body.setCustomValidity('Enter the conference direction or observation.');
                 } else if (!text && fileCount === 0) {

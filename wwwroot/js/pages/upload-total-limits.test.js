@@ -72,7 +72,8 @@ test('task remarks: too many, too large or too much together is said and not sen
         assert.equal(summary.textContent, message);
         assert.equal(summary.classList.contains('text-danger'), true);
         assert.equal(submit(form), false);
-        assert.equal(doc.querySelector('textarea').validationMessage, message);
+        assert.equal(input.validationMessage, message, 'said at Attach');
+        assert.equal(doc.querySelector('textarea').validationMessage, '');
     }
 
     // A wrong choice can be taken back without losing the remark.
