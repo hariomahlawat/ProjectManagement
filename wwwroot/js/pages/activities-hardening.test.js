@@ -50,7 +50,7 @@ test('attachment policy supports more records and larger videos', () => {
   const client = read('wwwroot/js/pages/activity-details.js');
   assert.match(validator, /MaxUploadBatchSizeBytes\s*=\s*200\s*\*\s*1024\s*\*\s*1024/);
   assert.match(client, /dataset\.batchMax/);
-  assert.match(client, /upload batch limit/);
+  assert.match(client, /Together these files exceed/);
 });
 
 test('new activity date is enforced conditionally and duplicate title is not blocked', () => {

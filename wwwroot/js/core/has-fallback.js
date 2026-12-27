@@ -29,7 +29,7 @@
     { container: '.photos-library', className: 'pm-has-scrubber', test: '[data-photos-scrubber]' },
     { container: '.todo-row', className: 'pm-has-done-checked', test: '.js-done-checkbox:checked' },
     {
-      container: '.pbd-design, .brochure-artwork-option, .pf-analysis-choice, .identity-group-face, .analytics-filter',
+      container: '.pbd-design, .brochure-artwork-option, .pf-analysis-choice, .identity-group-face, .analytics-filter, .at-v2-attach-button',
       className: 'pm-has-focus-visible',
       focus: true,
     },

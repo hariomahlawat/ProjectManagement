@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.Extensions.Logging;
 using ProjectManagement.Contracts.Activities;
 using ProjectManagement.Infrastructure;
+using ProjectManagement.Infrastructure.Ui;
 using ProjectManagement.Models.Activities;
 using ProjectManagement.Services.Activities;
 
@@ -23,6 +24,9 @@ namespace ProjectManagement.Pages.Activities;
 [Authorize]
 public sealed class EditModel : PageModel
 {
+    // The name the page shows file errors under; plain "Files" is shown nowhere.
+    private const string FilesFieldKey = $"{nameof(Input)}.{nameof(InputModel.Files)}";
+
     private static readonly IReadOnlyList<string> AttachmentExtensions = new[]
     {
         "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "png", "jpg", "jpeg", "mp4", "mov", "webm"
@@ -88,6 +92,8 @@ public sealed class EditModel : PageModel
     public int MaxStandardAttachmentSizeMegabytes => (int)Math.Ceiling(MaxStandardAttachmentSizeBytes / (1024m * 1024m));
 
     public int MaxVideoAttachmentSizeMegabytes => (int)Math.Ceiling(MaxVideoAttachmentSizeBytes / (1024m * 1024m));
+
+    public int MaxUploadBatchSizeMegabytes => (int)(MaxUploadBatchSizeBytes / (1024 * 1024));
 
     public IReadOnlyList<string> AllowedAttachmentExtensions => AttachmentExtensions;
 
@@ -172,7 +178,7 @@ public sealed class EditModel : PageModel
             existing = await _activityService.GetAsync(Input.Id.Value, cancellationToken);
             if (existing is null)
             {
-                TempData["Error"] = "The selected activity could not be found.";
+                TempData.ToastError("The selected activity could not be found.");
                 return RedirectToPage("./Index");
             }
 
@@ -255,12 +261,12 @@ public sealed class EditModel : PageModel
         }
         catch (ActivityAuthorizationException)
         {
-            TempData["Error"] = "You are not authorised to manage this activity.";
+            TempData.ToastError("You are not authorised to manage this activity.");
             return RedirectToPage("./Index");
         }
         catch (KeyNotFoundException)
         {
-            TempData["Error"] = "The selected activity could not be found.";
+            TempData.ToastError("The selected activity could not be found.");
             return RedirectToPage("./Index");
         }
 
@@ -270,16 +276,12 @@ public sealed class EditModel : PageModel
         }
         catch (ActivityValidationException ex)
         {
-            AddErrorsToModelState(ex);
-            ApplyActivityToInput(activity);
-            await PopulateActivityTypesAsync(Input.ActivityTypeId, cancellationToken);
-            return Page();
+            return SavedWithoutAllFiles(activity.Id, ex.Errors.SelectMany(pair => pair.Value).FirstOrDefault());
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to upload attachments for activity {ActivityId}", activity.Id);
-            TempData["Error"] = "Activity saved, but attachments could not be uploaded.";
-            return RedirectToPage("./Index");
+            return SavedWithoutAllFiles(activity.Id, reason: null);
         }
 
         if (isNew && string.Equals(SaveMode, "save-add-another", StringComparison.OrdinalIgnoreCase))
@@ -290,6 +292,14 @@ public sealed class EditModel : PageModel
 
         TempData["ToastMessage"] = isNew ? "Activity created." : "Activity updated.";
         return RedirectToPage("./Index");
+    }
+
+    // The activity exists by now, so the form is not shown again: saving it twice would add a
+    // second activity. The activity's own page shows which files were added.
+    private IActionResult SavedWithoutAllFiles(int activityId, string? reason)
+    {
+        TempData.ToastError($"Activity saved, but not all files were added. {reason} Check the files here and add the rest.".Replace("  ", " "));
+        return RedirectToPage("./Details", new { id = activityId });
     }
 
     private async Task PopulateActivityTypesAsync(int? selectedTypeId, CancellationToken cancellationToken)
@@ -340,12 +350,26 @@ public sealed class EditModel : PageModel
             return;
         }
 
+        var problems = new List<string>();
+        CollectFileProblems(files, existingActivity, problems);
+        if (problems.Count == 0)
+        {
+            return;
+        }
+
+        // One entry, because the page shows only the first error of a field.
+        ModelState.AddModelError(FilesFieldKey, string.Join(" ", problems));
+        ModelState.AddModelError(string.Empty, "The files were not accepted. See the reason under Media / Documents, then choose the files again.");
+    }
+
+    private void CollectFileProblems(IList<IFormFile> files, Activity? existingActivity, List<string> problems)
+    {
         var existingCount = existingActivity?.Attachments?.Count ?? 0;
         var remainingSlots = ActivityAttachmentManager.MaxAttachmentsPerActivity - existingCount;
 
         if (remainingSlots <= 0)
         {
-            ModelState.AddModelError(nameof(Input.Files), "This activity already has the maximum number of attachments.");
+            problems.Add("This activity already has the maximum number of attachments.");
             return;
         }
 
@@ -354,12 +378,12 @@ public sealed class EditModel : PageModel
             var message = remainingSlots == 1
                 ? "Only one additional attachment can be uploaded."
                 : $"Only {remainingSlots} additional attachments can be uploaded.";
-            ModelState.AddModelError(nameof(Input.Files), message);
+            problems.Add(message);
         }
 
         if (files.Where(file => file is not null).Sum(file => file!.Length) > ActivityAttachmentValidator.MaxUploadBatchSizeBytes)
         {
-            ModelState.AddModelError(nameof(Input.Files), "The selected files exceed the 200 MB upload batch limit. Upload large videos separately.");
+            problems.Add($"Together these files exceed {ActivityAttachmentValidator.MaxUploadBatchSizeBytes / (1024 * 1024)} MB. Add fewer now and the rest afterwards.");
         }
 
         foreach (var file in files)
@@ -371,7 +395,7 @@ public sealed class EditModel : PageModel
 
             if (file.Length <= 0)
             {
-                ModelState.AddModelError(nameof(Input.Files), $"{file.FileName} is empty.");
+                problems.Add($"{file.FileName} is empty.");
                 continue;
             }
 
@@ -385,13 +409,13 @@ public sealed class EditModel : PageModel
             {
                 foreach (var error in ex.Errors.SelectMany(pair => pair.Value))
                 {
-                    ModelState.AddModelError(nameof(Input.Files), error);
+                    problems.Add($"{file.FileName}: {error}");
                 }
             }
             catch (IOException ex)
             {
                 _logger.LogWarning(ex, "Failed to read uploaded file {FileName}", file.FileName);
-                ModelState.AddModelError(nameof(Input.Files), $"Could not read {file.FileName}.");
+                problems.Add($"Could not read {file.FileName}.");
             }
         }
     }
@@ -450,10 +474,10 @@ public sealed class EditModel : PageModel
                 nameof(ActivityInput.ActivityTypeId) => $"{nameof(Input)}.{nameof(Input.ActivityTypeId)}",
                 nameof(ActivityInput.ScheduledStartUtc) => $"{nameof(Input)}.{nameof(Input.ScheduledStart)}",
                 nameof(ActivityInput.ScheduledEndUtc) => $"{nameof(Input)}.{nameof(Input.ScheduledEnd)}",
-                nameof(Activity.Attachments) => $"{nameof(Input)}.{nameof(Input.Files)}",
-                nameof(ActivityAttachmentUpload.FileName) => $"{nameof(Input)}.{nameof(Input.Files)}",
-                nameof(ActivityAttachmentUpload.ContentType) => $"{nameof(Input)}.{nameof(Input.Files)}",
-                nameof(ActivityAttachmentUpload.Length) => $"{nameof(Input)}.{nameof(Input.Files)}",
+                nameof(Activity.Attachments) => FilesFieldKey,
+                nameof(ActivityAttachmentUpload.FileName) => FilesFieldKey,
+                nameof(ActivityAttachmentUpload.ContentType) => FilesFieldKey,
+                nameof(ActivityAttachmentUpload.Length) => FilesFieldKey,
                 _ => string.Empty
             };
 

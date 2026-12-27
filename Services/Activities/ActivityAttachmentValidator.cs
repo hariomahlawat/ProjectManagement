@@ -124,7 +124,7 @@ internal sealed class ActivityAttachmentValidator : IActivityAttachmentValidator
         if (!hasAllowedContentType && !hasAllowedUnknownOfficeExtension)
         {
             AddError(nameof(upload.ContentType),
-                $"File type is not allowed. Allowed types: {string.Join(", ", AllowedContentTypeList)}.");
+                "This file type is not allowed. Use PDF, Word, Excel, PowerPoint, PNG, JPG, MP4, MOV or WEBM.");
         }
 
         if (!string.IsNullOrWhiteSpace(upload.FileName) &&

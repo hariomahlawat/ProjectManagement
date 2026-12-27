@@ -72,7 +72,8 @@ test('task remarks: too many, too large or too much together is said and not sen
         assert.equal(summary.textContent, message);
         assert.equal(summary.classList.contains('text-danger'), true);
         assert.equal(submit(form), false);
-        assert.equal(doc.querySelector('textarea').validationMessage, message);
+        assert.equal(input.validationMessage, message, 'said at Attach');
+        assert.equal(doc.querySelector('textarea').validationMessage, '');
     }
 
     // A wrong choice can be taken back without losing the remark.
@@ -88,6 +89,97 @@ test('task remarks: too many, too large or too much together is said and not sen
     choose(input, files(8, 25));
     assert.equal(summary.textContent, '8 files selected');
     assert.equal(summary.classList.contains('text-danger'), false);
+    assert.equal(submit(form), true);
+    window.close();
+});
+
+test('activities: the total is said under the file field and not sent', () => {
+    const { window, doc, choose, submit } = open(`<form><input type="file" multiple data-activity-upload-input
+        data-standard-max="${25 * MB}" data-video-max="${200 * MB}" data-batch-max="${200 * MB}" data-max-files="50">
+        <span data-activity-upload-error>f.pdf is empty.</span></form>`, script('activity-details.js'));
+    const input = doc.querySelector('input');
+    const error = doc.querySelector('[data-activity-upload-error]');
+    assert.equal(error.hidden, false, 'what the server said stays until other files are chosen');
+
+    choose(input, [file('a.mp4', 150), file('b.mp4', 60)]);
+    assert.equal(error.textContent, 'Together these files exceed 200 MB. Add fewer now and the rest afterwards.');
+    assert.equal(submit(doc.querySelector('form')), false);
+
+    choose(input, [file('a.mp4', 150)]);
+    assert.equal(error.hidden, true);
+    assert.equal(submit(doc.querySelector('form')), true);
+    window.close();
+});
+
+test('the task remark file input can be reached with the keyboard', () => {
+    for (const page of ['Details.cshtml', '_TaskDetails.cshtml']) {
+        const markup = script(`../../../Pages/ActionTasks/${page}`);
+        const input = markup.match(/<input[^>]*data-at-v2-file-input[^>]*>/)[0];
+        assert.match(input, /class="visually-hidden"/);
+        assert.doesNotMatch(input, /\shidden[\s>]/);
+    }
+});
+
+test('activity form: refused files are named in red and the good ones stay', () => {
+    const { window, doc } = open(`<form><div data-doc-dropzone><div data-doc-drop-target><span data-doc-drop-label></span><span data-doc-drop-filename></span></div>
+        <input type="file" multiple data-doc-file data-activity-upload-input data-extensions="pdf" data-max-files="2"
+            data-standard-max="${25 * MB}" data-video-max="${200 * MB}" data-batch-max="${200 * MB}">
+        <span data-activity-upload-error>What the server said.</span></div></form>`, '');
+    window.DataTransfer = class { constructor() { this.files = []; this.items = { add: (item) => this.files.push(item) }; } };
+    window.eval(script('../projects/document-requests.js'));
+    window.eval(script('activity-details.js'));
+    window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
+    const input = doc.querySelector('input');
+    const error = doc.querySelector('[data-activity-upload-error]');
+    const names = () => Array.from(input.files, (chosen) => chosen.name);
+    const choose = (files) => {
+        Object.defineProperty(input, 'files', { configurable: true, writable: true, value: files });
+        input.dispatchEvent(new window.Event('change', { bubbles: true }));
+    };
+    const drop = (files) => {
+        const event = new window.Event('drop', { bubbles: true, cancelable: true });
+        event.dataTransfer = { files };
+        doc.querySelector('[data-doc-drop-target]').dispatchEvent(event);
+    };
+
+    choose([file('good.pdf', 1), file('x.exe', 1), file('none.pdf', 0)]);
+    assert.deepEqual(names(), ['good.pdf']);
+    assert.equal(error.textContent, 'Not added. File extension not allowed: x.exe. none.pdf is empty.');
+    assert.equal(error.hidden, false);
+    assert.equal(input.validationMessage, '', 'the good file can be sent');
+
+    drop([file('a.pdf', 1), file('b.pdf', 1), file('c.pdf', 1)]);
+    assert.deepEqual(names(), ['a.pdf', 'b.pdf']);
+    assert.equal(error.textContent, 'Not added. Only 2 more files can be added; 1 left out.');
+
+    drop([file('large.pdf', 26)]);
+    assert.match(error.textContent, /large\.pdf exceeds the 25 MB limit/);
+    drop([file('x.exe', 1)]);
+    assert.deepEqual(names(), []);
+    assert.equal(error.textContent, 'Not added. File extension not allowed: x.exe.', 'no message is left from the files before');
+
+    choose([file('good.pdf', 1)]);
+    assert.equal(error.hidden, true);
+    window.close();
+});
+
+test('activity form: the page has the places the scripts and the server write to', () => {
+    const markup = script('../../../Pages/Activities/Edit.cshtml');
+    assert.match(markup, /<span asp-validation-for="Input\.Files"[^>]*data-activity-upload-error/);
+    assert.match(markup, /data-doc-file\s+data-activity-upload-input/);
+});
+
+test('task remarks: what Conference asks for does not hold back a General remark', () => {
+    const { window, doc, choose, submit } = open(`<form data-at-v2-remark-composer>
+        <input type="hidden" data-at-v2-remark-type value="Conference">
+        <button type="button" data-at-v2-remark-option="Comment"></button><button type="button" data-at-v2-remark-option="Conference"></button>
+        <textarea data-at-v2-remark-body></textarea>
+        <input type="file" multiple data-at-v2-file-input></form>`, script('action-tasks/task-interaction.js'));
+    const form = doc.querySelector('form');
+    choose(doc.querySelector('[type="file"]'), [file('a.pdf', 1)]);
+    assert.equal(submit(form), false);
+    doc.querySelector('[data-at-v2-remark-option="Comment"]').click();
+    assert.equal(form.checkValidity(), true, 'the browser lets Post through');
     assert.equal(submit(form), true);
     window.close();
 });

@@ -184,9 +184,9 @@
                                    data-max-files="@Model.RemainingAttachmentSlots"
                                    @(Model.RemainingAttachmentSlots <= 0 ? "disabled" : null) />
                             <div class="form-text">
-                                Up to @Model.RemainingAttachmentSlots more files. Images/documents: @standardMaxMb MB each; videos: @videoMaxMb MB each. Maximum @Model.MaxAttachments attachments per activity.
+                                Up to @Model.RemainingAttachmentSlots more files. Images/documents: @standardMaxMb MB each; videos: @videoMaxMb MB each; @Model.MaxUploadBatchSizeMegabytes MB in all at a time. Maximum @Model.MaxAttachments attachments per activity.
                             </div>
-                            <div class="text-danger small mt-1" data-activity-upload-error hidden></div>
+                            <div class="text-danger small mt-1" role="alert" data-activity-upload-error hidden></div>
                         </div>
                         <button type="submit" class="btn btn-primary align-self-lg-end" @(Model.RemainingAttachmentSlots <= 0 ? "disabled" : null)>
                             <i class="bi bi-upload" aria-hidden="true"></i>Upload

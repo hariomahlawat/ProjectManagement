@@ -18,6 +18,7 @@ using ProjectManagement.Features.MediaLibrary.Data;
 using ProjectManagement.Features.MediaLibrary.Domain;
 using ProjectManagement.Contracts.Activities;
 using ProjectManagement.Infrastructure;
+using ProjectManagement.Infrastructure.Ui;
 using ProjectManagement.Models;
 using ProjectManagement.Services.Activities;
 using ProjectManagement.Services.Storage;
@@ -247,7 +248,7 @@ public sealed class IndexModel : PageModel
     {
         if (id <= 0)
         {
-            TempData["Error"] = "The selected activity could not be found.";
+            TempData.ToastError("The selected activity could not be found.");
             return Redirect(BuildIndexRedirectUrl());
         }
 
@@ -258,20 +259,20 @@ public sealed class IndexModel : PageModel
         }
         catch (ActivityAuthorizationException)
         {
-            TempData["Error"] = "You are not authorised to request deletion for this activity.";
+            TempData.ToastError("You are not authorised to request deletion for this activity.");
         }
         catch (ActivityValidationException ex)
         {
             var error = ex.Errors.SelectMany(pair => pair.Value).FirstOrDefault();
-            TempData["Error"] = error ?? "The delete request could not be submitted.";
+            TempData.ToastError(error ?? "The delete request could not be submitted.");
         }
         catch (InvalidOperationException)
         {
-            TempData["Error"] = "A delete request is already pending for this activity.";
+            TempData.ToastError("A delete request is already pending for this activity.");
         }
         catch (KeyNotFoundException)
         {
-            TempData["Error"] = "The selected activity could not be found.";
+            TempData.ToastError("The selected activity could not be found.");
         }
 
         return Redirect(BuildIndexRedirectUrl());

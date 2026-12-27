@@ -100,9 +100,9 @@
                                data-max-files="@remainingSlots"
                                data-allowed="@string.Join(',', Model.AllowedAttachmentContentTypes)"
                                data-extensions="@string.Join(',', Model.AllowedAttachmentExtensions)" />
-                        <span asp-validation-for="Input.Files" class="text-danger"></span>
+                        <span asp-validation-for="Input.Files" class="text-danger" role="alert" data-activity-upload-error></span>
                         <div id="activity-upload-help" class="form-text">
-                            You can upload up to @remainingSlots attachment@(remainingSlots == 1 ? string.Empty : "s") this session. Allowed types: @attachmentSummary. Images/documents: @standardMaxMb MB each; videos: @videoMaxMb MB each.
+                            You can upload up to @remainingSlots attachment@(remainingSlots == 1 ? string.Empty : "s") this session. Allowed types: @attachmentSummary. Images/documents: @standardMaxMb MB each; videos: @videoMaxMb MB each; @Model.MaxUploadBatchSizeMegabytes MB in all at a time.
                         </div>
                     </div>
                 }
