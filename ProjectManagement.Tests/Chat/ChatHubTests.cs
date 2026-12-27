@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using ProjectManagement.Contracts.Chat;
 using ProjectManagement.Configuration;
 using ProjectManagement.Data;
 using ProjectManagement.Hubs;
@@ -107,6 +108,47 @@ public sealed class ChatHubTests
     }
 
     [Fact]
+    public async Task OpeningAnotherPage_IsNotBroadcastAsOfflineThenOnline()
+    {
+        await using var scope = await HubScope.CreateAsync();
+        var firstPage = scope.HubFor("alice", withGrace: true);
+        await firstPage.OnConnectedAsync();
+        scope.Pushes.Clear();
+
+        // The old page's connection closes, the new page's opens a moment later.
+        await firstPage.OnDisconnectedAsync(null);
+        Assert.True(scope.Presence.IsOnline("alice"));
+        var nextPage = scope.HubFor("alice", withGrace: true);
+        await nextPage.OnConnectedAsync();
+        await ChatHub.ExpireAsync(scope.Presence, scope.Recorder, "alice", ticket: 1); // the wait ends
+
+        Assert.Empty(scope.Pushes);
+        Assert.True(scope.Presence.IsOnline("alice"));
+    }
+
+    [Fact]
+    public async Task ClosingTheLastTab_IsBroadcastAsOffline_OnceTheWaitIsOver()
+    {
+        await using var scope = await HubScope.CreateAsync();
+        var hub = scope.HubFor("alice", withGrace: true);
+        await hub.OnConnectedAsync();
+        scope.Pushes.Clear();
+
+        await hub.OnDisconnectedAsync(null);
+        Assert.Empty(scope.Pushes);
+
+        await ChatHub.ExpireAsync(scope.Presence, scope.Recorder, "alice", ticket: 1);
+        var push = Assert.Single(scope.Pushes);
+        Assert.Equal(nameof(IChatClient.PresenceChanged), push.Method);
+        Assert.Equal(new ChatPresenceDto("alice", IsOnline: false), push.Payload);
+        Assert.False(scope.Presence.IsOnline("alice"));
+
+        // A second end of the same wait says nothing more.
+        await ChatHub.ExpireAsync(scope.Presence, scope.Recorder, "alice", ticket: 1);
+        Assert.Single(scope.Pushes);
+    }
+
+    [Fact]
     public async Task OpenConnections_AreListed_AndThoseOfAccountsNoLongerAllowedAreClosed()
     {
         await using var scope = await HubScope.CreateAsync();
@@ -164,6 +206,10 @@ public sealed class ChatHubTests
 
         public List<ChatPush> Pushes => _recorder.Pushes;
 
+        public ChatPresenceTracker Presence => _presence;
+
+        public RecordingHubContext Recorder => _recorder;
+
         public FakeCallerContext Context { get; private set; } = null!;
 
         public static async Task<HubScope> CreateAsync()
@@ -184,10 +230,10 @@ public sealed class ChatHubTests
 
         public ChatConnectionRegistry Registry { get; } = new(Microsoft.Extensions.Options.Options.Create(new Microsoft.AspNetCore.Identity.IdentityOptions()));
 
-        public ChatHub HubFor(string userId, string? securityStamp = null)
+        public ChatHub HubFor(string userId, string? securityStamp = null, bool withGrace = false)
         {
             Context = new FakeCallerContext(userId, securityStamp);
-            return new ChatHub(_presence, Options, Groups, Registry)
+            return new ChatHub(_presence, Options, Groups, Registry, withGrace ? _recorder : null)
             {
                 Context = Context,
                 Clients = new CallerClients(_recorder),
