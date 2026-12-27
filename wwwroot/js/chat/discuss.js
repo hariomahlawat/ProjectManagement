@@ -61,8 +61,8 @@
     this.closeDiscussMenu(false);
     const menu = el('div', 'pm-chat-discuss');
     menu.setAttribute('role', 'dialog');
-    menu.setAttribute('aria-label', `Discuss ${record.title}`);
-    menu.append(el('div', 'pm-chat-discuss__title', 'Discuss with'));
+    menu.setAttribute('aria-label', `Chat about ${record.title}`);
+    menu.append(el('div', 'pm-chat-discuss__title', 'Chat with'));
     const list = el('div', 'pm-chat-discuss__list');
     const choose = (key) => {
       this.closeDiscussMenu(false);

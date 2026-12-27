@@ -97,8 +97,8 @@
                 }
                 @* Shown by the chat scripts when chat runs for this person (chat/discuss.js). *@
                 <button type="button" class="rd-iconbtn" hidden data-chat-discuss data-chat-kind="repository-document"
-                        data-chat-link="@Url.Page("/Documents/Reader", new { area = "DocumentRepository", id = Model.DocumentId })" data-chat-title="@Model.DocumentTitle" aria-label="Discuss this document" title="Discuss this document">
-                    <i class="bi bi-chat-dots" aria-hidden="true"></i>
+                        data-chat-link="@Url.Page("/Documents/Reader", new { area = "DocumentRepository", id = Model.DocumentId })" data-chat-title="@Model.DocumentTitle" aria-label="Chat about this document" title="Chat about this: a private chat with this document attached. Nothing is saved on the document.">
+                    <i class="bi bi-people" aria-hidden="true"></i>
                 </button>
                 <button type="button" class="rd-iconbtn" data-reader-info-toggle aria-controls="readerInfo" aria-expanded="true" aria-label="Details" title="Details">
                     <i class="bi bi-info-circle" aria-hidden="true"></i>

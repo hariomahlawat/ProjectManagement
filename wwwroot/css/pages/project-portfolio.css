@@ -3376,6 +3376,26 @@ button.project-intelligence-card--tot:focus-visible {
     gap: .35rem;
 }
 .project-command-header__meta .bi { color: color-mix(in srgb, var(--v6-accent) 65%, var(--portfolio-muted)); }
+/* "Chat about this" (chat/discuss.js), beside the people it reaches. Quiet, so it does not
+   read as one of the record's own actions. */
+.project-command-header__chat {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .05rem .55rem;
+    border: 1px solid color-mix(in srgb, var(--v6-accent) 35%, transparent);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--v6-accent);
+    font: inherit;
+    font-weight: 600;
+    line-height: 1.5;
+    cursor: pointer;
+}
+.project-command-header__chat:hover,
+.project-command-header__chat[aria-expanded="true"] { background: var(--v6-accent-soft); }
+.project-command-header__chat:focus-visible { outline: 2px solid var(--v6-accent); outline-offset: 2px; }
+.project-command-header__meta .project-command-header__chat .bi { color: inherit; }
 
 /* Status cards: icon glyph tile, stronger value, health meter. */
 .project-intelligence-card__glyph {
@@ -4612,25 +4632,26 @@ a.project-intelligence-card:focus-visible {
         --cm-pages-project-portfolio-53: #3472d7;
         --cm-pages-project-portfolio-54: rgba(59, 130, 246, 0.18);
         --cm-pages-project-portfolio-55: #4878c8;
-        --cm-pages-project-portfolio-56: rgba(95, 102, 115, 0.16);
-        --cm-pages-project-portfolio-57: rgba(95, 102, 115, 0.22);
-        --cm-pages-project-portfolio-58: rgba(22, 163, 74, 0.55);
-        --cm-pages-project-portfolio-59: rgba(22, 163, 74, 0.2);
-        --cm-pages-project-portfolio-60: #21283a;
-        --cm-pages-project-portfolio-61: #158744;
-        --cm-pages-project-portfolio-62: #242f3f;
-        --cm-pages-project-portfolio-63: #1d242d;
-        --cm-pages-project-portfolio-64: #222c3b;
-        --cm-pages-project-portfolio-65: #2f3338;
-        --cm-pages-project-portfolio-66: #e26262;
-        --cm-pages-project-portfolio-67: #f29798;
-        --cm-pages-project-portfolio-68: #a85c5f;
-        --cm-pages-project-portfolio-69: #985e62;
-        --cm-pages-project-portfolio-70: #f19e9f;
-        --cm-pages-project-portfolio-71: #4d71a8;
-        --cm-pages-project-portfolio-72: #303439;
-        --cm-pages-project-portfolio-73: #3fb26a;
-        --cm-pages-project-portfolio-74: #b95859;
+        --cm-pages-project-portfolio-56: rgba(59, 130, 246, 0.35);
+        --cm-pages-project-portfolio-57: rgba(95, 102, 115, 0.16);
+        --cm-pages-project-portfolio-58: rgba(95, 102, 115, 0.22);
+        --cm-pages-project-portfolio-59: rgba(22, 163, 74, 0.55);
+        --cm-pages-project-portfolio-60: rgba(22, 163, 74, 0.2);
+        --cm-pages-project-portfolio-61: #21283a;
+        --cm-pages-project-portfolio-62: #158744;
+        --cm-pages-project-portfolio-63: #242f3f;
+        --cm-pages-project-portfolio-64: #1d242d;
+        --cm-pages-project-portfolio-65: #222c3b;
+        --cm-pages-project-portfolio-66: #2f3338;
+        --cm-pages-project-portfolio-67: #e26262;
+        --cm-pages-project-portfolio-68: #f29798;
+        --cm-pages-project-portfolio-69: #a85c5f;
+        --cm-pages-project-portfolio-70: #985e62;
+        --cm-pages-project-portfolio-71: #f19e9f;
+        --cm-pages-project-portfolio-72: #4d71a8;
+        --cm-pages-project-portfolio-73: #303439;
+        --cm-pages-project-portfolio-74: #3fb26a;
+        --cm-pages-project-portfolio-75: #b95859;
     }
 
     :root[data-bs-theme="dark"] {
@@ -4689,12 +4710,13 @@ a.project-intelligence-card:focus-visible {
         --cm-pages-project-portfolio-53: #80b2fb;
         --cm-pages-project-portfolio-54: rgba(110, 168, 254, 0.18);
         --cm-pages-project-portfolio-55: #7da5df;
-        --cm-pages-project-portfolio-56: rgba(154, 160, 166, 0.16);
-        --cm-pages-project-portfolio-57: rgba(154, 160, 166, 0.22);
-        --cm-pages-project-portfolio-58: rgba(74, 222, 128, 0.55);
-        --cm-pages-project-portfolio-59: rgba(74, 222, 128, 0.2);
-        --cm-pages-project-portfolio-60: #d5d8dc;
-        --cm-pages-project-portfolio-61: #69e095;
+        --cm-pages-project-portfolio-56: rgba(110, 168, 254, 0.35);
+        --cm-pages-project-portfolio-57: rgba(154, 160, 166, 0.16);
+        --cm-pages-project-portfolio-58: rgba(154, 160, 166, 0.22);
+        --cm-pages-project-portfolio-59: rgba(74, 222, 128, 0.55);
+        --cm-pages-project-portfolio-60: rgba(74, 222, 128, 0.2);
+        --cm-pages-project-portfolio-61: #d5d8dc;
+        --cm-pages-project-portfolio-62: #69e095;
     }
 
     .project-portfolio {
@@ -4945,8 +4967,12 @@ a.project-intelligence-card:focus-visible {
         color: var(--cm-pages-project-portfolio-55);
     }
 
+    .project-command-header__chat {
+        border: 1px solid var(--cm-pages-project-portfolio-56);
+    }
+
     .project-health-meter {
-        background: var(--cm-pages-project-portfolio-56);
+        background: var(--cm-pages-project-portfolio-57);
     }
 
     .project-facts__item {
@@ -4954,19 +4980,19 @@ a.project-intelligence-card:focus-visible {
     }
 
     .procurement-ladder {
-        --ladder-line: var(--cm-pages-project-portfolio-57);
+        --ladder-line: var(--cm-pages-project-portfolio-58);
     }
 
     .procurement-step.is-recorded::before {
-        background: var(--cm-pages-project-portfolio-58);
+        background: var(--cm-pages-project-portfolio-59);
     }
 
     .procurement-step.is-latest::before {
-        background: linear-gradient(90deg, var(--cm-pages-project-portfolio-58), var(--ladder-line));
+        background: linear-gradient(90deg, var(--cm-pages-project-portfolio-59), var(--ladder-line));
     }
 
     .procurement-step.is-latest .procurement-step__marker {
-        box-shadow: 0 0 0 4px var(--cm-pages-project-portfolio-59);
+        box-shadow: 0 0 0 4px var(--cm-pages-project-portfolio-60);
     }
 
     .project-portfolio .project-lifecycle-panel .pm-item.is-future .pm-item-card {
@@ -4974,7 +5000,7 @@ a.project-intelligence-card:focus-visible {
     }
 
     .project-lifecycle-panel .pm-item.is-future .pm-item-title {
-        color: var(--cm-pages-project-portfolio-60);
+        color: var(--cm-pages-project-portfolio-61);
     }
 
     :is(.project-portfolio .offcanvas, .project-portfolio .modal) :is(.form-control, .form-select, .input-group-text) {
@@ -4986,7 +5012,7 @@ a.project-intelligence-card:focus-visible {
     }
 
     .procurement-inr-preview--live {
-        color: var(--cm-pages-project-portfolio-61);
+        color: var(--cm-pages-project-portfolio-62);
     }
 
     .pm-overlay-actions {
@@ -4998,33 +5024,33 @@ a.project-intelligence-card:focus-visible {
     }
 
     [data-bs-theme="dark"] :is(.project-portfolio, #recordCompletenessModal, #discardDraftModal) {
-        --v6-accent-soft: var(--cm-pages-project-portfolio-62);
-        --portfolio-soft: var(--cm-pages-project-portfolio-63);
-        --portfolio-soft-strong: var(--cm-pages-project-portfolio-64);
+        --v6-accent-soft: var(--cm-pages-project-portfolio-63);
+        --portfolio-soft: var(--cm-pages-project-portfolio-64);
+        --portfolio-soft-strong: var(--cm-pages-project-portfolio-65);
     }
 
     :where([data-bs-theme="dark"]) .project-portfolio {
-        --portfolio-border: var(--cm-pages-project-portfolio-65);
+        --portfolio-border: var(--cm-pages-project-portfolio-66);
     }
 
     :where([data-bs-theme="dark"]) .project-lifecycle-lockup--cancelled .project-lifecycle-lockup__icon {
-        background: var(--cm-pages-project-portfolio-66);
+        background: var(--cm-pages-project-portfolio-67);
     }
 
     :where([data-bs-theme="dark"]) .pm-pill-cancelled {
-        color: var(--cm-pages-project-portfolio-67);
+        color: var(--cm-pages-project-portfolio-68);
     }
 
     :where([data-bs-theme="dark"]) .project-lifecycle-panel .pm-item.is-terminal-unresolved::before {
-        background: var(--cm-pages-project-portfolio-68);
+        background: var(--cm-pages-project-portfolio-69);
     }
 
     :where([data-bs-theme="dark"]) .project-lifecycle-panel .pm-item.is-terminal-unresolved .pm-item-card {
-        border-left-color: var(--cm-pages-project-portfolio-69);
+        border-left-color: var(--cm-pages-project-portfolio-70);
     }
 
     :where([data-bs-theme="dark"]) .pm-stage-terminal-context strong {
-        color: var(--cm-pages-project-portfolio-70);
+        color: var(--cm-pages-project-portfolio-71);
     }
 
     :where([data-bs-theme="dark"]) .project-lifecycle-panel .pm-item:has(.pm-stage-pending-update) .pm-item-card {
@@ -5033,21 +5059,21 @@ a.project-intelligence-card:focus-visible {
 
     :where([data-bs-theme="dark"]) #recordCompletenessModal,
     :where([data-bs-theme="dark"]) #discardDraftModal {
-        --portfolio-border: var(--cm-pages-project-portfolio-65);
+        --portfolio-border: var(--cm-pages-project-portfolio-66);
     }
 
     @supports (color: color-mix(in srgb, #000 50%, #fff)) {
         :where([data-bs-theme="dark"]) .project-portfolio .project-command-header {
-            --project-command-accent: var(--cm-pages-project-portfolio-71);
-            border-color: var(--cm-pages-project-portfolio-72);
+            --project-command-accent: var(--cm-pages-project-portfolio-72);
+            border-color: var(--cm-pages-project-portfolio-73);
         }
 
         :where([data-bs-theme="dark"]) .project-portfolio .project-command-header--completed {
-            --project-command-accent: var(--cm-pages-project-portfolio-73);
+            --project-command-accent: var(--cm-pages-project-portfolio-74);
         }
 
         :where([data-bs-theme="dark"]) .project-portfolio .project-command-header--cancelled {
-            --project-command-accent: var(--cm-pages-project-portfolio-74);
+            --project-command-accent: var(--cm-pages-project-portfolio-75);
         }
     }
 
