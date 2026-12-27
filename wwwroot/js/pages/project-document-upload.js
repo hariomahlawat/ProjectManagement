@@ -36,6 +36,7 @@
     if (!(input instanceof HTMLInputElement) || !dropzone || !selected || !list || !(submit instanceof HTMLButtonElement)) return;
 
     const maxSize = Number.parseInt(form.dataset.maxFileSize || '0', 10);
+    const maxBatch = Number.parseInt(form.dataset.maxBatchSize || '0', 10);
     const allowedTypes = new Set((form.dataset.allowedTypes || '').split(',').map((v) => v.trim().toLowerCase()).filter(Boolean));
     const allowedExtensions = new Set((form.dataset.allowedExtensions || '').split(',').map((v) => v.trim().replace(/^\./, '').toLowerCase()).filter(Boolean));
     let items = [];
@@ -56,6 +57,8 @@
       if (maxSize > 0 && file.size > maxSize) return `${file.name} is ${formatBytes(file.size)}. The maximum is ${formatBytes(maxSize)}.`;
       return '';
     }
+
+    const totalSize = () => items.reduce((sum, item) => sum + item.file.size, 0);
 
     function syncInput() {
       if (typeof DataTransfer !== 'function') return;
@@ -117,12 +120,13 @@
 
       selected.hidden = items.length === 0;
       dropzone.hidden = items.length > 0;
-      if (count) count.textContent = items.length === 1 ? '1 file selected' : `${items.length} files selected`;
+      if (count) count.textContent = `${items.length === 1 ? '1 file' : `${items.length} files`} selected · ${formatBytes(totalSize())}`;
       submit.disabled = items.length === 0;
     }
 
     function addFiles(fileList) {
       const errors = [];
+      const leftOut = [];
       for (const file of Array.from(fileList || [])) {
         const message = validate(file);
         if (message) {
@@ -134,9 +138,19 @@
           item.file.name === file.name &&
           item.file.size === file.size &&
           item.file.lastModified === file.lastModified);
-        if (!duplicate) {
-          items.push({ file, title: defaultTitle(file.name) });
+        if (duplicate) continue;
+
+        // All files go in one request; past this total the server refuses it without a clear message.
+        if (maxBatch > 0 && totalSize() + file.size > maxBatch) {
+          leftOut.push(file.name);
+          continue;
         }
+
+        items.push({ file, title: defaultTitle(file.name) });
+      }
+
+      if (leftOut.length) {
+        errors.push(`Not added: ${leftOut.join(', ')}. One upload can hold ${formatBytes(maxBatch)} in all. Submit the files below, then upload the rest.`);
       }
 
       showError(errors.join(' '));

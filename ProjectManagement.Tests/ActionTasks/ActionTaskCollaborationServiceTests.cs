@@ -36,6 +36,24 @@ public class ActionTaskCollaborationServiceTests
     }
 
     [Fact]
+    public async Task AttachmentsOverTheTotalLimit_AreRefusedAndNothingIsSaved()
+    {
+        await using var db = CreateDb();
+        var service = CreateService(db);
+        var task = await SeedTaskAsync(db, "owner");
+        // Nine files of the largest permitted size: each is allowed, together they are 225 MB.
+        var files = Enumerable.Range(1, 9)
+            .Select(i => BuildFile($"f{i}.txt", "text/plain", ActionTaskCollaborationService.MaxFileSizeBytes))
+            .ToArray();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.AddUpdateAsync(task.Id, "body", ActionTaskUpdateTypes.Comment, "owner", RoleNames.Ta, files));
+
+        Assert.StartsWith("Together these files exceed 200 MB.", exception.Message);
+        Assert.Empty(await db.ActionTaskUpdates.Where(update => update.TaskId == task.Id).ToListAsync());
+    }
+
+    [Fact]
     public async Task InaccessibleReadAndWrite_AreDenied()
     {
         // SECTION: Arrange

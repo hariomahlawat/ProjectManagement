@@ -25,6 +25,7 @@ namespace ProjectManagement.Services
         private readonly IUploadPathResolver _pathResolver;
 
         public const long MaxAttachmentSizeBytes = 25 * 1024 * 1024; // 25 MB per file
+        public const long MaxTotalAttachmentSizeBytes = 200 * 1024 * 1024; // all files of one comment travel in a single request
 
         private static readonly HashSet<string> AllowedAttachmentContentTypes = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -299,6 +300,11 @@ namespace ProjectManagement.Services
             if (files == null)
             {
                 return list;
+            }
+
+            if (files.Sum(file => file?.Length ?? 0) > MaxTotalAttachmentSizeBytes)
+            {
+                throw new InvalidOperationException($"Together these files exceed {MaxTotalAttachmentSizeBytes / (1024 * 1024)} MB. Attach fewer and add the rest in another comment.");
             }
 
             foreach (var file in files)

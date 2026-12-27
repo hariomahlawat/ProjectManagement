@@ -97,6 +97,28 @@
         });
     }
 
+    // What the server refuses, said before the files travel: past the total it cannot
+    // answer with a clear message. Returns '' when the files can be sent.
+    function remarkFilesProblem(fileInput) {
+        const files = Array.from(fileInput?.files || []);
+        const limit = (name) => Number.parseInt(fileInput.dataset[name] || '0', 10);
+        const megabytes = (bytes) => Math.round(bytes / (1024 * 1024));
+        if (!files.length) return '';
+
+        if (limit('maxFiles') > 0 && files.length > limit('maxFiles')) {
+            return `You chose ${files.length} files. One remark can hold ${limit('maxFiles')}.`;
+        }
+        const large = files.find((file) => limit('maxFileBytes') > 0 && file.size > limit('maxFileBytes'));
+        if (large) {
+            return `${large.name} is over ${megabytes(limit('maxFileBytes'))} MB. Choose a smaller file.`;
+        }
+        const total = files.reduce((sum, file) => sum + file.size, 0);
+        if (limit('maxTotalBytes') > 0 && total > limit('maxTotalBytes')) {
+            return `Together these files exceed ${megabytes(limit('maxTotalBytes'))} MB. Attach fewer and add the rest in another remark.`;
+        }
+        return '';
+    }
+
     function initRemarkComposers() {
         document.querySelectorAll('[data-at-v2-remark-composer]').forEach((form) => {
             const typeInput = form.querySelector('[data-at-v2-remark-type]');
@@ -141,8 +163,11 @@
                 const text = body.value.trim();
                 const fileCount = fileInput?.files?.length || 0;
                 const isConference = typeInput?.value === 'Conference';
+                const filesProblem = remarkFilesProblem(fileInput);
 
-                if (isConference && !text) {
+                if (filesProblem) {
+                    body.setCustomValidity(filesProblem);
+                } else if (isConference && !text) {
                     body.setCustomValidity('Enter the conference direction or observation.');
                 } else if (!text && fileCount === 0) {
                     body.setCustomValidity('Enter a remark or attach at least one file.');
@@ -176,7 +201,11 @@
                 clearComposerValidity();
                 if (!fileSummary) return;
                 const count = fileInput.files?.length || 0;
-                if (count === 0) {
+                const problem = remarkFilesProblem(fileInput);
+                fileSummary.classList.toggle('text-danger', Boolean(problem));
+                if (problem) {
+                    fileSummary.textContent = problem;
+                } else if (count === 0) {
                     fileSummary.textContent = '';
                 } else if (count === 1) {
                     fileSummary.textContent = fileInput.files[0].name;

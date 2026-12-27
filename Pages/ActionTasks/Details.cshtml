@@ -153,9 +153,12 @@
                         <div class="at-v2-composer-footer">
                             <label class="at-v2-attach-button">
                                 <i class="bi bi-paperclip" aria-hidden="true"></i><span>Attach</span>
-                                <input asp-for="RemarkInput.Files" type="file" multiple hidden data-at-v2-file-input />
+                                <input asp-for="RemarkInput.Files" type="file" multiple hidden data-at-v2-file-input
+                                       data-max-files="@ProjectManagement.Services.ActionTasks.ActionTaskCollaborationService.MaxAttachmentsPerUpdate"
+                                       data-max-file-bytes="@ProjectManagement.Services.ActionTasks.ActionTaskCollaborationService.MaxFileSizeBytes"
+                                       data-max-total-bytes="@ProjectManagement.Services.ActionTasks.ActionTaskCollaborationService.MaxTotalFileSizeBytes" />
                             </label>
-                            <span class="at-v2-file-summary" data-at-v2-file-summary></span>
+                            <span class="at-v2-file-summary" data-at-v2-file-summary role="status"></span>
                             <button type="submit" class="btn btn-primary btn-sm">Post</button>
                         </div>
                     </form>

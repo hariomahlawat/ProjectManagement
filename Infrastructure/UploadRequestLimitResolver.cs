@@ -20,10 +20,14 @@ internal static class UploadRequestLimitResolver
         var documentLimitMegabytes = Math.Max(
             0,
             configuration.GetValue<int?>("ProjectDocuments:MaxSizeMb") ?? 0);
+        var documentBatchMegabytes = Math.Max(
+            0,
+            configuration.GetValue<int?>("ProjectDocuments:MaxBatchSizeMb") ?? 0);
 
         var configuredLimits = new[]
         {
             checked(documentLimitMegabytes * OneMebibyte),
+            checked(documentBatchMegabytes * OneMebibyte),
             ReadPositiveInt64(configuration, "ProjectVideos:MaxFileSizeBytes"),
             ReadPositiveInt64(configuration, "ProjectPhotos:MaxFileSizeBytes"),
             ReadPositiveInt64(configuration, "ProjectOfficeReports:VisitPhotos:MaxBatchSizeBytes"),

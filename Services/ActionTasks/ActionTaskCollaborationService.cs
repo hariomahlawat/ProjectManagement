@@ -18,9 +18,11 @@ namespace ProjectManagement.Services.ActionTasks;
 
 public sealed class ActionTaskCollaborationService : IActionTaskCollaborationService
 {
-    private const int MaxAttachmentsPerUpdate = 10;
+    public const int MaxAttachmentsPerUpdate = 10;
     private const int MaxUpdateBodyLength = 4000;
-    private const long MaxFileSizeBytes = 25L * 1024 * 1024;
+    public const long MaxFileSizeBytes = 25L * 1024 * 1024;
+    // All files of one remark travel in a single request, which holds a little over this.
+    public const long MaxTotalFileSizeBytes = 200L * 1024 * 1024;
     private static readonly HashSet<string> AllowedContentTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         "application/pdf",
@@ -696,6 +698,11 @@ public sealed class ActionTaskCollaborationService : IActionTaskCollaborationSer
         }
 
         ValidateAttachments(files);
+
+        if (files.Sum(file => file.Length) > MaxTotalFileSizeBytes)
+        {
+            throw new InvalidOperationException($"Together these files exceed {MaxTotalFileSizeBytes / (1024 * 1024)} MB. Attach fewer and add the rest in another remark.");
+        }
     }
 
     private static void ValidateAttachments(IReadOnlyList<IFormFile> files)

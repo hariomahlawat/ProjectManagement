@@ -37,6 +37,7 @@
           novalidate
           data-document-upload-form
           data-max-file-size="@Model.MaxFileSizeBytes"
+          data-max-batch-size="@Model.MaxBatchSizeBytes"
           data-allowed-types="@allowedTypesAttribute"
           data-allowed-extensions="@allowedExtensionsAttribute">
         <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
@@ -60,7 +61,7 @@
                     <span class="project-document-dropzone__icon" aria-hidden="true"><i class="bi bi-cloud-arrow-up"></i></span>
                     <strong>Drag and drop files here</strong>
                     <span>or choose files from this device</span>
-                    <small id="document-file-help">@friendlyTypes · up to @maxSizeMb MB each</small>
+                    <small id="document-file-help">@friendlyTypes · up to @maxSizeMb MB each, @Model.MaxBatchSizeMb MB in all</small>
                 </div>
                 <input asp-for="Input.Files"
                        id="Input_Files"

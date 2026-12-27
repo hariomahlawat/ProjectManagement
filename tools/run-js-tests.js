@@ -35,6 +35,7 @@ const explicitTests = [
   path.join('wwwroot', 'js', 'pages', 'photos-search-suggest.test.js'),
   path.join('wwwroot', 'js', 'pages', 'photos-person-linkage-contract.test.js'),
   path.join('wwwroot', 'js', 'pages', 'photos-person-profile-contract.test.js'),
+  path.join('wwwroot', 'js', 'pages', 'upload-total-limits.test.js'),
   path.join('wwwroot', 'js', 'calendar.test.js'),
   path.join('wwwroot', 'js', 'chat.test.js'),
   path.join('wwwroot', 'js', 'docrepo', 'upload-queue.test.js'),
