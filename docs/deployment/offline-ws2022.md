@@ -31,11 +31,16 @@ These notes capture the production hardening and offline deployment standard for
   |---|---|---|
   | `aspNetCore` `hostingModel` | `inprocess` | Another mode adds a two-minute limit on every request |
   | `aspNetCore` `startupTimeLimit` | `3600` | IIS stops a long database update after 120 seconds (500.37) |
-  | `aspNetCore` `shutdownTimeLimit` | `30` | Background work gets 10 seconds to finish instead of 30 |
+  | `aspNetCore` `shutdownTimeLimit` | `45` | IIS allows 10 seconds; background work may need 30, plus time to close down |
   | `requestLimits` `maxAllowedContentLength` | `268435456` | Uploads over about 28 MB fail |
-  | `requestLimits` `maxQueryString` | `8192` | Long addresses fail with 404.15: chat catch-up after a lost connection, large photo and people selections |
-  | `<modules><remove name="WebDAVModule" />` and `<handlers><remove name="WebDAV" />` | present | Where WebDAV is installed, saving and deleting in Calendar, Notebook, Remarks and other modules fails with 405 |
+  | `requestLimits` `maxQueryString` | `8192` | Long addresses fail with 404.15: chat catch-up after a lost connection, Review people for many selected photos |
 
+- **WebDAV Publishing must not be installed.** It answers `PUT` and `DELETE` itself with 405, so saving
+  and deleting in Calendar, Notebook, Remarks and other modules fails. Check with
+  `Get-WindowsFeature Web-DAV-Publishing`; if it is installed and nothing else on the server uses it,
+  remove it with `Uninstall-WindowsFeature Web-DAV-Publishing` and restart the server if asked.
+- Do **not** add a `<modules>` section to `web.config`, not even to remove WebDAV. Windows Server locks
+  that section unless the ASP.NET role feature is installed, and every page then fails with 500.19.
 - `ProjectManagement.Tests/WebConfigContractTests.cs` checks these values in the repository, and that
   the upload limit stays above what the application accepts.
 - Ensure `processPath` exactly matches the executable name.
@@ -120,7 +125,7 @@ Include a versioned folder containing:
 
 ### C1. One-time server preparation
 
-1. Install IIS role/features: `Install-WindowsFeature Web-Server, Web-WebSockets, Web-AppInit, Web-Mgmt-Console`. WebSockets carry the live chat and notification updates. Do not add WebDAV Publishing.
+1. Install IIS role/features: `Install-WindowsFeature Web-Server, Web-WebSockets, Web-AppInit, Web-Mgmt-Console`. WebSockets carry the live chat and notification updates. Do not add WebDAV Publishing (see [A2](#a2-iis-hosting-requirements)).
 2. Install the **.NET 8 Hosting Bundle** offline, then restart IIS (required for ANCM v2).
 3. Install PostgreSQL offline on a LAN host, configuring `listen_addresses` and `pg_hba.conf` for the subnet.
 4. Create external data folders: `D:\PMData\Uploads`, `D:\PMData\Documents`, `D:\PMData\OcrCache`, `D:\PMData\Logs` with NTFS permissions: `IIS_IUSRS` read/write on data folders, read/execute on site root.
@@ -169,7 +174,7 @@ with an error. The check reads the repository, so adding a migration through
 ### D1. Update steps
 
 1. Take a database backup.
-2. Place `app_offline.htm` into `current` for graceful stop.
+2. Place `app_offline.htm` into `current` for graceful stop. Background work may take up to 45 seconds to finish, and the program files stay locked until then; wait before copying, or stop the app pool.
 3. Apply `migration.sql` (after review) if included.
 4. Replace `current` binaries with new publish output. Keep the server's own `web.config` and `appsettings*.json`, and carry over the changes the release notes name. Compare the server's `web.config` with the table in [A2](#a2-iis-hosting-requirements) and add what is missing.
 5. Remove `app_offline.htm`.

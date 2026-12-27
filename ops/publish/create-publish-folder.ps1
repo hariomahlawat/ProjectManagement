@@ -204,8 +204,12 @@ try {
 
     $webServer = $webConfig.configuration.location.'system.webServer'
     if ([long]$webServer.security.requestFiltering.requestLimits.maxQueryString -lt 8192 -or
-        [int]$webServer.aspNetCore.startupTimeLimit -lt 3600) {
-        throw "Published web.config does not contain the required IIS query-string and start-up limits."
+        [int]$webServer.aspNetCore.startupTimeLimit -lt 3600 -or
+        [int]$webServer.aspNetCore.shutdownTimeLimit -lt 45) {
+        throw "Published web.config does not contain the required IIS query-string, start-up and stop limits."
+    }
+    if ($webServer.SelectSingleNode("modules")) {
+        throw "Published web.config has a <modules> section. Windows Server locks it by default, and every page would fail with 500.19."
     }
 
     $publishedManifest = @(Read-MigrationManifest (Join-Path $publishRoot "Migrations/immutable-migration-ids.txt"))

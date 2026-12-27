@@ -44,8 +44,8 @@ public sealed class WebConfigContractTests
     {
         // Chat catch-up asks about this many messages at once, each number up to ten digits and a comma.
         var chatCatchUp = "ids=".Length + ChatService.MaxStateCheck * 11;
-        // Review people in 400 selected photos.
-        var photoSelection = 400 * "&AssetIds=1234567890".Length;
+        // Review people in selected photos; photos-library.js sends at most this many.
+        var photoSelection = 250 * "&AssetIds=1234567890".Length + 200;
 
         Assert.True(Limit("maxQueryString") >= Math.Max(chatCatchUp, photoSelection));
         // HTTP.sys refuses a request line and headers over 16 KB together; leave room for the cookie.
@@ -53,10 +53,11 @@ public sealed class WebConfigContractTests
     }
 
     [Fact]
-    public void WebDav_CannotTakeSavesAndDeletes()
+    public void ModulesSection_IsAbsent()
     {
-        Assert.Contains(WebServer().Element("modules")!.Elements("remove"), item => (string?)item.Attribute("name") == "WebDAVModule");
-        Assert.Contains(WebServer().Element("handlers")!.Elements("remove"), item => (string?)item.Attribute("name") == "WebDAV");
+        // Windows Server locks this section unless the ASP.NET role feature is installed;
+        // IIS then answers every request with 500.19.
+        Assert.Null(WebServer().Element("modules"));
     }
 
     [Fact]
@@ -66,7 +67,7 @@ public sealed class WebConfigContractTests
 
         Assert.Equal("inprocess", (string?)module.Attribute("hostingModel"));
         Assert.Equal(3600, (int)module.Attribute("startupTimeLimit")!);
-        Assert.Equal(30, (int)module.Attribute("shutdownTimeLimit")!);
+        Assert.Equal(45, (int)module.Attribute("shutdownTimeLimit")!);
     }
 
     private static long Limit(string name)

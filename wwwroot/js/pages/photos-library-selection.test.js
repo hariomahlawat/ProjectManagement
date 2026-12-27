@@ -11,12 +11,12 @@ const libraryScript = fs.readFileSync(path.resolve(__dirname, 'photos-library.js
 const tile = (id) => `<button type="button" class="photos-tile" data-media-item data-media-key="asset-${id}" data-asset-id="${id}" data-kind="photo">
     <span class="photos-tile__select"></span><img alt=""></button>`;
 
-function createPage(barExtra = '') {
+function createPage(barExtra = '', count = 3) {
     const dom = new JSDOM(`<!doctype html><html><body>
       <div data-photos-library>
         <button type="button" data-photos-select-toggle aria-pressed="false"><span>Select</span></button>
         <div data-photos-selection-bar hidden><span data-selection-count></span>${barExtra}</div>
-        <div class="photos-grid">${[1, 2, 3].map(tile).join('')}</div>
+        <div class="photos-grid">${Array.from({ length: count }, (_, index) => index + 1).map(tile).join('')}</div>
       </div>
       <div class="modal" id="albumModal"></div>
       <div class="offcanvas" id="filters"></div>
@@ -107,5 +107,35 @@ test('the selection is written into a form when the action is used, not on every
 
     link.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
     assert.equal(link.getAttribute('href'), '/Photos/People/Review?Mode=unidentified&AssetIds=1&AssetIds=2&AssetIds=3');
+    window.close();
+});
+
+test('Review people takes the first 250 pictures and says so; other actions take them all', () => {
+    const { window, doc, tiles, click, chosen } = createPage(`
+        <form data-selection-download-form action="/Photos/Download" method="post"><button type="submit" data-selection-download></button></form>
+        <a href="/Photos/People/Review?Mode=unidentified" data-selection-review-people>Review people</a>
+        <span data-selection-note></span>`, 251);
+    const form = doc.querySelector('[data-selection-download-form]');
+    const link = doc.querySelector('[data-selection-review-people]');
+    const note = doc.querySelector('[data-selection-note]');
+
+    click(doc.querySelector('[data-photos-select-toggle]'));
+    click(tiles[0]);
+    click(tiles[249], { shiftKey: true });
+    assert.equal(chosen(), 250);
+    assert.equal(note.textContent, '');
+
+    click(tiles[250]);
+    assert.equal(chosen(), 251);
+    assert.equal(note.textContent, 'Review people opens the first 250');
+
+    link.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
+    const ids = new URL(link.href).searchParams.getAll('AssetIds');
+    assert.equal(ids.length, 250);
+    assert.equal(ids[249], '250');
+
+    form.addEventListener('submit', event => event.preventDefault());
+    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    assert.equal(form.querySelectorAll('input[name="assetIds"]').length, 251);
     window.close();
 });
