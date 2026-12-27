@@ -24,24 +24,25 @@ These notes capture the production hardening and offline deployment standard for
 ### A2. IIS hosting requirements
 
 - Even with a self-contained publish, IIS requires **ASP.NET Core Module v2 (ANCM)** provided by the **.NET 8 Hosting Bundle** to process `<aspNetCore>` in `web.config`.
-- Publish output must include a clean `web.config` like:
+- The published `web.config` comes from the one in the repository root. Do not write one by hand.
+  These settings are needed; when the server keeps its own `web.config`, check that it has them all:
 
-  ```xml
-  <configuration>
-    <location path="." inheritInChildApplications="false">
-      <system.webServer>
-        <handlers>
-          <add name="aspNetCore" path="*" verb="*" modules="AspNetCoreModuleV2" resourceType="Unspecified" />
-        </handlers>
-        <aspNetCore processPath=".\ProjectManagement.exe"
-                    hostingModel="OutOfProcess"
-                    stdoutLogEnabled="false"
-                    stdoutLogFile=".\logs\stdout" />
-      </system.webServer>
-    </location>
-  </configuration>
-  ```
+  | Setting | Value | Without it |
+  |---|---|---|
+  | `aspNetCore` `hostingModel` | `inprocess` | Another mode adds a two-minute limit on every request |
+  | `aspNetCore` `startupTimeLimit` | `3600` | IIS stops a long database update after 120 seconds (500.37) |
+  | `aspNetCore` `shutdownTimeLimit` | `45` | IIS allows 10 seconds; background work may need 30, plus time to close down |
+  | `requestLimits` `maxAllowedContentLength` | `268435456` | Uploads over about 28 MB fail |
+  | `requestLimits` `maxQueryString` | `8192` | Long addresses fail with 404.15: chat catch-up after a lost connection, Review people for many selected photos |
 
+- **WebDAV Publishing must not be installed.** It answers `PUT` and `DELETE` itself with 405, so saving
+  and deleting in Calendar, Notebook, Remarks and other modules fails. Check with
+  `Get-WindowsFeature Web-DAV-Publishing`; if it is installed and nothing else on the server uses it,
+  remove it with `Uninstall-WindowsFeature Web-DAV-Publishing` and restart the server if asked.
+- Do **not** add a `<modules>` section to `web.config`, not even to remove WebDAV. Windows Server locks
+  that section unless the ASP.NET role feature is installed, and every page then fails with 500.19.
+- `ProjectManagement.Tests/WebConfigContractTests.cs` checks these values in the repository, and that
+  the upload limit stays above what the application accepts.
 - Ensure `processPath` exactly matches the executable name.
 - If the Hosting Bundle was installed before IIS, re-run or repair the installer after IIS is enabled.
 
@@ -124,7 +125,7 @@ Include a versioned folder containing:
 
 ### C1. One-time server preparation
 
-1. Install IIS role/features: Web Server (IIS), Application Development (ASP.NET, .NET Extensibility, ISAPI Extensions/Filters), and security options such as Windows Authentication as needed.
+1. Install IIS role/features: `Install-WindowsFeature Web-Server, Web-WebSockets, Web-AppInit, Web-Mgmt-Console`. WebSockets carry the live chat and notification updates. Do not add WebDAV Publishing (see [A2](#a2-iis-hosting-requirements)).
 2. Install the **.NET 8 Hosting Bundle** offline, then restart IIS (required for ANCM v2).
 3. Install PostgreSQL offline on a LAN host, configuring `listen_addresses` and `pg_hba.conf` for the subnet.
 4. Create external data folders: `D:\PMData\Uploads`, `D:\PMData\Documents`, `D:\PMData\OcrCache`, `D:\PMData\Logs` with NTFS permissions: `IIS_IUSRS` read/write on data folders, read/execute on site root.
@@ -154,8 +155,8 @@ with an error. The check reads the repository, so adding a migration through
 
 1. Copy publish folder to `D:\Sites\ProjectManagement\current`.
 2. Create App Pool `ProjectManagementPool` with **No Managed Code**, Integrated pipeline.
-3. Create Site `ProjectManagement` pointing to `D:\Sites\ProjectManagement\current`; bind `http` on the chosen port (e.g., 8080).
-4. Open firewall inbound TCP port (e.g., 8080) for Domain/Private profiles.
+3. Create Site `ProjectManagement` pointing to `D:\Sites\ProjectManagement\current`; bind `https` on port 443 with a certificate the client computers trust. People cannot sign in over plain `http`: the sign-in cookie is sent only over `https`.
+4. Open firewall inbound TCP port 443 for Domain/Private profiles.
 5. Set IIS environment variable: `ASPNETCORE_ENVIRONMENT = Production`.
 
 ### C4. First deployment flow
@@ -163,8 +164,8 @@ with an error. The check reads the repository, so adding a migration through
 1. Run `ProjectManagement.exe --compendium-offline-self-test` from the final deployed directory.
 2. Verify database connectivity.
 3. Apply `migration.sql` if present using `psql -h <db-ip> -U pm_user -d ProjectManagement -f migration.sql`.
-4. Browse locally: `http://localhost:8080/`.
-5. Browse from LAN: `http://<server-ip>:8080/`.
+4. Browse locally: `https://localhost/`.
+5. Browse from LAN: `https://<server-name>/`.
 6. Confirm startup health. No `/health` endpoint is implemented (verified at `5ee16e9f`). Instead, confirm the startup log reports "Database deployment boundary completed successfully" with no critical entries, and re-run `ops/database/production-migration-inventory.sql`. See the [Phase D release runbook](../phase-d-release-runbook.md#c-coordinated-d-2--d-3-release-runbook-proposed-until-k-12-and-k-13-are-resolved).
 7. Generate a Compendium Preview PDF, verify its page count, then test the reviewed final download.
 
@@ -173,9 +174,9 @@ with an error. The check reads the repository, so adding a migration through
 ### D1. Update steps
 
 1. Take a database backup.
-2. Place `app_offline.htm` into `current` for graceful stop.
+2. Place `app_offline.htm` into `current` for graceful stop. Background work may take up to 45 seconds to finish, and the program files stay locked until then; wait before copying, or stop the app pool.
 3. Apply `migration.sql` (after review) if included.
-4. Replace `current` binaries with new publish output. Keep the server's own `web.config` and `appsettings*.json`, and carry over the changes the release notes name. `web.config` needs `startupTimeLimit="3600"` on `<aspNetCore>`: database updates run before the first answer, and IIS otherwise stops a start after 120 seconds (error 500.37).
+4. Replace `current` binaries with new publish output. Keep the server's own `web.config` and `appsettings*.json`, and carry over the changes the release notes name. Compare the server's `web.config` with the table in [A2](#a2-iis-hosting-requirements) and add what is missing.
 5. Remove `app_offline.htm`.
 6. Smoke test: homepage, login/roles, document upload + OCR status, global search for known doc, and the startup-log and inventory checks (there is no `/health` endpoint).
 

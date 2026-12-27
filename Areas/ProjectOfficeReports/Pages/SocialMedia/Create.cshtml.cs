@@ -65,8 +65,12 @@ public sealed class CreateModel : PageModel
 
     public int SocialPhotoMaxMb => Math.Max(1, (int)Math.Floor(SocialPhotoMaxBytes / 1024d / 1024d));
 
+    public long SocialPhotoMaxBatchBytes => _photoOptions.MaxBatchSizeBytes;
+
+    public int SocialPhotoMaxBatchMb => Math.Max(1, (int)Math.Floor(SocialPhotoMaxBatchBytes / 1024d / 1024d));
+
     public string SocialPhotoHelpText =>
-        $"JPEG, PNG, or WebP images up to {SocialPhotoMaxMb} MB each. Select up to {SocialPhotoMaxFiles} photographs.";
+        $"JPEG, PNG, or WebP images up to {SocialPhotoMaxMb} MB each. Select up to {SocialPhotoMaxFiles} photographs, {SocialPhotoMaxBatchMb} MB in all.";
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
@@ -189,6 +193,11 @@ public sealed class CreateModel : PageModel
         if (uploads.Count > SocialPhotoMaxFiles)
         {
             ModelState.AddModelError(nameof(Uploads), $"You can add up to {SocialPhotoMaxFiles} photographs at a time.");
+        }
+
+        if (uploads.Sum(file => file.Length) > SocialPhotoMaxBatchBytes)
+        {
+            ModelState.AddModelError(nameof(Uploads), $"Together these photographs exceed {SocialPhotoMaxBatchMb} MB. Choose fewer and add the rest afterwards.");
         }
 
         foreach (var file in uploads)

@@ -179,14 +179,15 @@ function initPhotoUploadInputs() {
     const summaryEl = summaryId ? document.getElementById(summaryId) : null;
     const maxFiles = Number(input.getAttribute('data-max-files') || '0');
     const maxBytes = Number(input.getAttribute('data-max-bytes') || '0');
+    const maxBatchBytes = Number(input.getAttribute('data-max-batch-bytes') || '0');
 
     input.addEventListener('change', () => {
       const files = Array.from(input.files || []);
       const previewId = input.getAttribute('data-photo-preview-target');
       const previewEl = previewId ? document.getElementById(previewId) : null;
+      const totalBytes = files.reduce((sum, file) => sum + (file.size || 0), 0);
 
       if (summaryEl) {
-        const totalBytes = files.reduce((sum, file) => sum + (file.size || 0), 0);
         summaryEl.textContent = files.length === 0
           ? ''
           : `${files.length} photograph${files.length === 1 ? '' : 's'} selected · ${formatMb(totalBytes)} MB`;
@@ -205,6 +206,12 @@ function initPhotoUploadInputs() {
           input.setCustomValidity(`\"${oversized.name}\" exceeds the permitted size.`);
           showToast(`\"${oversized.name}\" exceeds the per-photo limit.`, 'danger');
         }
+      }
+
+      if (!input.validationMessage && maxBatchBytes > 0 && totalBytes > maxBatchBytes) {
+        const limit = `${Math.floor(maxBatchBytes / (1024 * 1024))} MB`;
+        input.setCustomValidity(`Together these photographs exceed ${limit}. Choose fewer and add the rest afterwards.`);
+        showToast(`Together these photographs are ${formatMb(totalBytes)} MB; the limit is ${limit}.`, 'danger');
       }
 
       renderPhotoPreviews(previewEl, files);

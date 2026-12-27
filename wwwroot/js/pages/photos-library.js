@@ -630,6 +630,8 @@
     let tiles = Array.from(library.querySelectorAll('[data-media-item]'));
     const actionBar = library.querySelector('[data-photos-selection-bar]');
     const countLabel = actionBar?.querySelector('[data-selection-count]');
+    // The review page keeps this many (Review.cshtml.cs), and a longer address is refused by IIS.
+    const reviewPeopleLimit = 250;
     const noteLabel = actionBar?.querySelector('[data-selection-note]');
     const clearButton = actionBar?.querySelector('[data-selection-clear]');
     const selectAllButton = actionBar?.querySelector('[data-selection-select-all]');
@@ -721,9 +723,10 @@
         if (countLabel) countLabel.textContent = chosen.length === 0 ? 'Choose pictures' : `${chosen.length} selected`;
         if (noteLabel) {
             const unsupported = chosen.length - assetIds.length;
-            noteLabel.textContent = unsupported > 0
-                ? `${unsupported} item${unsupported === 1 ? '' : 's'} still awaiting catalogue actions`
-                : '';
+            const notes = [];
+            if (unsupported > 0) notes.push(`${unsupported} item${unsupported === 1 ? '' : 's'} still awaiting catalogue actions`);
+            if (reviewPeopleLink && assetIds.length > reviewPeopleLimit) notes.push(`Review people opens the first ${reviewPeopleLimit}`);
+            noteLabel.textContent = notes.join(' · ');
         }
     };
 
@@ -750,7 +753,7 @@
         : '');
     const writeReviewPeopleLink = () => {
         const base = reviewPeopleBase();
-        const assetIds = selectedAssetIds();
+        const assetIds = selectedAssetIds().slice(0, reviewPeopleLimit);
         if (!base || assetIds.length === 0) return;
         const url = new URL(base, window.location.origin);
         url.searchParams.delete('AssetIds');

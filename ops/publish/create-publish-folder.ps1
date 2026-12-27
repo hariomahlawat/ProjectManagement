@@ -202,6 +202,16 @@ try {
         throw "Published web.config does not contain the required IIS request limit."
     }
 
+    $webServer = $webConfig.configuration.location.'system.webServer'
+    if ([long]$webServer.security.requestFiltering.requestLimits.maxQueryString -lt 8192 -or
+        [int]$webServer.aspNetCore.startupTimeLimit -lt 3600 -or
+        [int]$webServer.aspNetCore.shutdownTimeLimit -lt 45) {
+        throw "Published web.config does not contain the required IIS query-string, start-up and stop limits."
+    }
+    if ($webServer.SelectSingleNode("modules")) {
+        throw "Published web.config has a <modules> section. Windows Server locks it by default, and every page would fail with 500.19."
+    }
+
     $publishedManifest = @(Read-MigrationManifest (Join-Path $publishRoot "Migrations/immutable-migration-ids.txt"))
     if (($publishedManifest -join "`n") -cne ($manifest -join "`n")) {
         throw "Published migration manifest is incomplete. Expected $($manifest.Count) IDs ending in $($manifest[-1]) but found $($publishedManifest.Count)."
