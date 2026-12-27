@@ -411,7 +411,8 @@ public sealed class ChatService
                 where m.SenderUserId != userId
                     && m.UnsentUtc == null && m.EventKind == null
                     && m.SentUtc >= since
-                    && m.Body.TrimEnd().EndsWith("?")
+                    // A first cut the database can do; AsksSomething below decides.
+                    && m.Body.Contains("?")
                     && !_db.ChatMessages.Any(r => r.ConversationId == m.ConversationId
                         && r.SenderUserId == userId && r.Id > m.Id && r.EventKind == null && r.UnsentUtc == null)
                     && !_db.ChatMessageReactions.Any(x => x.MessageId == m.Id && x.UserId == userId)
@@ -423,6 +424,7 @@ public sealed class ChatService
             .ToListAsync(cancellationToken);
 
         var questions = asked
+            .Where(m => AsksSomething(m.Body))
             .GroupBy(m => m.ConversationId)
             .Select(g => g.First())
             .Take(MaxCatchUpItems)
@@ -437,8 +439,48 @@ public sealed class ChatService
     /// <summary>A message's words on one line, cut to what a list row shows. A question keeps its end.</summary>
     private static string CatchUpBody(string body)
     {
-        var text = string.Join(' ', body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return text.Length <= CatchUpBodyLength ? text : "…" + text[^CatchUpBodyLength..].TrimStart();
+        var words = WithoutClosingLinks(body);
+        var text = string.Join(' ', (words.Length == 0 ? body : words).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length <= CatchUpBodyLength)
+        {
+            return text;
+        }
+
+        var start = text.Length - CatchUpBodyLength;
+        if (char.IsLowSurrogate(text[start]))
+        {
+            start++; // never half of one character
+        }
+
+        return "…" + text[start..].TrimStart();
+    }
+
+    /// <summary>
+    /// Whether a message ends by asking: its last line of words ends in a question mark. Lines
+    /// at the end that hold only a link do not count, because a record sent with "Chat about
+    /// this" goes on a line of its own after the words.
+    /// </summary>
+    internal static bool AsksSomething(string body) => WithoutClosingLinks(body).EndsWith('?');
+
+    /// <summary>The message without the link-only lines (and blank space) at its end.</summary>
+    private static string WithoutClosingLinks(string body)
+    {
+        var text = body.TrimEnd();
+        while (text.Length > 0)
+        {
+            var lineStart = text.LastIndexOf('\n') + 1;
+            var line = text[lineStart..].Trim();
+            var onlyLink = !line.Any(char.IsWhiteSpace)
+                && (line.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || line.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+            if (!onlyLink)
+            {
+                break;
+            }
+
+            text = text[..lineStart].TrimEnd();
+        }
+
+        return text;
     }
 
     public async Task<ChatSendResult> SendAsync(

@@ -190,6 +190,24 @@ public sealed class ChatPostgresIntegrationTests
             await chat.SetDoNotDisturbAsync("bob", null, null);
             Assert.Null((await chat.GetSettingsAsync("bob")).DoNotDisturbUntilUtc);
             Assert.Equal(1, await db.ChatUserSettings.CountAsync());
+            // Catch up (GET /api/chat/catch-up): the question and mention queries, as PostgreSQL
+            // runs them. A record sent with "Chat about this" sits on its own line after the words.
+            clock.Advance(TimeSpan.FromMinutes(1));
+            var asked = await chat.SendAsync("carol", new ChatSendRequest("bob", Guid.NewGuid(), "Can the PDR move to 12 Jan?  \nhttps://prism.example/Projects/Overview/7"));
+            await chat.SendAsync("carol", new ChatSendRequest("alice", Guid.NewGuid(), "See https://prism.example/Search?q=pdr for the list"));
+            var trials = (await groups.CreateAsync("carol", "Trials", new[] { "bob" })).Group!.Id;
+            var called = await groups.SendAsync("carol", trials, new ChatGroupSendRequest(Guid.NewGuid(), "@Bob range is booked", MentionedUserIds: new[] { "bob" }));
+
+            var waiting = await chat.GetCatchUpAsync("bob");
+            var question = Assert.Single(waiting.Questions, q => q.PeerUserId == "carol");
+            Assert.Equal(asked.Message!.Id, question.MessageId);
+            Assert.Equal("Can the PDR move to 12 Jan?", question.Body);
+            Assert.Contains(waiting.Mentions, m => m.MessageId == called.Message!.Id && m.GroupId == trials);
+            Assert.DoesNotContain((await chat.GetCatchUpAsync("alice")).Questions, q => q.PeerUserId == "carol"); // a "?" inside a link asks nothing
+
+            clock.Advance(TimeSpan.FromMinutes(1));
+            await chat.SendAsync("bob", new ChatSendRequest("carol", Guid.NewGuid(), "Yes"));
+            Assert.DoesNotContain((await chat.GetCatchUpAsync("bob")).Questions, q => q.PeerUserId == "carol");
         }
         finally
         {

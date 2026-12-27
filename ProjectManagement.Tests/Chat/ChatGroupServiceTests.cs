@@ -624,6 +624,31 @@ public sealed class ChatGroupServiceTests
     }
 
     [Fact]
+    public async Task CatchUp_AQuestionSentWithARecordAttached_StillCounts_AndALinkAloneDoesNot()
+    {
+        await using var scope = await GroupScope.CreateAsync();
+        // "Chat about this" puts the record's address on a line of its own after the words.
+        await scope.Chat.SendAsync("alice", Direct("bob", "Can you clear this?\nhttps://prism.example/Projects/Overview/7"));
+        await scope.Chat.SendAsync("carol", Direct("bob", "https://prism.example/Search?q=pdr"));
+        await scope.Chat.SendAsync("carol", Direct("bob", "Is it at https://prism.example/Search?q=pdr or not"));
+
+        var question = Assert.Single((await scope.Chat.GetCatchUpAsync("bob")).Questions);
+        Assert.Equal("alice", question.PeerUserId);
+        Assert.Equal("Can you clear this?", question.Body);
+    }
+
+    [Theory]
+    [InlineData("Ready?", true)]
+    [InlineData("Ready?  \n", true)]
+    [InlineData("Ready?\nhttps://a.example/x\n\nHTTP://b.example/y?z=1", true)]
+    [InlineData("Ready.\nhttps://a.example/x?", false)]
+    [InlineData("https://a.example/x?", false)]
+    [InlineData("see https://a.example/x?", true)]
+    [InlineData("", false)]
+    public void AsksSomething_LooksAtTheLastLineOfWords(string body, bool expected)
+        => Assert.Equal(expected, ChatService.AsksSomething(body));
+
+    [Fact]
     public async Task CatchUp_ALongQuestionKeepsItsEnd()
     {
         await using var scope = await GroupScope.CreateAsync();
