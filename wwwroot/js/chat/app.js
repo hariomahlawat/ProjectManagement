@@ -451,7 +451,15 @@
   ChatApp.prototype.saveSetting = function (change) {
     this.settingsSeq = (this.settingsSeq || 0) + 1;
     const pending = this.readPendingSettings();
-    if ('groupId' in change) pending.mutes[change.groupId] = !!change.muted; else pending.dnd = change.dnd;
+    // Each choice has its own mark, so the answer to an earlier one cannot tick off a later
+    // choice that happens to say the same (mute, unmute, mute).
+    change.rev = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    if ('groupId' in change) {
+      pending.mutes[change.groupId] = { muted: !!change.muted, rev: change.rev };
+    } else {
+      pending.dnd = change.dnd;
+      pending.dndRev = change.rev;
+    }
     this.storePendingSettings(pending);
     if (this.settingsOnServer) this.sendSetting(change);
   };
@@ -476,9 +484,11 @@
       // Taken: no longer waiting, unless the person has chosen again since.
       const pending = this.readPendingSettings();
       if ('groupId' in change) {
-        if (pending.mutes[change.groupId] === !!change.muted) delete pending.mutes[change.groupId];
-      } else if ('dnd' in pending && JSON.stringify(pending.dnd) === JSON.stringify(change.dnd)) {
+        const waiting = pending.mutes[change.groupId];
+        if (waiting && waiting.rev === change.rev) delete pending.mutes[change.groupId];
+      } else if ('dnd' in pending && pending.dndRev === change.rev) {
         delete pending.dnd;
+        delete pending.dndRev;
       }
       this.storePendingSettings(pending);
     };
@@ -495,12 +505,16 @@
       if (stored && typeof stored === 'object') {
         Object.keys(stored.mutes || {}).forEach((key) => {
           const id = Number(key);
-          if (Number.isSafeInteger(id) && id > 0) pending.mutes[id] = !!stored.mutes[key];
+          const entry = stored.mutes[key];
+          if (Number.isSafeInteger(id) && id > 0 && entry && typeof entry === 'object') {
+            pending.mutes[id] = { muted: !!entry.muted, rev: String(entry.rev || '') };
+          }
         });
         if (stored.dnd === null) pending.dnd = null;
         else if (stored.dnd && Number(stored.dnd.until) > Date.now()) {
           pending.dnd = { until: Number(stored.dnd.until), status: typeof stored.dnd.status === 'string' ? stored.dnd.status : null };
         }
+        if ('dnd' in pending) pending.dndRev = String(stored.dndRev || '');
       }
     } catch (_) { /* nothing waiting */ }
     return pending;
@@ -521,8 +535,8 @@
 
   /** The changes still waiting to go up, as a list for sendSetting. */
   function pendingChanges(pending) {
-    const changes = Object.keys(pending.mutes).map((key) => ({ groupId: Number(key), muted: pending.mutes[key] }));
-    if ('dnd' in pending) changes.push({ dnd: pending.dnd });
+    const changes = Object.keys(pending.mutes).map((key) => ({ groupId: Number(key), muted: pending.mutes[key].muted, rev: pending.mutes[key].rev }));
+    if ('dnd' in pending) changes.push({ dnd: pending.dnd, rev: pending.dndRev });
     return changes;
   }
 
@@ -556,7 +570,7 @@
       const left = this.readPendingSettings();
       Object.keys(left.mutes).forEach((key) => {
         const id = Number(key);
-        settings.mutedGroupIds = settings.mutedGroupIds.filter((x) => x !== id).concat(left.mutes[key] ? [id] : []);
+        settings.mutedGroupIds = settings.mutedGroupIds.filter((x) => x !== id).concat(left.mutes[key].muted ? [id] : []);
       });
       if ('dnd' in left) {
         settings.doNotDisturbUntilUtc = left.dnd ? new Date(left.dnd.until).toISOString() : null;

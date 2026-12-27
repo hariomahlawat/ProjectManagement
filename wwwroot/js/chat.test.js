@@ -5768,6 +5768,40 @@ test('with storage blocked, a choice made before the first settings answer still
   }
 });
 
+test('mute, unmute, mute: the answer to the first does not tick off the last, which failed', async () => {
+  const state = { muted: [], until: null, status: null };
+  const { handler } = settingsServer(state, teamGroups);
+  let calls = 0;
+  const third = async (url, init = {}) => {
+    if (init.method === 'POST' && /groups\/8\/mute$/.test(url)) {
+      calls += 1;
+      if (calls === 3) return { status: 503, body: null };
+    }
+    return handler(url, init);
+  };
+  const window = bootApp(third, '', '', (w) => w.localStorage.setItem('prism.chat.settings.synced.me', '1'));
+  try {
+    await settle();
+    const app = window.PMChat;
+    app.setMuted(8, true);
+    app.setMuted(8, false);
+    app.setMuted(8, true);
+    await settle(); await settle();
+    assert.equal(calls, 3);
+    assert.deepEqual(state.muted, [], 'the account is on the second choice');
+    const waiting = JSON.parse(window.localStorage.getItem('prism.chat.settings.pending.me'));
+    assert.equal(waiting.mutes['8'].muted, true, 'the last choice still waits to go up');
+    // The next settings load sends it.
+    await app.loadSettings();
+    await settle();
+    assert.deepEqual(state.muted, [8]);
+    assert.equal(app.isMuted(8), true);
+    assert.equal(window.localStorage.getItem('prism.chat.settings.pending.me'), null);
+  } finally {
+    window.close();
+  }
+});
+
 test('a status message stays in view under Recent, beside the latest message', async () => {
   const window = bootApp(recentHandler([
     person('b', 'Bharat Singh', { statusMessage: 'Do not disturb until 15:00', lastMessageUtc: '2026-12-27T05:00:00Z', lastMessageId: 5, lastMessageSenderUserId: 'b', lastMessagePreview: 'Draft is ready' }),
