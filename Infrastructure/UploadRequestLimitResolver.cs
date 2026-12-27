@@ -1,4 +1,8 @@
 using Microsoft.Extensions.Configuration;
+using ProjectManagement.Configuration;
+using ProjectManagement.Services;
+using ProjectManagement.Services.ActionTasks;
+using ProjectManagement.Services.Activities;
 
 namespace ProjectManagement.Infrastructure;
 
@@ -20,10 +24,14 @@ internal static class UploadRequestLimitResolver
         var documentLimitMegabytes = Math.Max(
             0,
             configuration.GetValue<int?>("ProjectDocuments:MaxSizeMb") ?? 0);
+        var documentBatchMegabytes = Math.Max(
+            0,
+            configuration.GetValue<int?>("ProjectDocuments:MaxBatchSizeMb") ?? new ProjectDocumentOptions().MaxBatchSizeMb);
 
         var configuredLimits = new[]
         {
             checked(documentLimitMegabytes * OneMebibyte),
+            checked(documentBatchMegabytes * OneMebibyte),
             ReadPositiveInt64(configuration, "ProjectVideos:MaxFileSizeBytes"),
             ReadPositiveInt64(configuration, "ProjectPhotos:MaxFileSizeBytes"),
             ReadPositiveInt64(configuration, "ProjectOfficeReports:VisitPhotos:MaxBatchSizeBytes"),
@@ -34,7 +42,11 @@ internal static class UploadRequestLimitResolver
             ReadPositiveInt64(configuration, "FfcAttachments:MaxFileSizeBytes"),
             ReadPositiveInt64(configuration, "DocRepo:MaxFileSizeBytes"),
             ReadPositiveInt64(configuration, "MediaLibrary:Processing:MaxImageFileSizeBytes"),
-            ChatAttachmentLimit(configuration)
+            ChatAttachmentLimit(configuration),
+            // Fixed totals that no setting lowers.
+            ActionTaskCollaborationService.MaxTotalFileSizeBytes,
+            ProjectCommentService.MaxTotalAttachmentSizeBytes,
+            ActivityAttachmentValidator.MaxUploadBatchSizeBytes
         };
 
         var largestConfiguredUpload = configuredLimits.Max();

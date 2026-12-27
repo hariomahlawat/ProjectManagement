@@ -70,6 +70,11 @@ public class UploadRequestModel : PageModel
     // SECTION: Upload constraints
     public long MaxFileSizeBytes => (long)_options.MaxSizeMb * 1024L * 1024L;
 
+    // One file of the permitted size always fits, whatever the two settings say.
+    public long MaxBatchSizeMb => Math.Max(_options.MaxSizeMb, _options.MaxBatchSizeMb);
+
+    public long MaxBatchSizeBytes => MaxBatchSizeMb * 1024L * 1024L;
+
     public IReadOnlyCollection<string> AllowedContentTypes => _options.AllowedMimeTypes.ToList();
 
     public IReadOnlyCollection<string> AllowedExtensions => DocumentTypeValidation.GetAllowedExtensions(_options.AllowedMimeTypes);
@@ -144,6 +149,12 @@ public class UploadRequestModel : PageModel
         if (files.Count == 0)
         {
             ModelState.AddModelError(FilesFieldKey, "Select at least one file to upload.");
+        }
+        else if (files.Sum(file => file.Length) > MaxBatchSizeBytes)
+        {
+            ModelState.AddModelError(
+                FilesFieldKey,
+                FormattableString.Invariant($"Together these files exceed {MaxBatchSizeMb} MB. Submit fewer now and upload the rest afterwards."));
         }
 
         // SECTION: Nomenclature preparation (optional base value)

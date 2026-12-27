@@ -58,7 +58,7 @@
             <div>
                 <label class="form-label" asp-for="Form.Files">Attachments</label>
                 <input asp-for="Form.Files" class="form-control" type="file" multiple data-max-size="@Model.MaxFileSizeBytes" />
-                <div class="form-text">Maximum size @((Model.MaxFileSizeBytes / 1024 / 1024).ToString("0")) MB per file.</div>
+                <div class="form-text">Maximum size @((Model.MaxFileSizeBytes / 1024 / 1024).ToString("0")) MB per file, @(ProjectManagement.Services.ProjectCommentService.MaxTotalAttachmentSizeBytes / 1024 / 1024) MB in all.</div>
             </div>
 
             <div class="d-flex justify-content-end gap-2">

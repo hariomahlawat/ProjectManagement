@@ -1,0 +1,93 @@
+// Several files in one form travel in one request. Past the total the server cannot answer
+// with a clear message, so the pages say it before the files are sent.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { JSDOM } = require('jsdom');
+
+const script = (name) => fs.readFileSync(path.resolve(__dirname, name), 'utf8');
+const MB = 1024 * 1024;
+const file = (name, megabytes) => ({ name, size: megabytes * MB, type: 'application/pdf', lastModified: 1 });
+
+function open(html, source) {
+    const { window } = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only' });
+    window.eval(source);
+    window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
+    const choose = (input, files) => {
+        Object.defineProperty(input, 'files', { configurable: true, value: files });
+        input.dispatchEvent(new window.Event('change', { bubbles: true }));
+    };
+    const submit = (form) => {
+        const event = new window.Event('submit', { bubbles: true, cancelable: true });
+        form.dispatchEvent(event);
+        return !event.defaultPrevented;
+    };
+    return { window, doc: window.document, choose, submit };
+}
+
+test('project documents: a file past the total is left out, by name, and the rest stay', () => {
+    const { window, doc, choose } = open(`<form data-document-upload-form data-max-file-size="${100 * MB}" data-max-batch-size="${200 * MB}" data-allowed-extensions=".pdf">
+        <div data-document-dropzone tabindex="0"></div><input type="file" multiple data-document-file-input>
+        <div data-document-file-error hidden></div>
+        <div data-document-selected hidden><strong data-document-selected-count></strong><div data-document-selected-list></div></div>
+        <button type="submit" data-document-submit></button></form>`, script('project-document-upload.js'));
+    const input = doc.querySelector('[data-document-file-input]');
+    const error = doc.querySelector('[data-document-file-error]');
+    const count = doc.querySelector('[data-document-selected-count]');
+
+    choose(input, [file('a.pdf', 100), file('b.pdf', 100)]);
+    assert.equal(error.hidden, true, 'exactly the total is fine');
+    assert.equal(count.textContent, '2 files selected · 200 MB');
+
+    choose(input, [file('c.pdf', 1)]);
+    assert.equal(error.textContent, 'Not added: c.pdf. One upload can hold 200 MB in all. Submit the files below, then upload the rest.');
+    assert.equal(count.textContent, '2 files selected · 200 MB');
+
+    doc.querySelector('.project-document-file__remove').click();
+    assert.equal(error.hidden, true, 'the message does not outlive the list it describes');
+    choose(input, [file('c.pdf', 1)]);
+    assert.equal(error.hidden, true);
+    assert.equal(count.textContent, '2 files selected · 101 MB');
+    window.close();
+});
+
+test('task remarks: too many, too large or too much together is said and not sent', () => {
+    const { window, doc, choose, submit } = open(`<form data-at-v2-remark-composer>
+        <textarea data-at-v2-remark-body>Done</textarea>
+        <input type="file" multiple data-at-v2-file-input data-max-files="10" data-max-file-bytes="${25 * MB}" data-max-total-bytes="${200 * MB}">
+        <span data-at-v2-file-summary></span><button type="button" data-at-v2-file-clear hidden>Remove files</button></form>`, script('action-tasks/task-interaction.js'));
+    const form = doc.querySelector('form');
+    const input = doc.querySelector('input');
+    const summary = doc.querySelector('[data-at-v2-file-summary]');
+    const files = (count, megabytes) => Array.from({ length: count }, (_, i) => file(`f${i + 1}.pdf`, megabytes));
+
+    const refused = [
+        [files(9, 25), 'Together these files exceed 200 MB. Attach fewer and add the rest in another remark.'],
+        [files(1, 26), 'f1.pdf is over 25 MB. Choose a smaller file.'],
+        [files(11, 1), 'You chose 11 files. One remark can hold 10.']
+    ];
+    for (const [chosen, message] of refused) {
+        choose(input, chosen);
+        assert.equal(summary.textContent, message);
+        assert.equal(summary.classList.contains('text-danger'), true);
+        assert.equal(submit(form), false);
+        assert.equal(doc.querySelector('textarea').validationMessage, message);
+    }
+
+    // A wrong choice can be taken back without losing the remark.
+    const clear = doc.querySelector('[data-at-v2-file-clear]');
+    assert.equal(clear.hidden, false);
+    Object.defineProperty(input, 'files', { configurable: true, value: [] }); // what clearing the value does in a browser
+    clear.click();
+    assert.equal(summary.textContent, '');
+    assert.equal(clear.hidden, true);
+    assert.equal(submit(form), true);
+    assert.equal(doc.querySelector('textarea').value, 'Done');
+
+    choose(input, files(8, 25));
+    assert.equal(summary.textContent, '8 files selected');
+    assert.equal(summary.classList.contains('text-danger'), false);
+    assert.equal(submit(form), true);
+    window.close();
+});

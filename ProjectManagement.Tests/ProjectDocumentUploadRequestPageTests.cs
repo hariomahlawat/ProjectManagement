@@ -158,6 +158,43 @@ public sealed class ProjectDocumentUploadRequestPageTests
         Assert.Empty(requestService.Requests);
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public async Task OnPost_RefusesFilesOverTheTotalLimit(int extraFiles, bool accepted)
+    {
+        await using var db = CreateContext();
+        await SeedProjectAsync(db, 1, leadPoUserId: "po-1");
+
+        var userContext = new FakeUserContext("po-1", "Project Officer");
+        var requestService = new RecordingDocumentRequestService();
+        var options = Options.Create(new ProjectDocumentOptions { MaxSizeMb = 2, MaxBatchSizeMb = 3 });
+        const int oneMegabyte = 1024 * 1024;
+        var files = new List<IFormFile> { CreateFormFile("first.pdf", new byte[2 * oneMegabyte]) };
+        files.AddRange(Enumerable.Range(1, extraFiles).Select(n => CreateFormFile($"extra-{n}.pdf", new byte[oneMegabyte])));
+
+        var page = new UploadRequestModel(db, userContext, new StubDocumentService(), requestService, options, NullLogger<UploadRequestModel>.Instance)
+        {
+            Input = new UploadRequestModel.UploadInputModel { ProjectId = 1, Files = files }
+        };
+
+        ConfigurePageContext(page, userContext.User);
+
+        var result = await page.OnPostAsync(1, CancellationToken.None);
+
+        if (accepted)
+        {
+            Assert.IsType<RedirectToPageResult>(result);
+            Assert.Equal(2, requestService.Requests.Count);
+            return;
+        }
+
+        Assert.IsType<PageResult>(result);
+        var error = Assert.Single(page.ModelState["Input.Files"]!.Errors);
+        Assert.StartsWith("Together these files exceed 3 MB.", error.ErrorMessage);
+        Assert.Empty(requestService.Requests);
+    }
+
     [Fact]
     public async Task OnPost_CreatesOneRequestPerFile_WithDerivedNomenclature()
     {
@@ -248,9 +285,9 @@ public sealed class ProjectDocumentUploadRequestPageTests
         page.TempData = new TempDataDictionary(httpContext, tempDataProvider);
     }
 
-    private static IFormFile CreateFormFile(string fileName)
+    private static IFormFile CreateFormFile(string fileName, byte[]? bytes = null)
     {
-        var content = new byte[] { 1, 2, 3, 4 };
+        var content = bytes ?? new byte[] { 1, 2, 3, 4 };
         var stream = new MemoryStream(content);
         return new FormFile(stream, 0, content.Length, "file", fileName)
         {

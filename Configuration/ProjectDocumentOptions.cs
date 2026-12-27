@@ -32,6 +32,9 @@ namespace ProjectManagement.Configuration
         // SECTION: Upload constraints
         public int MaxSizeMb { get; set; } = 100;
 
+        /// <summary>All files of one upload together; they travel in a single request.</summary>
+        public int MaxBatchSizeMb { get; set; } = 200;
+
         public HashSet<string> AllowedMimeTypes { get; set; } =
             new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
