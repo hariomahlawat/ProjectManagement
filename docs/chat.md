@@ -173,7 +173,9 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   `data-chat-name`); the chat scripts add the button, never for the signed-in user, and also for
   content added to the page later.
 - **Group chats** (owner decisions, 2026-10-22): "New group" under the people search in the
-  buddy list. A group has a name and up to 50 people (active accounts only).
+  buddy list. A group has a name and up to 50 people (active accounts only). A member whose
+  account was later switched off or removed stays listed as no longer active (the manager can
+  remove them) but takes none of the 50 places.
   - **Any member can add people; only the manager can remove people or rename the group;
     anyone can leave.** The manager is the creator; if they leave, or their account is
     deactivated or removed, the longest-standing member with an active account becomes manager
@@ -322,7 +324,21 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
 - **Everything that writes data is an antiforgery-protected POST** (send, mark read), like the
   notification API. After the database save the API pushes `ReceiveMessage` to both people's
   connections, `ConversationRead` to the reader's other tabs and `PeerRead` to the other
-  person (read ticks). The hub broadcasts `PresenceChanged` (with `isAway`).
+  person (read ticks). The hub broadcasts `PresenceChanged` (with `isAway`). A tab that hears
+  of a read made in another tab and has no window open for that conversation clears the unread
+  count only when the list knows of nothing newer from someone else (`arrivedAfter`); otherwise
+  it asks the server for the number.
+- **The chat button is not shown to accounts nobody can write to.** Chat reaches active human
+  accounts only, so a test or service account is in no contact list. `ChatAccess` tells the
+  layout (remembered five minutes per account, so pages do not ask the database each time);
+  for such an account the button, the dock and the chat scripts are left out. This is only what
+  is shown: the API's own checks are unchanged.
+- **Tests.** `wwwroot/js/chat.test.js` (the page's scripts in JSDOM), `ProjectManagement.Tests/Chat`
+  (services and API on SQLite; `ChatPostgresIntegrationTests` on a migrated PostgreSQL database:
+  the migrations, the changed queries, the same message sent twice at once, and two people added
+  to a group with one place left), and `tests/browser/chat.spec.js` in a real browser
+  (`npm run test:browser`): typed text after a real page change, the Recent list, and the
+  Messages page's layout on a wide monitor.
 - **The browser may invoke only two hub methods, and neither stores anything**: `Typing(peerUserId)`,
   forwarded as `Typing` to that person only and throttled to once per two seconds per tab and
   person on the server, and `SetAway(bool)` for this tab's idle state. The auth cookie is

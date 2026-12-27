@@ -66,6 +66,37 @@ public sealed class ChatGroupServiceTests
     }
 
     [Fact]
+    public async Task FormerAccounts_TakeNoPlace_InAFullGroup()
+    {
+        await using var scope = await GroupScope.CreateAsync(extraUsers: 60);
+        var first = Enumerable.Range(0, ChatConversation.MaxGroupMembers - 1).Select(i => $"user{i}").ToList();
+        var id = (await scope.Groups.CreateAsync("alice", "Full house", first)).Group!.Id;
+
+        // Full: nobody more.
+        Assert.Equal(ChatGroupStatus.Invalid, (await scope.Groups.AddMembersAsync("alice", id, new[] { "bob" })).Status);
+
+        // Two members' accounts go: one switched off, one removed altogether.
+        scope.Db.ChangeTracker.Clear();
+        (await scope.Db.Users.SingleAsync(u => u.Id == "user0")).IsDisabled = true;
+        scope.Db.Users.Remove(await scope.Db.Users.SingleAsync(u => u.Id == "user1"));
+        await scope.Db.SaveChangesAsync();
+        scope.Db.ChangeTracker.Clear();
+
+        // Their two places are free, and no more than those two.
+        Assert.Equal(ChatGroupStatus.Invalid, (await scope.Groups.AddMembersAsync("alice", id, new[] { "bob", "carol", "user55" })).Status);
+        scope.Db.ChangeTracker.Clear();
+        Assert.Equal(ChatGroupStatus.Ok, (await scope.Groups.AddMembersAsync("alice", id, new[] { "bob", "carol" })).Status);
+        scope.Db.ChangeTracker.Clear();
+        Assert.Equal(ChatGroupStatus.Invalid, (await scope.Groups.AddMembersAsync("alice", id, new[] { "user55" })).Status);
+
+        // They are still listed, as no longer active, for a manager to remove.
+        var group = (await scope.Groups.GetGroupAsync("alice", id))!;
+        Assert.Equal(ChatConversation.MaxGroupMembers + 2, group.Members.Count);
+        Assert.False(group.Members.Single(m => m.UserId == "user0").IsActive);
+        Assert.False(group.Members.Single(m => m.UserId == "user1").IsActive);
+    }
+
+    [Fact]
     public async Task NonMembers_CannotSeeOrUseAGroup()
     {
         await using var scope = await GroupScope.CreateAsync();

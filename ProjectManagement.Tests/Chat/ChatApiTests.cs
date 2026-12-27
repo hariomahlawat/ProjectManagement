@@ -190,6 +190,35 @@ public sealed class ChatApiTests
     }
 
     [Fact]
+    public async Task Layout_OffersChatOnlyToAccountsThatCanBeWrittenTo()
+    {
+        await using var host = await ChatHost.CreateAsync();
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.Users.Add(new ApplicationUser { Id = "tester", UserName = "tester", NormalizedUserName = "TESTER", FullName = "Test Account", AccountKind = UserAccountKind.Test, MustChangePassword = false });
+            db.Users.Add(new ApplicationUser { Id = "robot", UserName = "robot", NormalizedUserName = "ROBOT", FullName = "Service Account", AccountKind = UserAccountKind.Service, MustChangePassword = false });
+            await db.SaveChangesAsync();
+        }
+
+        using var alice = host.ClientFor("alice");
+        var hers = await alice.GetStringAsync("/Chat/Guide");
+        Assert.Contains("data-chat-root", hers);
+        Assert.Contains("data-chat-launcher", hers);
+
+        foreach (var account in new[] { "tester", "robot" })
+        {
+            using var client = host.ClientFor(account);
+            var answer = await client.GetAsync("/Chat/Guide");
+            Assert.True(answer.IsSuccessStatusCode, $"{account}: {(int)answer.StatusCode} {answer.Headers.Location}");
+            var page = await answer.Content.ReadAsStringAsync();
+            Assert.DoesNotContain("data-chat-root", page);
+            Assert.DoesNotContain("data-chat-launcher", page);
+            Assert.DoesNotContain("js/chat/core.js", page);
+        }
+    }
+
+    [Fact]
     public async Task Settings_AreThePersonsOwn_AndOnlyTheirPagesAreTold()
     {
         await using var host = await ChatHost.CreateAsync();

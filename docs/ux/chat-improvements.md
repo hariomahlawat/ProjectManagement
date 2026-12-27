@@ -90,5 +90,7 @@ administrator's view of chats, voice notes, emoji picker.
 
 - 27 Dec 2026: plan written (#3511). Part 1: PR 2 typed text #3512, PR 3 offline flicker #3513,
   PR 4 tips and recent conversations #3514, PR 5 Messages page, PR 6 record link once and long
-  names, PR 7 speed and settings that follow the person (this change; cost measured, see
-  docs/chat.md).
+  names, PR 7 speed and settings that follow the person (cost measured, see
+  docs/chat.md), PR 8 smaller ones (this change). In PR 8, a former account keeps its place in
+  the member list but no longer counts toward the 50; it is not removed by itself, because a
+  switched-off account can come back and would lose the group's earlier messages.

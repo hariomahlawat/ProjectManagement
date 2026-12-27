@@ -917,6 +917,7 @@ builder.Services.AddSingleton<ChatPresenceTracker>();
 builder.Services.AddSingleton<ChatConnectionRegistry>();
 builder.Services.AddScoped<ChatConnectionRevalidator>();
 builder.Services.AddScoped<ChatService>();
+builder.Services.AddScoped<ChatAccess>();
 builder.Services.AddScoped<ChatLinkPreviewService>();
 builder.Services.AddScoped<ChatAttachmentService>();
 builder.Services.AddScoped<ChatStorageService>();
