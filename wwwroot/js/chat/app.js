@@ -349,6 +349,7 @@
     this.applyMutedChange(next);
     // Kept with the person's account, so their other computers follow. Should this fail, the
     // choice still holds in this browser.
+    this.settingsSeq = (this.settingsSeq || 0) + 1;
     if (this.settingsOnServer) {
       this.request('POST', `/groups/${groupId}/mute`, { muted: !!muted }).catch(() => {});
     }
@@ -376,17 +377,30 @@
   };
 
   ChatApp.prototype.fetchSettings = async function () {
-    let settings = null;
-    try {
-      settings = await this.request('GET', '/settings');
-    } catch (_) {
-      return; // an older server, or no connection: this browser's own copy stands
+    // An answer is only as new as its request. If mute or do not disturb changed while it was on
+    // its way (here, or pushed from another computer), it is asked for again, not applied.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const asked = this.settingsSeq || 0;
+      let settings = null;
+      try {
+        settings = await this.request('GET', '/settings');
+      } catch (_) {
+        return; // an older server, or no connection: this browser's own copy stands
+      }
+      if (!settings || !Array.isArray(settings.mutedGroupIds)) return;
+      this.settingsOnServer = true;
+      await this.offerLocalSettings(settings);
+      if ((this.settingsSeq || 0) !== asked && attempt < 2) continue;
+      this.applySettings(settings, true);
+      return;
     }
-    if (!settings || !Array.isArray(settings.mutedGroupIds)) return;
-    this.settingsOnServer = true;
-    await this.offerLocalSettings(settings);
-    this.applySettings(settings, true);
   };
+
+  /** True for a failure worth another try later (no connection, too many requests, a server fault). */
+  function mayPassLater(error) {
+    const status = error && error.status;
+    return !status || status === 408 || status === 429 || status >= 500;
+  }
 
   /**
    * Once per browser: what was chosen here before settings were kept on the server goes up, so
@@ -403,12 +417,16 @@
     // Pushes are held (applySettings) until this is done; loadSettings then applies the result.
     const localMuted = this.readMuted();
     const local = this.readDnd();
+    let complete = false;
     this.settingsUploading = true;
     try {
-      await this.uploadLocalSettings(settings, localMuted, local);
+      complete = await this.uploadLocalSettings(settings, localMuted, local);
     } finally {
       this.settingsUploading = false;
     }
+    // Something could not go up just now: it stays in this browser and is offered again on the
+    // next page, instead of being counted as done and lost.
+    if (!complete) return;
     try {
       global.localStorage.setItem(this.settingsSyncedKey, '1');
     } catch (_) { /* asked again next time */ }
@@ -416,25 +434,39 @@
 
   ChatApp.prototype.uploadLocalSettings = async function (settings, localMuted, local) {
     const onServer = new Set(settings.mutedGroupIds);
+    let complete = true;
     for (const groupId of localMuted) {
       if (onServer.has(groupId)) continue;
       try {
         await this.request('POST', `/groups/${groupId}/mute`, { muted: true });
         settings.mutedGroupIds.push(groupId);
-      } catch (_) { /* no longer in that group: nothing to keep */ }
+      } catch (error) {
+        // Refused (no longer in that group): nothing to keep. Otherwise it stays muted here.
+        if (!mayPassLater(error)) continue;
+        complete = false;
+        settings.mutedGroupIds.push(groupId);
+      }
     }
     if (local && !settings.doNotDisturbUntilUtc) {
       try {
         const kept = await this.request('POST', '/settings/do-not-disturb', { untilUtc: new Date(local.until).toISOString(), status: local.status });
         settings.doNotDisturbUntilUtc = kept.doNotDisturbUntilUtc;
         settings.doNotDisturbStatus = kept.doNotDisturbStatus;
-      } catch (_) { /* stays in this browser */ }
+      } catch (error) {
+        if (mayPassLater(error)) {
+          complete = false;
+          settings.doNotDisturbUntilUtc = new Date(local.until).toISOString();
+          settings.doNotDisturbStatus = local.status || null;
+        }
+      }
     }
+    return complete;
   };
 
   /** Takes the server's settings: from the first load (`initial`), or pushed from another page. */
   ChatApp.prototype.applySettings = function (settings, initial) {
     if (!settings || !Array.isArray(settings.mutedGroupIds)) return;
+    if (!initial) this.settingsSeq = (this.settingsSeq || 0) + 1; // newer than any answer on its way
     if (!initial && this.settingsUploading) return; // an echo of this page's own first upload
     const muted = new Set(settings.mutedGroupIds.filter((id) => Number.isSafeInteger(id) && id > 0));
     const before = this.readMuted();
@@ -539,6 +571,7 @@
       else global.localStorage.removeItem(this.dndKey);
     } catch (_) { /* this page only */ }
     this.applyDnd(next);
+    this.settingsSeq = (this.settingsSeq || 0) + 1;
     if (this.settingsOnServer) {
       // With the account, so the person's other computers go quiet (or loud again) too.
       this.request('POST', '/settings/do-not-disturb', {
