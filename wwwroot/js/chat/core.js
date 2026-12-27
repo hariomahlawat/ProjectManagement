@@ -151,7 +151,7 @@
   function previewOf(message) {
     const text = String(message.body || '').split(/\s+/).filter(Boolean).join(' ');
     if (!text) {
-      const files = (message.attachments || []).filter((a) => !a.removedUtc).length;
+      const files = (message.attachments || []).filter((a) => !a.isRemoved).length;
       return files === 0 ? '' : (files === 1 ? 'Sent a file' : `Sent ${files} files`);
     }
     return text.length <= PREVIEW_LENGTH ? text : `${text.slice(0, PREVIEW_LENGTH).trimEnd()}…`;

@@ -504,19 +504,20 @@
     const searching = !!(this.search.value || '').trim();
     const recent = searching ? [] : recentConversations(all, Array.from(this.groups.values()), RECENT_MAX);
     this.recentKeys = new Set(recent.map((r) => r.key));
-    const focusedRecent = focusKeyIn(this.recentList);
+    // A row can move between Recent, Groups and People (a first message, a ninth conversation):
+    // the focused row is looked for in all three once they are rebuilt, so the keyboard stays on it.
+    const sections = [this.recentList, this.groupList, this.list];
+    const focused = sections.map((section) => focusKeyIn(section)).find(Boolean) || '';
     this.recentList.replaceChildren(...recent.map((r) => (r.group ? this.groupRow(r.group, true) : this.contactRow(r.contact, true))));
-    refocus(this.recentList, focusedRecent);
     this.recentHeading.hidden = recent.length === 0;
 
     const shown = filterContacts(all, this.search.value).filter((c) => !this.recentKeys.has(c.userId));
-    const focused = focusKeyIn(this.list);
     this.list.replaceChildren(...shown.map((contact) => this.contactRow(contact, false)));
-    refocus(this.list, focused);
 
     this.emptyNote.hidden = shown.length > 0 || recent.length > 0;
     this.emptyNote.textContent = all.length ? 'No one matches that search.' : 'No other users yet.';
     const groupsShown = this.renderGroupList();
+    if (focused) sections.some((section) => refocus(section, focused));
     this.peopleHeading.hidden = shown.length === 0 || (recent.length === 0 && groupsShown === 0);
     this.renderLauncherBadge();
     if (this.page) this.page.renderConversations();

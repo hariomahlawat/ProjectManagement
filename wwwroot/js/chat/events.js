@@ -39,15 +39,18 @@
     const countable = incoming && !message.eventKind;
     const group = message.groupId ? this.groups.get(message.groupId) : null;
     const contact = message.groupId ? null : this.contacts.get(key);
+    // For the lists: a push repeated or delayed past an edit of the same message carries the old
+    // words; what the edit left stands, as it does in the conversation itself.
+    const settled = this.settleFetched([message], 0)[0];
     if (message.groupId) {
       if (group) {
         group.lastMessageUtc = message.sentUtc;
-        this.noteLast(group, message);
+        this.noteLast(group, settled);
       } else this.refreshGroups(); // a group this tab does not know yet (just added to it)
     } else {
       if (contact) {
         contact.lastMessageUtc = message.sentUtc;
-        this.noteLast(contact, message);
+        this.noteLast(contact, settled);
       }
       if (!contact || (incoming && !contact.isActive)) {
         // Someone this tab has not seen yet, or still holds as inactive, is writing: the account

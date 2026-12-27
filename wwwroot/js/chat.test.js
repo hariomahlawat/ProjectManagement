@@ -5098,6 +5098,56 @@ test('an edit that arrives while the list is on its way is not undone by that ol
   }
 });
 
+test('a late repeat of the original push does not undo an edit in the list; removed files are not counted', async () => {
+  const window = bootApp(recentHandler([person('b', 'Bharat Singh')], []), '', '', (w) => w.localStorage.setItem('prism.chat.tips.me', 'done'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const line = () => (app.recentList.querySelector('[data-focus-key="contact:b"] .pm-chat__contact-last') || {}).textContent;
+    const original = { id: 6, senderUserId: 'b', recipientUserId: 'me', clientMessageId: 'c-6', body: 'Meeting at 1400 h', sentUtc: '2026-12-27T07:00:00Z' };
+    app.onMessage({ ...original });
+    app.onEdited({ id: 6, senderUserId: 'b', recipientUserId: 'me', body: 'Meeting at 1500 h', editedUtc: '2026-12-27T07:02:00Z' });
+    assert.equal(line(), 'Meeting at 1500 h');
+    app.onMessage({ ...original }); // sent again after a reconnect, as it first was
+    assert.equal(line(), 'Meeting at 1500 h');
+
+    app.onMessage({ id: 7, senderUserId: 'b', recipientUserId: 'me', clientMessageId: 'c-7', body: '', sentUtc: '2026-12-27T07:05:00Z',
+      attachments: [{ id: 1, isRemoved: false }, { id: 2, isRemoved: true }] });
+    assert.equal(line(), 'Sent a file');
+  } finally {
+    window.close();
+  }
+});
+
+test('the keyboard stays on a row that moves into Recent or out of it', async () => {
+  const window = bootApp(recentHandler([person('b', 'Bharat Singh'), person('c', 'Chetan Kumar')], []), '', '', (w) => w.localStorage.setItem('prism.chat.tips.me', 'done'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    const row = app.list.querySelector('[data-focus-key="contact:b"]');
+    row.focus();
+    assert.equal(window.document.activeElement, row);
+
+    // Bharat's first message: his row leaves People for Recent, and focus goes with it.
+    app.windows.clear(); // keep the test on the list: no window pops open to take focus
+    app.isQuiet = () => true;
+    app.onMessage({ id: 6, senderUserId: 'b', recipientUserId: 'me', clientMessageId: 'c-6', body: 'Hello', sentUtc: '2026-12-27T07:00:00Z' });
+    const moved = app.recentList.querySelector('[data-focus-key="contact:b"]');
+    assert.ok(moved, 'now under Recent');
+    assert.equal(window.document.activeElement, moved);
+
+    // A search shows the plain lists: the same person, back under People, still focused.
+    app.search.value = 'bha';
+    app.renderContacts();
+    const back = app.list.querySelector('[data-focus-key="contact:b"]');
+    assert.ok(back);
+    assert.equal(window.document.activeElement, back);
+  } finally {
+    window.close();
+  }
+});
+
 test('tips are for people who have not chatted yet: with a conversation they go, in any browser', async () => {
   const fresh = (w) => w.localStorage.removeItem('prism.chat.tips.me');
   const none = bootApp(recentHandler([person('a', 'Asha Rao')]), '', '', fresh);
