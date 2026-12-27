@@ -235,8 +235,10 @@
     this.current = win;
     this.placeholder.hidden = true;
     if (!win.node.isConnected) this.pane.append(win.node);
-    app.renderCounter(win); // the box takes the height of a draft now that it is on the page
     this.layout.classList.add('has-thread');
+    // Now that it is on the page and (on a phone) its pane is showing, the box can be measured:
+    // it takes the height of a draft.
+    app.renderCounter(win);
     app.renderWindowState(win);
     this.renderConversations();
     this.updateAddress(peerId, atMessageId);

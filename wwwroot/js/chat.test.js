@@ -7116,3 +7116,53 @@ test('on the Messages page the message box takes the height of a draft, and the 
     window.close();
   }
 });
+
+test('an earlier status save that fails does not replace what is being typed in the box now', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const window = bootApp(async (url, init) => {
+    if (url.endsWith('/status') && init.method === 'POST') {
+      await gate;
+      return { status: 500, body: null };
+    }
+    if (url.endsWith('/status')) return { userId: 'me', message: null };
+    if (url.endsWith('/contacts')) return [contact];
+    return [];
+  });
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    app.statusShow.click();
+    app.statusInput.value = 'first try';
+    app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    // The save is still on its way; the box is opened again and something newer typed.
+    app.statusShow.click();
+    app.statusInput.value = 'second, newer';
+    release();
+    await tick(); await tick(); await tick();
+    assert.equal(app.statusInput.value, 'second, newer');
+    assert.equal(app.statusInput.hidden, false);
+    assert.equal(app.statusError.hidden, true);
+  } finally {
+    window.close();
+  }
+});
+
+test('on a phone a draft is measured after its pane is showing again', async () => {
+  const window = bootApp(recentHandler([person('b', 'Bharat Singh', { lastMessageUtc: '2026-12-27T05:00:00Z' })]), pageBody);
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.page.open('b', 0);
+    const win = app.page.current;
+    // As a browser would: nothing can be measured while the pane is hidden (no has-thread).
+    Object.defineProperty(win.input, 'scrollHeight', { configurable: true, get: () => (app.page.layout.classList.contains('has-thread') ? 88 : 0) });
+    win.input.value = 'one\ntwo\nthree';
+    app.page.layout.classList.remove('has-thread'); // back to "All conversations"
+    app.page.open('b', 0);
+    assert.equal(win.input.style.height, '90px');
+  } finally {
+    window.close();
+  }
+});

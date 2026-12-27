@@ -463,6 +463,9 @@
     } catch (_) {
       // The box comes back with what was typed, and says why: nothing is lost, and Enter
       // tries again. It does not take the cursor from wherever the person has gone.
+      // Not when the box is open again: what is being typed there now is newer, and its own
+      // save follows.
+      if (!this.statusInput.hidden) return;
       this.statusShow.hidden = true;
       this.statusInput.hidden = false;
       this.statusInput.value = text;
