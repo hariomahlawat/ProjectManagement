@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
@@ -51,11 +52,28 @@ public sealed class WebConfigContractTests
         var accepted = UploadRequestLimitResolver.Resolve(settings);
         var documents = settings.GetSection("ProjectDocuments").Get<ProjectDocumentOptions>()!;
 
+        Assert.NotNull(settings["ProjectDocuments:MaxBatchSizeMb"]);
         Assert.Equal(new ProjectDocumentOptions().MaxBatchSizeMb, documents.MaxBatchSizeMb);
         Assert.True(documents.MaxBatchSizeMb >= documents.MaxSizeMb);
         Assert.True(documents.MaxBatchSizeMb * 1024L * 1024L < accepted);
         Assert.True(ActionTaskCollaborationService.MaxTotalFileSizeBytes < accepted);
         Assert.True(ProjectCommentService.MaxTotalAttachmentSizeBytes < accepted);
+    }
+
+    [Theory]
+    [InlineData(null, 208)]
+    [InlineData("100", 208)]
+    [InlineData("230", 238)]
+    public void RequestLimit_CoversTheFixedTotalsAndTheDocumentSetting(string? documentBatch, long expectedMegabytes)
+    {
+        // An older settings file without the new key, and with the other limits lowered.
+        var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ProjectVideos:MaxFileSizeBytes"] = "104857600",
+            ["ProjectDocuments:MaxBatchSizeMb"] = documentBatch
+        }).Build();
+
+        Assert.Equal(expectedMegabytes * 1024 * 1024, UploadRequestLimitResolver.Resolve(settings));
     }
 
     [Fact]

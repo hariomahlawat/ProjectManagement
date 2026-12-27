@@ -110,6 +110,7 @@
         remove.setAttribute('aria-label', `Remove ${item.file.name}`);
         remove.addEventListener('click', () => {
           items.splice(index, 1);
+          showError('');
           syncInput();
           render();
         });

@@ -45,6 +45,7 @@ test('project documents: a file past the total is left out, by name, and the res
     assert.equal(count.textContent, '2 files selected · 200 MB');
 
     doc.querySelector('.project-document-file__remove').click();
+    assert.equal(error.hidden, true, 'the message does not outlive the list it describes');
     choose(input, [file('c.pdf', 1)]);
     assert.equal(error.hidden, true);
     assert.equal(count.textContent, '2 files selected · 101 MB');
@@ -55,7 +56,7 @@ test('task remarks: too many, too large or too much together is said and not sen
     const { window, doc, choose, submit } = open(`<form data-at-v2-remark-composer>
         <textarea data-at-v2-remark-body>Done</textarea>
         <input type="file" multiple data-at-v2-file-input data-max-files="10" data-max-file-bytes="${25 * MB}" data-max-total-bytes="${200 * MB}">
-        <span data-at-v2-file-summary></span></form>`, script('action-tasks/task-interaction.js'));
+        <span data-at-v2-file-summary></span><button type="button" data-at-v2-file-clear hidden>Remove files</button></form>`, script('action-tasks/task-interaction.js'));
     const form = doc.querySelector('form');
     const input = doc.querySelector('input');
     const summary = doc.querySelector('[data-at-v2-file-summary]');
@@ -73,6 +74,16 @@ test('task remarks: too many, too large or too much together is said and not sen
         assert.equal(submit(form), false);
         assert.equal(doc.querySelector('textarea').validationMessage, message);
     }
+
+    // A wrong choice can be taken back without losing the remark.
+    const clear = doc.querySelector('[data-at-v2-file-clear]');
+    assert.equal(clear.hidden, false);
+    Object.defineProperty(input, 'files', { configurable: true, value: [] }); // what clearing the value does in a browser
+    clear.click();
+    assert.equal(summary.textContent, '');
+    assert.equal(clear.hidden, true);
+    assert.equal(submit(form), true);
+    assert.equal(doc.querySelector('textarea').value, 'Done');
 
     choose(input, files(8, 25));
     assert.equal(summary.textContent, '8 files selected');

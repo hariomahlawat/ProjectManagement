@@ -144,7 +144,7 @@
 .at-v2-attach-button { display: inline-flex; align-items: center; gap: .3rem; margin: 0; color: #45607f; cursor: pointer; font-size: .78rem; font-weight: 650; }
 .at-v2-file-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; color: #73839a; font-size: .72rem; text-overflow: ellipsis; white-space: nowrap; }
 /* A refused attachment is a sentence: show all of it. */
-.at-v2-file-summary.text-danger { white-space: normal; }
+.at-v2-file-summary.text-danger { overflow-wrap: anywhere; white-space: normal; }
 .at-v2-update-stream { display: grid; }
 .at-v2-update-card { border: 1px solid #dfe6ef; border-radius: .74rem; background: var(--pm-card, #fff); }
 .at-v2-update-card.is-conference { border-color: #d7d2ff; background: #fbfaff; }

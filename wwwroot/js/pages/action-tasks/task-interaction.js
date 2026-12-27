@@ -126,6 +126,7 @@
             const body = form.querySelector('[data-at-v2-remark-body]');
             const fileInput = form.querySelector('[data-at-v2-file-input]');
             const fileSummary = form.querySelector('[data-at-v2-file-summary]');
+            const fileClear = form.querySelector('[data-at-v2-file-clear]');
 
             const applyType = (value) => {
                 if (!typeInput) return;
@@ -197,8 +198,15 @@
                 }
             });
 
+            fileClear?.addEventListener('click', () => {
+                fileInput.value = '';
+                fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+                body?.focus({ preventScroll: true });
+            });
+
             fileInput?.addEventListener('change', () => {
                 clearComposerValidity();
+                if (fileClear) fileClear.hidden = !fileInput.files?.length;
                 if (!fileSummary) return;
                 const count = fileInput.files?.length || 0;
                 const problem = remarkFilesProblem(fileInput);
