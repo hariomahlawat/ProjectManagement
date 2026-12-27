@@ -103,7 +103,7 @@ public sealed class DetailsModel : PageModel
             return Forbid();
         }
 
-        var files = Uploads?.Where(file => file is not null && file.Length > 0).ToList() ?? new List<IFormFile>();
+        var files = Uploads?.Where(file => file is not null).ToList() ?? new List<IFormFile>();
         if (files.Count == 0)
         {
             TempData.ToastError("Select at least one file to upload.");
@@ -134,6 +134,7 @@ public sealed class DetailsModel : PageModel
         }
 
         var uploadedCount = 0;
+        var refused = new List<string>();
         foreach (var file in files)
         {
             try
@@ -145,9 +146,8 @@ public sealed class DetailsModel : PageModel
             }
             catch (ActivityValidationException ex)
             {
-                var error = ex.Errors.SelectMany(pair => pair.Value).FirstOrDefault();
-                TempData.ToastError(error ?? "The attachment could not be uploaded.");
-                return RedirectToPage(new { id });
+                // Refused before anything was stored, so the other files can still be added.
+                refused.Add($"{file.FileName}: {ex.Errors.SelectMany(pair => pair.Value).FirstOrDefault() ?? "The file could not be added."}");
             }
             catch (ActivityAuthorizationException)
             {
@@ -156,15 +156,23 @@ public sealed class DetailsModel : PageModel
             catch (IOException ex)
             {
                 _logger.LogWarning(ex, "Failed to read uploaded file {FileName} for activity {ActivityId}.", file.FileName, activity.Id);
-                TempData.ToastError($"Could not read {file.FileName}.");
-                return RedirectToPage(new { id });
+                refused.Add($"Could not read {file.FileName}. Files after it were not added.");
+                break;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to upload file {FileName} for activity {ActivityId}.", file.FileName, activity.Id);
-                TempData.ToastError($"Failed to upload {file.FileName}. Please try again.");
-                return RedirectToPage(new { id });
+                refused.Add($"Failed to upload {file.FileName}. Files after it were not added. Please try again.");
+                break;
             }
+        }
+
+        if (refused.Count > 0)
+        {
+            // Kept short: this travels in a cookie.
+            const int shown = 5;
+            var more = refused.Count > shown ? $" And {refused.Count - shown} more." : string.Empty;
+            TempData.ToastError($"Not added. {string.Join(" ", refused.TakeLast(shown))}{more}");
         }
 
         if (uploadedCount > 0)

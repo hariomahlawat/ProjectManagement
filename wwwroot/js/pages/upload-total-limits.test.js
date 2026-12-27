@@ -15,7 +15,7 @@ function open(html, source) {
     window.eval(source);
     window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
     const choose = (input, files) => {
-        Object.defineProperty(input, 'files', { configurable: true, value: files });
+        Object.defineProperty(input, 'files', { configurable: true, writable: true, value: files });
         input.dispatchEvent(new window.Event('change', { bubbles: true }));
     };
     const submit = (form) => {
@@ -36,6 +36,10 @@ test('project documents: a file past the total is left out, by name, and the res
     const error = doc.querySelector('[data-document-file-error]');
     const count = doc.querySelector('[data-document-selected-count]');
 
+    // jsdom has none; the script writes the kept files back to the input with it.
+    window.DataTransfer = class { constructor() { this.files = []; this.items = { add: (item) => this.files.push(item) }; } };
+    const sent = () => Array.from(input.files, (chosen) => chosen.name);
+
     choose(input, [file('a.pdf', 100), file('b.pdf', 100)]);
     assert.equal(error.hidden, true, 'exactly the total is fine');
     assert.equal(count.textContent, '2 files selected · 200 MB');
@@ -43,12 +47,17 @@ test('project documents: a file past the total is left out, by name, and the res
     choose(input, [file('c.pdf', 1)]);
     assert.equal(error.textContent, 'Not added: c.pdf. One upload can hold 200 MB in all. Submit the files below, then upload the rest.');
     assert.equal(count.textContent, '2 files selected · 200 MB');
+    assert.deepEqual(sent(), ['a.pdf', 'b.pdf'], 'the file left out is not sent either');
 
     doc.querySelector('.project-document-file__remove').click();
     assert.equal(error.hidden, true, 'the message does not outlive the list it describes');
     choose(input, [file('c.pdf', 1)]);
     assert.equal(error.hidden, true);
     assert.equal(count.textContent, '2 files selected · 101 MB');
+    assert.deepEqual(sent(), ['b.pdf', 'c.pdf']);
+
+    choose(input, [file('none.pdf', 0)]);
+    assert.equal(error.textContent, 'none.pdf is empty.');
     window.close();
 });
 

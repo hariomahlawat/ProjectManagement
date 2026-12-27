@@ -311,6 +311,51 @@ public class ActivityAttachmentValidatorTests
         _validator.Validate(upload);
     }
 
+    public static TheoryData<string, string, byte[]> GenuineFiles => new()
+    {
+        { "brief.PDF", "application/pdf", "%PDF-1.7"u8.ToArray() },
+        { "late.pdf", "application/pdf", "\r\n\r\n%PDF-1.4"u8.ToArray() },
+        { "photo.jpeg", "image/jpeg", new byte[] { 0xFF, 0xD8, 0xFF, 0xE0 } },
+        { "map.png", "image/png", new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A } },
+        { "clip.mp4", "video/mp4", "\0\0\0\u0018ftypisom"u8.ToArray() },
+        { "phone.mov", "video/quicktime", "\0\0\0\u0008wide"u8.ToArray() },
+        { "screen.webm", "video/webm", new byte[] { 0x1A, 0x45, 0xDF, 0xA3 } }
+    };
+
+    [Theory]
+    [MemberData(nameof(GenuineFiles))]
+    public void Validate_AllowsGenuineFilesTheBrowserDoesNotKnow(string fileName, string type, byte[] content)
+    {
+        foreach (var said in new[] { "", "application/octet-stream" })
+        {
+            var stream = new MemoryStream(content);
+            _validator.Validate(new ActivityAttachmentUpload(stream, fileName, said, content.Length));
+
+            Assert.Equal(0, stream.Position);
+            Assert.Equal(type, ActivityAttachmentValidator.ResolveContentType(fileName, said));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(GenuineFiles))]
+    public void Validate_RefusesUnknownFilesWhoseContentsDoNotMatchTheName(string fileName, string type, byte[] content)
+    {
+        var program = "MZ this is a program"u8.ToArray();
+        foreach (var bytes in new[] { program, content[..2] })
+        {
+            var upload = new ActivityAttachmentUpload(new MemoryStream(bytes), fileName, "application/octet-stream", bytes.Length);
+
+            var ex = Assert.Throws<ActivityValidationException>(() => _validator.Validate(upload));
+            Assert.StartsWith("The contents are not a ", Assert.Single(ex.Errors[nameof(upload.ContentType)]));
+        }
+
+        Assert.Equal(type, ActivityAttachmentValidator.ResolveContentType(fileName, type));
+    }
+
+    [Fact]
+    public void ResolveContentType_KeepsWhatTheBrowserSaid()
+        => Assert.Equal("text/html", ActivityAttachmentValidator.ResolveContentType("page.pdf", "text/html"));
+
     [Fact]
     public void Validate_ThrowsWhenExtensionDoesNotMatchContentType()
     {

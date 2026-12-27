@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using ProjectManagement.Utilities;
 
 namespace ProjectManagement.Services.Activities;
@@ -16,7 +17,6 @@ internal sealed class ActivityAttachmentValidator : IActivityAttachmentValidator
     public const long MaxStandardAttachmentSizeBytes = 25 * 1024 * 1024; // 25 MB
     public const long MaxVideoAttachmentSizeBytes = 200 * 1024 * 1024; // 200 MB
 
-    // Backward-compatible alias for callers that only need the standard limit.
     public const long MaxUploadBatchSizeBytes = 200 * 1024 * 1024; // 200 MB transport-safe activity batch
 
     // Backward-compatible alias for callers that only need the standard limit.
@@ -117,14 +117,22 @@ internal sealed class ActivityAttachmentValidator : IActivityAttachmentValidator
         var extension = string.IsNullOrWhiteSpace(upload.FileName)
             ? string.Empty
             : Path.GetExtension(upload.FileName);
-        var contentType = NormalizeContentType(upload.ContentType);
+        var contentType = ResolveContentType(upload.FileName, upload.ContentType);
         var hasAllowedContentType = AllowedContentTypes.Contains(contentType);
-        var hasAllowedUnknownOfficeExtension = IsUnknownContentType(contentType) && IsOfficeDocumentExtension(extension);
 
-        if (!hasAllowedContentType && !hasAllowedUnknownOfficeExtension)
+        if (!hasAllowedContentType)
         {
             AddError(nameof(upload.ContentType),
                 "This file type is not allowed. Use PDF, Word, Excel, PowerPoint, PNG, JPG, MP4, MOV or WEBM.");
+        }
+        else if (IsUnknownContentType(NormalizeContentType(upload.ContentType)) &&
+            !IsOfficeDocumentExtension(extension) &&
+            upload.Length > 0 &&
+            !StartsLike(contentType, upload.Content))
+        {
+            // Only the name says what this file is, so its first bytes must agree.
+            AddError(nameof(upload.ContentType),
+                $"The contents are not a {extension.TrimStart('.').ToUpperInvariant()} file. Open it to check, then save it again.");
         }
 
         if (!string.IsNullOrWhiteSpace(upload.FileName) &&
@@ -182,6 +190,52 @@ internal sealed class ActivityAttachmentValidator : IActivityAttachmentValidator
     }
 
     // SECTION: Content type helpers
+
+    /// <summary>
+    /// The browser's own answer, or the type the file name stands for when the browser does
+    /// not know it (some computers have no program registered for PDF or video files).
+    /// </summary>
+    public static string ResolveContentType(string? fileName, string? contentType)
+    {
+        var normalized = NormalizeContentType(contentType);
+        if (!IsUnknownContentType(normalized))
+        {
+            return normalized;
+        }
+
+        var extension = string.IsNullOrWhiteSpace(fileName) ? string.Empty : Path.GetExtension(fileName);
+        return AllowedExtensionsByContentType
+            .Where(pair => pair.Value.Contains(extension, StringComparer.OrdinalIgnoreCase))
+            .Select(pair => pair.Key)
+            .FirstOrDefault(normalized);
+    }
+
+    private static bool StartsLike(string contentType, Stream? content)
+    {
+        if (content is not { CanRead: true, CanSeek: true })
+        {
+            return false;
+        }
+
+        Span<byte> buffer = stackalloc byte[1024];
+        content.Seek(0, SeekOrigin.Begin);
+        var start = buffer[..content.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false)];
+        content.Seek(0, SeekOrigin.Begin);
+
+        return contentType switch
+        {
+            // Readers accept a PDF whose header comes a little later than the first byte.
+            "application/pdf" => start.IndexOf("%PDF-"u8) >= 0,
+            "image/png" => start.StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }),
+            "image/jpeg" => start.StartsWith(new byte[] { 0xFF, 0xD8, 0xFF }),
+            "video/webm" => start.StartsWith(new byte[] { 0x1A, 0x45, 0xDF, 0xA3 }),
+            "video/mp4" => start.Length >= 8 && start[4..8].SequenceEqual("ftyp"u8),
+            // Older QuickTime files have no ftyp box and begin with one of the others.
+            "video/quicktime" => start.Length >= 8 && Encoding.ASCII.GetString(start[4..8]) is "ftyp" or "moov" or "mdat" or "wide" or "free" or "skip",
+            _ => false
+        };
+    }
+
     private static string NormalizeContentType(string? contentType)
     {
         return string.IsNullOrWhiteSpace(contentType) ? string.Empty : contentType.Trim();

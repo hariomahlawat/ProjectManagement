@@ -54,6 +54,8 @@ public sealed class ActivityAttachmentManager : IActivityAttachmentManager
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
 
         _validator.Validate(upload);
+        // Stored with its real type, so that a video plays and a PDF opens.
+        upload = upload with { ContentType = ActivityAttachmentValidator.ResolveContentType(upload.FileName, upload.ContentType) };
 
         if (activity.Attachments.Count >= MaxAttachmentsPerActivity)
         {
