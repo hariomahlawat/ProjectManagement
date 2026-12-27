@@ -5412,6 +5412,42 @@ test('what this browser had chosen before goes to the account once', async () =>
   }
 });
 
+test('the first upload is not undone by the server echoing a half-done state; a reconnect asks again', async () => {
+  const state = { muted: [], until: null, status: null };
+  const { handler, posts } = settingsServer(state, teamGroups);
+  let page = null;
+  const echoing = async (url, init) => {
+    const answer = await handler(url, init);
+    // As the hub does: after the mute is saved, the whole of the settings comes back to this
+    // page, before the do-not-disturb time has gone up.
+    if (url.endsWith('/groups/7/mute')) page.PMChat.applySettings({ mutedGroupIds: [7], doNotDisturbUntilUtc: null, doNotDisturbStatus: null }, false);
+    return answer;
+  };
+  const window = bootApp(echoing, '', '', (w) => {
+    page = w;
+    w.localStorage.setItem('prism.chat.muted.me', '[7]');
+    w.localStorage.setItem('prism.chat.dnd.me', JSON.stringify({ until: Date.now() + 3600000, status: null }));
+  });
+  try {
+    await settle();
+    const app = window.PMChat;
+    assert.deepEqual(posts.map((p) => p[0]), ['/groups/7/mute', '/settings/do-not-disturb']);
+    assert.ok(state.until, 'do not disturb reached the account');
+    assert.equal(app.isQuiet(), true);
+    assert.equal(app.isMuted(7), true);
+
+    // Turned off on another computer while this one was cut off: the reconnect finds out.
+    state.until = null;
+    state.muted = [];
+    app.resync();
+    await settle();
+    assert.equal(app.isQuiet(), false);
+    assert.equal(app.isMuted(7), false);
+  } finally {
+    window.close();
+  }
+});
+
 test('with a server from before account settings, mute and do not disturb stay in this browser', async () => {
   const state = { missing: true, muted: [], until: null, status: null };
   const { handler, posts } = settingsServer(state, teamGroups);

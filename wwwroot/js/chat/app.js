@@ -367,7 +367,15 @@
    * same on every computer. The copy in this browser stays: it is there before the answer, and
    * it is all there is with a server from before this.
    */
-  ChatApp.prototype.loadSettings = async function () {
+  ChatApp.prototype.loadSettings = function () {
+    // One at a time: the first load and a reconnect's catch-up can meet.
+    if (!this.settingsLoading) {
+      this.settingsLoading = this.fetchSettings().finally(() => { this.settingsLoading = null; });
+    }
+    return this.settingsLoading;
+  };
+
+  ChatApp.prototype.fetchSettings = async function () {
     let settings = null;
     try {
       settings = await this.request('GET', '/settings');
@@ -390,15 +398,31 @@
     } catch (_) {
       return;
     }
+    // Both read before anything is sent: each request makes the server push the whole of the
+    // settings back to this page, and a push taken halfway would wipe what is still to go up.
+    // Pushes are held (applySettings) until this is done; loadSettings then applies the result.
+    const localMuted = this.readMuted();
+    const local = this.readDnd();
+    this.settingsUploading = true;
+    try {
+      await this.uploadLocalSettings(settings, localMuted, local);
+    } finally {
+      this.settingsUploading = false;
+    }
+    try {
+      global.localStorage.setItem(this.settingsSyncedKey, '1');
+    } catch (_) { /* asked again next time */ }
+  };
+
+  ChatApp.prototype.uploadLocalSettings = async function (settings, localMuted, local) {
     const onServer = new Set(settings.mutedGroupIds);
-    for (const groupId of this.readMuted()) {
+    for (const groupId of localMuted) {
       if (onServer.has(groupId)) continue;
       try {
         await this.request('POST', `/groups/${groupId}/mute`, { muted: true });
         settings.mutedGroupIds.push(groupId);
       } catch (_) { /* no longer in that group: nothing to keep */ }
     }
-    const local = this.readDnd();
     if (local && !settings.doNotDisturbUntilUtc) {
       try {
         const kept = await this.request('POST', '/settings/do-not-disturb', { untilUtc: new Date(local.until).toISOString(), status: local.status });
@@ -406,14 +430,12 @@
         settings.doNotDisturbStatus = kept.doNotDisturbStatus;
       } catch (_) { /* stays in this browser */ }
     }
-    try {
-      global.localStorage.setItem(this.settingsSyncedKey, '1');
-    } catch (_) { /* asked again next time */ }
   };
 
   /** Takes the server's settings: from the first load (`initial`), or pushed from another page. */
   ChatApp.prototype.applySettings = function (settings, initial) {
     if (!settings || !Array.isArray(settings.mutedGroupIds)) return;
+    if (!initial && this.settingsUploading) return; // an echo of this page's own first upload
     const muted = new Set(settings.mutedGroupIds.filter((id) => Number.isSafeInteger(id) && id > 0));
     const before = this.readMuted();
     if (muted.size !== before.size || Array.from(muted).some((id) => !before.has(id))) {
@@ -911,6 +933,8 @@
     this.syncUnsent(true);
     this.refreshContacts();
     this.refreshGroups();
+    // Mute or do not disturb may have changed on another computer while this one was cut off.
+    this.loadSettings();
     this.windows.forEach((w) => this.loadLatest(w));
   };
 
