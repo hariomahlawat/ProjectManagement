@@ -5,10 +5,13 @@
 // The page is a small stand-in for PRISM's layout (the chat root, the top-bar button, the same
 // stylesheets and the scripts _ChatScripts.cshtml lists); the chat API is answered by the test.
 // There is no live connection: chat then polls, as it does when SignalR is unavailable.
+// Every answer carries PRISM's production headers (fulfillLikePrism), the security policy included.
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, expect } = require('@playwright/test');
+// ./test also fails a test whose page breaks PRISM's content security policy.
+const { test, expect } = require('./test');
+const { fulfillLikePrism } = require('./helpers');
 
 const repo = path.resolve(__dirname, '..', '..');
 const scripts = Array.from(
@@ -43,15 +46,15 @@ const history = {
 async function prism(page) {
   await page.route('**/chat-test/**', (route) => {
     const messages = new URL(route.request().url()).pathname.endsWith('/messages');
-    return route.fulfill({
-      contentType: 'text/html',
+    return fulfillLikePrism(route, {
+      contentType: 'text/html; charset=utf-8',
       body: pageHtml(messages ? '<section class="pm-chat-page" data-chat-page data-open-with="b" data-open-at="" data-open-view=""></section>' : '<h1>Dashboard</h1>'),
     });
   });
   await page.route('**/api/chat/**', (route) => {
     const url = new URL(route.request().url());
-    const json = (body) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
-    if (route.request().method() !== 'GET') return route.fulfill({ status: 204, body: '' });
+    const json = (body) => fulfillLikePrism(route, { body });
+    if (route.request().method() !== 'GET') return fulfillLikePrism(route, { status: 204 });
     if (url.pathname.endsWith('/contacts')) return json([bharat, chetan]);
     if (url.pathname.endsWith('/groups')) return json([]);
     if (url.pathname.endsWith('/status')) return json({ userId: 'me', message: null });
