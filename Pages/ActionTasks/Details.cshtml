@@ -111,9 +111,9 @@
             <span class="at-meta-date"><i class="bi bi-calendar3" aria-hidden="true"></i>@(Model.IsBacklog ? "Target" : "Due") @Model.TaskItem.DueDate.ToString("dd MMM yyyy")</span>
             @* Shown by the chat scripts when chat runs for this person (chat/discuss.js). *@
             <button type="button" class="btn btn-sm btn-outline-secondary at-meta-discuss" hidden data-chat-discuss data-chat-kind="task"
-                        data-chat-link="@Url.Page("/ActionTasks/Details", new { id = Model.TaskItem.Id })" data-chat-title="@Model.TaskItem.Title">
-                    <i class="bi bi-chat-dots" aria-hidden="true"></i>
-                    Discuss
+                        data-chat-link="@Url.Page("/ActionTasks/Details", new { id = Model.TaskItem.Id })" data-chat-title="@Model.TaskItem.Title" title="Private chat with this task attached. Nothing is saved on the task.">
+                    <i class="bi bi-people" aria-hidden="true"></i>
+                    Chat about this
                 </button>
         </div>
 

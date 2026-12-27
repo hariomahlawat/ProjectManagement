@@ -68,9 +68,9 @@
         <div class="pi-actions pi-detail-actions">
             @* Shown by the chat scripts when chat runs for this person (chat/discuss.js). *@
             <button type="button" class="pi-btn" hidden data-chat-discuss data-chat-kind="idea"
-                        data-chat-link="@Url.Page("/ProjectIdeas/Details", new { id = Model.Idea.Id })" data-chat-title="@Model.Idea.Title">
-                    <i class="bi bi-chat-dots" aria-hidden="true"></i>
-                    Discuss
+                        data-chat-link="@Url.Page("/ProjectIdeas/Details", new { id = Model.Idea.Id })" data-chat-title="@Model.Idea.Title" title="Private chat with this idea attached. Nothing is saved on the idea.">
+                    <i class="bi bi-people" aria-hidden="true"></i>
+                    Chat about this
                 </button>
             @if (Model.CanEdit)
             {
