@@ -144,7 +144,7 @@
 .at-v2-attach-button { position: relative; display: inline-flex; align-items: center; gap: .3rem; margin: 0; color: #45607f; cursor: pointer; font-size: .78rem; font-weight: 650; }
 .at-v2-file-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; color: #73839a; font-size: .72rem; text-overflow: ellipsis; white-space: nowrap; }
 /* The file input inside is visually hidden, so the label shows its keyboard focus. */
-.at-v2-attach-button:has(:focus-visible) { border-radius: .3rem; outline: 2px solid #7da7f7; outline-offset: 2px; }
+.at-v2-attach-button:has(:focus-visible) { border-radius: .3rem; outline: 2px solid var(--pm-primary); outline-offset: 2px; }
 /* A refused attachment is a sentence: show all of it. */
 .at-v2-file-summary.text-danger { overflow-wrap: anywhere; white-space: normal; }
 .at-v2-update-stream { display: grid; }
@@ -325,10 +325,6 @@
 
 :where([data-bs-theme="dark"]) .at-v2-attach-button {
     color: #b4b9bf;
-}
-
-:where([data-bs-theme="dark"]) .at-v2-attach-button:has(:focus-visible) {
-    outline-color: #6ea8fe;
 }
 
 :where([data-bs-theme="dark"]) .at-v2-file-summary {
