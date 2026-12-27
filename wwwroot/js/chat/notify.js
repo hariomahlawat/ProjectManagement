@@ -10,7 +10,7 @@
   'use strict';
 
   const document = global.document;
-  const { ChatApp, el, icon, iconButton } = global.PMChatParts;
+  const { ChatApp, el, settingRow, setSettingRow } = global.PMChatParts;
 
   const CLAIM_WAIT_MS = 250; // a hidden tab waits, so the tab in front can say "the person is here"
   const NOTE_MS = 12000;
@@ -84,12 +84,12 @@
     this.renderPopup();
   };
 
-  /** The header button. Built with the chat list (chat/dock.js); absent where unsupported. */
-  ChatApp.prototype.buildPopupToggle = function (header) {
+  /** Its row in Chat settings. Built with the chat list (chat/dock.js); absent where unsupported. */
+  ChatApp.prototype.buildPopupToggle = function (settings) {
     if (!this.popupSupported()) return;
-    this.popupToggle = iconButton('app-indicator', 'Pop-up on this computer');
+    this.popupToggle = settingRow('app', 'Pop-up on this computer', 'When PRISM is not in front');
     this.popupToggle.addEventListener('click', () => this.setPopup(!this.popupOn()));
-    header.append(this.popupToggle);
+    settings.append(this.popupToggle);
     this.popupNote = el('p', 'pm-chat__dnd-note pm-chat__popup-note');
     this.popupNote.setAttribute('role', 'status');
     this.popupNote.hidden = true;
@@ -111,7 +111,7 @@
       yes.disabled = true;
       await this.setPopup(true);
       yes.disabled = false;
-      // Closed without an answer: asked, and it can still be turned on from the header.
+      // Closed without an answer: asked, and it can still be turned on from Chat settings.
       if (this.popupChoice() === null) this.storePopupChoice('off');
       this.renderPopup();
       if (this.search) this.search.focus();
@@ -121,7 +121,7 @@
     no.addEventListener('click', () => {
       this.storePopupChoice('off');
       this.renderPopup();
-      this.announce('You can turn the pop-up on later from the button at the top of the chat list.');
+      this.announce('You can turn the pop-up on later from Chat settings, the gear at the top of the chat list.');
       if (this.search) this.search.focus();
     });
     actions.append(yes, no);
@@ -133,12 +133,7 @@
   ChatApp.prototype.renderPopup = function () {
     if (this.popupToggle) {
       const on = this.popupOn();
-      const label = on ? 'Pop-up on this computer is on: turn off' : 'Pop-up on this computer when PRISM is in the background: turn on';
-      this.popupToggle.replaceChildren(icon(on ? 'app-indicator' : 'app'));
-      this.popupToggle.classList.toggle('is-on', on);
-      this.popupToggle.title = label;
-      this.popupToggle.setAttribute('aria-label', label);
-      this.popupToggle.setAttribute('aria-pressed', String(on));
+      setSettingRow(this.popupToggle, { icon: on ? 'app-indicator' : 'app', on });
     }
     if (this.popupOffer) {
       // Offered until answered on this browser; never when the browser already refuses.

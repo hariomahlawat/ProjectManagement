@@ -624,7 +624,7 @@ test('a docked draft moves into the Messages page with its conversation', async 
   try {
     await tick(); await tick();
     const app = window.PMChat;
-    const docked = app.openWindow('peer', { focus: false });
+    const docked = app.openWindow('peer', { focus: false, restore: true });
     docked.input.value = 'started in the dock';
     app.page.open('peer', 0);
     assert.equal(app.windows.get('peer').embedded, true);
@@ -4330,7 +4330,7 @@ test('moving a conversation to the Messages page mid-edit hands over the earlier
     await tick(); await tick();
     const app = window.PMChat;
     app.editMs = 15 * 60000;
-    const docked = app.openWindow('peer', { focus: true });
+    const docked = app.openWindow('peer', { focus: true, restore: true });
     await tick(); await tick();
     docked.input.value = 'started in the dock';
     docked.log.querySelector('[data-focus-key="edit:2"]').click();
@@ -5244,26 +5244,76 @@ test('the Messages page lists each conversation with its latest message', async 
   }
 });
 
-test('on a phone the Messages page opens without the contact list or docked windows on top', async () => {
-  const boot = (width) => bootApp(recentHandler([person('b', 'Bharat Singh')]), pageBody, '', (w) => {
-    w.innerWidth = width;
-    w.localStorage.setItem('prism.chat.dock.me', JSON.stringify({ buddyOpen: true, open: [{ id: 'b', minimized: false }] }));
-  });
-  const phone = boot(390);
-  try {
-    await tick(); await tick();
-    assert.equal(phone.PMChat.buddyOpen, false);
-    assert.equal(phone.PMChat.order.length, 0);
-  } finally {
-    phone.close();
+test('the Messages page opens without the contact list or docked windows on top, at any width', async () => {
+  const kept = JSON.stringify({ buddyOpen: true, open: [{ id: 'b', minimized: false }] });
+  for (const width of [390, 1366]) {
+    const window = bootApp(recentHandler([person('b', 'Bharat Singh')]), pageBody, '', (w) => {
+      w.innerWidth = width;
+      w.localStorage.setItem('prism.chat.dock.me', kept);
+    });
+    try {
+      await tick(); await tick();
+      const app = window.PMChat;
+      assert.equal(app.buddyOpen, false, String(width));
+      assert.equal(app.order.length, 0, String(width));
+      assert.equal(window.document.querySelector('[data-chat-launcher]').hidden, true, 'no top-bar chat button here');
+      assert.equal(app.buddy.querySelector('.pm-chat__buddy-head a'), null, 'no link to the page it is on');
+
+      // New chat opens the list; the person picked opens in the page, and the list steps aside.
+      app.page.newButton.click();
+      assert.equal(app.buddyOpen, true);
+      app.buddy.querySelector('.pm-chat__contact').click();
+      await tick();
+      assert.equal(app.windows.get('b').embedded, true);
+      assert.equal(app.page.current, app.windows.get('b'));
+      assert.equal(app.order.length, 0, 'nothing docked');
+      assert.equal(app.buddyOpen, false);
+
+      // Picking the same person again (already in the page) puts the list away too.
+      app.page.newButton.click();
+      app.buddy.querySelector('.pm-chat__contact').click();
+      await tick();
+      assert.equal(app.buddyOpen, false, 'the list does not stay over a conversation already open');
+
+      // Chat settings are reached from the page.
+      app.page.node.querySelector('.pm-chat-page__settings').click();
+      assert.equal(app.buddyOpen, true);
+      assert.equal(app.settingsMenu.hidden, false);
+
+      // What the page being worked on has open, in another tab, is left as it was.
+      assert.equal(window.localStorage.getItem('prism.chat.dock.me'), kept);
+    } finally {
+      window.close();
+    }
   }
-  const desk = boot(1366);
+});
+
+test('on the Messages page a new message does not open a window on top of the page', async () => {
+  const window = bootApp(recentHandler([person('b', 'Bharat Singh')]), pageBody);
   try {
     await tick(); await tick();
-    assert.equal(desk.PMChat.buddyOpen, true);
-    assert.equal(desk.PMChat.order.join(), 'b');
+    const app = window.PMChat;
+    app.onMessage({ id: 9001, senderUserId: 'b', recipientUserId: 'me', body: 'hello', sentUtc: new Date().toISOString(), clientMessageId: 'x1' });
+    await tick();
+    assert.equal(app.order.length, 0);
+    assert.equal(app.windows.has('b'), false);
+    assert.equal(window.document.querySelector('.pm-chat__window:not(.is-embedded)'), null);
   } finally {
-    desk.close();
+    window.close();
+  }
+});
+
+test('a record card whose cover cannot be loaded shows the kind\'s picture instead', () => {
+  const window = bootApp(async () => []);
+  try {
+    const card = window.PMChatParts.previewCard({ kind: 'project', link: '/Projects/Overview/1', title: 'Demo', imageUrl: '/covers/1.jpg' });
+    const image = card.querySelector('img');
+    assert.ok(image);
+    image.dispatchEvent(new window.Event('error'));
+    assert.equal(card.querySelector('img'), null);
+    assert.ok(card.querySelector('.bi-kanban'));
+  } finally {
+    window.close();
   }
 });
 
@@ -6126,14 +6176,14 @@ test('the pop-up is offered once; Turn on asks the browser and shows a sample', 
     const app = window.PMChat;
     const offer = window.document.querySelector('.pm-chat__offer');
     assert.equal(offer.hidden, false);
-    assert.equal(app.popupToggle.getAttribute('aria-pressed'), 'false');
+    assert.equal(app.popupToggle.getAttribute('aria-checked'), 'false');
 
     offer.querySelector('.btn-primary').click();
     await settle();
     assert.equal(window.Notification.asked, 1);
     assert.equal(window.localStorage.getItem('prism.chat.popup.me'), 'on');
     assert.equal(offer.hidden, true);
-    assert.equal(app.popupToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(app.popupToggle.getAttribute('aria-checked'), 'true');
     assert.equal(window.shown.length, 1);
     assert.equal(window.shown[0].title, 'PRISM chat');
 
@@ -6804,6 +6854,128 @@ test('the pop-up switch stays off, and says why, where the browser will not make
     assert.equal(window.localStorage.getItem('prism.chat.popup.me'), 'off');
     assert.equal(app.popupOn(), false);
     assert.match(app.popupNote.textContent, /cannot show pop-ups/);
+  } finally {
+    window.close();
+  }
+});
+
+// ----- the look of the chat list: settings, status line, search -----------------------------
+
+function lookApp(extra = '', attributes = 'data-messages-url="/Chat"') {
+  let saved = null;
+  const posts = [];
+  const window = bootApp(async (url, init) => {
+    if (url.endsWith('/status') && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      posts.push(body.message);
+      saved = body.message || null;
+      return { userId: 'me', message: saved };
+    }
+    if (url.endsWith('/status')) return { userId: 'me', message: saved };
+    if (url.endsWith('/contacts')) return [contact];
+    return [];
+  }, extra, attributes);
+  window.posts = posts;
+  return window;
+}
+
+test('one settings button holds sound, the pop-up and do not disturb, each named in words', async () => {
+  const window = lookApp();
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    const header = app.buddy.querySelector('.pm-chat__buddy-head');
+    // Only Messages, Settings and Close are left in the header.
+    assert.deepEqual(Array.from(header.querySelectorAll('button, a'), (b) => b.getAttribute('aria-label')),
+      ['Open Messages in a new tab', 'Chat settings', 'Close contacts']);
+    assert.equal(app.settingsMenu.hidden, true);
+
+    app.settingsToggle.click();
+    assert.equal(app.settingsMenu.hidden, false);
+    assert.equal(app.settingsToggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(window.document.activeElement, app.soundToggle);
+    assert.deepEqual(Array.from(app.settingsMenu.querySelectorAll('.pm-chat__setting-title'), (n) => n.textContent),
+      ['Message sound', 'Do not disturb']); // no pop-up row where the browser has no notifications
+    assert.equal(app.soundToggle.getAttribute('role'), 'switch');
+    assert.equal(app.soundToggle.getAttribute('aria-checked'), String(app.soundOn));
+    const was = app.soundOn;
+    app.soundToggle.click();
+    assert.equal(app.soundToggle.getAttribute('aria-checked'), String(!was));
+
+    // Do not disturb opens its choices under its own row, inside the settings.
+    app.dndToggle.click();
+    assert.equal(app.dndMenu.hidden, false);
+    assert.ok(app.settingsMenu.contains(app.dndMenu));
+    app.dndMenu.querySelector('[data-dnd="hour"]').click();
+    assert.match(app.dndToggle.textContent, /On until/);
+    assert.ok(app.settingsToggle.classList.contains('is-on'), 'the gear shows that do not disturb is on');
+
+    // Esc puts the settings away and goes back to the gear, without closing the list.
+    app.soundToggle.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(app.settingsMenu.hidden, true);
+    assert.equal(window.document.activeElement, app.settingsToggle);
+    assert.equal(app.buddyOpen, true);
+
+    // So does a click anywhere else, and closing the list.
+    app.settingsToggle.click();
+    app.search.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
+    assert.equal(app.settingsMenu.hidden, true);
+    app.settingsToggle.click();
+    app.toggleBuddy(false);
+    assert.equal(app.settingsMenu.hidden, true);
+  } finally {
+    window.close();
+  }
+});
+
+test('the status is a line of words with a pencil; the box shows only while it is changed', async () => {
+  const window = lookApp();
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    assert.equal(app.statusShow.textContent, 'Set a status message');
+    assert.equal(app.statusInput.hidden, true);
+
+    app.statusShow.click();
+    assert.equal(app.statusShow.hidden, true);
+    assert.equal(app.statusInput.hidden, false);
+    assert.equal(window.document.activeElement, app.statusInput);
+    app.statusInput.value = 'Busy';
+    app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await tick(); await tick();
+    assert.deepEqual(Array.from(window.posts), ['Busy']);
+    assert.equal(app.statusInput.hidden, true);
+    assert.equal(app.statusShow.hidden, false);
+    assert.equal(app.statusShow.textContent, 'Your status: Busy');
+    assert.match(app.statusShow.getAttribute('aria-label'), /Busy\. Change it$/);
+
+    // Esc leaves the status as it was.
+    app.statusShow.click();
+    app.statusInput.value = 'half typed';
+    app.statusInput.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await tick();
+    assert.equal(app.statusShow.textContent, 'Your status: Busy');
+    assert.deepEqual(Array.from(window.posts), ['Busy']);
+  } finally {
+    window.close();
+  }
+});
+
+test('Messages opens in a new tab, and New group is a button beside the search', async () => {
+  const window = lookApp();
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const link = app.buddy.querySelector('.pm-chat__buddy-head a');
+    assert.equal(link.getAttribute('href'), '/Chat');
+    assert.equal(link.target, '_blank');
+    assert.equal(link.rel, 'noopener');
+    const row = app.search.closest('.pm-chat__search');
+    assert.ok(row.querySelector('.pm-chat__search-field .bi-search'));
+    assert.ok(app.newGroupButton.classList.contains('btn-outline-secondary'));
+    assert.equal(app.newGroupButton.parentElement, row);
   } finally {
     window.close();
   }

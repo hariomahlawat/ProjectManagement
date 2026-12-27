@@ -405,6 +405,36 @@
     return button;
   }
 
+  /**
+   * One row of Chat settings (chat/dock.js): a picture, what it is, a line saying how it stands,
+   * and a switch or an arrow at the end. `kind` is "switch" (on or off) or "more" (opens choices).
+   */
+  function settingRow(name, title, hint, kind) {
+    const button = el('button', 'pm-chat__setting');
+    button.type = 'button';
+    const picture = el('span', 'pm-chat__setting-icon');
+    picture.append(icon(name));
+    const text = el('span', 'pm-chat__setting-text');
+    const note = el('span', 'pm-chat__setting-hint', hint);
+    text.append(el('span', 'pm-chat__setting-title', title), note);
+    const end = el('span', kind === 'more' ? 'pm-chat__setting-more' : 'pm-chat__switch');
+    end.setAttribute('aria-hidden', 'true');
+    if (kind === 'more') end.append(icon('chevron-down'));
+    else button.setAttribute('role', 'switch');
+    button.append(picture, text, end);
+    button.settingParts = { picture, note };
+    return button;
+  }
+
+  /** Redraws a settings row: its picture, whether it is on, and (when given) its line. */
+  function setSettingRow(button, state) {
+    if (!button || !button.settingParts) return;
+    button.settingParts.picture.replaceChildren(icon(state.icon));
+    button.classList.toggle('is-on', !!state.on);
+    if (button.getAttribute('role') === 'switch') button.setAttribute('aria-checked', String(!!state.on));
+    if (typeof state.hint === 'string') button.settingParts.note.textContent = state.hint;
+  }
+
   function avatar(contact) {
     const wrap = el('span', 'pm-chat__avatar');
     wrap.append(el('span', 'pm-chat__initials', contact ? contact.initials : '?'));
@@ -627,15 +657,18 @@
     card.href = preview.link;
     const kind = PREVIEW_KINDS[preview.kind] || 'PRISM';
     card.setAttribute('aria-label', `${kind}: ${preview.title}${preview.subtitle ? `, ${preview.subtitle}` : ''}`);
+    const picture = () => icon(preview.kind === 'project' ? 'kanban' : preview.kind === 'task' ? 'check2-square' : preview.kind === 'idea' ? 'lightbulb' : 'file-earmark-text');
     // Only a same-site path the server built (a project's cover photo); never another site.
     if (typeof preview.imageUrl === 'string' && preview.imageUrl.startsWith('/') && !preview.imageUrl.startsWith('//')) {
       const image = el('img', 'pm-chat__card-image');
       image.src = preview.imageUrl;
       image.alt = '';
       image.loading = 'lazy';
+      // A cover that cannot be loaded gives way to the kind's picture, not a broken-image box.
+      image.addEventListener('error', () => image.replaceWith(picture()), { once: true });
       card.append(image);
     } else {
-      card.append(icon(preview.kind === 'project' ? 'kanban' : preview.kind === 'task' ? 'check2-square' : preview.kind === 'idea' ? 'lightbulb' : 'file-earmark-text'));
+      card.append(picture());
     }
     const text = el('span', 'pm-chat__card-text');
     text.append(el('span', 'pm-chat__card-kind', kind), el('span', 'pm-chat__card-title', preview.title));
@@ -688,7 +721,7 @@
 
   // Handed to the other chat scripts (chat/app.js … chat/page.js), loaded after this one.
   global.PMChatParts = {
-    countLabel, unreadBadge, newestId, linkParts, wordsOnly, withAddress, appendLinked, onlyCardLinks, withoutCardLines, previewWords, previewLinks, previewCard, PREVIEW_KINDS,
+    countLabel, unreadBadge, newestId, linkParts, wordsOnly, withAddress, settingRow, setSettingRow, appendLinked, onlyCardLinks, withoutCardLines, previewWords, previewLinks, previewCard, PREVIEW_KINDS,
     TIME_ZONE, HISTORY_PAGE, POLL_MS, CATCH_UP_PAGES, WINDOW_WIDTH, BUDDY_WIDTH,
     DOCK_GAP, TYPING_SEND_MS, TYPING_SHOW_MS, IDLE_MS, IDLE_CHECK_MS, SEARCH_DELAY_MS,
     UNSENT_RETRY_MS, GROUP_LIMIT, ARM_MS, PICKER_MAX, SERVER_TIMEOUT_MS, UNSENT_LOOKBACK_MS,

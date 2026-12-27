@@ -44,7 +44,19 @@
     fresh.type = 'button';
     fresh.append(icon('pencil-square'), ' New chat');
     fresh.addEventListener('click', () => this.app.toggleBuddy(true));
-    tools.append(search, fresh);
+    this.newButton = fresh;
+    // The top-bar chat button is not on this page: sound, the pop-up, do not disturb and the
+    // status are reached from here (they live in the chat list).
+    const settings = el('button', 'btn btn-outline-secondary btn-sm pm-chat-page__new pm-chat-page__settings');
+    settings.type = 'button';
+    settings.title = 'Chat settings';
+    settings.setAttribute('aria-label', 'Chat settings');
+    settings.append(icon('gear'));
+    settings.addEventListener('click', () => {
+      this.app.toggleBuddy(true);
+      this.app.toggleSettings(true);
+    });
+    tools.append(search, settings, fresh);
     if (this.app.hasCatchUp) {
       // chat/catchup.js: mentions, unanswered questions and unread chats in one view.
       const catchUp = el('button', 'btn btn-outline-secondary btn-sm pm-chat-page__new');

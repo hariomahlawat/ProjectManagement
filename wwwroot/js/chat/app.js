@@ -176,11 +176,13 @@
     if (pageNode) this.page = new global.PMChatParts.MessagesPage(this, pageNode);
 
     const saved = this.readState();
-    // On a phone the Messages page is the whole screen and is itself the chat: the contact list
-    // and docked windows left open on another page do not come back on top of it.
-    if (this.page && windowCapacity(global.innerWidth || 1280) === 1) {
+    // The Messages page is itself the chat: the contact list and docked windows left open on
+    // another page do not come back on top of it, and the top-bar button has nothing to open
+    // (the list is still there for New chat and for Chat settings).
+    if (this.page) {
       saved.buddyOpen = false;
       saved.open = [];
+      this.launchers.forEach((button) => { button.hidden = true; });
     }
     this.buddyOpen = !!saved.buddyOpen;
     this.renderBuddyVisibility();
@@ -209,6 +211,9 @@
   };
 
   ChatApp.prototype.saveState = function () {
+    // The Messages page shows no docked windows, and it is often open in a tab of its own
+    // beside the page being worked on: it must not wipe what that page has open.
+    if (this.page) return;
     try {
       global.localStorage.setItem(this.storageKey, JSON.stringify({
         buddyOpen: this.buddyOpen,
