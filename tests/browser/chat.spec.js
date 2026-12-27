@@ -105,10 +105,14 @@ test('the Messages page keeps a conversation readable on a wide monitor', async 
   expect(pane.width).toBeGreaterThan(column.width + 100); // the pane is wider; the column is centred in it
   expect(Math.abs((column.x - pane.x) - (pane.x + pane.width - column.x - column.width))).toBeLessThan(4);
 
-  // The search box has the row to itself; the list shows the latest message.
+  // The search box shares its row with the Chat settings gear only; the list shows the latest message.
   const tools = await page.locator('.pm-chat-page__tools').boundingBox();
   const search = await page.locator('.pm-chat-page__tools input[type="search"]').boundingBox();
-  expect(search.width).toBeGreaterThan(tools.width - 40);
+  const gear = await page.locator('.pm-chat-page__settings').boundingBox();
+  expect(search.width + gear.width).toBeGreaterThan(tools.width - 50);
+  expect(Math.abs(gear.y + gear.height / 2 - (search.y + search.height / 2))).toBeLessThan(4);
+  const fresh = await page.locator('.pm-chat-page__new').filter({ hasText: 'New chat' }).boundingBox();
+  expect(fresh.y).toBeGreaterThan(search.y + search.height - 1);
   await expect(page.locator('.pm-chat-page__item').first().locator('.pm-chat__contact-last')).toHaveText('Draft minutes attached for comments');
 
   // A bubble at reading size, not the small docked size.
