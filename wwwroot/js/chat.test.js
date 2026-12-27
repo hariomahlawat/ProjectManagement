@@ -5262,6 +5262,7 @@ test('a record link reads as the record; a message of record links alone shows o
     app.onMessage(directMessage(92, 'peer', 'See https://prism.local/Projects/Overview/12 before the meeting'));
     app.onMessage(directMessage(93, 'peer', 'https://prism.local/Projects/Overview/12 https://prism.local/Projects/Overview/99'));
     app.onMessage(directMessage(94, 'peer', 'https://example.org/Projects/Overview/12'));
+    app.onMessage(directMessage(95, 'peer', 'https://prism.local/Projects/Overview/12#timeline-stage-DEV'));
     const item = (id) => win.log.querySelector(`[data-message-id="${id}"]`);
     // Until the server has answered nothing is hidden or renamed.
     assert.equal(item(91).querySelector('.pm-chat__bubble').hidden, false);
@@ -5284,6 +5285,11 @@ test('a record link reads as the record; a message of record links alone shows o
     // The same path on another site is just a link.
     assert.equal(item(94).querySelector('.pm-chat__bubble').textContent, 'https://example.org/Projects/Overview/12');
     assert.equal(item(94).querySelector('.pm-chat__card'), null);
+    // A link to a place inside the record keeps its link: the card opens the record's top.
+    const deep = item(95).querySelector('.pm-chat__bubble');
+    assert.equal(deep.hidden, false);
+    assert.equal(deep.querySelector('a').getAttribute('href'), 'https://prism.local/Projects/Overview/12#timeline-stage-DEV');
+    assert.equal(item(95).querySelectorAll('.pm-chat__card').length, 1);
   } finally {
     window.close();
   }

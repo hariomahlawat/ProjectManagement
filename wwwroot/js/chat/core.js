@@ -494,7 +494,8 @@
     return links.length > 0
       && links.length <= PREVIEWS_PER_MESSAGE
       && parts.every((p) => (p.url
-        ? p.url.origin === origin && hasCard(p.url.pathname + p.url.search)
+        // A link to a place inside the record (#stage) stays: the card opens the record's top.
+        ? p.url.origin === origin && !p.url.hash && hasCard(p.url.pathname + p.url.search)
         : !p.text.trim()));
   }
 
