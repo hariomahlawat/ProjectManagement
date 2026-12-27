@@ -89,13 +89,13 @@ administrator's view of chats, voice notes, emoji picker.
 ## Status
 
 - 27 Dec 2026: plan written (#3511). Part 1: PR 2 typed text #3512, PR 3 offline flicker #3513,
-  PR 4 tips and recent conversations #3514, PR 5 Messages page, PR 6 record link once and long
-  names, PR 7 speed and settings that follow the person (cost measured, see
-  docs/chat.md), PR 8 smaller ones (this change). In PR 8, a former account keeps its place in
+  PR 4 tips and recent conversations #3514, PR 5 Messages page #3515, PR 6 record link once and long
+  names #3516, PR 7 speed and settings that follow the person #3517 (cost measured, see
+  docs/chat.md), PR 8 smaller ones #3518. Part 1 is complete; Part 2 waits for the owner. In PR 8, a former account keeps its place in
   the member list but no longer counts toward the 50; it is not removed by itself, because a
   switched-off account can come back and would lose the group's earlier messages.
 - 27 Dec 2026: cold independent review of Part 1 (UX 8, code 8; no High, no security finding).
-  Fixed (this change): a settings choice whose save failed is kept and sent again; the status
+  Fixed (#3519): a settings choice whose save failed is kept and sent again; the status
   message stays in view under Recent; the Messages page explains itself to a test or service
   account; typed text is removed when the session ends; a message left sending goes again at
   page start and a failed one marks its row; the over-50 case is written down. Left as they
