@@ -299,6 +299,11 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   (`chat/discuss.js`), so everything above about cards applies. For a reader who may open the
   record the line shows as the card alone, and the conversation lists show the words without
   the address. A reader who may not open it sees the plain link, as for any record link. The
+  record travels as its path on this site with no host (`/Projects/Overview/12` on a line of
+  its own), because people may reach PRISM by different addresses (a name, an IP address): a
+  line that is only such a path is read as a link to the reader's own PRISM address, and gets
+  its card there. A full address pasted or inserted with `#` still carries the sender's host,
+  and reads as an outside link to someone on another address. The
   record keeps no list of the conversations about it, and nobody else can see that it was
   discussed. The button is hidden where chat does not run for the person. A page offers the
   button with `data-chat-discuss`, `data-chat-link` (a path on this site), `data-chat-title`

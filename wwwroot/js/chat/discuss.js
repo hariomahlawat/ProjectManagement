@@ -230,10 +230,14 @@
     bar.append(icon('paperclip'), text, remove);
   };
 
-  /** The text that is sent: the words, then the record's address on a line of its own. */
+  /**
+   * The text that is sent: the words, then the record on a line of its own, as its path on
+   * this site without the host. People may reach PRISM by different addresses (a name, an IP
+   * address); a path opens, and gets its card, on whichever one the reader uses.
+   */
   ChatApp.prototype.withRecord = function (win, text) {
     if (!win.record) return text;
-    const address = global.location.origin + win.record.link;
+    const address = win.record.link;
     return text ? `${text}\n${address}` : address;
   };
 

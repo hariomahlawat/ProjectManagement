@@ -164,6 +164,9 @@
    */
   function previewWords(preview, origin) {
     const text = preview == null ? '' : String(preview);
+    // A record sent as a path alone (no host): the same, whatever address it was sent from.
+    const path = /^(.*\S)\s+\/[A-Za-z][\w-]*(?:\/[\w.~%?=&-]*)+…?$/.exec(text);
+    if (path) return path[1];
     const match = /^(.*\S)\s+(https?:\/\/\S*?)…?$/.exec(text);
     if (!match) return text;
     const address = match[2];
@@ -453,8 +456,40 @@
    * https are links; punctuation that ends a sentence ("see https://…/12.") stays text, as does
    * a closing bracket the link did not open.
    */
-  function linkParts(value) {
+  /**
+   * A line that is nothing but a path on this site, as "Chat about this" sends a record
+   * (/Projects/Overview/12): no host in it, so it opens on whichever address the reader uses
+   * for PRISM. At least two parts, so a lone "/word" someone types stays text.
+   */
+  const SITE_PATH_LINE = /^(\s*)(\/[A-Za-z][\w-]*(?:\/[\w.~%-]+)+(?:\?[^\s#]*)?)(\s*)$/;
+
+  /**
+   * The text split into words and links. With `origin` (this PRISM address), a line that is
+   * only a site path counts as a link to this server as well.
+   */
+  function linkParts(value, origin) {
     const text = value == null ? '' : String(value);
+    if (!origin || !text.includes('/')) return fullLinkParts(text);
+    const parts = [];
+    text.split('\n').forEach((line, index) => {
+      if (index > 0) parts.push({ text: '\n' });
+      const match = SITE_PATH_LINE.exec(line);
+      let url = null;
+      if (match) {
+        try { url = new URL(match[2], origin); } catch (_) { /* not a path after all */ }
+      }
+      if (!url || url.origin !== origin) {
+        parts.push(...fullLinkParts(line));
+        return;
+      }
+      if (match[1]) parts.push({ text: match[1] });
+      parts.push({ text: match[2], url });
+      if (match[3]) parts.push({ text: match[3] });
+    });
+    return parts;
+  }
+
+  function fullLinkParts(text) {
     const parts = [];
     let last = 0;
     for (const match of text.matchAll(LINK_PATTERN)) {
@@ -475,7 +510,7 @@
 
   /** Writes message text with its links as anchors; links off this PRISM server open a new tab. */
   function appendLinked(node, text, origin, recordName) {
-    for (const part of linkParts(text)) {
+    for (const part of linkParts(text, origin)) {
       if (!part.url) {
         node.append(document.createTextNode(part.text));
         continue;
@@ -502,7 +537,7 @@
    * answers for path + query): the cards then say everything and the text need not repeat them.
    */
   function onlyCardLinks(text, origin, hasCard) {
-    const parts = linkParts(text);
+    const parts = linkParts(text, origin);
     const links = parts.filter((p) => p.url);
     return links.length > 0
       && links.length <= PREVIEWS_PER_MESSAGE
@@ -521,7 +556,7 @@
     const value = text == null ? '' : String(text);
     if (previewLinks(value, origin).length === 0) return value;
     return value.split('\n').filter((line) => {
-      const parts = linkParts(line);
+      const parts = linkParts(line, origin);
       const links = parts.filter((p) => p.url);
       if (links.length !== 1 || parts.some((p) => !p.url && p.text.trim())) return true;
       const url = links[0].url;
@@ -532,7 +567,7 @@
   /** The links in a message that point at this PRISM server, as path + query, at most three. */
   function previewLinks(text, origin) {
     const links = [];
-    for (const part of linkParts(text)) {
+    for (const part of linkParts(text, origin)) {
       if (!part.url || part.url.origin !== origin) continue;
       const link = part.url.pathname + part.url.search;
       if (!links.includes(link)) links.push(link);
