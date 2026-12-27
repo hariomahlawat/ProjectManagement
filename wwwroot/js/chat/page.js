@@ -11,7 +11,7 @@
     ChatApp, SEARCH_DELAY_MS, shortStamp, conversationList, lastWhen, groupKey, conversationKey,
     peopleCount, el, focusKeyIn, refocus, icon, avatar,
     groupAvatar, setPresence, statusText, appendHighlighted,
-    unreadBadge,
+    unreadBadge, groupIdOf,
   } = global.PMChatParts;
 
   // ---------------------------------------------------------------------------
@@ -97,7 +97,12 @@
     const back = el('button', 'btn btn-link btn-sm pm-chat-page__back');
     back.type = 'button';
     back.append(icon('arrow-left'), ' All conversations');
-    back.addEventListener('click', () => this.layout.classList.remove('has-thread'));
+    back.addEventListener('click', () => {
+      this.layout.classList.remove('has-thread');
+      // The pane (and this button) is hidden now on a phone: the cursor goes to the list.
+      const row = this.list.querySelector('[aria-current="true"]') || this.list.querySelector('button');
+      if (row) row.focus(); else this.newButton.focus();
+    });
     this.placeholder = el('p', 'pm-chat-page__empty pm-chat-page__placeholder', 'Choose a conversation, or search your messages.');
     pane.append(back, this.placeholder);
     this.pane = pane;
@@ -112,7 +117,35 @@
     const at = Number(this.node.dataset.openAt) || 0;
     this.renderConversations();
     if (this.node.dataset.openView === 'files' && this.app.attachments.enabled) this.showFiles();
-    else if (withId) this.open(withId, at || 0);
+    else if (withId) {
+      // An old or mistyped address, or a group since left: said plainly, not opened as an
+      // empty conversation with errors in it.
+      const gid = groupIdOf(withId);
+      const known = gid ? this.app.groups.has(gid) : this.app.contacts.has(withId);
+      if (known) this.open(withId, at || 0);
+      else {
+        this.unavailable = true;
+        this.renderPlaceholder();
+        this.clearAddress();
+      }
+    }
+  };
+
+  /** What the large pane says while no conversation is in it. */
+  MessagesPage.prototype.renderPlaceholder = function () {
+    const none = !this.listEmpty.hidden;
+    this.placeholder.textContent = this.unavailable
+      ? 'That conversation is not available. Choose another, or start one with New chat.'
+      : none ? 'Your conversations will show here.' : 'Choose a conversation, or search your messages.';
+  };
+
+  MessagesPage.prototype.clearAddress = function () {
+    try {
+      const url = new URL(global.location.href);
+      url.searchParams.delete('with');
+      url.searchParams.delete('at');
+      global.history.replaceState(null, '', url);
+    } catch (_) { /* address bar is cosmetic */ }
   };
 
   /**
@@ -197,6 +230,7 @@
     refocus(this.list, focused);
     this.listEmpty.hidden = conversations.length > 0;
     this.listEmpty.textContent = 'No conversations yet. Start one with New chat.';
+    this.renderPlaceholder();
   };
 
   /** Shows the conversation with peerId, at a given message or at the latest. */
@@ -204,6 +238,9 @@
     const app = this.app;
     let win = this.views.get(peerId);
     const already = !!win && this.current === win;
+    // On a phone "All conversations" hid the pane: what arrived meanwhile could not be scrolled to.
+    const wasHidden = already && !this.layout.classList.contains('has-thread');
+    this.unavailable = false;
 
     if (this.current && !already) {
       // Set aside, not destroyed: it stays registered, so it keeps receiving messages, and its
@@ -250,6 +287,8 @@
     } else if (!already) {
       if (!created) app.renderMessages(win, { stickToBottom: true, force: true }); // reattached: scroll was reset
       app.loadLatest(win); // first load, or catch up after being set aside
+    } else if (wasHidden) {
+      app.renderMessages(win, { stickToBottom: true, force: true });
     }
     win.input.focus();
   };

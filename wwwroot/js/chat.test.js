@@ -1848,7 +1848,7 @@ test('closing a window or the contact list hands focus back to the chat button',
     assert.equal(window.document.activeElement, launcher);
 
     app.toggleBuddy(true);
-    app.buddy.querySelector('[aria-label="Close contacts"]').click();
+    app.buddy.querySelector('[aria-label="Close chat list"]').click();
     assert.equal(app.buddy.hidden, true);
     assert.equal(window.document.activeElement, launcher);
   } finally {
@@ -6894,7 +6894,7 @@ test('one settings button holds sound, the pop-up and do not disturb, each named
     const header = app.buddy.querySelector('.pm-chat__buddy-head');
     // Only Messages, Settings and Close are left in the header.
     assert.deepEqual(Array.from(header.querySelectorAll('button, a'), (b) => b.getAttribute('aria-label')),
-      ['Open Messages in a new tab', 'Chat settings', 'Close contacts']);
+      ['Open Messages in a new tab', 'Chat settings', 'Close chat list']);
     assert.equal(app.settingsMenu.hidden, true);
 
     app.settingsToggle.click();
@@ -7351,6 +7351,135 @@ test('the first of two saves of the same words failing late does not report the 
     assert.equal(app.statusError.hidden, true, 'no false "could not be saved"');
     assert.equal(app.statusInput.hidden, true);
     assert.equal(app.statusShow.textContent, 'Your status: A');
+  } finally {
+    window.close();
+  }
+});
+
+test('a message being read in the tab in front takes the chime, so a tab behind stays silent', async () => {
+  const window = bootApp(recentHandler([person('b', 'Bharat Singh', { lastMessageUtc: '2026-12-27T05:00:00Z' })]), pageBody);
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.page.open('b', 0);
+    await tick(); await tick();
+    let played = 0;
+    app.chime.play = () => { played += 1; };
+    window.document.hasFocus = () => true;
+    app.page.current.input.focus();
+    app.onMessage({ id: 901, senderUserId: 'b', recipientUserId: 'me', body: 'hello', sentUtc: '2026-12-27T06:00:00Z' });
+    assert.equal(played, 0);
+    // The tab behind asks for the chime a moment later and is told it is taken.
+    assert.equal(app.claimDing(901), false);
+    assert.equal(app.claimDing(902), true);
+  } finally {
+    window.close();
+  }
+});
+
+test('message sound switched in another tab is followed here', async () => {
+  const window = bootApp(recentHandler([]));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    assert.equal(app.soundToggle.getAttribute('aria-checked'), 'true');
+    window.localStorage.setItem(app.soundKey, 'off');
+    window.dispatchEvent(new window.StorageEvent('storage', { key: app.soundKey, newValue: 'off' }));
+    assert.equal(app.soundOn, false);
+    assert.equal(app.soundToggle.getAttribute('aria-checked'), 'false');
+  } finally {
+    window.close();
+  }
+});
+
+test('the Messages page gear shows do not disturb, and open choices go when it ends by itself', async () => {
+  const window = bootApp(recentHandler([person('b', 'Bharat Singh', { lastMessageUtc: '2026-12-27T05:00:00Z' })]), pageBody);
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const gear = app.page.settingsButton;
+    assert.equal(gear.classList.contains('is-on'), false);
+    app.setDnd(new Date(Date.now() + 3600000));
+    assert.equal(gear.classList.contains('is-on'), true);
+    assert.equal(gear.getAttribute('aria-label'), 'Chat settings (do not disturb is on)');
+
+    gear.click();
+    app.toggleDndMenu(true);
+    assert.ok(app.dndMenu.querySelector('[data-dnd="off"]'));
+    app.endDnd(); // the time is up while the choices are open
+    assert.equal(app.dndMenu.hidden, true);
+    assert.equal(window.document.activeElement, app.dndToggle);
+    assert.equal(gear.classList.contains('is-on'), false);
+    assert.equal(gear.getAttribute('aria-label'), 'Chat settings');
+  } finally {
+    window.close();
+  }
+});
+
+test('an address for a conversation that is not there says so instead of opening it', async () => {
+  const window = bootApp(recentHandler([person('b', 'Bharat Singh', { lastMessageUtc: '2026-12-27T05:00:00Z' })]),
+    pageBody.replace('data-chat-page', 'data-chat-page data-open-with="gone-person"'));
+  try {
+    await tick(); await tick(); await tick();
+    const app = window.PMChat;
+    assert.equal(app.page.current, null);
+    assert.equal(app.windows.size, 0);
+    assert.equal(app.page.placeholder.hidden, false);
+    assert.match(app.page.placeholder.textContent, /That conversation is not available/);
+    // Choosing a real one puts the page right.
+    app.page.open('b', 0);
+    assert.equal(app.page.placeholder.hidden, true);
+    assert.equal(app.page.unavailable, false);
+  } finally {
+    window.close();
+  }
+});
+
+test('an empty Messages page says one thing: start with New chat', async () => {
+  const window = bootApp(recentHandler([]), pageBody);
+  try {
+    await tick(); await tick(); await tick();
+    const app = window.PMChat;
+    assert.equal(app.page.listEmpty.textContent, 'No conversations yet. Start one with New chat.');
+    assert.equal(app.page.placeholder.textContent, 'Your conversations will show here.');
+  } finally {
+    window.close();
+  }
+});
+
+test('Open in Messages on a docked window opens a new tab, like the list\'s Messages link', async () => {
+  const window = bootApp(recentHandler([person('b', 'Bharat Singh', { lastMessageUtc: '2026-12-27T05:00:00Z' })]), '', 'data-messages-url="/Chat"');
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const win = app.openWindow('b');
+    const full = win.node.querySelector('.pm-chat__full');
+    assert.equal(full.target, '_blank');
+    assert.equal(full.rel, 'noopener');
+    assert.match(full.getAttribute('aria-label'), /in a new tab/);
+  } finally {
+    window.close();
+  }
+});
+
+test('on a phone, back to All conversations puts the cursor on the row, and reopening shows the latest', async () => {
+  const window = bootApp(recentHandler([person('b', 'Bharat Singh', { lastMessageUtc: '2026-12-27T05:00:00Z' })]), pageBody);
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.page.open('b', 0);
+    await tick(); await tick();
+    const win = app.page.current;
+    app.page.node.querySelector('.pm-chat-page__back').click();
+    assert.equal(app.page.layout.classList.contains('has-thread'), false);
+    assert.equal(window.document.activeElement.getAttribute('aria-current'), 'true');
+
+    const drawn = [];
+    const render = app.renderMessages;
+    app.renderMessages = function (w, opts) { drawn.push(opts || {}); return render.call(this, w, opts); };
+    app.page.open('b', 0);
+    assert.ok(drawn.some((o) => o.stickToBottom && o.force), 'drawn again at the latest');
+    assert.equal(app.page.current, win);
   } finally {
     window.close();
   }

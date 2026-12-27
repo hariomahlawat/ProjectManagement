@@ -83,7 +83,15 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   reconnecting. Short blips show nothing.
 - A docked window's title shows a long name on up to two lines, and in full as its tooltip.
 - **Open in Messages** (expand icon) in a docked window's title bar opens the same conversation
-  on the Messages page.
+  on the Messages page, in a new tab like the chat list's Messages link, so the page being
+  worked on stays.
+- **Two tabs of one person** (a work page and the Messages tab) behave as one chat: a message
+  being read in the tab in front takes the chime (`claimDing`), so the tab behind stays
+  silent; Message sound, do not disturb, mute and the pop-up choice follow each other through
+  `storage` events. On the Messages page the page's own gear is tinted while do not disturb
+  is on. An address for a conversation that is not there (`?with=` of a person no longer a
+  contact, or a group since left) shows "That conversation is not available" instead of
+  opening it.
 - **Alt+C** anywhere in PRISM opens the contact list with the cursor in its search: type a
   name, **Enter** opens the first match, **↓/↑** move through people and groups (↑ from the
   first returns to the search). Ctrl+K stays PRISM's search palette.

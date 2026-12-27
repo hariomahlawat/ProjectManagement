@@ -188,8 +188,11 @@
       // The same conversation on the Messages page: a larger view, search and My files.
       const full = el('a', 'pm-chat__icon-btn pm-chat__full');
       full.href = `${this.messagesUrl}?with=${encodeURIComponent(peerId)}`;
-      full.title = 'Open in Messages';
-      full.setAttribute('aria-label', 'Open this conversation on the Messages page');
+      // A new tab, like the Messages link in the chat list: the page being worked on stays.
+      full.target = '_blank';
+      full.rel = 'noopener';
+      full.title = 'Open in Messages (new tab)';
+      full.setAttribute('aria-label', 'Open this conversation on the Messages page, in a new tab');
       full.append(icon('arrows-angle-expand'));
       head.append(full);
     }
@@ -427,7 +430,10 @@
     const canSend = !!group && !win.removed;
     win.form.hidden = !canSend;
     win.notice.hidden = canSend;
-    win.notice.textContent = canSend ? '' : 'You are no longer in this group. Earlier messages stay here until you close it.';
+    // The Messages page has no close button: there it stays until the page is left.
+    win.notice.textContent = canSend ? ''
+      : win.embedded ? 'You are no longer in this group. Earlier messages stay here until you leave this page.'
+        : 'You are no longer in this group. Earlier messages stay here until you close it.';
   };
 
   /** Members, add people, rename, leave: shown over the conversation, from the people button. */
