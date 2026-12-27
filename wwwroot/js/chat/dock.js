@@ -491,7 +491,9 @@
     } finally {
       if (this.statusSaving === text) this.statusSaving = null;
     }
-    this.statusError.hidden = true;
+    // An older save that goes through after a newer one failed: the status is now what it
+    // saved, but the newer words stay in the box with their error (renderMyStatus leaves them).
+    if (text === this.statusLatest) this.statusError.hidden = true;
     this.renderMyStatus();
   };
 

@@ -7274,3 +7274,41 @@ test('the pop-up row never says it cannot be shown while it is on', async () => 
     window.close();
   }
 });
+
+test('an older status save that goes through does not clear a newer one that failed', async () => {
+  let releaseA;
+  const window = bootApp(async (url, init) => {
+    if (url.endsWith('/status') && init.method === 'POST') {
+      const message = JSON.parse(init.body).message;
+      if (message === 'A') {
+        await new Promise((resolve) => { releaseA = resolve; });
+        return { userId: 'me', message };
+      }
+      return { status: 500, body: null };
+    }
+    if (url.endsWith('/status')) return { userId: 'me', message: null };
+    if (url.endsWith('/contacts')) return [contact];
+    return [];
+  });
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    const submit = () => app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    app.statusShow.click(); app.statusInput.value = 'A'; submit();
+    app.statusShow.click(); app.statusInput.value = 'B'; submit();
+    app.search.focus();
+    await tick(); await tick(); await tick();
+    assert.equal(app.statusInput.value, 'B');
+    assert.equal(app.statusError.hidden, false);
+
+    releaseA();
+    await tick(); await tick(); await tick();
+    assert.equal(app.myStatus, 'A');
+    assert.equal(app.statusInput.value, 'B', 'the newer words stay in the box');
+    assert.equal(app.statusInput.hidden, false);
+    assert.equal(app.statusError.hidden, false, 'with their explanation');
+  } finally {
+    window.close();
+  }
+});
