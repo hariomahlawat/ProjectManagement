@@ -33,7 +33,7 @@
                         const limit = isVideoFile(oversized) ? videoMax : standardMax;
                         message = `${oversized.name} exceeds the ${formatMegabytes(limit)} MB limit for this file type.`;
                     } else if (batchMax > 0 && files.reduce((total, file) => total + file.size, 0) > batchMax) {
-                        message = `The selected files exceed the ${formatMegabytes(batchMax)} MB upload batch limit. Upload large videos separately.`;
+                        message = `Together these files exceed ${formatMegabytes(batchMax)} MB. Add fewer now and the rest afterwards.`;
                     }
                 }
 

@@ -76,6 +76,8 @@ public sealed class DetailsModel : PageModel
 
     public long MaxUploadBatchSizeBytes => ActivityAttachmentValidator.MaxUploadBatchSizeBytes;
 
+    public int MaxUploadBatchSizeMegabytes => (int)(MaxUploadBatchSizeBytes / (1024 * 1024));
+
     public async Task<IActionResult> OnGetAsync(int id, CancellationToken cancellationToken)
     {
         var activity = await _activityService.GetAsync(id, cancellationToken);
@@ -127,7 +129,7 @@ public sealed class DetailsModel : PageModel
 
         if (files.Sum(file => file.Length) > ActivityAttachmentValidator.MaxUploadBatchSizeBytes)
         {
-            TempData.ToastError("The selected files exceed the 200 MB upload batch limit. Upload large videos separately.");
+            TempData.ToastError($"Together these files exceed {ActivityAttachmentValidator.MaxUploadBatchSizeBytes / (1024 * 1024)} MB. Add fewer now and the rest afterwards.");
             return RedirectToPage(new { id });
         }
 

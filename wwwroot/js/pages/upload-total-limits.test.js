@@ -91,3 +91,30 @@ test('task remarks: too many, too large or too much together is said and not sen
     assert.equal(submit(form), true);
     window.close();
 });
+
+test('activities: the total is said under the file field and not sent', () => {
+    const { window, doc, choose, submit } = open(`<form><input type="file" multiple data-activity-upload-input
+        data-standard-max="${25 * MB}" data-video-max="${200 * MB}" data-batch-max="${200 * MB}" data-max-files="50">
+        <span data-activity-upload-error>f.pdf is empty.</span></form>`, script('activity-details.js'));
+    const input = doc.querySelector('input');
+    const error = doc.querySelector('[data-activity-upload-error]');
+    assert.equal(error.hidden, false, 'what the server said stays until other files are chosen');
+
+    choose(input, [file('a.mp4', 150), file('b.mp4', 60)]);
+    assert.equal(error.textContent, 'Together these files exceed 200 MB. Add fewer now and the rest afterwards.');
+    assert.equal(submit(doc.querySelector('form')), false);
+
+    choose(input, [file('a.mp4', 150)]);
+    assert.equal(error.hidden, true);
+    assert.equal(submit(doc.querySelector('form')), true);
+    window.close();
+});
+
+test('the task remark file input can be reached with the keyboard', () => {
+    for (const page of ['Details.cshtml', '_TaskDetails.cshtml']) {
+        const markup = script(`../../../Pages/ActionTasks/${page}`);
+        const input = markup.match(/<input[^>]*data-at-v2-file-input[^>]*>/)[0];
+        assert.match(input, /class="visually-hidden"/);
+        assert.doesNotMatch(input, /\shidden[\s>]/);
+    }
+});
