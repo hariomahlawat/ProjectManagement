@@ -35,7 +35,10 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   rank, status and status message of a person listed there are in the row's tooltip. The other
   groups and people follow, each listed once: unread first, then online, away and offline
   people, then by name. A search shows the plain lists of everyone who matches. Its
-  header has a **sound on/off** toggle and a link to the Messages page.
+  header has three buttons: Messages (opens the Messages page in a new tab), **Chat settings**
+  (the gear: Message sound, Pop-up on this computer and Do not disturb, each a named row) and
+  Close. Your own status is a line of words with a pencil; the box shows only while it is
+  being changed. New group is a button beside the search.
 - **Docked windows**, one per conversation. They can be minimised, closed and reopened, and
   they stay open across page navigation (the set of open windows is remembered per browser
   and per user in `localStorage` key `prism.chat.dock.{userId}`; it holds user ids only, never
@@ -179,7 +182,7 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   the message text and file names, and a link that opens the message in chat. It goes through
   the Notebook's own API (`POST /api/notebook/items`: its checks, its antiforgery) and appears
   wherever Notebook reminders appear (the Notebook and My Workspace). Chat stores nothing.
-- **Do not disturb** (Phase 5): the bell in the contact list header: for 1 hour, until 17:00
+- **Do not disturb** (Phase 5): its row in Chat settings (the gear in the contact list header): for 1 hour, until 17:00
   (earlier in the day) or until tomorrow 09:00, or Turn off. While on, arriving messages make
   no sound, flash no tab title, pop no window open and are not announced (mentions included);
   they still count as unread, and the contact list says "Do not disturb until 17:00". Kept
@@ -348,6 +351,11 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   files older than a year; you are told, and can restore them for a day too. Files an
   administrator removed say so and are restored by an administrator.
 - **Messages page** (`/Chat`, also linked from the buddy list): every conversation, most recent
+  The page is itself the chat: the contact list and docked windows left open elsewhere do not
+  show on top of it, the top-bar chat button is hidden there, a person picked from New chat
+  opens in the page, and a new message shows as unread in its list instead of opening a
+  window. Chat settings are reached from the gear beside its search. The page does not write
+  the saved dock state, so a tab still on another page keeps its open windows.
   first, each with its latest message under the name (rank and status in the tooltip). The page
   fills the screen below its heading; messages sit in a reading column of at most 58rem at
   15 px, so the two sides stay near each other on a wide monitor; the search box has a row of

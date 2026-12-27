@@ -11,7 +11,7 @@
     ChatApp, GROUP_LIMIT, PICKER_MAX, RECENT_MAX, sortContacts, filterContacts, recentConversations, lastWhen, shortStamp, groupKey,
     peopleCount, el, focusKeyIn, refocus, icon, iconButton,
     avatar, groupAvatar, setPresence, statusText,
-    countLabel, unreadBadge, previewWords,
+    countLabel, unreadBadge, previewWords, settingRow, setSettingRow,
   } = global.PMChatParts;
 
   // ----- buddy list ----------------------------------------------------------------
@@ -29,14 +29,38 @@
     title.append(this.onlineCount);
     header.append(title);
 
-    this.soundToggle = iconButton('volume-up', 'Mute message sound');
+    // Chat settings: sound, the pop-up and do not disturb, each with its name in words. One
+    // button in the header opens them; three bare icons there were hard to tell apart.
+    this.settingsMenu = el('div', 'pm-chat__settings');
+    this.settingsMenu.hidden = true;
+    this.settingsMenu.id = 'pm-chat-settings';
+    this.settingsMenu.setAttribute('role', 'group');
+    this.settingsMenu.setAttribute('aria-label', 'Chat settings');
+    this.settingsToggle = iconButton('gear', 'Chat settings');
+    this.settingsToggle.setAttribute('aria-expanded', 'false');
+    this.settingsToggle.setAttribute('aria-controls', this.settingsMenu.id);
+    this.settingsToggle.addEventListener('click', () => this.toggleSettings());
+    this.settingsMenu.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation(); // not also the contact list's Esc
+      this.toggleSettings(false);
+      this.settingsToggle.focus();
+    });
+    // A click anywhere else puts the settings away.
+    document.addEventListener('pointerdown', (event) => {
+      if (this.settingsMenu.hidden) return;
+      if (this.settingsMenu.contains(event.target) || this.settingsToggle.contains(event.target)) return;
+      this.toggleSettings(false);
+    });
+
+    this.soundToggle = settingRow('volume-up', 'Message sound', 'A chime for a new message');
     this.soundToggle.addEventListener('click', () => this.setSound(!this.soundOn));
-    header.append(this.soundToggle);
+    this.settingsMenu.append(this.soundToggle);
     this.renderSoundToggle();
-    this.buildPopupToggle(header); // chat/notify.js
+    this.buildPopupToggle(this.settingsMenu); // chat/notify.js
 
     // Do not disturb: a choice of how long, or off.
-    this.dndToggle = iconButton('bell', 'Do not disturb');
+    this.dndToggle = settingRow('bell', 'Do not disturb', 'Off', 'more');
     this.dndToggle.setAttribute('aria-expanded', 'false');
     this.dndMenu = el('div', 'pm-chat__dnd');
     this.dndMenu.hidden = true;
@@ -53,16 +77,21 @@
     });
     this.dndNote = el('p', 'pm-chat__dnd-note');
     this.dndNote.hidden = true;
-    header.append(this.dndToggle);
+    this.settingsMenu.append(this.dndToggle, this.dndMenu);
 
-    if (this.messagesUrl) {
+    // Not on the Messages page itself. A new tab, as the picture says: the page being worked on
+    // stays where it is.
+    if (this.messagesUrl && !document.querySelector('[data-chat-page]')) {
       const all = el('a', 'pm-chat__icon-btn');
       all.href = this.messagesUrl;
-      all.title = 'All messages';
-      all.setAttribute('aria-label', 'Open all messages');
+      all.target = '_blank';
+      all.rel = 'noopener';
+      all.title = 'Open Messages in a new tab';
+      all.setAttribute('aria-label', 'Open Messages in a new tab');
       all.append(icon('box-arrow-up-right'));
       header.append(all);
     }
+    header.append(this.settingsToggle);
 
     const close = iconButton('x-lg', 'Close contacts');
     close.addEventListener('click', () => {
@@ -71,19 +100,32 @@
     });
     header.append(close);
 
+    // The status reads as a line of words with a pencil; the box shows only while it is being
+    // changed. As two boxes, it and the search below looked the same.
     const statusWrap = el('form', 'pm-chat__mystatus');
+    const statusShow = el('button', 'pm-chat__mystatus-show');
+    statusShow.type = 'button';
+    this.statusWords = el('span', 'pm-chat__mystatus-words');
+    statusShow.append(this.statusWords, icon('pencil'));
+    statusShow.addEventListener('click', () => this.editMyStatus());
+    this.statusShow = statusShow;
     const statusInput = el('input', 'form-control form-control-sm');
     statusInput.type = 'text';
     statusInput.maxLength = 140;
     statusInput.placeholder = 'Set a status message';
     statusInput.setAttribute('aria-label', 'Your status message, shown to everyone');
-    statusWrap.append(statusInput);
+    statusInput.hidden = true;
+    statusWrap.append(statusShow, statusInput);
     statusWrap.addEventListener('submit', (event) => {
       event.preventDefault();
-      this.saveMyStatus();
-      statusInput.blur();
+      statusInput.blur(); // saves, and the line comes back
+      statusShow.focus();
     });
-    statusInput.addEventListener('blur', () => this.saveMyStatus());
+    statusInput.addEventListener('blur', () => {
+      this.saveMyStatus();
+      statusInput.hidden = true;
+      statusShow.hidden = false;
+    });
     statusInput.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
         event.stopPropagation(); // cancels the edit; a second Esc closes the contact list
@@ -95,15 +137,17 @@
     this.statusInput = statusInput;
 
     const searchWrap = el('div', 'pm-chat__search');
+    const searchField = el('div', 'pm-chat__search-field');
     const search = el('input', 'form-control form-control-sm');
     search.type = 'search';
     search.placeholder = 'Search people';
     search.setAttribute('aria-label', 'Search people');
     search.addEventListener('input', () => this.renderContacts());
-    searchWrap.append(search);
+    searchField.append(icon('search'), search);
+    searchWrap.append(searchField);
     this.search = search;
 
-    const newGroup = el('button', 'btn btn-link btn-sm pm-chat__new-group');
+    const newGroup = el('button', 'btn btn-outline-secondary btn-sm pm-chat__new-group');
     newGroup.type = 'button';
     newGroup.append(icon('people'), ' New group');
     newGroup.addEventListener('click', () => this.openGroupForm());
@@ -139,7 +183,7 @@
 
     this.offlineNote = el('p', 'pm-chat__offline');
     this.offlineNote.hidden = true;
-    buddy.append(header, this.dndMenu, this.dndNote, ...(this.popupNote ? [this.popupNote] : []), this.offlineNote, statusWrap, searchWrap, this.groupForm, scroller);
+    buddy.append(header, this.settingsMenu, this.dndNote, ...(this.popupNote ? [this.popupNote] : []), this.offlineNote, statusWrap, searchWrap, this.groupForm, scroller);
     this.renderDnd();
     search.setAttribute('aria-keyshortcuts', 'Alt+C');
     search.title = 'Search people (Alt+C from anywhere in PRISM)';
@@ -260,7 +304,9 @@
 
   /** Back to the chat button in the top bar, when focus would otherwise fall to the page. */
   ChatApp.prototype.focusLauncher = function () {
-    const launcher = this.launchers.find((b) => !b.hidden && b.offsetParent !== null) || this.launchers[0];
+    const launcher = this.launchers.find((b) => !b.hidden && b.offsetParent !== null)
+      || (this.page && this.page.newButton) // the Messages page has no top-bar button
+      || this.launchers[0];
     if (launcher) launcher.focus();
   };
 
@@ -284,6 +330,37 @@
     if (this.statusInput && document.activeElement !== this.statusInput) {
       this.statusInput.value = this.myStatus || '';
     }
+    if (!this.statusShow) return;
+    const status = this.myStatus || '';
+    if (status) {
+      this.statusWords.replaceChildren(document.createTextNode('Your status: '), el('strong', null, status));
+    } else {
+      this.statusWords.replaceChildren(document.createTextNode('Set a status message'));
+    }
+    this.statusShow.classList.toggle('is-empty', !status);
+    const label = status ? `Your status message, shown to everyone: ${status}. Change it` : 'Set a status message, shown to everyone';
+    this.statusShow.setAttribute('aria-label', label);
+    this.statusShow.title = status ? `${status} (click to change)` : 'Set a status message, shown to everyone';
+  };
+
+  /** The line gives way to the box, with the words in it selected. */
+  ChatApp.prototype.editMyStatus = function () {
+    this.statusShow.hidden = true;
+    this.statusInput.hidden = false;
+    this.statusInput.value = this.myStatus || '';
+    this.statusInput.focus();
+    this.statusInput.select();
+  };
+
+  /** Chat settings: opened and closed by the gear in the header. */
+  ChatApp.prototype.toggleSettings = function (force) {
+    if (!this.settingsMenu) return;
+    const open = typeof force === 'boolean' ? force : this.settingsMenu.hidden;
+    this.settingsMenu.hidden = !open;
+    this.settingsToggle.setAttribute('aria-expanded', String(open));
+    this.settingsToggle.classList.toggle('is-open', open);
+    if (open) this.soundToggle.focus();
+    else if (!this.dndMenu.hidden) this.toggleDndMenu(false);
   };
 
   /** Sets (or, with '', clears) the person's status message from code (do not disturb). */
@@ -344,20 +421,20 @@
   ChatApp.prototype.renderDnd = function () {
     if (!this.dndToggle) return;
     const quiet = this.isQuiet();
-    this.dndToggle.replaceChildren(icon(quiet ? 'bell-slash' : 'bell'));
-    this.dndToggle.classList.toggle('is-on', quiet);
-    const label = quiet ? 'Do not disturb is on: change or turn off' : 'Do not disturb';
-    this.dndToggle.setAttribute('aria-label', label);
-    this.dndToggle.title = label;
+    let hint = 'Off';
     this.dndNote.hidden = !quiet;
+    // The gear shows it too: the settings are closed most of the time.
+    if (this.settingsToggle) this.settingsToggle.classList.toggle('is-on', quiet);
     if (quiet) {
       const until = new Date(this.dnd.until);
       const sameDay = until.toDateString() === new Date().toDateString();
       const when = new Intl.DateTimeFormat('en-IN', sameDay
         ? { hour: '2-digit', minute: '2-digit', hour12: false }
         : { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(until);
+      hint = `On until ${when}`;
       this.dndNote.replaceChildren(icon('bell-slash'), document.createTextNode(` Do not disturb until ${when}`));
     }
+    setSettingRow(this.dndToggle, { icon: quiet ? 'bell-slash' : 'bell', on: quiet, hint });
     this.renderLauncherBadge();
   };
 
@@ -370,7 +447,9 @@
       const status = await this.request('POST', '/status', { message: text });
       this.myStatus = (status && status.message) || null;
     } catch (_) {
-      // Leave what was typed; the next blur or Enter tries again.
+      // The line shows the status as it still is; say so, since the box has gone.
+      this.announce('Your status could not be saved. Try again.');
+      this.renderMyStatus();
       return;
     } finally {
       if (this.statusSaving === text) this.statusSaving = null;
@@ -381,11 +460,7 @@
   ChatApp.prototype.renderSoundToggle = function () {
     const button = this.soundToggle;
     if (!button) return;
-    const label = this.soundOn ? 'Mute message sound' : 'Turn message sound on';
-    button.replaceChildren(icon(this.soundOn ? 'volume-up' : 'volume-mute'));
-    button.title = label;
-    button.setAttribute('aria-label', label);
-    button.setAttribute('aria-pressed', String(!this.soundOn));
+    setSettingRow(button, { icon: this.soundOn ? 'volume-up' : 'volume-mute', on: this.soundOn });
   };
 
   ChatApp.prototype.toggleBuddy = function (force) {
@@ -395,6 +470,7 @@
       this.recordForNext = null;
       this.renderRecordHint();
     }
+    if (!this.buddyOpen) this.toggleSettings(false);
     this.renderBuddyVisibility();
     this.saveState();
     if (this.buddyOpen) {

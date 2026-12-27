@@ -888,8 +888,10 @@
 }
 
 /* The search takes a row of its own: beside the two buttons it was cut to "Search mes". */
+/* Chat settings (the gear) sit at the end of the search row. */
 .pm-chat-page__tools > input[type="search"] {
-    flex: 1 1 100%;
+    flex: 1 1 calc(100% - 3rem);
+    min-width: 0;
 }
 
 .pm-chat-page__results,
@@ -1188,14 +1190,15 @@
 
 .pm-chat__search {
     display: flex;
-    flex-wrap: wrap;
-    gap: .25rem;
+    gap: .4rem;
     align-items: center;
 }
 
 .pm-chat__new-group {
-    padding: 0;
+    flex: none;
+    padding: .2rem .5rem;
     font-size: .78rem;
+    white-space: nowrap;
 }
 
 .pm-chat__avatar.is-group {
@@ -2399,6 +2402,202 @@
     color: var(--pm-text-muted);
     font-size: .68rem;
     font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Chat list: settings menu, status line, search (chat/dock.js) ---------- */
+.pm-chat__buddy {
+    position: relative;
+}
+
+.pm-chat__settings {
+    position: absolute;
+    top: 2.6rem;
+    right: .4rem;
+    left: .4rem;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    padding: .3rem;
+    border: 1px solid var(--pm-border);
+    border-radius: .65rem;
+    background: var(--pm-card);
+    box-shadow: var(--pm-chat-shadow);
+}
+
+.pm-chat__settings[hidden] {
+    display: none;
+}
+
+.pm-chat__setting {
+    display: flex;
+    gap: .6rem;
+    align-items: center;
+    width: 100%;
+    padding: .45rem .5rem;
+    border: 0;
+    border-radius: .45rem;
+    background: transparent;
+    color: var(--pm-text);
+    text-align: left;
+}
+
+.pm-chat__setting:hover,
+.pm-chat__setting:focus-visible {
+    background: var(--pm-surface-subtle);
+}
+
+.pm-chat__setting-icon {
+    flex: none;
+    width: 1.1rem;
+    color: var(--pm-text-secondary);
+    text-align: center;
+}
+
+.pm-chat__setting-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.pm-chat__setting-title {
+    font-size: .86rem;
+    font-weight: 600;
+}
+
+.pm-chat__setting-hint {
+    color: var(--pm-text-muted);
+    font-size: .74rem;
+}
+
+.pm-chat__setting-more {
+    flex: none;
+    color: var(--pm-text-muted);
+    font-size: .8rem;
+}
+
+.pm-chat__switch {
+    position: relative;
+    flex: none;
+    width: 2rem;
+    height: 1.15rem;
+    border: 1px solid var(--pm-border-strong);
+    border-radius: 1rem;
+    background: var(--pm-surface-muted);
+}
+
+.pm-chat__switch::after {
+    position: absolute;
+    top: .1rem;
+    left: .12rem;
+    width: .8rem;
+    height: .8rem;
+    border-radius: 50%;
+    background: var(--pm-text-muted);
+    content: "";
+    transition: left .12s ease;
+}
+
+.pm-chat__setting.is-on .pm-chat__switch {
+    border-color: var(--pm-primary);
+    background: var(--pm-primary);
+}
+
+.pm-chat__setting.is-on .pm-chat__switch::after {
+    left: .95rem;
+    background: var(--pm-card);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pm-chat__switch::after {
+        transition: none;
+    }
+}
+
+/* Inside the settings the choices of "Do not disturb" sit under its row, not as a band. */
+.pm-chat__settings .pm-chat__dnd {
+    margin: 0 .2rem .2rem;
+    padding: .45rem .5rem .5rem;
+    border: 0;
+    border-radius: .45rem;
+}
+
+.pm-chat__icon-btn.is-open {
+    background: var(--pm-primary-soft);
+    color: var(--pm-primary-strong);
+}
+
+.pm-chat__mystatus-show {
+    display: flex;
+    gap: .5rem;
+    align-items: center;
+    width: 100%;
+    padding: .15rem .1rem;
+    border: 0;
+    border-radius: .35rem;
+    background: transparent;
+    color: var(--pm-text-secondary);
+    font-size: .8rem;
+    text-align: left;
+}
+
+.pm-chat__mystatus-show[hidden] {
+    display: none;
+}
+
+.pm-chat__mystatus-show:hover,
+.pm-chat__mystatus-show:focus-visible {
+    background: var(--pm-surface-subtle);
+}
+
+.pm-chat__mystatus-words {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pm-chat__mystatus-words strong {
+    color: var(--pm-text);
+    font-weight: 600;
+}
+
+.pm-chat__mystatus-show .bi {
+    flex: none;
+    color: var(--pm-text-muted);
+    font-size: .74rem;
+}
+
+.pm-chat__search-field {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.pm-chat__search-field .bi {
+    position: absolute;
+    top: 50%;
+    left: .55rem;
+    color: var(--pm-text-muted);
+    font-size: .8rem;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.pm-chat__search-field .form-control {
+    padding-left: 1.7rem;
+}
+
+/* ---------- Messages page: the chosen row, the message box ---------- */
+/* The chosen row is tinted like the person's circle: the circle goes white with a ring. */
+.pm-chat-page__item[aria-current="true"] .pm-chat__avatar {
+    background: var(--pm-card);
+    box-shadow: 0 0 0 1px var(--pm-border);
+}
+
+.pm-chat__window.is-embedded .pm-chat__input {
+    max-height: 10rem;
 }
 
 /* BEGIN GENERATED: color-mix() fallbacks for older browsers. Do not edit by hand; run node tools/color-mix-fallbacks.js --write */

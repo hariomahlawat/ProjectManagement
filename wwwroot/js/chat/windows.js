@@ -33,6 +33,26 @@
       return win;
     }
 
+    if (this.page && !opts.restore) {
+      // On the Messages page a conversation opens in the page, never as a window on top of it.
+      // A new message does not open anything there: it shows as unread in the page's list.
+      if (opts.pop) return null;
+      this.page.open(peerId, 0);
+      win = this.windows.get(peerId);
+      if (!win) return null;
+      if (this.recordForNext && opts.pick) {
+        const record = this.recordForNext;
+        this.recordForNext = null;
+        Promise.resolve().then(() => { this.attachRecord(win, record); this.renderRecordHint(); });
+      }
+      if (opts.focus) {
+        if (this.buddyOpen) this.toggleBuddy(false);
+        win.input.focus();
+        this.maybeMarkRead(win);
+      }
+      return win;
+    }
+
     if (!win && opts.pop && !this.hasRoom()) {
       // Every window on screen is in use (typing, sending, or the one being read): the new
       // message waits in the unread count and the alert instead of pushing one of them aside.
@@ -212,7 +232,7 @@
 
     const form = el('form', 'pm-chat__compose');
     const input = el('textarea', 'form-control form-control-sm pm-chat__input');
-    input.rows = embedded ? 2 : 1;
+    input.rows = 1; // on the Messages page it grows with what is typed (renderCounter)
     input.maxLength = this.maxLength;
     input.placeholder = 'Type a message';
     input.setAttribute('aria-label', `Message ${group ? group.title : (contact ? contact.displayName : '')}`.trim());
@@ -650,6 +670,11 @@
 
   /** Characters left, shown once fewer than COUNTER_FROM remain (the box stops at the limit). */
   ChatApp.prototype.renderCounter = function (win) {
+    if (win.embedded) {
+      // One line when empty, taller as the words need it (the stylesheet sets the most).
+      win.input.style.height = 'auto';
+      if (win.input.value && win.input.scrollHeight) win.input.style.height = `${win.input.scrollHeight + 2}px`;
+    }
     const left = this.maxLength - win.input.value.length;
     const show = left < COUNTER_FROM;
     win.counter.hidden = !show;
