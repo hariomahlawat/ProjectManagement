@@ -2614,6 +2614,13 @@
     color: var(--pm-danger);
 }
 
+/* The Messages page's own gear while do not disturb is on (chat/dock.js renderDnd). */
+/* Not while pressed or under the pointer: the button's own filled look stays readable. */
+.pm-chat-page__settings.is-on:not(:hover):not(:active) {
+    border-color: var(--pm-warning);
+    color: var(--pm-warning);
+}
+
 /* BEGIN GENERATED: color-mix() fallbacks for older browsers. Do not edit by hand; run node tools/color-mix-fallbacks.js --write */
 /* Browsers without color-mix() (Chromium/Edge before 111) would draw these colours blank.
    Each value here is what the color-mix() in the rule above it produces, worked out for Light

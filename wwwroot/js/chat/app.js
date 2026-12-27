@@ -147,6 +147,10 @@
       if (event.key === this.muteKey) this.applyMutedChange(this.readMuted());
       if (event.key === this.dndKey) this.applyDnd(this.readDnd());
       if (event.key === this.popupKey) this.renderPopup(); // switched in another tab
+      if (event.key === this.soundKey) {
+        this.soundOn = this.readSoundPreference();
+        this.renderSoundToggle();
+      }
     });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
@@ -173,7 +177,10 @@
     this.loadMyStatus();
 
     const pageNode = document.querySelector('[data-chat-page]');
-    if (pageNode) this.page = new global.PMChatParts.MessagesPage(this, pageNode);
+    if (pageNode) {
+      this.page = new global.PMChatParts.MessagesPage(this, pageNode);
+      this.renderDnd(); // its gear shows do not disturb too
+    }
 
     const saved = this.readState();
     // The Messages page is itself the chat: the contact list and docked windows left open on

@@ -21,7 +21,7 @@
     this.dock = dock;
 
     const buddy = el('section', 'pm-chat__buddy');
-    buddy.setAttribute('aria-label', 'Chat contacts');
+    buddy.setAttribute('aria-label', 'Chat list');
     const header = el('header', 'pm-chat__buddy-head');
     const title = el('div', 'pm-chat__buddy-title');
     title.append(el('span', null, 'Chat'));
@@ -100,7 +100,7 @@
     }
     header.append(this.settingsToggle);
 
-    const close = iconButton('x-lg', 'Close contacts');
+    const close = iconButton('x-lg', 'Close chat list');
     close.addEventListener('click', () => {
       this.toggleBuddy(false);
       this.focusLauncher();
@@ -445,6 +445,21 @@
     this.dndNote.hidden = !quiet;
     // The gear shows it too: the settings are closed most of the time.
     if (this.settingsToggle) this.settingsToggle.classList.toggle('is-on', quiet);
+    // On the Messages page the list is closed and its gear out of sight: the page's own gear.
+    const pageGear = this.page && this.page.settingsButton;
+    if (pageGear) {
+      const label = quiet ? 'Chat settings (do not disturb is on)' : 'Chat settings';
+      pageGear.classList.toggle('is-on', quiet);
+      pageGear.title = label;
+      pageGear.setAttribute('aria-label', label);
+    }
+    // The choices were drawn for the other state (it ended by itself, or changed in another
+    // tab, while they were open): put them away rather than offer "Turn off" for what is off.
+    if (!this.dndMenu.hidden && !!this.dndMenu.querySelector('[data-dnd="off"]') !== quiet) {
+      const inside = this.dndMenu.contains(document.activeElement);
+      this.toggleDndMenu(false);
+      if (inside) this.dndToggle.focus();
+    }
     if (quiet) {
       const until = new Date(this.dnd.until);
       const sameDay = until.toDateString() === new Date().toDateString();

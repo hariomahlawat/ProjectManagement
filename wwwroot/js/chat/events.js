@@ -111,6 +111,10 @@
 
     if (fresh && !muted && !(win && this.isAttended(win))) {
       this.alert(message, contact, group);
+    } else if (fresh && win && this.isAttended(win) && document.hasFocus()) {
+      // Being read here, in the window in front: another tab of this person (a work page
+      // behind the Messages tab) must not chime for it.
+      this.claimDing(message.id);
     }
     // The pop-up on the computer, when PRISM is not the window in front (chat/notify.js).
     // Not held back for a conversation "being read": with PRISM behind another window nothing
@@ -163,14 +167,19 @@
     // Several tabs get the same push; let one chime. A visible tab claims first, a hidden one
     // waits a moment so the visible one wins when both are open.
     const claim = () => {
-      try {
-        const last = Number(global.localStorage.getItem(this.dingKey) || 0);
-        if (last >= message.id) return;
-        global.localStorage.setItem(this.dingKey, String(message.id));
-      } catch (_) { /* no storage: just play */ }
-      this.chime.play();
+      if (this.claimDing(message.id)) this.chime.play();
     };
     if (document.visibilityState === 'hidden') global.setTimeout(claim, 250); else claim();
+  };
+
+  /** Takes the chime for a message, once across this person's tabs. False: another tab has it. */
+  ChatApp.prototype.claimDing = function (messageId) {
+    try {
+      const last = Number(global.localStorage.getItem(this.dingKey) || 0);
+      if (last >= messageId) return false;
+      global.localStorage.setItem(this.dingKey, String(messageId));
+    } catch (_) { /* no storage: this tab decides alone */ }
+    return true;
   };
 
   ChatApp.prototype.onRead = function (read) {
@@ -320,6 +329,7 @@
       const lastSince = this.lastSeq;
       const groups = await this.request('GET', '/groups');
       const previous = this.groups;
+      this.groupsLoaded = true;
       this.groups = new Map(groups.map((g) => [g.id, this.keepLiveLast(this.keepLiveUnread(g, groupKey(g.id), previous.get(g.id), since), previous.get(g.id), lastSince)]));
       this.windows.forEach((w) => {
         if (!w.groupId) return;

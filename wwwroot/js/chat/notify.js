@@ -123,7 +123,7 @@
     no.addEventListener('click', () => {
       this.storePopupChoice('off');
       this.renderPopup();
-      this.announce('You can turn the pop-up on later from Chat settings, the gear at the top of the chat list.');
+      this.announce('You can turn the pop-up on later from Chat settings (the gear).');
       if (this.search) this.search.focus();
     });
     actions.append(yes, no);
