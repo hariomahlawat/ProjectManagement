@@ -81,8 +81,18 @@ public sealed class ChatGroupService
                         && m.EventKind == null
                         && m.SentUtc >= mine.JoinedUtc
                         && m.Id > (mine.LastReadMessageId ?? 0)),
+                    // The newest message this member may read (nothing from before they joined).
+                    LastId = _db.ChatMessages
+                        .Where(m => m.ConversationId == mine.ConversationId
+                            && m.UnsentUtc == null
+                            && m.EventKind == null
+                            && m.SentUtc >= mine.JoinedUtc)
+                        .Max(m => (long?)m.Id),
                 })
             .ToListAsync(cancellationToken);
+        var lastMessages = await ChatLastMessages.LoadAsync(
+            _db, rows.Select(r => r.LastId).OfType<long>().ToList(), cancellationToken);
+        ChatLastMessage? Last(long? id) => id is long known ? lastMessages.GetValueOrDefault(known) : null;
 
         // The stored manager may have lost their account since; show who actually manages it.
         var managers = rows.Select(r => r.ManagerUserId).OfType<string>().Distinct().ToList();
@@ -96,7 +106,17 @@ public sealed class ChatGroupService
         }
 
         return rows
-            .Select(r => new ChatGroupSummaryDto(r.ConversationId, r.Title ?? string.Empty, effective[r.ConversationId] ?? string.Empty, r.MemberCount, r.Unread, r.LastMessageUtc))
+            .Select(r => new ChatGroupSummaryDto(
+                r.ConversationId,
+                r.Title ?? string.Empty,
+                effective[r.ConversationId] ?? string.Empty,
+                r.MemberCount,
+                r.Unread,
+                r.LastMessageUtc,
+                Last(r.LastId)?.Preview,
+                Last(r.LastId)?.Id,
+                Last(r.LastId)?.SenderUserId,
+                Last(r.LastId)?.SentUtc))
             .OrderByDescending(g => g.LastMessageUtc)
             .ThenBy(g => g.Title, StringComparer.OrdinalIgnoreCase)
             .ToList();

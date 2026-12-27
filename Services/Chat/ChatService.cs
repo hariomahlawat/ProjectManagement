@@ -118,8 +118,14 @@ public sealed class ChatService
                         && m.SenderUserId != userId
                         && m.UnsentUtc == null
                         && m.Id > (mine.LastReadMessageId ?? 0)),
+                    // The newest message still there; found from the end of the conversation's index.
+                    LastId = _db.ChatMessages
+                        .Where(m => m.ConversationId == mine.ConversationId && m.UnsentUtc == null && m.EventKind == null)
+                        .Max(m => (long?)m.Id),
                 })
             .ToListAsync(cancellationToken);
+        var lastMessages = await ChatLastMessages.LoadAsync(
+            _db, conversations.Select(c => c.LastId).OfType<long>().ToList(), cancellationToken);
 
         var byPeer = conversations.ToDictionary(c => c.PeerUserId, StringComparer.Ordinal);
         var peerIds = byPeer.Keys.ToList();
@@ -152,7 +158,13 @@ public sealed class ChatService
                 IsActive: false,
                 IsOnline: false,
                 UnreadCount: c.Unread,
-                LastMessageUtc: c.LastMessageUtc));
+                LastMessageUtc: c.LastMessageUtc,
+                LastMessagePreview: Last(c.LastId)?.Preview,
+                LastMessageId: Last(c.LastId)?.Id,
+                LastMessageSenderUserId: Last(c.LastId)?.SenderUserId,
+                LastMessageSentUtc: Last(c.LastId)?.SentUtc));
+
+        ChatLastMessage? Last(long? id) => id is long known ? lastMessages.GetValueOrDefault(known) : null;
 
         return users
             .Select(u =>
@@ -170,7 +182,11 @@ public sealed class ChatService
                     UnreadCount: conversation?.Unread ?? 0,
                     LastMessageUtc: conversation?.LastMessageUtc,
                     IsAway: status == ChatPresence.Away,
-                    StatusMessage: statuses.GetValueOrDefault(u.Id));
+                    StatusMessage: statuses.GetValueOrDefault(u.Id),
+                    LastMessagePreview: Last(conversation?.LastId)?.Preview,
+                    LastMessageId: Last(conversation?.LastId)?.Id,
+                    LastMessageSenderUserId: Last(conversation?.LastId)?.SenderUserId,
+                    LastMessageSentUtc: Last(conversation?.LastId)?.SentUtc);
             })
             .Concat(purged)
             .OrderBy(c => c.DisplayName, StringComparer.OrdinalIgnoreCase)

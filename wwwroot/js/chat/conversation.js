@@ -11,7 +11,7 @@
     ChatApp, HISTORY_PAGE, CATCH_UP_PAGES, TIME_ZONE, timeFormat, newClientId, dayKey,
     dayLabel, mergeMessages, fetchSince, seenBy, seenByEveryone, el,
     focusKeyIn, refocus, icon,
-    newestId, appendLinked, previewLinks, previewCard,
+    newestId, appendLinked, previewLinks, previewCard, previewOf,
   } = global.PMChatParts;
 
   const PREVIEW_BATCH = 10; // links per GET {api}/previews (the server's limit)
@@ -117,6 +117,43 @@
       fresh.unreadCount = previous.unreadCount;
     }
     return fresh;
+  };
+
+  /**
+   * As keepLiveUnread, for the latest message: a message pushed while the list was on its way is
+   * newer than what the list says, so the entry keeps the newer one. So does an edit of the same
+   * message that arrived after the list was asked for (`since`, a value of lastSeq): the list
+   * may have been read before it.
+   */
+  ChatApp.prototype.keepLiveLast = function (fresh, previous, since) {
+    const mine = previous ? (previous.lastMessageId || 0) : 0;
+    const theirs = fresh.lastMessageId || 0;
+    // Only a message that still stands: one unsent meanwhile (also when that was learnt by
+    // catching up after a dropped connection) must give way to what the list says.
+    if (mine
+      && (mine > theirs || (mine === theirs && (previous.lastLiveSeq || 0) > since))
+      && !this.unsentIds.has(mine)) {
+      fresh.lastLiveSeq = previous.lastLiveSeq;
+      fresh.lastMessageId = previous.lastMessageId;
+      fresh.lastMessagePreview = previous.lastMessagePreview;
+      fresh.lastMessageSenderUserId = previous.lastMessageSenderUserId;
+      fresh.lastMessageSentUtc = previous.lastMessageSentUtc;
+      fresh.lastMessageUtc = previous.lastMessageUtc;
+    }
+    return fresh;
+  };
+
+  /** A message arrived or changed: the list entry of its conversation shows it as the latest. */
+  ChatApp.prototype.noteLast = function (entry, message) {
+    // Also a message this page knows was unsent: its first push can arrive after the unsend.
+    if (!entry || !message.id || message.eventKind || message.isUnsent || this.unsentIds.has(message.id)) return;
+    if (message.id < (entry.lastMessageId || 0)) return;
+    this.lastSeq += 1;
+    entry.lastLiveSeq = this.lastSeq; // newer than any list asked for before now (keepLiveLast)
+    entry.lastMessageId = message.id;
+    entry.lastMessagePreview = previewOf(message);
+    entry.lastMessageSenderUserId = message.senderUserId;
+    if (message.sentUtc) entry.lastMessageSentUtc = message.sentUtc;
   };
 
   ChatApp.prototype.maybeMarkRead = function (win) {

@@ -35,7 +35,7 @@ Part 1 fixes what is weak today. Part 2 is new features, each waiting for the ow
 Each is one small PR, merged when CI and the Codex review are clean.
 
 1. **This plan.**
-2. **Typed text survives a page change** (M1). Drafts, replies in progress and messages that
+2. **Typed text survives a page change** (M1). Drafts and messages that
    failed or were still sending are kept for the tab (`sessionStorage`, per user, removed when
    sent, on sign-out and when the tab closes). Sends use `keepalive` so a click right after
    Enter does not cut them off. This changes one earlier rule (drafts were kept in memory only);
@@ -88,4 +88,5 @@ administrator's view of chats, voice notes, emoji picker.
 
 ## Status
 
-- 27 Dec 2026: plan written. Part 1 under way.
+- 27 Dec 2026: plan written (#3511). Part 1: PR 2 typed text #3512, PR 3 offline flicker #3513,
+  PR 4 tips and recent conversations (this change).

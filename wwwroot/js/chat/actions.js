@@ -486,6 +486,13 @@
       if (heldLive) win.heldLive = win.heldLive.map((m) => (m.id === id ? update(m) : m));
       this.renderMessages(win, { stickToBottom: false });
     });
+    // The lists show the latest message's words: an edit of it shows there too.
+    const listed = Array.from(this.contacts.values()).concat(Array.from(this.groups.values()))
+      .find((entry) => entry.lastMessageId === id);
+    if (listed && change.text) {
+      this.noteLast(listed, { ...message, id, eventKind: null, isUnsent: false });
+      this.renderContacts();
+    }
   };
 
   // ----- replying and editing ---------------------------------------------------------------

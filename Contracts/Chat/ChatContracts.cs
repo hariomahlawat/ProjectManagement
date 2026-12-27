@@ -3,7 +3,13 @@ using System.Collections.Generic;
 
 namespace ProjectManagement.Contracts.Chat;
 
-/// <summary>IsOnline is true for online and away; IsAway narrows it (every open tab idle).</summary>
+/// <summary>
+/// IsOnline is true for online and away; IsAway narrows it (every open tab idle). The
+/// LastMessage fields describe the newest message of the conversation that is not unsent: its
+/// opening words on one line, its id, who sent it and when; all null without one. LastMessageUtc
+/// is the conversation's latest activity, which a group notice or an unsend can leave later than
+/// that message.
+/// </summary>
 public sealed record ChatContactDto(
     string UserId,
     string DisplayName,
@@ -14,7 +20,11 @@ public sealed record ChatContactDto(
     int UnreadCount,
     DateTimeOffset? LastMessageUtc,
     bool IsAway = false,
-    string? StatusMessage = null);
+    string? StatusMessage = null,
+    string? LastMessagePreview = null,
+    long? LastMessageId = null,
+    string? LastMessageSenderUserId = null,
+    DateTimeOffset? LastMessageSentUtc = null);
 
 /// <summary>
 /// A direct message. Each side works out the other person from the two user ids. An unsent
@@ -199,7 +209,11 @@ public sealed record ChatGroupSummaryDto(
     string ManagerUserId,
     int MemberCount,
     int UnreadCount,
-    DateTimeOffset? LastMessageUtc);
+    DateTimeOffset? LastMessageUtc,
+    string? LastMessagePreview = null,
+    long? LastMessageId = null,
+    string? LastMessageSenderUserId = null,
+    DateTimeOffset? LastMessageSentUtc = null);
 
 /// <summary>
 /// JoinedUtc: when this membership started. A member sees only messages sent from then on, so
