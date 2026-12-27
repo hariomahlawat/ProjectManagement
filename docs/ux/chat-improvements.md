@@ -94,3 +94,12 @@ administrator's view of chats, voice notes, emoji picker.
   docs/chat.md), PR 8 smaller ones (this change). In PR 8, a former account keeps its place in
   the member list but no longer counts toward the 50; it is not removed by itself, because a
   switched-off account can come back and would lose the group's earlier messages.
+- 27 Dec 2026: cold independent review of Part 1 (UX 8, code 8; no High, no security finding).
+  Fixed (this change): a settings choice whose save failed is kept and sent again; the status
+  message stays in view under Recent; the Messages page explains itself to a test or service
+  account; typed text is removed when the session ends; a message left sending goes again at
+  page start and a failed one marks its row; the over-50 case is written down. Left as they
+  are: two settings changes at the same instant from two computers (4), the one-time upload
+  from a computer unused since the upgrade (5), a test of the search query plan (9), an
+  admin purge and an open page's latest line (10), message text in the list being readable
+  over the shoulder (11, the owner's call), the page height figure (13).

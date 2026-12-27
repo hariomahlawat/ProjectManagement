@@ -1,9 +1,13 @@
 using System;
+using System.Security.Claims;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using ProjectManagement.Configuration;
+using ProjectManagement.Services.Chat;
 
 namespace ProjectManagement.Pages.Chat;
 
@@ -15,11 +19,19 @@ namespace ProjectManagement.Pages.Chat;
 public sealed class IndexModel : PageModel
 {
     private readonly IOptionsMonitor<ChatOptions> _options;
+    private readonly ChatAccess _access;
 
-    public IndexModel(IOptionsMonitor<ChatOptions> options)
+    public IndexModel(IOptionsMonitor<ChatOptions> options, ChatAccess access)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
+        _access = access ?? throw new ArgumentNullException(nameof(access));
     }
+
+    /// <summary>
+    /// False for an account nobody can write to (a test or service account): the layout leaves
+    /// the chat scripts out for it, so the page says so instead of staying empty.
+    /// </summary>
+    public bool Available { get; private set; }
 
     /// <summary>Conversation to open, from ?with= (a user id).</summary>
     [BindProperty(SupportsGet = true, Name = "with")]
@@ -33,7 +45,7 @@ public sealed class IndexModel : PageModel
     [BindProperty(SupportsGet = true, Name = "view")]
     public string? View { get; set; }
 
-    public IActionResult OnGet()
+    public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
         if (!_options.CurrentValue.Enabled)
         {
@@ -50,6 +62,7 @@ public sealed class IndexModel : PageModel
             At = null;
         }
 
+        Available = await _access.ShowsChatAsync(User.FindFirstValue(ClaimTypes.NameIdentifier), cancellationToken);
         return Page();
     }
 }

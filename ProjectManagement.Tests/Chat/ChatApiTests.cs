@@ -206,6 +206,8 @@ public sealed class ChatApiTests
         Assert.Contains("data-chat-root", hers);
         Assert.Contains("data-chat-launcher", hers);
 
+        Assert.Contains("data-chat-page", await alice.GetStringAsync("/Chat"));
+
         foreach (var account in new[] { "tester", "robot" })
         {
             using var client = host.ClientFor(account);
@@ -215,6 +217,11 @@ public sealed class ChatApiTests
             Assert.DoesNotContain("data-chat-root", page);
             Assert.DoesNotContain("data-chat-launcher", page);
             Assert.DoesNotContain("js/chat/core.js", page);
+
+            // The Messages page (a bookmark, an old link) says why it is empty.
+            var messages = await client.GetStringAsync("/Chat");
+            Assert.Contains("Chat is for personal accounts", messages);
+            Assert.DoesNotContain("data-chat-page", messages);
         }
     }
 

@@ -7,6 +7,19 @@
 
 @* Filled in by the chat scripts (wwwroot/js/chat/page.js). Without JavaScript nothing here works,
    so the note below is what such a browser sees. *@
+@if (!Model.Available)
+{
+    <section class="pm-chat-page" aria-label="Messages">
+        <header class="pm-chat-page__head">
+            <div>
+                <h1 class="pm-chat-page__title">Messages</h1>
+                <p class="pm-chat-page__lede">Chat is for personal accounts. This account (a test or service account) cannot send or receive messages.</p>
+            </div>
+        </header>
+    </section>
+    return;
+}
+
 <section class="pm-chat-page"
          data-chat-page
          data-open-with="@Model.With"

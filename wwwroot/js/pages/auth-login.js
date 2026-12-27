@@ -13,6 +13,15 @@
 
   var scene = document.querySelector('[data-auth-scene]');
 
+  // SECTION: Nobody is signed in on this page. Chat text typed but not sent by whoever used this
+  // tab before (wwwroot/js/chat/app.js keeps it for a page change) must not wait for the next person.
+  try {
+    for (var i = window.sessionStorage.length - 1; i >= 0; i -= 1) {
+      var key = window.sessionStorage.key(i);
+      if (key && key.indexOf('prism.chat.kept.') === 0) window.sessionStorage.removeItem(key);
+    }
+  } catch (_) { /* storage blocked: nothing was kept either */ }
+
   // SECTION: Greeting, by this computer's clock.
   var greeting = document.querySelector('[data-auth-greeting]');
   if (greeting) {
