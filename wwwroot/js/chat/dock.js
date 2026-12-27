@@ -33,6 +33,7 @@
     this.soundToggle.addEventListener('click', () => this.setSound(!this.soundOn));
     header.append(this.soundToggle);
     this.renderSoundToggle();
+    this.buildPopupToggle(header); // chat/notify.js
 
     // Do not disturb: a choice of how long, or off.
     this.dndToggle = iconButton('bell', 'Do not disturb');
@@ -123,6 +124,9 @@
     this.list = el('ul', 'pm-chat__contacts');
     this.list.setAttribute('role', 'list');
     this.emptyNote = el('p', 'pm-chat__empty', 'Loading…');
+    const offer = this.buildPopupOffer(); // chat/notify.js: asked once per browser
+    if (offer) scroller.append(offer);
+    this.renderPopup();
     this.tips = this.buildTips();
     if (this.tips) {
       // Not shown before the list has arrived: only then is it known whether they are needed.
@@ -133,7 +137,7 @@
 
     this.offlineNote = el('p', 'pm-chat__offline');
     this.offlineNote.hidden = true;
-    buddy.append(header, this.dndMenu, this.dndNote, this.offlineNote, statusWrap, searchWrap, this.groupForm, scroller);
+    buddy.append(header, this.dndMenu, this.dndNote, ...(this.popupNote ? [this.popupNote] : []), this.offlineNote, statusWrap, searchWrap, this.groupForm, scroller);
     this.renderDnd();
     search.setAttribute('aria-keyshortcuts', 'Alt+C');
     search.title = 'Search people (Alt+C from anywhere in PRISM)';

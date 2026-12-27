@@ -140,7 +140,7 @@ function bootApp(handler, extraBody = '', rootAttributes = '', prepare = null) {
     };
   };
   if (prepare) prepare(window);
-  window.eval(script);
+  window.eval(bootApp.script || script);
   return window;
 }
 
@@ -6060,4 +6060,237 @@ test('a list preview leaves out the PRISM address an attached record adds', () =
   assert.equal(words('See https://example.org/page'), 'See https://example.org/page', 'another site: it stays');
   assert.equal(words('https://prism.local/Projects/Overview/12 please see'), 'https://prism.local/Projects/Overview/12 please see');
   assert.equal(words(null), '');
+});
+
+// ----- The pop-up on the computer (chat/notify.js) --------------------------------------
+
+/** A browser with notifications: records what is shown and answers the permission question. */
+function withNotifications(permission, answer) {
+  return (window) => {
+    const shown = [];
+    class Notification {
+      constructor(title, options) {
+        Object.assign(this, { title, ...options, closed: false });
+        shown.push(this);
+      }
+      close() { this.closed = true; if (this.onclose) this.onclose(); }
+      static requestPermission() {
+        Notification.asked += 1;
+        Notification.permission = answer || Notification.permission;
+        return Promise.resolve(Notification.permission);
+      }
+    }
+    Notification.permission = permission;
+    Notification.asked = 0;
+    window.Notification = Notification;
+    window.shown = shown;
+    window.inFront = false; // tests say whether PRISM is the window in front
+    window.document.hasFocus = () => window.inFront;
+  };
+}
+
+const popupApp = (prepare, extra) => bootApp(async (url, init) => {
+  if (extra) {
+    const answer = await extra(url, init);
+    if (answer !== undefined) return answer;
+  }
+  if (url.endsWith('/contacts')) return [{ ...contact, unreadCount: 0 }];
+  if (url.endsWith('/groups')) return [{ ...desk }];
+  return { status: 204, body: null };
+}, '', '', prepare);
+
+test('without browser notifications there is no pop-up switch and no offer', async () => {
+  const window = groupApp();
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    assert.equal(app.popupToggle, undefined);
+    assert.equal(window.document.querySelector('.pm-chat__offer'), null);
+    app.onMessage(directMessage(70, 'peer', 'hello'));
+    await wait(300);
+  } finally {
+    window.close();
+  }
+});
+
+test('the pop-up is offered once; Turn on asks the browser and shows a sample', async () => {
+  const window = popupApp(withNotifications('default', 'granted'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const offer = window.document.querySelector('.pm-chat__offer');
+    assert.equal(offer.hidden, false);
+    assert.equal(app.popupToggle.getAttribute('aria-pressed'), 'false');
+
+    offer.querySelector('.btn-primary').click();
+    await settle();
+    assert.equal(window.Notification.asked, 1);
+    assert.equal(window.localStorage.getItem('prism.chat.popup.me'), 'on');
+    assert.equal(offer.hidden, true);
+    assert.equal(app.popupToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(window.shown.length, 1);
+    assert.equal(window.shown[0].title, 'PRISM chat');
+
+    // Off and on again from the header: the browser is not asked a second time.
+    app.popupToggle.click();
+    await settle();
+    assert.equal(window.localStorage.getItem('prism.chat.popup.me'), 'off');
+    assert.equal(window.shown[0].closed, true);
+    app.popupToggle.click();
+    await settle();
+    assert.equal(window.Notification.asked, 1);
+    assert.equal(app.popupOn(), true);
+  } finally {
+    window.close();
+  }
+});
+
+test('Not now is remembered without asking the browser; a browser that blocks is explained', async () => {
+  let window = popupApp(withNotifications('default', 'granted'));
+  try {
+    await tick(); await tick();
+    const offer = window.document.querySelector('.pm-chat__offer');
+    offer.querySelector('.btn-outline-secondary').click();
+    assert.equal(window.Notification.asked, 0);
+    assert.equal(window.localStorage.getItem('prism.chat.popup.me'), 'off');
+    assert.equal(offer.hidden, true);
+  } finally {
+    window.close();
+  }
+  window = popupApp(withNotifications('default', 'denied'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    window.document.querySelector('.pm-chat__offer .btn-primary').click();
+    await settle();
+    assert.equal(app.popupOn(), false);
+    assert.equal(window.document.querySelector('.pm-chat__offer').hidden, true);
+    assert.equal(app.popupNote.hidden, false);
+    assert.match(app.popupNote.textContent, /set to block pop-ups from PRISM/);
+    assert.equal(window.shown.length, 0);
+  } finally {
+    window.close();
+  }
+});
+
+test('a message in the background pops up with the name only, once per conversation', async () => {
+  const window = popupApp(withNotifications('granted'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    window.localStorage.setItem('prism.chat.popup.me', 'on');
+    app.renderPopup();
+
+    app.onMessage(directMessage(71, 'peer', 'The secret words'));
+    await wait(320);
+    assert.equal(window.shown.length, 1);
+    const first = window.shown[0];
+    assert.equal(first.title, 'Peer Person');
+    assert.equal(first.body, 'New message');
+    assert.equal(first.silent, true);
+    assert.ok(!JSON.stringify([first.title, first.body, first.tag]).includes('secret'), 'never the words');
+
+    app.onMessage(directMessage(72, 'peer', 'More'));
+    await wait(320);
+    assert.equal(window.shown.length, 2);
+    assert.equal(window.shown[1].tag, first.tag, 'the same tag replaces the earlier pop-up');
+
+    // The same push again (another tab had it first, or a retried send): nothing more.
+    app.onMessage(directMessage(72, 'peer', 'More'));
+    await wait(320);
+    assert.equal(window.shown.length, 2);
+
+    // Clicking it opens the conversation; coming back to PRISM clears what is left.
+    app.closeWindow('peer');
+    window.shown[1].onclick();
+    assert.ok(app.windows.has('peer'));
+    assert.equal(window.shown[1].closed, true);
+  } finally {
+    window.close();
+  }
+});
+
+test('no pop-up while PRISM is in front, and that tab answers for the others', async () => {
+  const window = popupApp(withNotifications('granted'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    window.localStorage.setItem('prism.chat.popup.me', 'on');
+    window.inFront = true;
+    app.onMessage(directMessage(73, 'peer', 'hello'));
+    await wait(320);
+    assert.equal(window.shown.length, 0);
+    assert.equal(window.localStorage.getItem('prism.chat.popped.me'), '73');
+
+    // A background tab receiving the same message finds it answered for.
+    window.inFront = false;
+    app.closeWindow('peer');
+    app.onMessage(directMessage(73, 'peer', 'hello'));
+    await wait(320);
+    assert.equal(window.shown.length, 0);
+  } finally {
+    window.close();
+  }
+});
+
+test('do not disturb and a muted group stay quiet; a mention in a muted group pops up', async () => {
+  const window = popupApp(withNotifications('granted'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    window.localStorage.setItem('prism.chat.popup.me', 'on');
+
+    app.muted.add(5);
+    app.onMessage(groupMessage(74, 'peer', 'for all'));
+    await wait(320);
+    assert.equal(window.shown.length, 0);
+
+    app.onMessage(groupMessage(75, 'peer', '@Me please', { mentionedUserIds: ['me'] }));
+    await wait(320);
+    assert.equal(window.shown.length, 1);
+    assert.equal(window.shown[0].title, 'Peer Person in TEC desk');
+    assert.equal(window.shown[0].body, 'Mentioned you');
+
+    app.dnd = { until: Date.now() + 60000 };
+    app.onMessage(directMessage(76, 'peer', 'quiet please'));
+    app.onMessage(groupMessage(77, 'peer', '@Me again', { mentionedUserIds: ['me'] }));
+    await wait(320);
+    assert.equal(window.shown.length, 1);
+
+    // The switch off: nothing, though the browser would allow it.
+    app.dnd = null;
+    window.localStorage.setItem('prism.chat.popup.me', 'off');
+    app.onMessage(directMessage(78, 'peer', 'again'));
+    await wait(320);
+    assert.equal(window.shown.length, 1);
+  } finally {
+    window.close();
+  }
+});
+
+test('chat runs when a page from the previous build lists neither discuss.js nor notify.js', async () => {
+  // The older page names the scripts it knew; the browser can still be given the newer files.
+  bootApp.script = chatScripts
+    .filter((file) => !/discuss|notify/.test(file))
+    .map((file) => fs.readFileSync(path.join(__dirname, file), 'utf8')).join(';\n');
+  let window;
+  try {
+    window = bootApp(async (url) => (url.endsWith('/contacts') ? [contact] : { status: 204, body: null }), discussPage, '', withNotifications('granted'));
+    await tick(); await tick();
+    const app = window.PMChat;
+    assert.equal(window.document.getElementById('discuss').hidden, true, 'no Discuss without its script');
+    const win = app.openWindow('peer', { focus: true });
+    await tick(); await tick();
+    win.input.value = 'still works';
+    app.send(win);
+    assert.equal(win.messages[win.messages.length - 1].body, 'still works');
+    app.onMessage(directMessage(79, 'peer', 'and receives'));
+    await wait(320);
+    assert.equal(window.shown.length, 0);
+    app.toggleBuddy(false);
+    app.shutdown();
+  } finally {
+    delete bootApp.script;
+    if (window) window.close();
+  }
 });

@@ -63,6 +63,8 @@
     this.storageKey = `prism.chat.dock.${this.me}`;
     this.soundKey = `prism.chat.sound.${this.me}`;
     this.dingKey = `prism.chat.ding.${this.me}`;
+    this.popupKey = `prism.chat.popup.${this.me}`; // the pop-up on this computer: 'on' / 'off' (chat/notify.js)
+    this.poppedKey = `prism.chat.popped.${this.me}`; // the latest message some tab has answered for
     this.muteKey = `prism.chat.muted.${this.me}`;
     this.dndKey = `prism.chat.dnd.${this.me}`;
     this.settingsSyncedKey = `prism.chat.settings.synced.${this.me}`;
@@ -144,6 +146,7 @@
     global.addEventListener('storage', (event) => {
       if (event.key === this.muteKey) this.applyMutedChange(this.readMuted());
       if (event.key === this.dndKey) this.applyDnd(this.readDnd());
+      if (event.key === this.popupKey) this.renderPopup(); // switched in another tab
     });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
@@ -151,7 +154,10 @@
         this.windows.forEach((w) => this.maybeMarkRead(w));
       }
     });
-    global.addEventListener('focus', () => this.title.stop());
+    global.addEventListener('focus', () => {
+      this.title.stop();
+      this.closePopups(); // what they said is on screen now
+    });
     this.watchActivity();
 
     this.attachPersonButtons(document);
@@ -864,6 +870,7 @@
     if (this.unsentRetry) global.clearTimeout(this.unsentRetry);
     if (this.connection) this.connection.stop().catch(() => {});
     this.title.stop();
+    this.closePopups();
     if (this.closeViewer) this.closeViewer();
     document.querySelectorAll('.pm-chat-person').forEach((button) => button.remove());
     this.root.hidden = true;
@@ -1198,6 +1205,15 @@
     this.away = away;
     this.signal('SetAway', away);
   };
+
+  // Parts that live in their own files (chat/discuss.js, chat/notify.js) and are called from
+  // the others. A page rendered by the previous build lists only the scripts it knew, and the
+  // browser may fetch this newer file for it; chat then runs without those parts instead of
+  // failing. The files replace these when they load.
+  ['attachDiscussButtons', 'renderRecord', 'renderRecordHint', 'closeDiscussMenu',
+    'buildPopupToggle', 'buildPopupOffer', 'renderPopup', 'popup', 'closePopups',
+  ].forEach((name) => { ChatApp.prototype[name] = function () { return null; }; });
+  ChatApp.prototype.withRecord = function (win, text) { return text; };
 
   global.PMChatParts.ChatApp = ChatApp;
 })(window);
