@@ -5221,3 +5221,58 @@ test('on a phone the Messages page opens without the contact list or docked wind
     desk.close();
   }
 });
+
+// --- A record link shows once; long names ---------------------------------------------------------
+
+test('a record link reads as the record; a message of record links alone shows only their cards', async () => {
+  const window = groupApp(async (url) => (url.includes('/previews?')
+    ? [{ link: '/Projects/Overview/12', kind: 'project', title: 'Simulator Upgrade', subtitle: null, imageUrl: null }]
+    : undefined));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const win = app.openWindow('peer', { focus: false });
+    await tick(); await tick();
+    app.onMessage(directMessage(91, 'peer', 'https://prism.local/Projects/Overview/12'));
+    app.onMessage(directMessage(92, 'peer', 'See https://prism.local/Projects/Overview/12 before the meeting'));
+    app.onMessage(directMessage(93, 'peer', 'https://prism.local/Projects/Overview/12 https://prism.local/Projects/Overview/99'));
+    app.onMessage(directMessage(94, 'peer', 'https://example.org/Projects/Overview/12'));
+    const item = (id) => win.log.querySelector(`[data-message-id="${id}"]`);
+    // Until the server has answered nothing is hidden or renamed.
+    assert.equal(item(91).querySelector('.pm-chat__bubble').hidden, false);
+    await wait(80); await tick();
+
+    assert.equal(item(91).querySelector('.pm-chat__bubble').hidden, true, 'the card alone');
+    assert.ok(item(91).classList.contains('is-cards-only'));
+    assert.equal(item(91).querySelectorAll('.pm-chat__card').length, 1);
+
+    const inSentence = item(92).querySelector('.pm-chat__bubble');
+    assert.equal(inSentence.hidden, false);
+    assert.equal(inSentence.textContent, 'See Simulator Upgrade before the meeting');
+    const link = inSentence.querySelector('a.is-record');
+    assert.equal(link.getAttribute('href'), 'https://prism.local/Projects/Overview/12');
+    assert.equal(link.title, 'https://prism.local/Projects/Overview/12', 'the address stays within reach');
+
+    // One of its links has no card (not a record this person may open): the text stays.
+    assert.equal(item(93).querySelector('.pm-chat__bubble').hidden, false);
+    assert.match(item(93).querySelector('.pm-chat__bubble').textContent, /Overview\/99/);
+    // The same path on another site is just a link.
+    assert.equal(item(94).querySelector('.pm-chat__bubble').textContent, 'https://example.org/Projects/Overview/12');
+    assert.equal(item(94).querySelector('.pm-chat__card'), null);
+  } finally {
+    window.close();
+  }
+});
+
+test('a docked window gives a long name in full as its tooltip', async () => {
+  const long = 'Colonel A Very Long Name (Officer Commanding Trials)';
+  const window = bootApp(recentHandler([person('b', long)]));
+  try {
+    await tick(); await tick();
+    const win = window.PMChat.openWindow('b', { focus: false });
+    assert.equal(win.name.textContent, long);
+    assert.equal(win.name.title, long);
+  } finally {
+    window.close();
+  }
+});

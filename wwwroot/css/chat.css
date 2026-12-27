@@ -173,11 +173,16 @@
 
 .pm-chat__contact-name,
 .pm-chat__window-name {
+    /* Up to two lines: a long name (or one with an appointment in brackets) stays readable. */
+    display: -webkit-box;
     overflow: hidden;
     font-size: .875rem;
     font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
 }
 
 .pm-chat__contact-meta,

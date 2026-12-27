@@ -461,13 +461,20 @@
   }
 
   /** Writes message text with its links as anchors; links off this PRISM server open a new tab. */
-  function appendLinked(node, text, origin) {
+  function appendLinked(node, text, origin, recordName) {
     for (const part of linkParts(text)) {
       if (!part.url) {
         node.append(document.createTextNode(part.text));
         continue;
       }
-      const a = el('a', 'pm-chat__link', part.text);
+      // A link to a PRISM record this person may open reads as the record's name (recordName
+      // answers for path + query); the address stays in the tooltip and is what Copy copies.
+      const name = recordName && part.url.origin === origin ? recordName(part.url.pathname + part.url.search) : null;
+      const a = el('a', 'pm-chat__link', name || part.text);
+      if (name) {
+        a.classList.add('is-record');
+        a.title = part.text;
+      }
       a.href = part.url.href;
       if (part.url.origin !== origin) {
         a.target = '_blank';
@@ -475,6 +482,20 @@
       }
       node.append(a);
     }
+  }
+
+  /**
+   * True when a message is nothing but links to PRISM records that each have a card (hasCard
+   * answers for path + query): the cards then say everything and the text need not repeat them.
+   */
+  function onlyCardLinks(text, origin, hasCard) {
+    const parts = linkParts(text);
+    const links = parts.filter((p) => p.url);
+    return links.length > 0
+      && links.length <= PREVIEWS_PER_MESSAGE
+      && parts.every((p) => (p.url
+        ? p.url.origin === origin && hasCard(p.url.pathname + p.url.search)
+        : !p.text.trim()));
   }
 
   /** The links in a message that point at this PRISM server, as path + query, at most three. */
@@ -556,7 +577,7 @@
 
   // Handed to the other chat scripts (chat/app.js … chat/page.js), loaded after this one.
   global.PMChatParts = {
-    countLabel, unreadBadge, newestId, linkParts, appendLinked, previewLinks, previewCard,
+    countLabel, unreadBadge, newestId, linkParts, appendLinked, onlyCardLinks, previewLinks, previewCard,
     TIME_ZONE, HISTORY_PAGE, POLL_MS, CATCH_UP_PAGES, WINDOW_WIDTH, BUDDY_WIDTH,
     DOCK_GAP, TYPING_SEND_MS, TYPING_SHOW_MS, IDLE_MS, IDLE_CHECK_MS, SEARCH_DELAY_MS,
     UNSENT_RETRY_MS, GROUP_LIMIT, ARM_MS, PICKER_MAX, SERVER_TIMEOUT_MS, UNSENT_LOOKBACK_MS,

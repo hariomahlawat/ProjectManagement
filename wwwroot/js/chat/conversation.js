@@ -11,7 +11,7 @@
     ChatApp, HISTORY_PAGE, CATCH_UP_PAGES, TIME_ZONE, timeFormat, newClientId, dayKey,
     dayLabel, mergeMessages, fetchSince, seenBy, seenByEveryone, el,
     focusKeyIn, refocus, icon,
-    newestId, appendLinked, previewLinks, previewCard, previewOf,
+    newestId, appendLinked, onlyCardLinks, previewLinks, previewCard, previewOf,
   } = global.PMChatParts;
 
   const PREVIEW_BATCH = 10; // links per GET {api}/previews (the server's limit)
@@ -504,10 +504,16 @@
       } else {
         // Links are anchors (built from text, never parsed as HTML); links to PRISM records get
         // a card when the server says this user may open the record.
-        appendLinked(bubble, message.body || '', global.location.origin);
+        const cardOf = (link) => this.previews.get(link) || null;
+        appendLinked(bubble, message.body || '', global.location.origin, (link) => (cardOf(link) || {}).title || null);
         // chat/actions.js: "@Name" marked for the people mentioned; a mention of me stands out.
         if (this.decorateMentions(bubble, message, win)) item.classList.add('is-mentioned');
         cards = this.cardsFor(message);
+        // Only record links, each with its card: the card is the message (no address above it).
+        if (cards.length && onlyCardLinks(message.body || '', global.location.origin, (link) => !!cardOf(link))) {
+          bubble.hidden = true;
+          item.classList.add('is-cards-only');
+        }
       }
       const meta = el('span', 'pm-chat__time');
       if (message.failed) {
