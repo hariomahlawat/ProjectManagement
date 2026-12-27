@@ -249,6 +249,9 @@ public interface IChatClient
 
     Task StatusChanged(ChatStatusDto status);
 
+    /// <summary>The person's own settings changed on one of their pages (mute, do not disturb).</summary>
+    Task SettingsChanged(ChatSettingsDto settings);
+
     /// <summary>
     /// A group message or notice. Separate from <see cref="ReceiveMessage"/> on purpose: a page
     /// loaded before group chats existed treats every ReceiveMessage as a direct message from its

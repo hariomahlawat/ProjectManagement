@@ -80,6 +80,8 @@ public sealed class RecordingHubContext : IHubContext<ChatHub, IChatClient>, IHu
 
         public Task StatusChanged(ChatStatusDto status) => Push(nameof(StatusChanged), status);
 
+        public Task SettingsChanged(ChatSettingsDto settings) => Push(nameof(SettingsChanged), settings);
+
         public Task ReceiveGroupMessage(ChatMessageDto message) => Push(nameof(ReceiveGroupMessage), message);
 
         public Task GroupMessageUnsent(ChatMessageDto message) => Push(nameof(GroupMessageUnsent), message);

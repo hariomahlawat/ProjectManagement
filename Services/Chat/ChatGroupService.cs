@@ -556,6 +556,20 @@ public sealed class ChatGroupService
     }
 
     /// <returns>The stored marker, or null when the caller is not in the group.</returns>
+    /// <summary>
+    /// Mutes or unmutes a group for the caller alone. False when they are not a member (the
+    /// answer is the same for a group that does not exist).
+    /// </summary>
+    public async Task<bool> SetMutedAsync(string userId, long groupId, bool muted, CancellationToken cancellationToken = default)
+    {
+        // One UPDATE, nothing tracked (like the read marker): leaving a group deletes the row
+        // the same way.
+        var changed = await _db.ChatParticipants
+            .Where(p => p.ConversationId == groupId && p.UserId == userId && p.Conversation!.Kind == ChatConversation.GroupKind)
+            .ExecuteUpdateAsync(set => set.SetProperty(p => p.IsMuted, muted), cancellationToken);
+        return changed > 0;
+    }
+
     public async Task<(long? Marker, IReadOnlyList<string> MemberUserIds)> MarkReadAsync(
         string userId,
         long groupId,

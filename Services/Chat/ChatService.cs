@@ -307,6 +307,10 @@ public sealed class ChatService
         }
 
         var needle = term.ToLowerInvariant();
+        var pattern = "%" + needle
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal) + "%";
         var size = Math.Clamp(limit, 1, MaxSearchResults);
 
         var hits = await (
@@ -314,7 +318,9 @@ public sealed class ChatService
                 where mine.UserId == userId
                 join m in _db.ChatMessages.AsNoTracking()
                     on mine.ConversationId equals m.ConversationId
-                where m.UnsentUtc == null && m.EventKind == null && m.Body.ToLower().Contains(needle)
+                // LIKE, not strpos: the trigram index on lower("Body") serves a LIKE pattern
+                // (IX_ChatMessages_BodyTrgm; terms of three characters or more).
+                where m.UnsentUtc == null && m.EventKind == null && EF.Functions.Like(m.Body.ToLower(), pattern, "\\")
                     && (includeGroups || mine.Conversation!.Kind == ChatConversation.DirectKind)
                     // A group member only ever sees messages from when they (last) joined.
                     && (mine.Conversation!.Kind == ChatConversation.DirectKind || m.SentUtc >= mine.JoinedUtc)
@@ -939,6 +945,69 @@ public sealed class ChatService
 
         // Paged, never silently cut short: the caller keeps asking while HasMore is set.
         return new ChatUnsentPageDto(page.Take(MaxUnsentSync).ToList(), page.Count > MaxUnsentSync);
+    }
+
+    /// <summary>Do not disturb can be set at most this far ahead.</summary>
+    public static readonly TimeSpan MaxDoNotDisturb = TimeSpan.FromDays(7);
+
+    /// <summary>The caller's own settings: muted groups (those they are still in) and do not disturb.</summary>
+    public async Task<ChatSettingsDto> GetSettingsAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        var muted = await _db.ChatParticipants
+            .AsNoTracking()
+            .Where(p => p.UserId == userId && p.IsMuted && p.Conversation!.Kind == ChatConversation.GroupKind)
+            .OrderBy(p => p.ConversationId)
+            .Select(p => p.ConversationId)
+            .ToListAsync(cancellationToken);
+        var setting = await _db.ChatUserSettings
+            .AsNoTracking()
+            .SingleOrDefaultAsync(s => s.UserId == userId, cancellationToken);
+        // A time already past is given as it is: the page that sees it removes the status message
+        // do not disturb had set (if still shown) and then clears the record.
+        return new ChatSettingsDto(muted, setting?.DoNotDisturbUntilUtc, setting?.DoNotDisturbStatus);
+    }
+
+    /// <summary>
+    /// Starts do not disturb until <paramref name="untilUtc"/> (at most <see cref="MaxDoNotDisturb"/>
+    /// ahead), or ends it with a null or past time. <paramref name="status"/> is the status message
+    /// the page set for it, kept so any of the person's pages can take that message away again.
+    /// </summary>
+    public async Task SetDoNotDisturbAsync(string userId, DateTimeOffset? untilUtc, string? status, CancellationToken cancellationToken = default)
+    {
+        var now = _clock.UtcNow;
+        DateTimeOffset? until = untilUtc is { } asked && asked > now
+            ? (asked > now + MaxDoNotDisturb ? now + MaxDoNotDisturb : asked.ToUniversalTime())
+            : null;
+        var kept = until is null ? null : NormalizeStatus(status);
+
+        for (var attempt = 0; ; attempt++)
+        {
+            var existing = await _db.ChatUserSettings.SingleOrDefaultAsync(s => s.UserId == userId, cancellationToken);
+            if (existing is null)
+            {
+                if (until is null)
+                {
+                    return;
+                }
+
+                existing = new ChatUserSetting { UserId = userId };
+                _db.ChatUserSettings.Add(existing);
+            }
+
+            existing.DoNotDisturbUntilUtc = until;
+            existing.DoNotDisturbStatus = kept;
+            existing.UpdatedUtc = now;
+            try
+            {
+                await _db.SaveChangesAsync(cancellationToken);
+                return;
+            }
+            catch (DbUpdateException) when (attempt == 0)
+            {
+                // Two of the person's pages at once: the other one created the row. Once more.
+                _db.ChangeTracker.Clear();
+            }
+        }
     }
 
     public async Task<string?> GetStatusAsync(string userId, CancellationToken cancellationToken = default)

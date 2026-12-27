@@ -122,6 +122,82 @@ public sealed class ChatPostgresIntegrationTests
         }
     }
 
+    /// <summary>
+    /// Migration AddChatSettingsAndIndexes: the two indexes, the mute column's default for a build
+    /// that does not know it, and the queries that changed (search by LIKE, mute by one UPDATE,
+    /// do not disturb) on PostgreSQL.
+    /// </summary>
+    [PostgresMigrationFact]
+    public async Task SearchSettingsAndIndexes_WorkOnTheMigratedSchema()
+    {
+        var server = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("PRISM_TEST_POSTGRES_CONNECTION")!);
+        var databaseName = $"prism_test_chat_{Guid.NewGuid():N}"[..40];
+        var maintenance = new NpgsqlConnectionStringBuilder(server.ConnectionString) { Database = "postgres" }.ConnectionString;
+        var target = new NpgsqlConnectionStringBuilder(server.ConnectionString) { Database = databaseName }.ConnectionString;
+
+        await ExecuteAsync(maintenance, $"CREATE DATABASE \"{databaseName}\"");
+        try
+        {
+            await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(target).Options);
+            await db.Database.MigrateAsync();
+            db.Users.AddRange(Human("alice"), Human("bob"), Human("carol"));
+            await db.SaveChangesAsync();
+
+            var indexes = await db.Database
+                .SqlQueryRaw<string>("SELECT indexdef AS \"Value\" FROM pg_indexes WHERE tablename = 'ChatMessages'")
+                .ToListAsync();
+            Assert.Contains(indexes, i => i.Contains("IX_ChatMessages_BodyTrgm", StringComparison.Ordinal) && i.Contains("gin_trgm_ops", StringComparison.Ordinal));
+            Assert.Contains(indexes, i => i.Contains("IX_ChatMessages_ConversationId_UnsentUtc", StringComparison.Ordinal) && i.Contains("IS NOT NULL", StringComparison.Ordinal));
+
+            var clock = new MovableClock(new DateTimeOffset(2026, 12, 27, 9, 0, 0, TimeSpan.Zero));
+            var options = new StaticOptions();
+            var chat = new ChatService(db, clock, new ChatPresenceTracker(), options);
+            var groups = new ChatGroupService(db, clock, options);
+
+            // Search: what was typed, whatever its case; % and _ are not wildcards.
+            await chat.SendAsync("alice", new ChatSendRequest("bob", Guid.NewGuid(), "Trial is 100% complete"));
+            await chat.SendAsync("alice", new ChatSendRequest("bob", Guid.NewGuid(), "Trial is 1000 m away"));
+            await chat.SendAsync("alice", new ChatSendRequest("bob", Guid.NewGuid(), "see file_name.pdf"));
+            var gone = await chat.SendAsync("alice", new ChatSendRequest("bob", Guid.NewGuid(), "see filename.pdf"));
+            Assert.Equal("Trial is 100% complete", Assert.Single(await chat.SearchAsync("bob", "100%", 50)).Body);
+            Assert.Equal("see file_name.pdf", Assert.Single(await chat.SearchAsync("bob", "FILE_NAME", 50)).Body);
+            Assert.Equal(2, (await chat.SearchAsync("bob", "trial IS", 50)).Count);
+            Assert.Empty(await chat.SearchAsync("carol", "trial", 50));
+
+            // Catching up on unsent messages reads the partial index's rows.
+            clock.Advance(TimeSpan.FromMinutes(1));
+            var since = clock.UtcNow;
+            await chat.UnsendAsync("alice", gone.Message!.Id);
+            Assert.Equal(new[] { gone.Message.Id }, (await chat.ListUnsentSinceAsync("bob", since)).Ids);
+            Assert.Empty((await chat.ListUnsentSinceAsync("carol", since)).Ids);
+
+            // Mute: one member's own; a member added by a build without the column is not muted.
+            var groupId = (await groups.CreateAsync("alice", "Desk", new[] { "bob" })).Group!.Id;
+            Assert.True(await groups.SetMutedAsync("bob", groupId, true));
+            Assert.False(await groups.SetMutedAsync("carol", groupId, true));
+            await ExecuteAsync(target,
+                $"INSERT INTO \"ChatParticipants\" (\"ConversationId\", \"UserId\", \"JoinedUtc\") VALUES ({groupId}, 'carol', now())");
+            Assert.Equal(new[] { groupId }, (await chat.GetSettingsAsync("bob")).MutedGroupIds);
+            Assert.Empty((await chat.GetSettingsAsync("carol")).MutedGroupIds);
+            Assert.Empty((await chat.GetSettingsAsync("alice")).MutedGroupIds);
+
+            // Do not disturb: set, changed and ended, one row.
+            await chat.SetDoNotDisturbAsync("bob", clock.UtcNow.AddHours(1), "Do not disturb until 10:01");
+            await chat.SetDoNotDisturbAsync("bob", clock.UtcNow.AddHours(2), null);
+            var quiet = await chat.GetSettingsAsync("bob");
+            Assert.Equal(clock.UtcNow.AddHours(2), quiet.DoNotDisturbUntilUtc);
+            Assert.Null(quiet.DoNotDisturbStatus);
+            await chat.SetDoNotDisturbAsync("bob", null, null);
+            Assert.Null((await chat.GetSettingsAsync("bob")).DoNotDisturbUntilUtc);
+            Assert.Equal(1, await db.ChatUserSettings.CountAsync());
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await ExecuteAsync(maintenance, $"DROP DATABASE IF EXISTS \"{databaseName}\" WITH (FORCE)");
+        }
+    }
+
     private static ApplicationUser Human(string id) => new()
     {
         Id = id,

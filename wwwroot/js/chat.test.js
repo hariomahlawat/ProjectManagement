@@ -5307,3 +5307,325 @@ test('a docked window gives a long name in full as its tooltip', async () => {
     window.close();
   }
 });
+
+// --- Mute and do not disturb kept with the account -------------------------------------------------
+
+/** A server that keeps settings: answers GET /settings from `state`, records every POST. */
+function settingsServer(state, groups) {
+  const posts = [];
+  const handler = async (url, init = {}) => {
+    if (url.endsWith('/settings')) return state.missing ? { status: 404, body: null } : { mutedGroupIds: state.muted.slice(), doNotDisturbUntilUtc: state.until, doNotDisturbStatus: state.status };
+    if (url.endsWith('/status') && (init.method || 'GET') === 'GET') return { userId: 'me', message: state.myStatus || null };
+    if ((init.method || 'GET') === 'POST') {
+      const body = init.body ? JSON.parse(init.body) : null;
+      posts.push([url.replace('/api/chat', ''), body]);
+      if (url.endsWith('/status')) { state.myStatus = body.message || null; return { userId: 'me', message: state.myStatus }; }
+      const mute = /\/groups\/(\d+)\/mute$/.exec(url);
+      if (mute) {
+        const id = Number(mute[1]);
+        if (!groups.some((g) => g.id === id)) return { status: 404, body: null };
+        state.muted = state.muted.filter((x) => x !== id).concat(body.muted ? [id] : []);
+      }
+      if (url.endsWith('/settings/do-not-disturb')) { state.until = body.untilUtc; state.status = body.untilUtc ? body.status : null; }
+      return { mutedGroupIds: state.muted.slice(), doNotDisturbUntilUtc: state.until, doNotDisturbStatus: state.status };
+    }
+    return recentHandler([], groups)(url);
+  };
+  return { handler, posts };
+}
+const teamGroups = [
+  { id: 7, title: 'TEC team', managerUserId: 'me', memberCount: 3, unreadCount: 0, lastMessageUtc: null },
+  { id: 8, title: 'Trials', managerUserId: 'me', memberCount: 3, unreadCount: 0, lastMessageUtc: null },
+];
+const settle = async () => { for (let i = 0; i < 8; i += 1) await tick(); };
+
+test('muted groups and do not disturb come from the account, whatever this browser had', async () => {
+  const until = new Date(Date.now() + 3600000).toISOString();
+  const state = { muted: [8], until, status: 'Do not disturb until 15:00', myStatus: 'Do not disturb until 15:00' };
+  const { handler, posts } = settingsServer(state, teamGroups);
+  const window = bootApp(handler, '', '', (w) => {
+    w.localStorage.setItem('prism.chat.settings.synced.me', '1');
+    w.localStorage.setItem('prism.chat.muted.me', '[7]'); // as left in this browser long ago
+  });
+  try {
+    await settle();
+    const app = window.PMChat;
+    assert.equal(app.isMuted(8), true);
+    assert.equal(app.isMuted(7), false);
+    assert.equal(window.localStorage.getItem('prism.chat.muted.me'), '[8]');
+    assert.equal(app.isQuiet(), true);
+    assert.equal(app.dnd.until, Date.parse(until));
+    assert.equal(app.dnd.status, 'Do not disturb until 15:00');
+    assert.deepEqual(posts, [], 'reading settings changes nothing on the server');
+
+    // Changes here go to the account.
+    app.setMuted(7, true);
+    await app.setDnd(null);
+    await settle();
+    // The two settings go up one after the other, in the order chosen (the status is its own request).
+    const settingsPosts = posts.filter((p) => p[0] !== '/status');
+    assert.deepEqual(settingsPosts.map((p) => p[0]), ['/groups/7/mute', '/settings/do-not-disturb']);
+    assert.deepEqual(settingsPosts[0][1], { muted: true });
+    assert.deepEqual(settingsPosts[1][1], { untilUtc: null, status: null });
+    assert.equal(posts.length, 3);
+    assert.equal(state.myStatus, null, 'the status message do not disturb had set is gone');
+
+    // And a change made on another computer arrives as a push.
+    app.applySettings({ mutedGroupIds: [], doNotDisturbUntilUtc: until, doNotDisturbStatus: null }, false);
+    assert.equal(app.isMuted(7), false);
+    assert.equal(app.isQuiet(), true);
+  } finally {
+    window.close();
+  }
+});
+
+test('what this browser had chosen before goes to the account once', async () => {
+  const state = { muted: [], until: null, status: null };
+  const { handler, posts } = settingsServer(state, teamGroups);
+  const local = (w) => {
+    w.localStorage.setItem('prism.chat.muted.me', '[7,99]'); // 99: a group since left
+    w.localStorage.setItem('prism.chat.dnd.me', JSON.stringify({ until: Date.now() + 3600000, status: null }));
+  };
+  const first = bootApp(handler, '', '', local);
+  try {
+    await settle();
+    assert.deepEqual(posts.map((p) => p[0]), ['/groups/7/mute', '/groups/99/mute', '/settings/do-not-disturb']);
+    assert.deepEqual(state.muted, [7]);
+    assert.equal(first.PMChat.isMuted(7), true);
+    assert.equal(first.PMChat.isMuted(99), false);
+    assert.equal(first.PMChat.isQuiet(), true);
+    assert.equal(first.localStorage.getItem('prism.chat.settings.synced.me'), '1');
+  } finally {
+    first.close();
+  }
+
+  // Unmuted on another computer since: this browser's old copy does not mute it again.
+  state.muted = [];
+  posts.length = 0;
+  const later = bootApp(handler, '', '', (w) => {
+    w.localStorage.setItem('prism.chat.settings.synced.me', '1');
+    w.localStorage.setItem('prism.chat.muted.me', '[7]');
+  });
+  try {
+    await settle();
+    assert.deepEqual(posts, []);
+    assert.equal(later.PMChat.isMuted(7), false);
+  } finally {
+    later.close();
+  }
+});
+
+test('the first upload is not undone by the server echoing a half-done state; a reconnect asks again', async () => {
+  const state = { muted: [], until: null, status: null };
+  const { handler, posts } = settingsServer(state, teamGroups);
+  let page = null;
+  const echoing = async (url, init) => {
+    const answer = await handler(url, init);
+    // As the hub does: after the mute is saved, the whole of the settings comes back to this
+    // page, before the do-not-disturb time has gone up.
+    if (url.endsWith('/groups/7/mute')) page.PMChat.applySettings({ mutedGroupIds: [7], doNotDisturbUntilUtc: null, doNotDisturbStatus: null }, false);
+    return answer;
+  };
+  const window = bootApp(echoing, '', '', (w) => {
+    page = w;
+    w.localStorage.setItem('prism.chat.muted.me', '[7]');
+    w.localStorage.setItem('prism.chat.dnd.me', JSON.stringify({ until: Date.now() + 3600000, status: null }));
+  });
+  try {
+    await settle();
+    const app = window.PMChat;
+    assert.deepEqual(posts.map((p) => p[0]), ['/groups/7/mute', '/settings/do-not-disturb']);
+    assert.ok(state.until, 'do not disturb reached the account');
+    assert.equal(app.isQuiet(), true);
+    assert.equal(app.isMuted(7), true);
+
+    // Turned off on another computer while this one was cut off: the reconnect finds out.
+    state.until = null;
+    state.muted = [];
+    app.resync();
+    await settle();
+    assert.equal(app.isQuiet(), false);
+    assert.equal(app.isMuted(7), false);
+  } finally {
+    window.close();
+  }
+});
+
+test('an upload that fails for now is kept here and offered again; a stale answer gives way to a push', async () => {
+  const state = { muted: [], until: null, status: null };
+  const { handler, posts } = settingsServer(state, teamGroups);
+  let busy = true;
+  const flaky = async (url, init = {}) => ((init.method === 'POST' && busy && /mute$|do-not-disturb$/.test(url))
+    ? { status: 429, body: null }
+    : handler(url, init));
+  const local = (w) => {
+    w.localStorage.setItem('prism.chat.muted.me', '[7]');
+    w.localStorage.setItem('prism.chat.dnd.me', JSON.stringify({ until: Date.now() + 3600000, status: null }));
+  };
+  const first = bootApp(flaky, '', '', local);
+  let kept;
+  try {
+    await settle();
+    // Too many requests just now: both stay in force in this browser, and it is not marked done.
+    assert.equal(first.PMChat.isMuted(7), true);
+    assert.equal(first.PMChat.isQuiet(), true);
+    assert.equal(first.localStorage.getItem('prism.chat.settings.synced.me'), null);
+    assert.deepEqual(state.muted, []);
+    kept = { muted: first.localStorage.getItem('prism.chat.muted.me'), dnd: first.localStorage.getItem('prism.chat.dnd.me') };
+  } finally {
+    first.close();
+  }
+
+  // The next page offers them again, and this time they go up.
+  busy = false;
+  posts.length = 0;
+  let release;
+  let held = false;
+  const slow = async (url, init = {}) => {
+    const answer = await handler(url, init);
+    if (held && url.endsWith('/settings') && (init.method || 'GET') === 'GET') {
+      held = false;
+      await new Promise((resolve) => { release = resolve; });
+    }
+    return answer;
+  };
+  const next = bootApp(slow, '', '', (w) => {
+    w.localStorage.setItem('prism.chat.muted.me', kept.muted);
+    w.localStorage.setItem('prism.chat.dnd.me', kept.dnd);
+  });
+  try {
+    await settle();
+    const app = next.PMChat;
+    assert.deepEqual(state.muted, [7]);
+    assert.ok(state.until);
+    assert.equal(next.localStorage.getItem('prism.chat.settings.synced.me'), '1');
+
+    // A reconnect asks for the settings; before its answer (read with group 8 not muted) is in,
+    // another computer mutes group 8 and the push arrives. The older answer must not undo it.
+    held = true;
+    app.resync();
+    await settle();
+    state.muted = [7, 8];
+    app.applySettings({ mutedGroupIds: [7, 8], doNotDisturbUntilUtc: state.until, doNotDisturbStatus: null }, false);
+    assert.equal(app.isMuted(8), true);
+    release();
+    await settle();
+    assert.equal(app.isMuted(8), true, 'the stale answer was not applied');
+  } finally {
+    next.close();
+  }
+});
+
+test('a choice made before the first settings answer goes up; a run-out account record does not beat a running one here', async () => {
+  // The account still holds a do not disturb that ran out; this browser has one running.
+  const state = { muted: [], until: new Date(Date.now() - 3600000).toISOString(), status: null };
+  const { handler, posts } = settingsServer(state, teamGroups);
+  let release;
+  let hold = true;
+  const slow = async (url, init = {}) => {
+    const answer = await handler(url, init);
+    if (hold && url.endsWith('/settings') && (init.method || 'GET') === 'GET') {
+      hold = false;
+      await new Promise((resolve) => { release = resolve; });
+    }
+    return answer;
+  };
+  const window = bootApp(slow, '', '', (w) => {
+    w.localStorage.setItem('prism.chat.dnd.me', JSON.stringify({ until: Date.now() + 3600000, status: null }));
+  });
+  try {
+    await settle();
+    const app = window.PMChat;
+    // The first answer is still on its way; the person mutes a group.
+    app.setMuted(8, true);
+    assert.deepEqual(posts, [], 'nothing sent before the server is known to keep settings');
+    release();
+    await settle(); await settle();
+    assert.deepEqual(state.muted, [8], 'the choice went up');
+    assert.equal(app.isMuted(8), true, 'and was not undone by the answer');
+    assert.ok(Date.parse(state.until) > Date.now(), 'the running do not disturb replaced the run-out record');
+    assert.equal(app.isQuiet(), true);
+  } finally {
+    window.close();
+  }
+});
+
+test('settings changes reach the server in the order chosen; a run-out record waits for the status', async () => {
+  const past = new Date(Date.now() - 60000).toISOString();
+  const state = { muted: [], until: past, status: 'Do not disturb until 10:00', myStatus: 'Do not disturb until 10:00' };
+  const { handler, posts } = settingsServer(state, teamGroups);
+  let releaseStatus;
+  let releaseMute;
+  const sent = [];
+  const slow = async (url, init = {}) => {
+    const method = init.method || 'GET';
+    if (url.endsWith('/status') && method === 'GET') await new Promise((resolve) => { releaseStatus = resolve; });
+    if (/mute$/.test(url)) sent.push(JSON.parse(init.body).muted);
+    if (/groups\/8\/mute$/.test(url) && JSON.parse(init.body).muted) await new Promise((resolve) => { releaseMute = resolve; });
+    return handler(url, init);
+  };
+  const window = bootApp(slow);
+  try {
+    await settle();
+    const app = window.PMChat;
+    // The connection is up before the status has loaded: the settings are read, but the record
+    // of the run-out do not disturb is left until its status message can be checked.
+    app.resync();
+    await settle();
+    assert.deepEqual(posts, []);
+    assert.equal(state.until, past);
+    releaseStatus();
+    await settle(); await settle();
+    assert.equal(state.myStatus, null, 'its status message is removed');
+    assert.equal(state.until, null, 'and then the record');
+
+    // Mute, then unmute at once, while the first is still on its way.
+    posts.length = 0;
+    app.setMuted(8, true);
+    app.setMuted(8, false);
+    await settle();
+    assert.deepEqual(sent, [true], 'the second waits for the first');
+    releaseMute();
+    await settle();
+    assert.deepEqual(posts.map((p) => p[1].muted), [true, false]);
+    assert.deepEqual(state.muted, []);
+    assert.equal(app.isMuted(8), false);
+  } finally {
+    window.close();
+  }
+});
+
+test('with a server from before account settings, mute and do not disturb stay in this browser', async () => {
+  const state = { missing: true, muted: [], until: null, status: null };
+  const { handler, posts } = settingsServer(state, teamGroups);
+  const window = bootApp(handler, '', '', (w) => w.localStorage.setItem('prism.chat.muted.me', '[7]'));
+  try {
+    await settle();
+    const app = window.PMChat;
+    assert.equal(app.isMuted(7), true);
+    app.setMuted(8, true);
+    await app.setDnd(new Date(Date.now() + 3600000));
+    await settle();
+    assert.equal(app.isMuted(8), true);
+    assert.equal(app.isQuiet(), true);
+    assert.deepEqual(posts.map((p) => p[0]), ['/status'], 'only the status message, as before');
+    assert.equal(window.localStorage.getItem('prism.chat.settings.synced.me'), null, 'still to go up, once the server can take it');
+  } finally {
+    window.close();
+  }
+});
+
+test('do not disturb that ran out with no page open is tidied by the next page, on any computer', async () => {
+  const state = { muted: [], until: new Date(Date.now() - 60000).toISOString(), status: 'Do not disturb until 09:00', myStatus: 'Do not disturb until 09:00' };
+  const { handler, posts } = settingsServer(state, teamGroups);
+  const window = bootApp(handler, '', '', (w) => w.localStorage.setItem('prism.chat.settings.synced.me', '1'));
+  try {
+    await settle();
+    assert.equal(window.PMChat.isQuiet(), false);
+    assert.deepEqual(posts.map((p) => p[0]).sort(), ['/settings/do-not-disturb', '/status']);
+    assert.equal(state.myStatus, null);
+    assert.equal(state.until, null);
+  } finally {
+    window.close();
+  }
+});

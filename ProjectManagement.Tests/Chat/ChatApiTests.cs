@@ -189,6 +189,43 @@ public sealed class ChatApiTests
         Assert.Equal(HttpStatusCode.Forbidden, (await alice.GetAsync("/api/chat/attachments/totals")).StatusCode);
     }
 
+    [Fact]
+    public async Task Settings_AreThePersonsOwn_AndOnlyTheirPagesAreTold()
+    {
+        await using var host = await ChatHost.CreateAsync();
+        using var alice = host.ClientFor("alice");
+        var token = await host.TokenAsync(alice);
+        var created = await host.PostAsync(alice, token, "/api/chat/groups", new ChatGroupCreateRequest("TEC team", new[] { "bob" }));
+        var groupId = (await created.Content.ReadFromJsonAsync<ChatGroupDto>())!.Id;
+
+        var muted = await host.PostAsync(alice, token, $"/api/chat/groups/{groupId}/mute", new ChatMuteRequest(true));
+        Assert.Equal(HttpStatusCode.OK, muted.StatusCode);
+        var push = Assert.Single(host.Hub.Pushes, p => p.Method == nameof(IChatClient.SettingsChanged));
+        Assert.Equal(new[] { "alice" }, push.Targets);
+        Assert.Equal(new[] { groupId }, ((ChatSettingsDto)push.Payload!).MutedGroupIds);
+
+        var until = DateTimeOffset.UtcNow.AddHours(1);
+        var quiet = await host.PostAsync(alice, token, "/api/chat/settings/do-not-disturb", new ChatDoNotDisturbRequest(until, "Do not disturb until 15:00"));
+        Assert.Equal(HttpStatusCode.OK, quiet.StatusCode);
+
+        var mine = (await alice.GetFromJsonAsync<ChatSettingsDto>("/api/chat/settings"))!;
+        Assert.Equal(new[] { groupId }, mine.MutedGroupIds);
+        Assert.NotNull(mine.DoNotDisturbUntilUtc);
+        Assert.Equal("Do not disturb until 15:00", mine.DoNotDisturbStatus);
+
+        // Bob is in the same group: his settings are his own, and he was told nothing.
+        using var bob = host.ClientFor("bob");
+        var his = (await bob.GetFromJsonAsync<ChatSettingsDto>("/api/chat/settings"))!;
+        Assert.Empty(his.MutedGroupIds);
+        Assert.Null(his.DoNotDisturbUntilUtc);
+        Assert.DoesNotContain(host.Hub.Pushes, p => p.Method == nameof(IChatClient.SettingsChanged) && !p.Targets.SequenceEqual(new[] { "alice" }));
+
+        // Carol is not in the group: there is nothing for her to mute.
+        using var carol = host.ClientFor("carol");
+        var carolToken = await host.TokenAsync(carol);
+        Assert.Equal(HttpStatusCode.NotFound, (await host.PostAsync(carol, carolToken, $"/api/chat/groups/{groupId}/mute", new ChatMuteRequest(true))).StatusCode);
+    }
+
     private static async Task<long> UploadAndSendAsync(ChatHost host, HttpClient client, string token, string to, string name)
     {
         using var form = PdfForm(name);
@@ -293,6 +330,8 @@ public sealed class ChatApiTests
     [Theory]
     [InlineData("/api/chat/messages")]
     [InlineData("/api/chat/status")]
+    [InlineData("/api/chat/settings/do-not-disturb")]
+    [InlineData("/api/chat/groups/1/mute")]
     [InlineData("/api/chat/groups")]
     [InlineData("/api/chat/with/bob/read")]
     [InlineData("/api/chat/messages/1/edit")]

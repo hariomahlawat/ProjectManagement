@@ -156,9 +156,9 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
 - **Do not disturb** (Phase 5): the bell in the contact list header: for 1 hour, until 17:00
   (earlier in the day) or until tomorrow 09:00, or Turn off. While on, arriving messages make
   no sound, flash no tab title, pop no window open and are not announced (mentions included);
-  they still count as unread, and the contact list says "Do not disturb until 17:00". Kept in
-  this browser for this user (`localStorage` key `prism.chat.dnd.{userId}`, like sound and
-  mute) and followed by its other tabs; it ends by itself. If you have no status message of
+  they still count as unread, and the contact list says "Do not disturb until 17:00". Kept
+  with the account (see "Settings that follow the person" below), so every computer the
+  person is signed in on goes quiet; it ends by itself. If you have no status message of
   your own, it sets "Do not disturb until 17:00" as your status so others know, and clears it
   when it ends (also when it ended while no PRISM tab was open: the next visit clears it); a status you set yourself, or changed since, is left alone.
 - **@mentions** (groups): typing `@` in a group's message box lists its members (never
@@ -192,11 +192,11 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
       (manager) and **Leave group**. Remove and Leave each ask for a second click, and the
       confirmation disarms itself after five seconds. A change that worked says so in the
       panel ("Added Sita.", "Renamed to …", "Removed Ravi.") and to screen readers;
-    - **Mute this group on this computer**: its messages still count as unread, but do not
+    - **Mute this group**: its messages still count as unread, but do not
       chime, flash the tab title, pop the window open or get announced unless you are in it.
-      Remembered per browser and per user in `localStorage` key `prism.chat.muted.{userId}`
-      (group ids only), like the sound setting, and applied at once in the user's other open
-      tabs. Muted groups show a bell-slash in the list and "Muted" in their window.
+      Kept with the account (see "Settings that follow the person" below) and applied at once
+      on the person's other open pages, on any computer; it ends when they leave the group.
+      Muted groups show a bell-slash in the list and "Muted" in their window.
     Ticked people, a half-typed name and an armed button survive changes other members make
     while the panel is open. New group checks for a name and at least one person before
     sending, and puts focus on what is missing.
@@ -309,7 +309,7 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
 
 | Piece | Where |
 | --- | --- |
-| Tables | `ChatConversations`, `ChatParticipants`, `ChatMessages` (`Models/Chat`, migration `20261217110004_AddChat`); `ChatUserStatuses` and `ChatMessages.UnsentUtc` (migration `20261217163005_AddChatStatusAndUnsend`); group name/manager and notices (migration `20261217220006_AddChatGroups`); replies, edits, reactions and mentions: `ChatMessages.ReplyToMessageId`/`EditedUtc`, `ChatMessageReactions`, `ChatMessageMentions` (migration `20270108080026_AddChatRepliesReactionsMentions`) |
+| Tables | `ChatConversations`, `ChatParticipants`, `ChatMessages` (`Models/Chat`, migration `20261217110004_AddChat`); `ChatUserStatuses` and `ChatMessages.UnsentUtc` (migration `20261217163005_AddChatStatusAndUnsend`); group name/manager and notices (migration `20261217220006_AddChatGroups`); replies, edits, reactions and mentions: `ChatMessages.ReplyToMessageId`/`EditedUtc`, `ChatMessageReactions`, `ChatMessageMentions` (migration `20270108080026_AddChatRepliesReactionsMentions`); `ChatParticipants.IsMuted`, `ChatUserSettings` (do not disturb) and two indexes on `ChatMessages` (migration `20270113080031_AddChatSettingsAndIndexes`) |
 | Group rules | `Services/Chat/ChatGroupService.cs` |
 | Replies, edits, reactions, mentions | `ChatService.EditAsync` / `ReactAsync` and the send paths; `Services/Chat/ChatMessageDetails.cs` adds files, reply id, edit time, mentions and reactions to every message returned or pushed; browser: `wwwroot/js/chat/actions.js` |
 | Rules | `Services/Chat/ChatService.cs` |
@@ -338,6 +338,22 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   deleted, disabled, pending deletion or whose stamp changed (disabling, a password reset, a
   role change) are closed. The page reconnects by itself; with a valid cookie it is back at
   once, otherwise the connection is refused. No query runs while no chat tab is open.
+- **Settings that follow the person.** Muted groups (`ChatParticipants.IsMuted`) and do not
+  disturb (`ChatUserSettings`: until when, and the status message it set) are kept on the
+  server. `GET /api/chat/settings` gives the caller's own; `POST /api/chat/groups/{id}/mute`
+  (`{ muted }`, 404 unless a member) and `POST /api/chat/settings/do-not-disturb`
+  (`{ untilUtc, status }`; a null or past time ends it; at most 7 days ahead) change them,
+  antiforgery-protected and rate-limited like other changes, and push `SettingsChanged` to that
+  person's own connections only. Nobody else can read them, administrators included. The page
+  loads them after its status (`loadSettings`), keeps a copy in `localStorage`
+  (`prism.chat.muted.{userId}`, `prism.chat.dnd.{userId}`) so they apply before the answer and
+  across tabs, and takes the server's answer as the truth. Once per browser
+  (`prism.chat.settings.synced.{userId}`) what was chosen there before this release is sent up,
+  so nobody's muted groups come back to life. Do not disturb that ran out with no page open is
+  reported with its past time; the next page removes the status message it had set (if still
+  shown) and clears it. With a server from before this (404 on `/settings`) both stay in the
+  browser as before. The sound on/off setting stays per browser on purpose: it is about that
+  computer's speakers.
 - **Status** (`GET`/`POST /api/chat/status`) and **unsend** (`POST /api/chat/messages/{id}/unsend`)
   are antiforgery-protected like the other writes; changes are pushed as `StatusChanged` (to
   everyone) and `MessageUnsent` (to both people). A check constraint keeps an unsent message's
@@ -405,10 +421,20 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   retention once a day (`Chat.AttachmentsRemovedByRetention`); a `ChatFilesRemoved`
   notification to each person whose files an administrator or retention removed. Removals keep
   their file on disk for the undo window; restores are pushed as `AttachmentRestored`.
+- **Search and catch-up stay quick as messages pile up.** Search matches with
+  `lower("Body") LIKE '%term%'` (`%`, `_` and `\` in the term are taken as typed), which the
+  trigram index `IX_ChatMessages_BodyTrgm` serves for terms of three characters or more; a
+  two-character term still reads the messages. Catching up on unsent messages uses the partial
+  index `IX_ChatMessages_ConversationId_UnsentUtc`. Measured on a development PC with
+  1.2 million made-up messages (one person in 42 conversations): a rare or absent word about
+  1 s before and under 40 ms through the page after; a word in one message in six about
+  0.2 s; unsent catch-up 130 ms before and 4 ms after. The trigram index took 18 s to build
+  and 188 MB at that size (random text; ordinary text is smaller). Not measured on production.
+  The trigram index exists only through the migration (it is not in the EF model), like the
+  Search indexes.
 - **Search** (`GET /api/chat/search?q=`) joins through the caller's own participant rows, so it
   can only ever match the caller's conversations. The term is matched as plain text (`%` and
-  `_` are not wildcards). It is a substring scan without a full-text index, which is fine at
-  LAN scale; add an index if chat volume grows large.
+  `_` are not wildcards).
 - **History paging** (`GET /api/chat/with/{peer}/messages`): no cursor = latest page;
   `before={id}` = page ending before that id (`hasMore`, plus `hasNewer` when it ends short of
   the latest); `after={id}` = page starting after that id. Every page carries
@@ -561,6 +587,16 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   existing messages must go through the same check. A pushed edit changes the text only: its
   reaction list was read when the edit was saved and may be older than a `ReactionsChanged`
   already shown, so live reactions come from `ReactionsChanged` alone.
+
+- **Settings and indexes (migration `20270113080031_AddChatSettingsAndIndexes`)**: additive.
+  A boolean column with a database default on `ChatParticipants`, a new table
+  `ChatUserSettings`, and two indexes on `ChatMessages`, built inside the migration (quick while
+  the table is small; writes to chat wait while they build). No existing row changes. A page
+  loaded before the release keeps mute and do not disturb in its browser until it is reloaded
+  and ignores `SettingsChanged`. As with every migration, the previous build does not start
+  against the migrated database: going back is the rollback SOP, a database restore or the
+  migration's Down (which drops mute marks and do-not-disturb times; messages are untouched).
+  `ChatPostgresIntegrationTests` runs the changed queries on a migrated PostgreSQL database.
 
 - **Phase 5 (#records, Remind me, do not disturb)** changes the chat scripts and stylesheet and
   adds three attributes to the chat root in `_Layout.cshtml` (`data-record-search-url`,

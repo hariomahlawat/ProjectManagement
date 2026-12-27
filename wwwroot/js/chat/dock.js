@@ -262,11 +262,16 @@
     try {
       const status = await this.request('GET', '/status');
       this.myStatus = (status && status.message) || null;
+      this.statusLoaded = true;
       this.renderMyStatus();
     } catch (_) {
-      return; // the box just stays empty
+      // The box just stays empty. Mute and do not disturb are still the account's.
+      this.loadSettings();
+      return;
     }
     this.clearExpiredDndStatus();
+    // After the status: do not disturb that ended elsewhere may have a status message to remove.
+    this.loadSettings();
   };
 
   ChatApp.prototype.renderMyStatus = function () {
