@@ -28,6 +28,7 @@ internal static class UploadRequestLimitResolver
             ReadPositiveInt64(configuration, "ProjectPhotos:MaxFileSizeBytes"),
             ReadPositiveInt64(configuration, "ProjectOfficeReports:VisitPhotos:MaxBatchSizeBytes"),
             ReadPositiveInt64(configuration, "ProjectOfficeReports:VisitPhotos:MaxFileSizeBytes"),
+            ReadPositiveInt64(configuration, "ProjectOfficeReports:SocialMediaPhotos:MaxBatchSizeBytes"),
             ReadPositiveInt64(configuration, "ProjectOfficeReports:SocialMediaPhotos:MaxFileSizeBytes"),
             ReadPositiveInt64(configuration, "IprAttachments:MaxFileSizeBytes"),
             ReadPositiveInt64(configuration, "FfcAttachments:MaxFileSizeBytes"),

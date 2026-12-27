@@ -13,6 +13,9 @@ public sealed class SocialMediaPhotoOptions
 
     public int MaxFilesPerUpload { get; set; } = 20;
 
+    /// <summary>All photographs of one upload together. It must stay below the request limit.</summary>
+    public long MaxBatchSizeBytes { get; set; } = 200 * 1024 * 1024;
+
     // SECTION: Validation thresholds
     public int? MinWidth
     {

@@ -20,6 +20,7 @@ using Microsoft.Extensions.Options;
 using ProjectManagement.Areas.ProjectOfficeReports.Application;
 using ProjectManagement.Areas.ProjectOfficeReports.Domain;
 using ProjectManagement.Areas.ProjectOfficeReports.Pages.SocialMedia;
+using ProjectManagement.Areas.ProjectOfficeReports.SocialMedia.ViewModels;
 using ProjectManagement.Data;
 using ProjectManagement.Models;
 using ProjectManagement.Services;
@@ -31,6 +32,76 @@ namespace ProjectManagement.Tests;
 
 public sealed class ProjectOfficeReportsSocialMediaPhotoIntegrationTests
 {
+    [Theory]
+    [InlineData("create")]
+    [InlineData("save")]
+    [InlineData("upload")]
+    public async Task PhotographsOverTheTotalLimit_AreRefusedWithAMessage(string action)
+    {
+        await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options);
+        var now = new DateTimeOffset(2024, 10, 1, 8, 0, 0, TimeSpan.Zero);
+        var eventType = SocialMediaTestData.CreateEventType(name: "Total limit", createdByUserId: "creator");
+        var platform = SocialMediaTestData.CreatePlatform(name: "Instagram", createdByUserId: "creator", timestamp: now);
+        var socialEvent = SocialMediaTestData.CreateEvent(eventType.Id, platform.Id, platform: platform);
+        db.SocialMediaEventTypes.Add(eventType);
+        db.SocialMediaPlatforms.Add(platform);
+        db.SocialMediaEvents.Add(socialEvent);
+        await db.SaveChangesAsync();
+
+        var options = Options.Create(new SocialMediaPhotoOptions { MaxFileSizeBytes = 2 << 20, MaxBatchSizeBytes = 3 << 20 });
+        var clock = new TestClock(now);
+        var audit = new RecordingAudit();
+        var platformService = new SocialMediaPlatformService(db, clock, audit);
+        var photoService = new SocialMediaEventPhotoService(db, clock, options, new TestUploadRootProvider(Path.GetTempPath()), NullLogger<SocialMediaEventPhotoService>.Instance);
+        var eventService = new SocialMediaEventService(db, clock, photoService);
+        var uploads = Enumerable.Range(1, 2)
+            .Select(n => (IFormFile)new FormFile(Stream.Null, 0, 2 << 20, "Uploads", $"photo-{n}.jpg"))
+            .ToList();
+        var input = new SocialMediaEventEditModel
+        {
+            Id = socialEvent.Id,
+            EventTypeId = eventType.Id,
+            PlatformId = platform.Id,
+            DateOfEvent = new DateOnly(2024, 10, 1),
+            Title = "Total limit"
+        };
+
+        PageModel page;
+        IActionResult result;
+        if (action == "create")
+        {
+            var create = new CreateModel(eventService, platformService, photoService, CreateUserManager(db), options, NullLogger<CreateModel>.Instance)
+            {
+                Input = input,
+                Uploads = uploads
+            };
+            ConfigurePageContext(create, CreatePrincipal("creator", "Admin"));
+            page = create;
+            result = await create.OnPostAsync(CancellationToken.None);
+        }
+        else
+        {
+            var edit = new EditModel(eventService, platformService, photoService, CreateUserManager(db), options, NullLogger<EditModel>.Instance)
+            {
+                Input = input,
+                Uploads = uploads
+            };
+            ConfigurePageContext(edit, CreatePrincipal("creator", "Admin"));
+            page = edit;
+            result = action == "save"
+                ? await edit.OnPostAsync(socialEvent.Id, CancellationToken.None)
+                : await edit.OnPostUploadAsync(socialEvent.Id, CancellationToken.None);
+        }
+
+        Assert.IsType<PageResult>(result);
+        var error = Assert.Single(page.ModelState["Uploads"]!.Errors);
+        Assert.Contains("exceed 3 MB", error.ErrorMessage, StringComparison.Ordinal);
+        Assert.Equal(1, await db.SocialMediaEvents.CountAsync());
+        Assert.Empty(await db.SocialMediaEventPhotos.ToListAsync());
+    }
+
     [Theory]
     [InlineData("image/jpeg", false)]
     [InlineData("image/jpg", false)]

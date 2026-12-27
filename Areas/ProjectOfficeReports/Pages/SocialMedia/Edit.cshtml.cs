@@ -53,8 +53,12 @@ public sealed class EditModel : PageModel
 
     public int SocialPhotoMaxMb => Math.Max(1, (int)Math.Floor(SocialPhotoMaxBytes / 1024d / 1024d));
 
+    public long SocialPhotoMaxBatchBytes => _photoOptions.MaxBatchSizeBytes;
+
+    public int SocialPhotoMaxBatchMb => Math.Max(1, (int)Math.Floor(SocialPhotoMaxBatchBytes / 1024d / 1024d));
+
     public string SocialPhotoHelpText =>
-        $"JPEG, PNG, or WebP images up to {SocialPhotoMaxMb} MB each. You can select up to {SocialPhotoMaxFiles} files.";
+        $"JPEG, PNG, or WebP images up to {SocialPhotoMaxMb} MB each. You can select up to {SocialPhotoMaxFiles} files, {SocialPhotoMaxBatchMb} MB in all.";
 
     [BindProperty]
     public SocialMediaEventEditModel Input { get; set; } = new();
@@ -181,6 +185,13 @@ public sealed class EditModel : PageModel
         if (uploads.Any(file => file.Length > maxBytes))
         {
             ModelState.AddModelError(nameof(Uploads), $"One or more photos exceed {maxMb} MB. Please choose smaller files.");
+            await LoadAsync(id, cancellationToken);
+            return Page();
+        }
+
+        if (uploads.Sum(file => file.Length) > SocialPhotoMaxBatchBytes)
+        {
+            ModelState.AddModelError(nameof(Uploads), $"Together these photographs exceed {SocialPhotoMaxBatchMb} MB. Choose fewer and add the rest afterwards.");
             await LoadAsync(id, cancellationToken);
             return Page();
         }
@@ -326,6 +337,11 @@ public sealed class EditModel : PageModel
         if (uploads.Count > SocialPhotoMaxFiles)
         {
             ModelState.AddModelError(nameof(Uploads), $"You can add up to {SocialPhotoMaxFiles} photographs at a time.");
+        }
+
+        if (uploads.Sum(file => file.Length) > SocialPhotoMaxBatchBytes)
+        {
+            ModelState.AddModelError(nameof(Uploads), $"Together these photographs exceed {SocialPhotoMaxBatchMb} MB. Choose fewer and add the rest afterwards.");
         }
 
         foreach (var file in uploads)

@@ -93,10 +93,11 @@
                            data-photo-preview-target="edit-photo-preview"
                            data-max-files="@Model.SocialPhotoMaxFiles"
                            data-max-bytes="@Model.SocialPhotoMaxBytes"
+                           data-max-batch-bytes="@Model.SocialPhotoMaxBatchBytes"
                            aria-describedby="edit-photo-help edit-photo-summary" />
                     <span class="social-dropzone__icon"><i class="bi bi-cloud-arrow-up" aria-hidden="true"></i></span>
                     <strong>Drop photographs here or choose files</strong>
-                    <span id="edit-photo-help">JPEG, PNG or WebP · Up to @Model.SocialPhotoMaxMb MB each</span>
+                    <span id="edit-photo-help">JPEG, PNG or WebP · Up to @Model.SocialPhotoMaxMb MB each, @Model.SocialPhotoMaxBatchMb MB in all</span>
                 </label>
                 <span asp-validation-for="Uploads" class="text-danger"></span>
                 <div id="edit-photo-summary" class="social-selected-files" aria-live="polite"></div>
