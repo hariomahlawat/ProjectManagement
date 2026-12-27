@@ -7426,6 +7426,8 @@ test('an address for a conversation that is not there says so instead of opening
     assert.equal(app.windows.size, 0);
     assert.equal(app.page.placeholder.hidden, false);
     assert.match(app.page.placeholder.textContent, /That conversation is not available/);
+    // On a phone the pane is hidden unless it has something to show: this is shown.
+    assert.equal(app.page.layout.classList.contains('has-thread'), true);
     // Choosing a real one puts the page right.
     app.page.open('b', 0);
     assert.equal(app.page.placeholder.hidden, true);
@@ -7480,6 +7482,30 @@ test('on a phone, back to All conversations puts the cursor on the row, and reop
     app.page.open('b', 0);
     assert.ok(drawn.some((o) => o.stickToBottom && o.force), 'drawn again at the latest');
     assert.equal(app.page.current, win);
+  } finally {
+    window.close();
+  }
+});
+
+test('an address waits for its list when the first load fails, and opens once it arrives', async () => {
+  let fail = true;
+  const good = recentHandler([person('b', 'Bharat Singh', { lastMessageUtc: '2026-12-27T05:00:00Z' })]);
+  const window = bootApp(async (url, init) => {
+    if (fail && url.endsWith('/contacts')) return { status: 500, body: null };
+    return good(url, init);
+  }, pageBody.replace('data-open-with=""', 'data-open-with="b"').replace('data-open-at=""', 'data-open-at="7"'));
+  try {
+    await tick(); await tick(); await tick();
+    const app = window.PMChat;
+    assert.equal(app.page.current, null);
+    assert.equal(app.page.unavailable, undefined, 'not called unavailable on a failed load');
+    assert.equal(JSON.stringify(app.page.requested), JSON.stringify({ key: 'b', at: 7 }));
+
+    fail = false;
+    await app.refreshContacts();
+    await tick(); await tick();
+    assert.equal(app.page.current.peerId, 'b');
+    assert.equal(app.page.requested, null);
   } finally {
     window.close();
   }

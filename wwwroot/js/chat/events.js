@@ -329,6 +329,7 @@
       const lastSince = this.lastSeq;
       const groups = await this.request('GET', '/groups');
       const previous = this.groups;
+      this.groupsLoaded = true;
       this.groups = new Map(groups.map((g) => [g.id, this.keepLiveLast(this.keepLiveUnread(g, groupKey(g.id), previous.get(g.id), since), previous.get(g.id), lastSince)]));
       this.windows.forEach((w) => {
         if (!w.groupId) return;
