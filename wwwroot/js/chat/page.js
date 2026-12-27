@@ -45,6 +45,14 @@
     fresh.append(icon('pencil-square'), ' New chat');
     fresh.addEventListener('click', () => this.app.toggleBuddy(true));
     tools.append(search, fresh);
+    if (this.app.hasCatchUp) {
+      // chat/catchup.js: mentions, unanswered questions and unread chats in one view.
+      const catchUp = el('button', 'btn btn-outline-secondary btn-sm pm-chat-page__new');
+      catchUp.type = 'button';
+      catchUp.append(icon('list-check'), ' Catch up');
+      catchUp.addEventListener('click', () => this.app.openCatchUp(catchUp));
+      tools.append(catchUp);
+    }
     if (this.app.attachments.enabled) {
       const files = el('button', 'btn btn-outline-secondary btn-sm pm-chat-page__new');
       files.type = 'button';

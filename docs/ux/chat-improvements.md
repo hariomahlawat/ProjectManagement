@@ -111,3 +111,7 @@ administrator's view of chats, voice notes, emoji picker.
   F (pop-up on the computer) is built: browser notification, name only, one per conversation,
   quiet under do not disturb and mute; its switch is its own button beside the sound button.
   Not checked on the production server: that PRISM is opened over https there, which it needs.
+  C (Catch up) is built as a view over the page, opened from the chat list card or the
+  Messages page: mentions, questions (a guess, said so), unread chats, mark everything as
+  read (second click, no undo). It does not show "since your last visit": PRISM does not
+  record visits.

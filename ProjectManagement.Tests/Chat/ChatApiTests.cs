@@ -94,7 +94,7 @@ public sealed class ChatApiTests
             .ToList();
 
         Assert.Equal(
-            new[] { "core", "app", "events", "dock", "windows", "conversation", "actions", "files", "discuss", "notify", "page" }.Select(n => $"/js/chat/{n}.js"),
+            new[] { "core", "app", "events", "dock", "windows", "conversation", "actions", "files", "discuss", "notify", "catchup", "page" }.Select(n => $"/js/chat/{n}.js"),
             scripts);
         Assert.DoesNotContain("/js/chat.js", html);
         foreach (var src in scripts)
@@ -474,6 +474,26 @@ public sealed class ChatApiTests
         // Without the antiforgery token the Notebook refuses it, as for any other write.
         var forged = await alice.PostAsJsonAsync("/api/notebook/items", new { title = "x", type = "Note", checklistRows = Array.Empty<object>(), labels = Array.Empty<string>(), clientRequestId = Guid.NewGuid() });
         Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
+    }
+
+    [Fact]
+    public async Task CatchUp_OverHttp_AnswersForTheCallerOnly()
+    {
+        await using var host = await ChatHost.CreateAsync();
+        using var alice = host.ClientFor("alice");
+        using var bob = host.ClientFor("bob");
+        using var carol = host.ClientFor("carol");
+        var token = await host.TokenAsync(alice);
+        await host.PostAsync(alice, token, "/api/chat/messages", new ChatSendRequest("bob", Guid.NewGuid(), "Can the PDR move to 12 Jan?"));
+
+        var his = (await bob.GetFromJsonAsync<ChatCatchUpDto>("/api/chat/catch-up"))!;
+        Assert.Equal("alice", Assert.Single(his.Questions).PeerUserId);
+        Assert.Empty(his.Mentions);
+        Assert.Empty((await carol.GetFromJsonAsync<ChatCatchUpDto>("/api/chat/catch-up"))!.Questions);
+        Assert.Empty((await alice.GetFromJsonAsync<ChatCatchUpDto>("/api/chat/catch-up"))!.Questions);
+
+        using var nobody = host.Anonymous();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await nobody.GetAsync("/api/chat/catch-up")).StatusCode);
     }
 
     [Fact]

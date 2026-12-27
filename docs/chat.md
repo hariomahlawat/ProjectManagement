@@ -259,6 +259,21 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   tasks and repository documents, unpublished or archived project documents, and other
   people's tasks (unless the viewer may see all tasks) get no card, and the answer is the same
   as for a record that does not exist. The link itself still works as any link does.
+- **Catch up**: one view of what waited, for someone back from leave or a long weekend, in
+  this order: **Mentions of you** (unread group messages that mention the person; **Open**
+  goes to that message), **Waiting for your answer** (**Reply** opens the conversation), then
+  **Unread chats** with their count and latest line. "Waiting for your answer" is a guess and
+  the view says so: a direct message ending in a question mark that the person has not
+  written after or reacted to (Noted counts), from the last 7 days, one per conversation. It
+  can miss a question asked without a question mark and can show one settled by phone
+  (owner decision, 27 Dec 2026: keep it, labelled as a guess). Nothing is summarised or
+  rewritten; these are the messages as sent, and only the person's own.
+
+  The chat list offers it in a card at the top when there is unread in three or more chats
+  or ten or more unread messages; the Messages page always has a **Catch up** button.
+  **Mark everything as read** needs a second click and then marks each unread chat read up to
+  its latest message; it cannot be undone. Questions stay listed after that, because they
+  still wait for an answer. Code: `chat/catchup.js`, `ChatService.GetCatchUpAsync`.
 - **Discuss this record**: a **Chat about this** button on a project's overview, an action
   task, a project idea and a repository document's reader opens a chat with that record
   attached. The name, the people icon and the tooltip ("Private chat with this project
@@ -514,6 +529,13 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   and 188 MB at that size (random text; ordinary text is smaller). Not measured on production.
   The trigram index exists only through the migration (it is not in the EF model), like the
   Search indexes.
+- **Catch up** (`GET /api/chat/catch-up`) joins through the caller's own participant rows
+  too: unread group messages that mention the caller (from when they last joined the group),
+  and for each direct conversation the latest message of the last 7 days from the other
+  person that ends in a question mark, after which the caller has sent nothing there and to
+  which they have not reacted. At most 20 of each; message text is cut to 200 characters (a
+  question keeps its end). It shares the search rate limit. An older server has no such
+  route; the view then shows the unread chats alone.
 - **Search** (`GET /api/chat/search?q=`) joins through the caller's own participant rows, so it
   can only ever match the caller's conversations. The term is matched as plain text (`%` and
   `_` are not wildcards).

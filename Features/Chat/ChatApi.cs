@@ -69,6 +69,7 @@ public static class ChatApi
         group.MapPost("/settings/do-not-disturb", SetDoNotDisturbAsync).RequireRateLimiting(ChangeRateLimitPolicy);
         group.MapPost("/messages/{messageId:long}/unsend", UnsendAsync).RequireRateLimiting(ChangeRateLimitPolicy);
         group.MapGet("/unsent", GetUnsentSinceAsync);
+        group.MapGet("/catch-up", GetCatchUpAsync).RequireRateLimiting(SearchRateLimitPolicy);
         group.MapGet("/messages/current", GetCurrentMessagesAsync);
         group.MapPost("/messages/{messageId:long}/edit", EditAsync).RequireRateLimiting(SendRateLimitPolicy);
         group.MapPost("/messages/{messageId:long}/react", ReactAsync).RequireRateLimiting(SendRateLimitPolicy);
@@ -285,6 +286,18 @@ public static class ChatApi
         var settings = await chat.GetSettingsAsync(userId, cancellationToken);
         await hub.Clients.User(userId).SettingsChanged(settings);
         return Results.Ok(settings);
+    }
+
+    /// <summary>Catch up: the caller's unread mentions and unanswered questions (their own conversations only).</summary>
+    private static async Task<IResult> GetCatchUpAsync(HttpContext httpContext, ChatService chat, CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(httpContext.User, out var userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        SetNoStoreHeaders(httpContext.Response);
+        return Results.Ok(await chat.GetCatchUpAsync(userId, cancellationToken));
     }
 
     private static async Task<IResult> GetUnsentSinceAsync(
