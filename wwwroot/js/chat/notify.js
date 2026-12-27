@@ -14,6 +14,7 @@
 
   const CLAIM_WAIT_MS = 250; // a hidden tab waits, so the tab in front can say "the person is here"
   const NOTE_MS = 12000;
+  const CLAIMS_KEPT = 60; // message ids remembered as answered for, across this browser's tabs
 
   /** True when this browser can show a notification for this page. */
   ChatApp.prototype.popupSupported = function () {
@@ -156,11 +157,16 @@
    */
   ChatApp.prototype.popup = function (message, key, contact, group, quiet) {
     if (!this.popupSupported()) return;
+    // By message id, not "the highest so far": two people's messages can be pushed out of
+    // order, and the later push must not be taken for one already answered.
     const claim = () => {
       try {
-        const last = Number(global.localStorage.getItem(this.poppedKey) || 0);
-        if (last >= message.id) return false;
-        global.localStorage.setItem(this.poppedKey, String(message.id));
+        let ids = [];
+        try { ids = JSON.parse(global.localStorage.getItem(this.poppedKey) || '[]'); } catch (_) { /* an older value */ }
+        if (!Array.isArray(ids)) ids = [];
+        if (ids.includes(message.id)) return false;
+        ids.push(message.id);
+        global.localStorage.setItem(this.poppedKey, JSON.stringify(ids.slice(-CLAIMS_KEPT)));
       } catch (_) { /* no storage: this tab decides alone */ }
       return true;
     };
