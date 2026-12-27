@@ -1905,6 +1905,172 @@
     font-style: italic;
 }
 
+/* ---------- Catch up (chat/catchup.js) ---------- */
+/* The card at the top of the chat list when a lot has waited. */
+.pm-chat__catchup-entry {
+    display: flex;
+    gap: .6rem;
+    align-items: center;
+    margin: .5rem .6rem .25rem;
+    padding: .5rem .7rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 10px;
+    background: var(--pm-primary-soft);
+    color: var(--bs-body-color);
+}
+
+.pm-chat__catchup-entry[hidden] {
+    display: none;
+}
+
+.pm-chat__catchup-entry-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    font-size: .76rem;
+}
+
+.pm-chat__catchup-entry-text strong {
+    font-size: .84rem;
+}
+
+/* The view itself: a dialog over the page. */
+.pm-chat-catchup {
+    position: fixed;
+    inset: 0;
+    z-index: 1060; /* above the chat dock and Bootstrap modals, like the picture viewer */
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: clamp(.5rem, 6vh, 4rem) .75rem .75rem;
+    background: color-mix(in srgb, var(--pm-text) 38%, transparent);
+}
+
+.pm-chat-catchup__panel {
+    display: flex;
+    flex-direction: column;
+    width: min(42rem, 100%);
+    max-height: 100%;
+    border: 1px solid var(--pm-border);
+    border-radius: 14px;
+    background: var(--pm-surface);
+    box-shadow: var(--pm-shadow-card-hover);
+    color: var(--pm-text);
+}
+
+.pm-chat-catchup__head,
+.pm-chat-catchup__foot {
+    display: flex;
+    gap: .75rem;
+    align-items: center;
+    justify-content: space-between;
+    padding: .75rem 1rem;
+}
+
+.pm-chat-catchup__head {
+    border-bottom: 1px solid var(--pm-border);
+}
+
+.pm-chat-catchup__foot {
+    flex-wrap: wrap;
+    border-top: 1px solid var(--pm-border);
+}
+
+.pm-chat-catchup__title {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 700;
+}
+
+.pm-chat-catchup__sub {
+    margin: 0;
+    color: var(--pm-text-muted);
+    font-size: .8rem;
+}
+
+.pm-chat-catchup__body {
+    flex: 1;
+    min-height: 0;
+    padding: .25rem 1rem .5rem;
+    overflow-y: auto;
+}
+
+.pm-chat-catchup__section {
+    padding-top: .6rem;
+}
+
+.pm-chat-catchup__heading {
+    display: flex;
+    gap: .5rem;
+    align-items: center;
+    margin: 0 0 .25rem;
+    font-size: .82rem;
+    font-weight: 700;
+}
+
+.pm-chat-catchup__count {
+    padding: 0 .5rem;
+    border-radius: 999px;
+    background: var(--pm-surface-subtle);
+    color: var(--pm-text-muted);
+    font-size: .74rem;
+    font-weight: 600;
+}
+
+.pm-chat-catchup__note,
+.pm-chat-catchup__meta {
+    color: var(--pm-text-muted);
+    font-size: .76rem;
+}
+
+.pm-chat-catchup__note {
+    margin: 0 0 .25rem;
+}
+
+.pm-chat-catchup__list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pm-chat-catchup__item {
+    display: flex;
+    gap: .65rem;
+    align-items: flex-start;
+    padding: .45rem .35rem;
+    border-radius: .5rem;
+}
+
+.pm-chat-catchup__item:hover {
+    background: var(--pm-surface-subtle);
+}
+
+.pm-chat-catchup__text {
+    flex: 1;
+    min-width: 0;
+}
+
+.pm-chat-catchup__line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .1rem .5rem;
+    align-items: baseline;
+    font-size: .875rem;
+}
+
+.pm-chat-catchup__words {
+    margin: .05rem 0 0;
+    overflow-wrap: anywhere;
+    font-size: .875rem;
+}
+
+.pm-chat-catchup__empty {
+    margin: 1.25rem 0;
+    color: var(--pm-text-muted);
+    text-align: center;
+}
+
 /* ---------- Pop-up on the computer (chat/notify.js) ---------- */
 /* The one-time offer at the top of the chat list. */
 .pm-chat__offer {
@@ -2246,11 +2412,13 @@
         --cm-chat-1: rgba(37, 99, 214, 0.1);
         --cm-chat-2: rgba(15, 23, 42, 0.16);
         --cm-chat-3: rgba(14, 15, 17, 0.85);
+        --cm-chat-4: rgba(11, 18, 32, 0.38);
     }
 
     :root[data-bs-theme="dark"] {
         --cm-chat-1: rgba(110, 168, 254, 0.1);
         --cm-chat-2: rgba(240, 242, 244, 0.16);
+        --cm-chat-4: rgba(230, 232, 235, 0.38);
     }
 
     .pm-chat-launcher:hover,
@@ -2265,6 +2433,10 @@
 
     [data-bs-theme="dark"] .pm-chat {
         --pm-chat-shadow: 0 .5rem 1.75rem var(--cm-chat-3);
+    }
+
+    .pm-chat-catchup {
+        background: var(--cm-chat-4);
     }
 }
 /* END GENERATED: color-mix() fallbacks */

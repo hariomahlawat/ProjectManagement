@@ -124,6 +124,8 @@
     this.list = el('ul', 'pm-chat__contacts');
     this.list.setAttribute('role', 'list');
     this.emptyNote = el('p', 'pm-chat__empty', 'Loading…');
+    const catchUp = this.buildCatchUpEntry(); // chat/catchup.js: shown when a lot has waited
+    if (catchUp) scroller.append(catchUp);
     const offer = this.buildPopupOffer(); // chat/notify.js: asked once per browser
     if (offer) scroller.append(offer);
     this.renderPopup();
@@ -518,6 +520,8 @@
     } else if (this.tips && this.contactsLoaded) {
       this.tips.hidden = false;
     }
+
+    this.renderCatchUpEntry();
 
     // Recent conversations first; a search looks through everyone, so it shows the plain lists.
     const searching = !!(this.search.value || '').trim();

@@ -6268,10 +6268,10 @@ test('do not disturb and a muted group stay quiet; a mention in a muted group po
   }
 });
 
-test('chat runs when a page from the previous build lists neither discuss.js nor notify.js', async () => {
+test('chat runs when a page from the previous build lists none of the newer scripts', async () => {
   // The older page names the scripts it knew; the browser can still be given the newer files.
   bootApp.script = chatScripts
-    .filter((file) => !/discuss|notify/.test(file))
+    .filter((file) => !/discuss|notify|catchup/.test(file))
     .map((file) => fs.readFileSync(path.join(__dirname, file), 'utf8')).join(';\n');
   let window;
   try {
@@ -6313,6 +6313,156 @@ test('a record line is hidden only when this message shows its card', async () =
     assert.ok(!bubble.textContent.includes('Overview/1'), 'said by its card');
     assert.equal(bubble.querySelectorAll('a').length, 1, 'the fourth record keeps its line');
     assert.match(bubble.querySelector('a').href, /Overview\/4$/);
+  } finally {
+    window.close();
+  }
+});
+
+// ----- Catch up (chat/catchup.js) --------------------------------------------------------
+
+function catchUpApp(answer, people) {
+  const posts = [];
+  const list = people || [
+    { ...contact, unreadCount: 2, lastMessageUtc: '2026-12-25T09:35:00Z', lastMessagePreview: 'Sir, can the PDR move to 12 Jan?', lastMessageId: 40, lastMessageSenderUserId: 'peer' },
+    { ...contact, userId: 'third', displayName: 'Third Officer', initials: 'TO', unreadCount: 1, lastMessageUtc: '2026-12-25T06:45:00Z', lastMessagePreview: 'Please see the draft brief', lastMessageId: 38, lastMessageSenderUserId: 'third' },
+    { ...contact, userId: 'quiet', displayName: 'Quiet Officer', initials: 'QO', unreadCount: 0, lastMessageUtc: null },
+  ];
+  const window = bootApp(async (url, init) => {
+    if (init && init.method === 'POST') {
+      posts.push([url, JSON.parse(init.body || 'null')]);
+      return { status: 204, body: null };
+    }
+    if (url.endsWith('/catch-up')) return typeof answer === 'function' ? answer() : answer;
+    if (url.endsWith('/contacts')) return list.map((c) => ({ ...c }));
+    if (url.endsWith('/groups')) return [{ ...desk, unreadCount: 6, lastMessagePreview: 'Minutes attached for comments', lastMessageId: 44, lastMessageSenderUserId: 'peer', lastMessageUtc: '2026-12-27T13:10:00Z' }];
+    if (url.includes('/groups/5/messages')) return { groupId: 5, messages: [groupMessage(41, 'peer', '@Me please confirm', { mentionedUserIds: ['me'] })], hasMore: false, hasNewer: false, members: deskMembers.map((m) => ({ ...m })) };
+    return { status: 204, body: null };
+  });
+  window.posts = posts;
+  return window;
+}
+
+const waited = {
+  mentions: [
+    { messageId: 41, peerUserId: '', groupId: 5, senderUserId: 'peer', body: '@Me please confirm the board composition by Monday.', sentUtc: '2026-12-25T03:42:00Z' },
+    { messageId: 30, peerUserId: '', groupId: 99, senderUserId: 'peer', body: 'in a group this page does not hold', sentUtc: '2026-12-25T03:00:00Z' },
+  ],
+  questions: [
+    { messageId: 40, peerUserId: 'peer', groupId: null, senderUserId: 'peer', body: 'Sir, can the PDR move to 12 Jan?', sentUtc: '2026-12-25T09:35:00Z' },
+    { messageId: 12, peerUserId: 'stranger', groupId: null, senderUserId: 'stranger', body: 'Who is this?', sentUtc: '2026-12-25T09:00:00Z' },
+  ],
+};
+
+test('the chat list offers Catch up only when a lot has waited', async () => {
+  const one = catchUpApp(waited, [{ ...contact, unreadCount: 2, lastMessageId: 40 }]);
+  try {
+    await settle();
+    one.PMChat.groups.forEach((g) => { g.unreadCount = 0; });
+    one.PMChat.renderContacts();
+    assert.equal(one.PMChat.catchUpEntry.hidden, true, 'two unread in one chat: the list itself is enough');
+  } finally {
+    one.close();
+  }
+  const many = catchUpApp(waited);
+  try {
+    await settle();
+    const entry = many.PMChat.catchUpEntry;
+    assert.equal(entry.hidden, false);
+    assert.match(entry.textContent, /Catch up/);
+    assert.match(entry.textContent, /9 unread in 3 chats/);
+    // Searching the list is another job: the card steps aside.
+    many.PMChat.search.value = 'peer';
+    many.PMChat.renderContacts();
+    assert.equal(entry.hidden, true);
+  } finally {
+    many.close();
+  }
+});
+
+test('Catch up lists mentions, then questions, then unread chats, and opens each', async () => {
+  const window = catchUpApp(waited);
+  try {
+    await settle();
+    const app = window.PMChat;
+    const opener = app.catchUpEntry.querySelector('button');
+    opener.click();
+    await settle();
+    const panel = window.document.querySelector('.pm-chat-catchup__panel');
+    assert.equal(panel.getAttribute('role'), 'dialog');
+    assert.match(panel.querySelector('.pm-chat-catchup__sub').textContent, /9 unread in 3 chats/);
+    const headings = Array.from(panel.querySelectorAll('.pm-chat-catchup__heading')).map((h) => h.textContent);
+    assert.deepEqual(headings, ['Mentions of you1', 'Waiting for your answer1', 'Unread chats3']);
+    assert.match(panel.querySelector('.pm-chat-catchup__note').textContent, /A guess/);
+    const text = panel.textContent;
+    assert.ok(!text.includes('does not hold') && !text.includes('Who is this?'), 'nothing this page cannot name or open');
+    const rows = Array.from(panel.querySelectorAll('.pm-chat-catchup__item'));
+    assert.match(rows[0].textContent, /TEC desk.*Peer Person.*please confirm the board composition/);
+    assert.match(rows[1].textContent, /Peer Person.*can the PDR move/);
+    assert.match(rows[2].textContent, /TEC desk.*6 unread.*Minutes attached/);
+
+    // A mention opens its group at that message.
+    const asked = [];
+    const request = app.request.bind(app);
+    app.request = (method, path, body) => { asked.push(path); return request(method, path, body); };
+    rows[0].querySelector('button').click();
+    await settle();
+    assert.equal(window.document.querySelector('.pm-chat-catchup'), null);
+    assert.ok(app.windows.has('g:5'));
+    assert.ok(asked.some((path) => /groups\/5\/messages\?.*before=42/.test(path)), `asked: ${asked.join(', ')}`); // the page that ends at message 41
+
+    // A question opens the conversation for the reply.
+    app.openCatchUp(opener);
+    await settle();
+    Array.from(window.document.querySelectorAll('.pm-chat-catchup__item')).find((r) => /can the PDR move/.test(r.textContent) && /Reply/.test(r.textContent)).querySelector('button').click();
+    await settle();
+    assert.ok(app.windows.has('peer'));
+
+    // Esc closes and gives the keyboard back to where it was.
+    app.toggleBuddy(true);
+    app.openCatchUp(opener);
+    await settle();
+    window.document.querySelector('.pm-chat-catchup__panel').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(window.document.querySelector('.pm-chat-catchup'), null);
+    assert.equal(window.document.activeElement, opener);
+  } finally {
+    window.close();
+  }
+});
+
+test('Catch up still shows the unread chats when the server has no answer for it', async () => {
+  const window = catchUpApp(() => ({ status: 404, body: null }));
+  try {
+    await settle();
+    window.PMChat.openCatchUp(null);
+    await settle();
+    const panel = window.document.querySelector('.pm-chat-catchup__panel');
+    assert.deepEqual(Array.from(panel.querySelectorAll('.pm-chat-catchup__heading')).map((h) => h.textContent), ['Unread chats3']);
+    assert.ok(!panel.textContent.includes('Looking for'));
+  } finally {
+    window.close();
+  }
+});
+
+test('Mark everything as read asks for a second click, then clears every unread chat', async () => {
+  const window = catchUpApp(waited);
+  try {
+    await settle();
+    const app = window.PMChat;
+    app.openCatchUp(null);
+    await settle();
+    const button = () => Array.from(window.document.querySelectorAll('.pm-chat-catchup__foot button')).pop();
+    button().click();
+    assert.equal(window.posts.length, 0, 'the first click only arms it');
+    assert.match(button().textContent, /Click again/);
+    button().click();
+    await settle();
+    const reads = window.posts.filter(([url]) => url.endsWith('/read')).map(([url, body]) => `${url.replace('/api/chat', '')} ${body.upToMessageId}`).sort();
+    assert.deepEqual(reads, ['/groups/5/read 44', '/with/peer/read 40', '/with/third/read 38']);
+    const panel = window.document.querySelector('.pm-chat-catchup__panel');
+    assert.match(panel.querySelector('.pm-chat-catchup__sub').textContent, /Nothing unread/);
+    assert.deepEqual(Array.from(panel.querySelectorAll('.pm-chat-catchup__heading')).map((h) => h.textContent), ['Waiting for your answer1'],
+      'a question still waits for its answer');
+    assert.equal(button().disabled, true);
   } finally {
     window.close();
   }

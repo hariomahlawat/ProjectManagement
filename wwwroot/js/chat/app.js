@@ -871,6 +871,7 @@
     if (this.connection) this.connection.stop().catch(() => {});
     this.title.stop();
     this.closePopups();
+    this.closeCatchUp(false);
     if (this.closeViewer) this.closeViewer();
     document.querySelectorAll('.pm-chat-person').forEach((button) => button.remove());
     this.root.hidden = true;
@@ -1206,12 +1207,13 @@
     this.signal('SetAway', away);
   };
 
-  // Parts that live in their own files (chat/discuss.js, chat/notify.js) and are called from
+  // Parts that live in their own files (chat/discuss.js, chat/notify.js, chat/catchup.js) and are called from
   // the others. A page rendered by the previous build lists only the scripts it knew, and the
   // browser may fetch this newer file for it; chat then runs without those parts instead of
   // failing. The files replace these when they load.
   ['attachDiscussButtons', 'renderRecord', 'renderRecordHint', 'closeDiscussMenu',
     'buildPopupToggle', 'buildPopupOffer', 'renderPopup', 'popup', 'closePopups',
+    'buildCatchUpEntry', 'renderCatchUpEntry', 'openCatchUp', 'closeCatchUp',
   ].forEach((name) => { ChatApp.prototype[name] = function () { return null; }; });
   ChatApp.prototype.withRecord = function (win, text) { return text; };
 

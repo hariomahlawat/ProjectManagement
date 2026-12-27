@@ -567,6 +567,7 @@ public sealed class ChatGroupServiceTests
         var desk = (await scope.Groups.CreateAsync("alice", "Desk", new[] { "bob", "carol" })).Group!.Id;
         await scope.Groups.SendAsync("alice", desk, Mention("@Bob Bhatia before", "bob"));
         await scope.Groups.RemoveMemberAsync("alice", desk, "bob");
+        scope.Db.ChangeTracker.Clear(); // as a new request would start
         await scope.Groups.AddMembersAsync("alice", desk, new[] { "bob" });
 
         Assert.Empty((await scope.Chat.GetCatchUpAsync("bob")).Mentions);
