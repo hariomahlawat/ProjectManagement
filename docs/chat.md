@@ -404,13 +404,17 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   shows: a message pushed or returned by a send can be newer than messages missed while the
   connection was down, and starting from it would skip them.
 - **Latest message in the lists.** `GET /contacts` and `GET /groups` carry `lastMessagePreview`
-  (one line, at most 80 characters), `lastMessageId` and `lastMessageSenderUserId` for the
-  newest message that is not unsent and not a notice; for a group, the newest the member may
+  (one line, at most 80 characters), `lastMessageId`, `lastMessageSenderUserId` and
+  `lastMessageSentUtc` for the newest message that is not unsent and not a notice; for a group, the newest the member may
   read (nothing from before they joined). The id comes from a `MAX(Id)` per conversation on the
   `(ConversationId, Id)` index, the words from one more query (`Services/Chat/ChatLastMessages.cs`).
   The page keeps them current from pushed messages and edits (`noteLast`), asks the list again
   when the latest message is unsent, and keeps a pushed message that is newer than a list
-  answer on its way (`keepLiveLast`).
+  answer on its way (`keepLiveLast`), unless that message is known to be unsent (also when
+  the unsend was learnt by catching up after a dropped connection). The time shown and the
+  order of Recent use `lastMessageSentUtc`: `lastMessageUtc` is the conversation's latest
+  activity, which a group notice (a rename, someone added) or an unsend leaves later than the
+  message shown.
 - **Unread counts** are changed live by pushes and reads, and replaced by each contacts or
   groups list from the server. A list requested before a live change to a conversation is
   older than that change, so the page keeps its own count for that conversation

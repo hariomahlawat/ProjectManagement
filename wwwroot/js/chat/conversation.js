@@ -124,10 +124,15 @@
    * newer than what the list says, so the entry keeps the newer one.
    */
   ChatApp.prototype.keepLiveLast = function (fresh, previous) {
-    if (previous && (previous.lastMessageId || 0) > (fresh.lastMessageId || 0)) {
+    // Only a message that still stands: one unsent meanwhile (also when that was learnt by
+    // catching up after a dropped connection) must give way to what the list says.
+    if (previous
+      && (previous.lastMessageId || 0) > (fresh.lastMessageId || 0)
+      && !this.unsentIds.has(previous.lastMessageId)) {
       fresh.lastMessageId = previous.lastMessageId;
       fresh.lastMessagePreview = previous.lastMessagePreview;
       fresh.lastMessageSenderUserId = previous.lastMessageSenderUserId;
+      fresh.lastMessageSentUtc = previous.lastMessageSentUtc;
       fresh.lastMessageUtc = previous.lastMessageUtc;
     }
     return fresh;
@@ -140,6 +145,7 @@
     entry.lastMessageId = message.id;
     entry.lastMessagePreview = previewOf(message);
     entry.lastMessageSenderUserId = message.senderUserId;
+    if (message.sentUtc) entry.lastMessageSentUtc = message.sentUtc;
   };
 
   ChatApp.prototype.maybeMarkRead = function (win) {

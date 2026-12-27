@@ -161,7 +161,8 @@ public sealed class ChatService
                 LastMessageUtc: c.LastMessageUtc,
                 LastMessagePreview: Last(c.LastId)?.Preview,
                 LastMessageId: Last(c.LastId)?.Id,
-                LastMessageSenderUserId: Last(c.LastId)?.SenderUserId));
+                LastMessageSenderUserId: Last(c.LastId)?.SenderUserId,
+                LastMessageSentUtc: Last(c.LastId)?.SentUtc));
 
         ChatLastMessage? Last(long? id) => id is long known ? lastMessages.GetValueOrDefault(known) : null;
 
@@ -184,7 +185,8 @@ public sealed class ChatService
                     StatusMessage: statuses.GetValueOrDefault(u.Id),
                     LastMessagePreview: Last(conversation?.LastId)?.Preview,
                     LastMessageId: Last(conversation?.LastId)?.Id,
-                    LastMessageSenderUserId: Last(conversation?.LastId)?.SenderUserId);
+                    LastMessageSenderUserId: Last(conversation?.LastId)?.SenderUserId,
+                    LastMessageSentUtc: Last(conversation?.LastId)?.SentUtc);
             })
             .Concat(purged)
             .OrderBy(c => c.DisplayName, StringComparer.OrdinalIgnoreCase)

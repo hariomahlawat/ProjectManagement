@@ -115,7 +115,8 @@ public sealed class ChatGroupService
                 r.LastMessageUtc,
                 Last(r.LastId)?.Preview,
                 Last(r.LastId)?.Id,
-                Last(r.LastId)?.SenderUserId))
+                Last(r.LastId)?.SenderUserId,
+                Last(r.LastId)?.SentUtc))
             .OrderByDescending(g => g.LastMessageUtc)
             .ThenBy(g => g.Title, StringComparer.OrdinalIgnoreCase)
             .ToList();

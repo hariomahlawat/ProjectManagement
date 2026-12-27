@@ -130,12 +130,21 @@
    * ones first, at most `limit`. Each entry is { key, contact } or { key, group }.
    */
   function recentConversations(contacts, groups, limit) {
-    const when = (x) => Date.parse(x.lastMessageUtc) || 0;
+    const when = (x) => Date.parse(lastWhen(x)) || 0;
     return contacts.filter((c) => c.lastMessageUtc).map((contact) => ({ key: contact.userId, contact, entry: contact }))
       .concat(groups.filter((g) => g.lastMessageUtc).map((group) => ({ key: groupKey(group.id), group, entry: group })))
       .sort((a, b) => (Number((b.entry.unreadCount || 0) > 0) - Number((a.entry.unreadCount || 0) > 0))
         || (when(b.entry) - when(a.entry)))
       .slice(0, limit);
+  }
+
+  /**
+   * When a list entry's latest message was sent. lastMessageUtc is the conversation's latest
+   * activity, which a group notice (a rename, someone added) or an unsend can leave later than
+   * the message shown; the message's own time is used whenever it is known.
+   */
+  function lastWhen(entry) {
+    return entry.lastMessageSentUtc || entry.lastMessageUtc || null;
   }
 
   /** A message's opening words on one line, as the server builds them for the lists. */
@@ -552,7 +561,7 @@
     DOCK_GAP, TYPING_SEND_MS, TYPING_SHOW_MS, IDLE_MS, IDLE_CHECK_MS, SEARCH_DELAY_MS,
     UNSENT_RETRY_MS, GROUP_LIMIT, ARM_MS, PICKER_MAX, SERVER_TIMEOUT_MS, UNSENT_LOOKBACK_MS,
     timeFormat, dayKeyFormat, dayLabelFormat, newClientId, dayKey, dayLabel,
-    shortStamp, sortContacts, filterContacts, conversationList, recentConversations, previewOf, RECENT_MAX, windowCapacity, mergeMessages,
+    shortStamp, sortContacts, filterContacts, conversationList, recentConversations, lastWhen, previewOf, RECENT_MAX, windowCapacity, mergeMessages,
     fetchSince, highlightParts, TitleFlasher, GROUP_PREFIX, groupKey, groupIdOf,
     conversationKey, couldSee, seenBy, seenByEveryone, peopleCount, typingLine,
     el, focusKeyIn, refocus, setText, icon, iconButton,

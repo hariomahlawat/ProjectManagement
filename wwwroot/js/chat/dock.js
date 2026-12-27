@@ -8,7 +8,7 @@
 
   const document = global.document;
   const {
-    ChatApp, GROUP_LIMIT, PICKER_MAX, RECENT_MAX, sortContacts, filterContacts, recentConversations, shortStamp, groupKey,
+    ChatApp, GROUP_LIMIT, PICKER_MAX, RECENT_MAX, sortContacts, filterContacts, recentConversations, lastWhen, shortStamp, groupKey,
     peopleCount, el, focusKeyIn, refocus, icon, iconButton,
     avatar, groupAvatar, setPresence, statusText,
     countLabel, unreadBadge,
@@ -480,7 +480,7 @@
       return;
     }
     const side = el('span', 'pm-chat__contact-side');
-    side.append(el('span', 'pm-chat__contact-when', shortStamp(new Date(entry.lastMessageUtc), new Date())));
+    side.append(el('span', 'pm-chat__contact-when', shortStamp(new Date(lastWhen(entry)), new Date())));
     if (unread) side.append(unread);
     button.append(side);
   };

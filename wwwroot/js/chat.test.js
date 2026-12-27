@@ -5025,6 +5025,40 @@ test('a message, an edit and an unsend change the latest message shown in the li
   }
 });
 
+test('a latest message unsent while the connection was down gives way to the list; times are the message\'s own', async () => {
+  let lists = [[], []];
+  const window = bootApp(async (url) => recentHandler(lists[0], lists[1])(url), '', '', (w) => w.localStorage.setItem('prism.chat.tips.me', 'done'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const serve = (contacts, groups) => { lists = [contacts, groups]; };
+    const line = () => (app.recentList.querySelector('[data-focus-key="contact:b"] .pm-chat__contact-last') || {}).textContent;
+    const earlier = { lastMessageUtc: '2026-12-27T07:00:00Z', lastMessageSentUtc: '2026-12-27T05:00:00Z', lastMessageId: 5, lastMessageSenderUserId: 'b', lastMessagePreview: 'Earlier one' };
+    serve([person('b', 'Bharat Singh', earlier)], []);
+    await app.refreshContacts();
+    app.onMessage({ id: 6, senderUserId: 'b', recipientUserId: 'me', clientMessageId: 'c-6', body: 'Withdrawn soon', sentUtc: '2026-12-27T07:00:00Z' });
+    assert.equal(line(), 'Withdrawn soon');
+    // A list answer that is merely older than the pushed message does not undo it...
+    await app.refreshContacts();
+    assert.equal(line(), 'Withdrawn soon');
+    // ...but once the unsend is known (here from catching up, with no push), the list wins.
+    app.unsentIds.add(6);
+    await app.refreshContacts();
+    assert.equal(line(), 'Earlier one');
+
+    // A group renamed after its last message: activity is later, the message's time is shown and sorts.
+    serve([person('b', 'Bharat Singh', { ...earlier, lastMessageUtc: '2026-12-27T05:00:00Z' })], [
+      { id: 7, title: 'TEC team', managerUserId: 'me', memberCount: 3, unreadCount: 0, lastMessageUtc: '2026-12-27T09:00:00Z', lastMessageSentUtc: '2026-12-20T04:00:00Z', lastMessageId: 2, lastMessageSenderUserId: 'b', lastMessagePreview: 'Old minutes' },
+    ]);
+    await Promise.all([app.refreshContacts(), app.refreshGroups()]);
+    assert.deepEqual(rowsOf(app.recentList), ['contact:b', 'group:7']);
+    const when = app.recentList.querySelector('[data-focus-key="group:7"] .pm-chat__contact-when').textContent;
+    assert.doesNotMatch(when, /^\d\d:\d\d$/, 'a date a week back, not a time today');
+  } finally {
+    window.close();
+  }
+});
+
 test('tips are for people who have not chatted yet: with a conversation they go, in any browser', async () => {
   const fresh = (w) => w.localStorage.removeItem('prism.chat.tips.me');
   const none = bootApp(recentHandler([person('a', 'Asha Rao')]), '', '', fresh);

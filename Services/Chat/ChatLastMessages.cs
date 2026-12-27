@@ -9,7 +9,7 @@ using ProjectManagement.Data;
 namespace ProjectManagement.Services.Chat;
 
 /// <summary>The latest message of a conversation, as the lists show it under the name.</summary>
-public sealed record ChatLastMessage(long Id, string SenderUserId, string Preview);
+public sealed record ChatLastMessage(long Id, string SenderUserId, string Preview, DateTimeOffset SentUtc);
 
 /// <summary>
 /// Loads the opening words of given messages for the contact and group lists. Callers pick the
@@ -34,13 +34,14 @@ public static class ChatLastMessages
             {
                 m.Id,
                 m.SenderUserId,
+                m.SentUtc,
                 // Only the start is needed; a 4,000-character message is not read whole.
                 Start = m.Body.Length > PreviewLength * 2 ? m.Body.Substring(0, PreviewLength * 2) : m.Body,
                 Files = db.ChatAttachments.Count(a => a.MessageId == m.Id && a.RemovedUtc == null),
             })
             .ToListAsync(cancellationToken);
 
-        return rows.ToDictionary(r => r.Id, r => new ChatLastMessage(r.Id, r.SenderUserId, Preview(r.Start, r.Files)));
+        return rows.ToDictionary(r => r.Id, r => new ChatLastMessage(r.Id, r.SenderUserId, Preview(r.Start, r.Files), r.SentUtc));
     }
 
     /// <summary>One line: line breaks become spaces; a message of files only says so.</summary>

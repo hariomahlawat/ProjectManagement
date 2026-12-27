@@ -272,6 +272,13 @@ public sealed class ChatGroupServiceTests
         Assert.Equal("welcome", forCarol.LastMessagePreview);
         Assert.Equal(sent.Message!.Id, forCarol.LastMessageId);
         Assert.Equal("bob", forCarol.LastMessageSenderUserId);
+        Assert.Equal(sent.Message.SentUtc, forCarol.LastMessageSentUtc);
+
+        // A rename is activity (the conversation's time moves on) but not a newer message.
+        await scope.Groups.RenameAsync("alice", id, "TEC board");
+        forCarol = (await scope.Groups.ListGroupsAsync("carol")).Single();
+        Assert.Equal(sent.Message.SentUtc, forCarol.LastMessageSentUtc);
+        Assert.True(forCarol.LastMessageUtc > forCarol.LastMessageSentUtc);
     }
 
     [Theory]
