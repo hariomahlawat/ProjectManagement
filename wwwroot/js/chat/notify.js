@@ -152,7 +152,7 @@
    * Called for every new message from someone else. Several tabs get the same push: the tab in
    * front (the person is looking at PRISM) claims the message so no other tab pops up for it; a
    * tab in the background waits a moment, then the first to claim shows the one pop-up.
-   * `quiet`: do not disturb, a muted group without a mention, or a conversation being read.
+   * `quiet`: do not disturb, or a muted group without a mention.
    */
   ChatApp.prototype.popup = function (message, key, contact, group, quiet) {
     if (!this.popupSupported()) return;
@@ -164,7 +164,8 @@
       } catch (_) { /* no storage: this tab decides alone */ }
       return true;
     };
-    if (document.visibilityState === 'visible' && document.hasFocus()) {
+    const inFront = () => document.visibilityState === 'visible' && document.hasFocus();
+    if (inFront()) {
       claim();
       return;
     }
@@ -174,7 +175,13 @@
       ? `${this.nameOf(message.senderUserId)} in ${group.title}`
       : (contact ? contact.displayName : 'PRISM chat');
     global.setTimeout(() => {
-      if (this.stopped || !this.popupOn() || !claim()) return;
+      if (this.stopped) return;
+      if (inFront()) {
+        // The person came back while this waited: nothing to pop up, here or in another tab.
+        claim();
+        return;
+      }
+      if (!this.popupOn() || !claim()) return;
       this.showPopup(`prism-chat-${key}`, title, mentioned ? 'Mentioned you' : 'New message', key);
     }, CLAIM_WAIT_MS);
   };

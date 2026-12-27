@@ -111,9 +111,10 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   later message replaces the earlier one. It makes no sound of its own; the chime above is the
   sound.
 
-  Nothing pops up during do not disturb, for a muted group (except a mention), for a
-  conversation being read, or while any PRISM tab is the window in front: that tab answers
-  for the others, and of several background tabs only one shows it.
+  Nothing pops up during do not disturb, for a muted group (except a mention), or while any
+  PRISM tab is the window in front: that tab answers for the others, and of several
+  background tabs only one shows it. A cursor left in a conversation's message box does not
+  count as reading it once another program is in front.
 
   The person is offered it once, at the top of the chat list (**Turn on** / **Not now**); the
   browser then asks its own question once. After that the button beside the sound button

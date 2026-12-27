@@ -6233,6 +6233,31 @@ test('no pop-up while PRISM is in front, and that tab answers for the others', a
   }
 });
 
+test('the cursor left in a conversation does not hold the pop-up back; coming back in time does', async () => {
+  const window = popupApp(withNotifications('granted'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    window.localStorage.setItem('prism.chat.popup.me', 'on');
+    // The conversation is open with the cursor in its box, and the person is in another program.
+    const win = app.openWindow('peer', { focus: true });
+    await tick(); await tick();
+    assert.equal(window.document.activeElement, win.input);
+    app.onMessage(directMessage(80, 'peer', 'are you there'));
+    await wait(320);
+    assert.equal(window.shown.length, 1);
+
+    // Back in PRISM before the short wait is over: no pop-up, and the message is answered for.
+    app.onMessage(directMessage(81, 'peer', 'and now'));
+    window.inFront = true;
+    await wait(320);
+    assert.equal(window.shown.length, 1);
+    assert.equal(window.localStorage.getItem('prism.chat.popped.me'), '81');
+  } finally {
+    window.close();
+  }
+});
+
 test('do not disturb and a muted group stay quiet; a mention in a muted group pops up', async () => {
   const window = popupApp(withNotifications('granted'));
   try {
