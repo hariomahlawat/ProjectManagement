@@ -306,7 +306,8 @@
         });
       const draft = typeof entry.draft === 'string' ? entry.draft.slice(0, this.maxLength) : '';
       // A record attached for "Discuss this record" stays attached across a page change.
-      const record = entry.record && typeof entry.record === 'object'
+      // (A page from the previous build has no discuss.js: the record then waits, unread.)
+      const record = entry.record && typeof entry.record === 'object' && typeof global.PMChatParts.recordFrom === 'function'
         ? global.PMChatParts.recordFrom(entry.record.link, entry.record.title, entry.record.kind)
         : null;
       if (draft.trim() || unsent.length || record) this.kept.set(peerId, { draft, unsent, pending: [], record });
@@ -872,6 +873,7 @@
     this.title.stop();
     this.closePopups();
     this.closeCatchUp(false);
+    this.detachDiscussButtons();
     if (this.closeViewer) this.closeViewer();
     document.querySelectorAll('.pm-chat-person').forEach((button) => button.remove());
     this.root.hidden = true;
@@ -1211,7 +1213,7 @@
   // the others. A page rendered by the previous build lists only the scripts it knew, and the
   // browser may fetch this newer file for it; chat then runs without those parts instead of
   // failing. The files replace these when they load.
-  ['attachDiscussButtons', 'renderRecord', 'renderRecordHint', 'closeDiscussMenu',
+  ['attachDiscussButtons', 'detachDiscussButtons', 'renderRecord', 'renderRecordHint', 'closeDiscussMenu',
     'buildPopupToggle', 'buildPopupOffer', 'renderPopup', 'popup', 'closePopups',
     'buildCatchUpEntry', 'renderCatchUpEntry', 'openCatchUp', 'closeCatchUp',
   ].forEach((name) => { ChatApp.prototype[name] = function () { return null; }; });

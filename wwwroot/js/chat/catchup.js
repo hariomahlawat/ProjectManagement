@@ -203,7 +203,7 @@
       const questions = (extra.questions || []).filter((q) => this.contacts.has(q.peerUserId) && !this.unsentIds.has(q.messageId));
       if (questions.length) {
         parts.push(section('Waiting for your answer', questions.length,
-          'A guess: messages to you that end in a question mark and that you have not replied to or marked.',
+          'A guess: messages to you that end in a question mark and that you have not replied or reacted to.',
           questions.map((q) => {
             const contact = this.contacts.get(q.peerUserId);
             return row(personFace(contact), contact.displayName, shortStamp(new Date(q.sentUtc), now), q.body, 'Reply', contact.userId, 0, `q${q.messageId}`);
@@ -219,7 +219,15 @@
       })));
     }
     if (!extra && !view.failed) parts.push(el('p', 'pm-chat-catchup__empty', 'Looking for mentions and questions…'));
-    if (!parts.length) parts.push(el('p', 'pm-chat-catchup__empty', 'You are all caught up.'));
+    // Never "all caught up" when the mentions and questions could not be asked for.
+    if (view.failed) {
+      parts.push(el('p', 'pm-chat-catchup__empty', unread.length
+        ? 'Could not check for mentions and questions. Your unread chats are above.'
+        : 'Could not check for mentions and questions. No chat has unread messages.'));
+    } else if (!parts.length) parts.push(el('p', 'pm-chat-catchup__empty', 'You are all caught up.'));
+    // What "Mark everything as read" covers: the chats listed here, up to the message shown.
+    // Fixed while the button is armed, so nothing drawn after the first click slips in.
+    if (!view.armed) view.listed = unread.filter((r) => r.entry.lastMessageId).map((r) => ({ key: r.key, upTo: r.entry.lastMessageId }));
     view.sub.textContent = unread.length ? unreadLine(unread) : 'Nothing unread';
     view.body.replaceChildren(...parts);
 
@@ -251,13 +259,16 @@
     if (view.armTimer) global.clearTimeout(view.armTimer);
     view.armed = false;
     view.marking = true;
+    // Only what the view listed when the button was pressed: a chat that turned up since has
+    // not been seen, and stays unread.
+    const listed = new Map((view.listed || []).map((l) => [l.key, l.upTo]));
     this.renderCatchUp();
-    const rows = this.unreadConversations().filter((r) => r.entry.lastMessageId);
+    const rows = this.unreadConversations().filter((r) => listed.has(r.key));
     const results = await Promise.all(rows.map((r) => {
       const path = r.group ? `/groups/${r.group.id}/read` : `/with/${encodeURIComponent(r.contact.userId)}/read`;
       // What is asked for now: a message arriving while this is on its way is not covered by
       // it and stays unread.
-      const upTo = r.entry.lastMessageId;
+      const upTo = listed.get(r.key);
       return this.request('POST', path, { upToMessageId: upTo }).then(() => {
         const win = this.windows.get(r.key);
         if (win) win.lastReadId = Math.max(win.lastReadId || 0, upTo);
@@ -274,10 +285,13 @@
       }, () => false);
     }));
     view.marking = false;
+    if (this.stopped) return; // signed out meanwhile: nothing more to say or draw
     const failed = results.filter((ok) => !ok).length;
     this.renderContacts();
-    if (this.unreadTotal() === 0) this.title.stop();
-    this.announce(failed ? `${failed} ${failed === 1 ? 'chat' : 'chats'} could not be marked as read. Try again.` : 'Everything is marked as read.');
+    const left = this.unreadTotal();
+    if (left === 0) this.title.stop();
+    this.announce(failed ? `${failed} ${failed === 1 ? 'chat' : 'chats'} could not be marked as read. Try again.`
+      : left === 0 ? 'Everything is marked as read.' : 'The chats listed are marked as read.');
     if (this.catchUp === view) {
       // What was mentioned or asked has been seen now; questions stay, they still wait.
       if (view.extra && !failed) view.extra = { mentions: [], questions: view.extra.questions || [] };

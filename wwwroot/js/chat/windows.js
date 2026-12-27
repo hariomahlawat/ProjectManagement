@@ -52,8 +52,10 @@
       win.minimized = false;
     }
 
-    // "Discuss this record" with someone picked from the chat list: this conversation takes it.
-    if (this.recordForNext && opts.focus) {
+    // "Chat about this" with someone picked from the chat list: this conversation takes it. Only
+    // a pick from the list (opts.pick): a window opened by a pop-up or a person's button on the
+    // page is a different chat, and must not walk off with the record.
+    if (this.recordForNext && opts.pick) {
       const record = this.recordForNext;
       this.recordForNext = null;
       Promise.resolve().then(() => { this.attachRecord(win, record); this.renderRecordHint(); });

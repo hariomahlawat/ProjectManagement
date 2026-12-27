@@ -368,6 +368,12 @@ public sealed class ChatService
     /// <summary>How many mentions and how many questions Catch up lists at most.</summary>
     public const int MaxCatchUpItems = 20;
 
+    /// <summary>How many candidate messages one read of the questions query takes.</summary>
+    internal const int CatchUpQuestionBatchSize = 100;
+
+    /// <summary>The most such reads for one request (2,000 messages with a "?" in a week).</summary>
+    internal const int CatchUpQuestionBatches = 20;
+
     /// <summary>How far back Catch up looks for a question left without an answer.</summary>
     public static readonly TimeSpan CatchUpQuestionWindow = TimeSpan.FromDays(7);
 
@@ -401,44 +407,123 @@ public sealed class ChatService
             .ToListAsync(cancellationToken);
 
         var since = _clock.UtcNow - CatchUpQuestionWindow;
-        var asked = await (
-                from mine in _db.ChatParticipants.AsNoTracking()
-                where mine.UserId == userId
-                    && mine.Conversation!.Kind == ChatConversation.DirectKind
-                    && mine.Conversation.LastMessageUtc >= since
-                join m in _db.ChatMessages.AsNoTracking()
-                    on mine.ConversationId equals m.ConversationId
-                where m.SenderUserId != userId
-                    && m.UnsentUtc == null && m.EventKind == null
-                    && m.SentUtc >= since
-                    && m.Body.TrimEnd().EndsWith("?")
-                    && !_db.ChatMessages.Any(r => r.ConversationId == m.ConversationId
-                        && r.SenderUserId == userId && r.Id > m.Id && r.EventKind == null && r.UnsentUtc == null)
-                    && !_db.ChatMessageReactions.Any(x => x.MessageId == m.Id && x.UserId == userId)
-                orderby m.Id descending
-                select new { m.Id, m.ConversationId, m.SenderUserId, m.Body, m.SentUtc })
-            // Several unanswered questions in one conversation count once; read enough rows
-            // that twenty conversations can still be found behind a talkative one.
-            .Take(MaxCatchUpItems * 5)
-            .ToListAsync(cancellationToken);
+        // The database makes a first cut (the message has a question mark somewhere) and
+        // AsksSomething decides, so the rows are read in batches: a run of shared links with
+        // "?" in their addresses must not push a real question out of reach. Several
+        // unanswered questions in one conversation count once.
+        var found = new Dictionary<long, ChatCatchUpItemDto>();
+        long? before = null;
+        for (var batch = 0; batch < CatchUpQuestionBatches && found.Count < MaxCatchUpItems; batch++)
+        {
+            var cursor = before;
+            var asked = await (
+                    from mine in _db.ChatParticipants.AsNoTracking()
+                    where mine.UserId == userId
+                        && mine.Conversation!.Kind == ChatConversation.DirectKind
+                        && mine.Conversation.LastMessageUtc >= since
+                    join m in _db.ChatMessages.AsNoTracking()
+                        on mine.ConversationId equals m.ConversationId
+                    where m.SenderUserId != userId
+                        && m.UnsentUtc == null && m.EventKind == null
+                        && m.SentUtc >= since
+                        && (cursor == null || m.Id < cursor)
+                        && m.Body.Contains("?")
+                        && !_db.ChatMessages.Any(r => r.ConversationId == m.ConversationId
+                            && r.SenderUserId == userId && r.Id > m.Id && r.EventKind == null && r.UnsentUtc == null)
+                        && !_db.ChatMessageReactions.Any(x => x.MessageId == m.Id && x.UserId == userId)
+                    orderby m.Id descending
+                    select new { m.Id, m.ConversationId, m.SenderUserId, m.Body, m.SentUtc })
+                .Take(CatchUpQuestionBatchSize)
+                .ToListAsync(cancellationToken);
 
-        var questions = asked
-            .GroupBy(m => m.ConversationId)
-            .Select(g => g.First())
-            .Take(MaxCatchUpItems)
-            .Select(m => new ChatCatchUpItemDto(m.Id, m.SenderUserId, null, m.SenderUserId, CatchUpBody(m.Body), m.SentUtc))
-            .ToList();
+            foreach (var m in asked)
+            {
+                if (found.Count < MaxCatchUpItems && !found.ContainsKey(m.ConversationId) && AsksSomething(m.Body))
+                {
+                    found[m.ConversationId] = new ChatCatchUpItemDto(m.Id, m.SenderUserId, null, m.SenderUserId, CatchUpBody(m.Body, keepEnd: true), m.SentUtc);
+                }
+            }
+
+            if (asked.Count < CatchUpQuestionBatchSize)
+            {
+                break;
+            }
+
+            before = asked[^1].Id;
+        }
+
+        var questions = found.Values.OrderByDescending(q => q.MessageId).ToList();
 
         return new ChatCatchUpDto(
-            mentions.Select(m => new ChatCatchUpItemDto(m.Id, string.Empty, m.ConversationId, m.SenderUserId, CatchUpBody(m.Body), m.SentUtc)).ToList(),
+            mentions.Select(m => new ChatCatchUpItemDto(m.Id, string.Empty, m.ConversationId, m.SenderUserId, CatchUpBody(m.Body, keepEnd: false), m.SentUtc)).ToList(),
             questions);
     }
 
     /// <summary>A message's words on one line, cut to what a list row shows. A question keeps its end.</summary>
-    private static string CatchUpBody(string body)
+    private static string CatchUpBody(string body, bool keepEnd)
     {
-        var text = string.Join(' ', body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return text.Length <= CatchUpBodyLength ? text : "…" + text[^CatchUpBodyLength..].TrimStart();
+        var words = WithoutClosingLinks(body);
+        var text = string.Join(' ', (words.Length == 0 ? body : words).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (text.Length <= CatchUpBodyLength)
+        {
+            return text;
+        }
+
+        if (!keepEnd)
+        {
+            // A mention is read from its start.
+            var end = char.IsHighSurrogate(text[CatchUpBodyLength - 1]) ? CatchUpBodyLength - 1 : CatchUpBodyLength;
+            return text[..end].TrimEnd() + "…";
+        }
+
+        var start = text.Length - CatchUpBodyLength;
+        if (char.IsLowSurrogate(text[start]))
+        {
+            start++; // never half of one character
+        }
+
+        return "…" + text[start..].TrimStart();
+    }
+
+    /// <summary>
+    /// Whether a message ends by asking: its words end in a question mark. Links at the end do
+    /// not count (a record sent with "Chat about this" goes on a line of its own after the
+    /// words), nor does what often follows a question mark: a bracket, a quote, a smiley.
+    /// </summary>
+    internal static bool AsksSomething(string body)
+    {
+        var words = WithoutClosingLinks(body);
+        var end = words.Length;
+        while (end > 0 && words[end - 1] is not ('?' or '\uFF1F') && !char.IsLetterOrDigit(words[end - 1]))
+        {
+            end--;
+        }
+
+        return end > 0 && words[end - 1] is '?' or '\uFF1F';
+    }
+
+    /// <summary>The message without the links (and blank space) at its end.</summary>
+    private static string WithoutClosingLinks(string body)
+    {
+        var text = body.TrimEnd();
+        while (text.Length > 0)
+        {
+            var start = text.Length;
+            while (start > 0 && !char.IsWhiteSpace(text[start - 1]))
+            {
+                start--;
+            }
+
+            var last = text[start..];
+            if (!last.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !last.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                break;
+            }
+
+            text = text[..start].TrimEnd();
+        }
+
+        return text;
     }
 
     public async Task<ChatSendResult> SendAsync(

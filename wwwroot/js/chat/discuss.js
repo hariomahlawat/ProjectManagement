@@ -33,7 +33,7 @@
       if (!record) return;
       button.dataset.chatDiscussReady = '1';
       button.hidden = false;
-      button.setAttribute('aria-haspopup', 'true');
+      button.setAttribute('aria-haspopup', 'dialog');
       button.setAttribute('aria-expanded', 'false');
       button.addEventListener('click', (event) => {
         event.preventDefault();
@@ -41,6 +41,13 @@
         else this.openDiscussMenu(button, record);
       });
     });
+  };
+
+  /** Chat has stopped on this page: the buttons would open nothing, so they go. */
+  ChatApp.prototype.detachDiscussButtons = function () {
+    this.closeDiscussMenu(false);
+    this.recordForNext = null;
+    document.querySelectorAll('[data-chat-discuss]').forEach((button) => { button.hidden = true; });
   };
 
   /** The people named on the record's page (data-chat-user), whom chat can reach, each once. */
@@ -59,6 +66,7 @@
 
   ChatApp.prototype.openDiscussMenu = function (button, record) {
     this.closeDiscussMenu(false);
+    if (this.stopped) return;
     const menu = el('div', 'pm-chat-discuss');
     menu.setAttribute('role', 'dialog');
     menu.setAttribute('aria-label', `Chat about ${record.title}`);
@@ -87,7 +95,8 @@
     // Then the conversations the person is in the middle of, which is where a record often goes.
     const taken = new Set(suggested.map((s) => s.contact.userId));
     recentConversations(Array.from(this.contacts.values()), Array.from(this.groups.values()), RECENT_OFFERED + taken.size)
-      .filter((entry) => !(entry.contact && taken.has(entry.contact.userId)))
+      // Not someone already suggested, and not an account that can no longer be written to.
+      .filter((entry) => !(entry.contact && (taken.has(entry.contact.userId) || !entry.contact.isActive)))
       .slice(0, RECENT_OFFERED)
       .forEach((entry) => {
         if (entry.group) {
@@ -128,7 +137,19 @@
       if (event.key === 'Escape') {
         event.stopPropagation();
         this.closeDiscussMenu(true);
+        return;
       }
+      // The keyboard stays in the menu while it is open: Tab and the arrows go round its rows.
+      const stops = Array.from(menu.querySelectorAll('button'));
+      const at = stops.indexOf(document.activeElement);
+      let next = -1;
+      if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey)) next = (at + 1) % stops.length;
+      else if (event.key === 'ArrowUp' || (event.key === 'Tab' && event.shiftKey)) next = (at - 1 + stops.length) % stops.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = stops.length - 1;
+      if (next < 0 || !stops.length) return;
+      event.preventDefault();
+      stops[next].focus();
     };
     const onOutside = (event) => {
       if (!menu.contains(event.target) && !button.contains(event.target)) this.closeDiscussMenu(false);
@@ -169,7 +190,7 @@
       this.recordForNext = null;
       this.renderRecordHint();
     });
-    hint.append(el('span', null, `Choose who to discuss "${this.recordForNext.title}" with.`), cancel);
+    hint.append(el('span', null, `Choose who to chat with about "${this.recordForNext.title}".`), cancel);
   };
 
   /** Puts a record on a conversation's message box: it goes with the next message sent there. */
