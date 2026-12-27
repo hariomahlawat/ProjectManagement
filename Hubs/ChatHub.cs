@@ -35,10 +35,17 @@ public sealed class ChatHub : Hub<IChatClient>
     private readonly IOptionsMonitor<ChatOptions> _options;
     private readonly ChatGroupService _groups;
     private readonly ChatConnectionRegistry? _connections;
+    private readonly IHubContext<ChatHub, IChatClient>? _hubContext;
 
-    public ChatHub(ChatPresenceTracker presence, IOptionsMonitor<ChatOptions> options, ChatGroupService groups, ChatConnectionRegistry? connections = null)
+    public ChatHub(
+        ChatPresenceTracker presence,
+        IOptionsMonitor<ChatOptions> options,
+        ChatGroupService groups,
+        ChatConnectionRegistry? connections = null,
+        IHubContext<ChatHub, IChatClient>? hubContext = null)
     {
         _connections = connections;
+        _hubContext = hubContext;
         _presence = presence ?? throw new ArgumentNullException(nameof(presence));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _groups = groups ?? throw new ArgumentNullException(nameof(groups));
@@ -68,10 +75,51 @@ public sealed class ChatHub : Hub<IChatClient>
         // cannot mark a user offline while their other tabs are still open.
         if (!string.IsNullOrWhiteSpace(userId) && Context.Items.ContainsKey(PresenceItemKey))
         {
-            await BroadcastIfChanged(userId, _presence.Disconnect(userId, Context.ConnectionId));
+            var grace = TimeSpan.FromSeconds(Math.Clamp(_options.CurrentValue.OfflineGraceSeconds, 0, 60));
+            if (grace > TimeSpan.Zero && _hubContext is not null)
+            {
+                // The last tab closing is usually the person opening another PRISM page: they
+                // keep their status, and others hear "offline" only if they are not back in time.
+                var (change, ticket) = _presence.DisconnectWithGrace(userId, Context.ConnectionId);
+                await BroadcastIfChanged(userId, change);
+                if (ticket is long leaving)
+                {
+                    _ = ExpireLaterAsync(_presence, _hubContext, userId, leaving, grace);
+                }
+            }
+            else
+            {
+                await BroadcastIfChanged(userId, _presence.Disconnect(userId, Context.ConnectionId));
+            }
         }
 
         await base.OnDisconnectedAsync(exception);
+    }
+
+    /// <summary>Outlives the hub instance, so it uses only what it is handed.</summary>
+    private static async Task ExpireLaterAsync(
+        ChatPresenceTracker presence, IHubContext<ChatHub, IChatClient> hubContext, string userId, long ticket, TimeSpan grace)
+    {
+        try
+        {
+            await Task.Delay(grace);
+            await ExpireAsync(presence, hubContext, userId, ticket);
+        }
+        catch (Exception)
+        {
+            // Nobody to tell (the application is stopping): presence rebuilds as browsers reconnect.
+        }
+    }
+
+    internal static Task ExpireAsync(ChatPresenceTracker presence, IHubContext<ChatHub, IChatClient> hubContext, string userId, long ticket)
+    {
+        var change = presence.Expire(userId, ticket);
+        return change.Before == change.After
+            ? Task.CompletedTask
+            : hubContext.Clients.All.PresenceChanged(new ChatPresenceDto(
+                userId,
+                IsOnline: change.After != ChatPresence.Offline,
+                IsAway: change.After == ChatPresence.Away));
     }
 
     /// <summary>This tab's idle state. The user shows as away only when every open tab is idle.</summary>
