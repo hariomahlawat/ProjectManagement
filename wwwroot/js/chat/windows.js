@@ -87,6 +87,7 @@
     this.windows.delete(peerId);
     this.order = this.order.filter((id) => id !== peerId);
     this.saveState();
+    this.saveKept();
   };
 
   /**
@@ -318,6 +319,10 @@
       input.value = kept.draft;
       this.renderCounter(win);
       win.messages = kept.unsent;
+      // Sends the page change interrupted go again, once the window is in place.
+      const again = kept.unsent.filter((m) => m.resend);
+      again.forEach((m) => { m.resend = false; });
+      if (again.length) Promise.resolve().then(() => again.forEach((m) => this.deliver(this.viewFor(win), m)));
       if (kept.pending && kept.pending.length && win.pendingList) {
         win.pending = kept.pending;
         this.renderPending(win);

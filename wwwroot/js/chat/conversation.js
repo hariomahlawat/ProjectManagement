@@ -395,6 +395,9 @@
 
   ChatApp.prototype.renderMessages = function (win, options) {
     this.applyTombstones(win);
+    // An unsent message can leave a conversation here too (history shows it was stored after
+    // all), so the copy kept for the next page follows every redraw.
+    if (win.messages.some((m) => !m.id) || this.keptHadUnsent) this.saveKeptSoon();
     const body = win.body;
     const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 48;
     const focused = focusKeyIn(win.log);
@@ -640,6 +643,7 @@
     }
     message.failed = false;
     message.error = null;
+    this.saveKept();
     this.renderMessages(win, { stickToBottom: true });
     // The saved message is also pushed live, and others may react (or another tab edit) before
     // this answer arrives: what changed live since keeps its live content (settleFetched).
@@ -652,17 +656,18 @@
           attachmentIds: message.attachmentIds || [],
           replyToMessageId: message.replyToMessageId || null,
           mentionedUserIds: message.mentionedUserIds || [],
-        })
+        }, { keepalive: true })
         : await this.request('POST', '/messages', {
           recipientUserId: win.peerId,
           clientMessageId: message.clientMessageId,
           body: message.body,
           attachmentIds: message.attachmentIds || [],
           replyToMessageId: message.replyToMessageId || null,
-        });
+        }, { keepalive: true });
       // Checked now, not when sending: the person may have opened an older slice meanwhile,
       // or the conversation may have moved to another view (dock to Messages page).
       this.acceptSaved(this.viewFor(win), this.settleFetched([saved], eventsBefore));
+      this.saveKept();
       return;
     } catch (error) {
       message.failed = true;
@@ -670,6 +675,7 @@
       this.checkGone(win, error);
       this.announce(`Message not sent. ${error.message}`);
     }
+    this.saveKept();
     this.renderMessages(this.viewFor(win), { stickToBottom: true });
   };
 

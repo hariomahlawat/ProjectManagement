@@ -119,7 +119,7 @@ test('catch-up reports no overlap when the page cap runs out', async () => {
   assert.equal(result.messages.length, 6);
 });
 
-function bootApp(handler, extraBody = '', rootAttributes = '') {
+function bootApp(handler, extraBody = '', rootAttributes = '', prepare = null) {
   const dom = new JSDOM(`<!doctype html><html><head><meta name="csrf-token" content="t"></head><body>
     <button data-chat-launcher></button>
     ${extraBody}
@@ -138,6 +138,7 @@ function bootApp(handler, extraBody = '', rootAttributes = '') {
       json: async () => body,
     };
   };
+  if (prepare) prepare(window);
   window.eval(script);
   return window;
 }
@@ -4775,6 +4776,171 @@ test('the message toolbar goes below a message with no room above it in the wind
     first.querySelector('.pm-chat__bubble').dispatchEvent(new window.MouseEvent('mouseover', { bubbles: true }));
     assert.ok(!firstBar.classList.contains('is-pinned'));
     assert.equal(firstBar.style.top, '');
+  } finally {
+    window.close();
+  }
+});
+
+// --- Typed text and unsent messages across a page change (sessionStorage) -------------------------
+
+const keptHandler = (posts, fail) => async (url, init) => {
+  if (url.endsWith('/contacts')) return [contact];
+  if (url.endsWith('/messages') && init.method === 'POST') {
+    const sent = JSON.parse(init.body);
+    posts.push({ ...sent, keepalive: init.keepalive });
+    if (fail && fail()) return { status: 500, body: {} };
+    return { status: 200, body: { id: 900 + posts.length, senderUserId: 'me', recipientUserId: 'peer', clientMessageId: sent.clientMessageId, body: sent.body, sentUtc: new Date().toISOString() } };
+  }
+  if (url.includes('/messages')) return pageOf([5], false);
+  return { status: 204, body: null };
+};
+const type = (window, win, text) => {
+  win.input.value = text;
+  win.input.dispatchEvent(new window.Event('input', { bubbles: true }));
+};
+const carryTo = (from) => (next) => {
+  for (let i = 0; i < from.sessionStorage.length; i += 1) {
+    const key = from.sessionStorage.key(i);
+    next.sessionStorage.setItem(key, from.sessionStorage.getItem(key));
+  }
+  next.localStorage.setItem('prism.chat.dock.me', from.localStorage.getItem('prism.chat.dock.me'));
+};
+
+test('what is typed in a chat window is still there on the next PRISM page', async () => {
+  const first = bootApp(keptHandler([]));
+  let next;
+  try {
+    await tick();
+    const win = first.PMChat.openWindow('peer', { focus: true });
+    await tick();
+    type(first, win, 'Half typed, not sent');
+    first.dispatchEvent(new first.Event('pagehide'));
+    assert.match(first.sessionStorage.getItem('prism.chat.kept.me'), /Half typed, not sent/);
+    assert.doesNotMatch(JSON.stringify(Object.assign({}, first.localStorage)), /Half typed/, 'never in localStorage');
+
+    next = bootApp(keptHandler([]), '', '', carryTo(first));
+    await tick(); await tick();
+    assert.equal(next.PMChat.windows.get('peer').input.value, 'Half typed, not sent');
+  } finally {
+    first.close();
+    if (next) next.close();
+  }
+});
+
+test('a sent message leaves nothing behind; a failed one comes back with Retry on the next page', async () => {
+  let failing = false;
+  const posts = [];
+  const first = bootApp(keptHandler(posts, () => failing));
+  let next;
+  try {
+    await tick();
+    const win = first.PMChat.openWindow('peer', { focus: true });
+    await tick();
+    type(first, win, 'Goes through');
+    first.PMChat.send(win);
+    await tick(); await tick();
+    assert.equal(posts[0].keepalive, true, 'a send survives leaving the page');
+    assert.equal(first.sessionStorage.getItem('prism.chat.kept.me'), null);
+
+    failing = true;
+    type(first, win, 'Does not go through');
+    first.PMChat.send(win);
+    await tick(); await tick();
+    first.dispatchEvent(new first.Event('pagehide'));
+
+    const later = [];
+    next = bootApp(keptHandler(later), '', '', carryTo(first));
+    await tick(); await tick(); await tick();
+    const again = next.PMChat.windows.get('peer');
+    assert.equal(later.length, 0, 'a failed message waits for Retry');
+    const retry = again.log.querySelector(`[data-focus-key="retry:${posts[1].clientMessageId}"]`);
+    assert.ok(retry, 'Retry is offered');
+    retry.click();
+    await tick(); await tick();
+    assert.equal(later[0].clientMessageId, posts[1].clientMessageId, 'the same message, so never a duplicate');
+    assert.equal(next.sessionStorage.getItem('prism.chat.kept.me'), null);
+  } finally {
+    first.close();
+    if (next) next.close();
+  }
+});
+
+test('a message still sending when the page changes is sent again under the same id', async () => {
+  const posts = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const first = bootApp(async (url, init) => {
+    if (url.endsWith('/messages') && init.method === 'POST') { posts.push(JSON.parse(init.body)); await gate; return { status: 500, body: {} }; }
+    return keptHandler([])(url, init);
+  });
+  let next;
+  try {
+    await tick();
+    const win = first.PMChat.openWindow('peer', { focus: true });
+    await tick();
+    type(first, win, 'On its way');
+    first.PMChat.send(win);
+    await tick();
+    first.dispatchEvent(new first.Event('pagehide'));
+
+    const later = [];
+    next = bootApp(keptHandler(later), '', '', carryTo(first));
+    await tick(); await tick(); await tick();
+    assert.equal(later.length, 1);
+    assert.equal(later[0].clientMessageId, posts[0].clientMessageId);
+    assert.equal(later[0].body, 'On its way');
+    assert.equal(next.PMChat.windows.get('peer').input.value, '');
+  } finally {
+    release();
+    await tick();
+    first.close();
+    if (next) next.close();
+  }
+});
+
+test('signing out, or another person on the same tab, never shows kept text', async () => {
+  const first = bootApp(keptHandler([]), '<form method="post" action="/Identity/Account/Logout"></form>');
+  let next;
+  try {
+    await tick();
+    const win = first.PMChat.openWindow('peer', { focus: true });
+    await tick();
+    type(first, win, 'Private words');
+    first.dispatchEvent(new first.Event('pagehide'));
+    assert.ok(first.sessionStorage.getItem('prism.chat.kept.me'));
+
+    next = bootApp(keptHandler([]), '', '', (w) => {
+      w.sessionStorage.setItem('prism.chat.kept.someone-else', first.sessionStorage.getItem('prism.chat.kept.me'));
+    });
+    await tick();
+    assert.equal(next.sessionStorage.getItem('prism.chat.kept.someone-else'), null);
+
+    first.document.querySelector('form[action$="Logout"]').dispatchEvent(new first.Event('submit', { bubbles: true, cancelable: true }));
+    assert.equal(first.sessionStorage.getItem('prism.chat.kept.me'), null);
+    first.dispatchEvent(new first.Event('pagehide'));
+    assert.equal(first.sessionStorage.getItem('prism.chat.kept.me'), null, 'not written again after signing out');
+  } finally {
+    first.close();
+    if (next) next.close();
+  }
+});
+
+test('a kept failed message that turns out to be stored is forgotten', async () => {
+  const stored = { id: 77, clientMessageId: 'c-kept', senderUserId: 'me', recipientUserId: 'peer', body: 'Stored after all', sentUtc: new Date().toISOString() };
+  const window = bootApp(async (url) => {
+    if (url.endsWith('/contacts')) return [contact];
+    if (url.includes('/messages')) return { status: 200, body: { messages: [stored], hasMore: false } };
+    return { status: 204, body: null };
+  }, '', '', (w) => {
+    w.sessionStorage.setItem('prism.chat.kept.me', JSON.stringify({ peer: { draft: '', unsent: [{ clientMessageId: 'c-kept', body: 'Stored after all', failed: true, error: 'x' }] } }));
+  });
+  try {
+    await tick();
+    const win = window.PMChat.openWindow('peer', { focus: true });
+    await tick(); await tick();
+    assert.equal(win.messages.filter((m) => !m.id).length, 0);
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    assert.equal(window.sessionStorage.getItem('prism.chat.kept.me'), null);
   } finally {
     window.close();
   }

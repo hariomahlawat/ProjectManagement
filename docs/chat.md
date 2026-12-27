@@ -36,8 +36,18 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   fills the width. When a new window needs room, the oldest window the person is not busy in
   closes first (busy = something typed, a message still sending or failed, or keyboard focus).
   A closed window's draft, failed messages and messages still sending come back when the
-  conversation is reopened in the same page (kept in memory only, never in browser storage): a
-  send that fails after its window closed shows there with Retry, so its text is not lost.
+  conversation is reopened: a send that fails after its window closed shows there with Retry,
+  so its text is not lost.
+- **Typed text survives a page change** (27 Dec 2026). What is typed but not sent, and messages
+  that failed or were still sending, are also kept for the browser tab (`sessionStorage` key
+  `prism.chat.kept.{userId}`, written 300 ms after typing stops, when a send starts or ends and
+  as the page goes away), so opening another PRISM page brings them back: the draft in its box,
+  a failed message with Retry, and a message that was still sending is sent again (same
+  `ClientMessageId`, so never twice). Sends use `keepalive`, so a click right after Enter does
+  not cut one off. The copy is removed once everything is sent, on Sign out, when another
+  account uses the tab, and by the browser when the tab closes; nothing is written to
+  `localStorage`. Not kept: a reply or edit in progress (the text stays, as a new message), and
+  files still in the box (uploaded files not sent within the hour are removed as before).
 - A message to someone with no open window **pops that window open**, with a "New message"
   highlight, unless every window on screen is busy: then it waits in the unread count, with
   the chime and title flash, instead of pushing a window aside. A conversation counts as read
