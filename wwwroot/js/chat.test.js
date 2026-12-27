@@ -5448,6 +5448,71 @@ test('the first upload is not undone by the server echoing a half-done state; a 
   }
 });
 
+test('an upload that fails for now is kept here and offered again; a stale answer gives way to a push', async () => {
+  const state = { muted: [], until: null, status: null };
+  const { handler, posts } = settingsServer(state, teamGroups);
+  let busy = true;
+  const flaky = async (url, init = {}) => ((init.method === 'POST' && busy && /mute$|do-not-disturb$/.test(url))
+    ? { status: 429, body: null }
+    : handler(url, init));
+  const local = (w) => {
+    w.localStorage.setItem('prism.chat.muted.me', '[7]');
+    w.localStorage.setItem('prism.chat.dnd.me', JSON.stringify({ until: Date.now() + 3600000, status: null }));
+  };
+  const first = bootApp(flaky, '', '', local);
+  let kept;
+  try {
+    await settle();
+    // Too many requests just now: both stay in force in this browser, and it is not marked done.
+    assert.equal(first.PMChat.isMuted(7), true);
+    assert.equal(first.PMChat.isQuiet(), true);
+    assert.equal(first.localStorage.getItem('prism.chat.settings.synced.me'), null);
+    assert.deepEqual(state.muted, []);
+    kept = { muted: first.localStorage.getItem('prism.chat.muted.me'), dnd: first.localStorage.getItem('prism.chat.dnd.me') };
+  } finally {
+    first.close();
+  }
+
+  // The next page offers them again, and this time they go up.
+  busy = false;
+  posts.length = 0;
+  let release;
+  let held = false;
+  const slow = async (url, init = {}) => {
+    const answer = await handler(url, init);
+    if (held && url.endsWith('/settings') && (init.method || 'GET') === 'GET') {
+      held = false;
+      await new Promise((resolve) => { release = resolve; });
+    }
+    return answer;
+  };
+  const next = bootApp(slow, '', '', (w) => {
+    w.localStorage.setItem('prism.chat.muted.me', kept.muted);
+    w.localStorage.setItem('prism.chat.dnd.me', kept.dnd);
+  });
+  try {
+    await settle();
+    const app = next.PMChat;
+    assert.deepEqual(state.muted, [7]);
+    assert.ok(state.until);
+    assert.equal(next.localStorage.getItem('prism.chat.settings.synced.me'), '1');
+
+    // A reconnect asks for the settings; before its answer (read with group 8 not muted) is in,
+    // another computer mutes group 8 and the push arrives. The older answer must not undo it.
+    held = true;
+    app.resync();
+    await settle();
+    state.muted = [7, 8];
+    app.applySettings({ mutedGroupIds: [7, 8], doNotDisturbUntilUtc: state.until, doNotDisturbStatus: null }, false);
+    assert.equal(app.isMuted(8), true);
+    release();
+    await settle();
+    assert.equal(app.isMuted(8), true, 'the stale answer was not applied');
+  } finally {
+    next.close();
+  }
+});
+
 test('with a server from before account settings, mute and do not disturb stay in this browser', async () => {
   const state = { missing: true, muted: [], until: null, status: null };
   const { handler, posts } = settingsServer(state, teamGroups);
