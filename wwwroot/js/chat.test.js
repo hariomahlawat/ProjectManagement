@@ -5114,6 +5114,11 @@ test('a late repeat of the original push does not undo an edit in the list; remo
     app.onMessage({ id: 7, senderUserId: 'b', recipientUserId: 'me', clientMessageId: 'c-7', body: '', sentUtc: '2026-12-27T07:05:00Z',
       attachments: [{ id: 1, isRemoved: false }, { id: 2, isRemoved: true }] });
     assert.equal(line(), 'Sent a file');
+
+    // Unsent, and only then does its first push arrive: the withdrawn words stay out of the list.
+    app.onUnsent({ id: 8, senderUserId: 'b', recipientUserId: 'me', isUnsent: true, body: '' });
+    app.onMessage({ id: 8, senderUserId: 'b', recipientUserId: 'me', clientMessageId: 'c-8', body: 'Sent in error', sentUtc: '2026-12-27T07:06:00Z' });
+    assert.equal(line(), 'Sent a file');
   } finally {
     window.close();
   }

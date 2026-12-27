@@ -145,7 +145,8 @@
 
   /** A message arrived or changed: the list entry of its conversation shows it as the latest. */
   ChatApp.prototype.noteLast = function (entry, message) {
-    if (!entry || !message.id || message.eventKind || message.isUnsent) return;
+    // Also a message this page knows was unsent: its first push can arrive after the unsend.
+    if (!entry || !message.id || message.eventKind || message.isUnsent || this.unsentIds.has(message.id)) return;
     if (message.id < (entry.lastMessageId || 0)) return;
     this.lastSeq += 1;
     entry.lastLiveSeq = this.lastSeq; // newer than any list asked for before now (keepLiveLast)
