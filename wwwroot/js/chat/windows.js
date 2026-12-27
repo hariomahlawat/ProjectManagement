@@ -491,7 +491,10 @@
     summary.dataset.focusKey = 'add-toggle';
     add.append(summary);
     const existing = new Set((win.members || []).map((m) => m.userId));
-    const picker = this.peoplePicker(existing, Math.max(0, GROUP_LIMIT - existing.size), state);
+    // Places are counted as the server counts them: a member whose account is no longer active
+    // (isActive, the server's word) stays listed and excluded from the choices, but takes no place.
+    const taking = (win.members || []).filter((m) => m.isActive !== false).length;
+    const picker = this.peoplePicker(existing, Math.max(0, GROUP_LIMIT - taking), state);
     const addButton = el('button', 'btn btn-primary btn-sm', 'Add');
     addButton.type = 'button';
     addButton.dataset.focusKey = 'add';

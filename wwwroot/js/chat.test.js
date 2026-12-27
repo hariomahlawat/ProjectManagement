@@ -2215,6 +2215,26 @@ test('the mute switch in the people panel mutes the group and says so in the win
   }
 });
 
+test('a member whose account is no longer active takes no place: one more can be added', async () => {
+  const many = Array.from({ length: 50 }, (_, i) => ({ userId: i === 0 ? 'me' : 'u' + i, displayName: 'User ' + i, initials: 'U', isActive: i !== 7, lastReadMessageId: 0 }));
+  const window = groupApp(async (url) => {
+    if (url.includes('/groups/5/messages')) {
+      return { groupId: 5, messages: [], hasMore: false, hasNewer: false, members: many };
+    }
+    return undefined;
+  });
+  try {
+    await tick(); await tick();
+    const { panel } = await openDeskPanel(window);
+    const add = panel.querySelector('.pm-chat__members-add');
+    add.open = true;
+    assert.doesNotMatch(add.textContent, /This group is full/);
+    assert.equal(add.querySelectorAll('.pm-chat__picker-list').length, 1);
+  } finally {
+    window.close();
+  }
+});
+
 test('a full group says it is full instead of offering people to add', async () => {
   const many = Array.from({ length: 50 }, (_, i) => ({ userId: i === 0 ? 'me' : 'u' + i, displayName: 'User ' + i, initials: 'U', isActive: true, lastReadMessageId: 0 }));
   const window = groupApp(async (url) => {

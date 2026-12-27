@@ -620,7 +620,7 @@
         box.addEventListener('change', () => {
           if (box.checked && chosen.size >= limit) {
             box.checked = false;
-            note.textContent = `A group can have at most ${limit + exclude.size} people.`;
+            note.textContent = `A group can have at most ${GROUP_LIMIT} people.`;
             return;
           }
           if (box.checked) chosen.add(c.userId); else chosen.delete(c.userId);
