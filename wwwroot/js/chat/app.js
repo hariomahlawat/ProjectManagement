@@ -382,7 +382,9 @@
   ChatApp.prototype.saveSetting = function (send) {
     this.settingsSeq = (this.settingsSeq || 0) + 1;
     if (this.settingsOnServer) {
-      send().catch(() => {});
+      // One after another, in the order chosen: mute then unmute must not arrive the other way
+      // round and leave the account on the older choice.
+      this.settingsWrites = (this.settingsWrites || Promise.resolve()).then(send).catch(() => {});
     } else if (this.settingsWaiting) {
       this.settingsWaiting.push(send);
     }
@@ -522,7 +524,9 @@
       } catch (_) { /* nothing stored */ }
       this.applyDnd(null);
     }
-    if (initial && until) {
+    // Only once this page knows the person's status message: the record is what says which
+    // status to remove, so it is not cleared before that can be checked (a later load does it).
+    if (initial && until && this.statusLoaded) {
       if (status && this.myStatus === status) this.setStatusText('');
       this.request('POST', '/settings/do-not-disturb', { untilUtc: null, status: null }).catch(() => {});
     }
