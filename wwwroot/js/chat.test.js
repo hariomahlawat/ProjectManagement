@@ -6549,3 +6549,31 @@ test('a message that arrives while everything is being marked read stays unread'
     window.close();
   }
 });
+
+test('an unread chat opened from Catch up goes to the latest, also after a mention was opened', async () => {
+  const window = catchUpApp(waited);
+  try {
+    await settle();
+    const app = window.PMChat;
+    app.openCatchUp(null);
+    await settle();
+    window.document.querySelector('.pm-chat-catchup__item button').click(); // the mention, at its message
+    await settle();
+    const win = app.windows.get('g:5');
+    win.hasNewer = true; // the slice around the mention ends short of the latest
+    app.groups.get(5).unreadCount = 3; // what came after the mention is still unread
+    let jumped = 0;
+    const jump = app.jumpToLatest.bind(app);
+    app.jumpToLatest = (w) => { jumped += 1; return jump(w); };
+
+    app.openCatchUp(null);
+    await settle();
+    Array.from(window.document.querySelectorAll('.pm-chat-catchup__item'))
+      .find((row) => /TEC desk/.test(row.textContent) && /unread/.test(row.textContent)).querySelector('button').click();
+    await settle();
+    assert.equal(jumped, 1);
+    assert.equal(win.hasNewer, false);
+  } finally {
+    window.close();
+  }
+});

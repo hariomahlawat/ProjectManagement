@@ -142,7 +142,11 @@
       return;
     }
     const win = this.openWindow(key, { focus: true });
-    if (win && messageId) this.loadAround(win, messageId);
+    if (!win) return;
+    if (messageId) this.loadAround(win, messageId);
+    // A window left on an older slice (opened at a mention earlier) goes to the latest, where
+    // the unread messages are, as the Messages page does.
+    else if (win.hasNewer) this.jumpToLatest(win);
   };
 
   ChatApp.prototype.renderCatchUp = function () {
