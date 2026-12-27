@@ -289,7 +289,8 @@
                         </a>
                     }
 
-                    @if (chatEnabled)
+                    @* Not on the Messages page: it is itself the chat, and has nothing for the button to open. *@
+                    @if (chatEnabled && !string.Equals(currentPage, "/Chat/Index", StringComparison.OrdinalIgnoreCase))
                     {
                         <partial name="_ChatLauncher" />
                     }

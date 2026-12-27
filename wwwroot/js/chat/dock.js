@@ -46,10 +46,17 @@
       this.toggleSettings(false);
       this.settingsToggle.focus();
     });
-    // A click anywhere else puts the settings away.
+    // A click anywhere else puts the settings away. So does Tab out of them: left open, they
+    // would cover whatever has the focus next. (The Messages page has a gear of its own.)
+    const ofSettings = (node) => !!node && (this.settingsMenu.contains(node) || this.settingsToggle.contains(node)
+      || !!(node.closest && node.closest('.pm-chat-page__settings')));
     document.addEventListener('pointerdown', (event) => {
-      if (this.settingsMenu.hidden) return;
-      if (this.settingsMenu.contains(event.target) || this.settingsToggle.contains(event.target)) return;
+      if (this.settingsMenu.hidden || ofSettings(event.target)) return;
+      this.toggleSettings(false);
+    });
+    this.settingsMenu.addEventListener('focusout', (event) => {
+      // No next element: the window itself lost the focus, and the settings stay as they are.
+      if (!event.relatedTarget || ofSettings(event.relatedTarget)) return;
       this.toggleSettings(false);
     });
 
@@ -115,21 +122,26 @@
     statusInput.placeholder = 'Set a status message';
     statusInput.setAttribute('aria-label', 'Your status message, shown to everyone');
     statusInput.hidden = true;
-    statusWrap.append(statusShow, statusInput);
+    // Shown when a save fails: the box comes back with what was typed.
+    this.statusError = el('p', 'pm-chat__mystatus-error');
+    this.statusError.setAttribute('role', 'alert');
+    this.statusError.hidden = true;
+    statusWrap.append(statusShow, statusInput, this.statusError);
     statusWrap.addEventListener('submit', (event) => {
       event.preventDefault();
       statusInput.blur(); // saves, and the line comes back
       statusShow.focus();
     });
     statusInput.addEventListener('blur', () => {
-      this.saveMyStatus();
       statusInput.hidden = true;
       statusShow.hidden = false;
+      this.saveMyStatus(); // a save that fails brings the box back
     });
     statusInput.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') {
         event.stopPropagation(); // cancels the edit; a second Esc closes the contact list
         statusInput.value = this.myStatus || '';
+        this.statusError.hidden = true;
         statusInput.blur();
         search.focus();
       }
@@ -327,7 +339,10 @@
   };
 
   ChatApp.prototype.renderMyStatus = function () {
-    if (this.statusInput && document.activeElement !== this.statusInput) {
+    // Not while the box holds words that could not be saved: a status arriving from another
+    // tab, or set by do not disturb, must not replace them.
+    const failed = !!this.statusError && !this.statusError.hidden;
+    if (this.statusInput && document.activeElement !== this.statusInput && !failed) {
       this.statusInput.value = this.myStatus || '';
     }
     if (!this.statusShow) return;
@@ -347,6 +362,7 @@
   ChatApp.prototype.editMyStatus = function () {
     this.statusShow.hidden = true;
     this.statusInput.hidden = false;
+    this.statusError.hidden = true;
     this.statusInput.value = this.myStatus || '';
     this.statusInput.focus();
     this.statusInput.select();
@@ -359,7 +375,11 @@
     this.settingsMenu.hidden = !open;
     this.settingsToggle.setAttribute('aria-expanded', String(open));
     this.settingsToggle.classList.toggle('is-open', open);
-    if (open) this.soundToggle.focus();
+    if (this.page && this.page.settingsButton) this.page.settingsButton.setAttribute('aria-expanded', String(open));
+    if (open) {
+      this.renderPopup(); // the browser's own setting may have changed since the list was built
+      this.soundToggle.focus();
+    }
     else if (!this.dndMenu.hidden) this.toggleDndMenu(false);
   };
 
@@ -441,19 +461,42 @@
   ChatApp.prototype.saveMyStatus = async function () {
     const text = this.statusInput.value.replace(/\s+/g, ' ').trim();
     // Enter saves and then leaves the box, whose blur saves too: one request for the same text.
-    if (text === (this.myStatus || '') || text === this.statusSaving) return;
+    if (text === this.statusSaving) return;
+    if (text === (this.myStatus || '')) {
+      this.statusError.hidden = true; // nothing to save: an earlier failure no longer matters
+      return;
+    }
     this.statusSaving = text;
+    // Each try has its number (the same words may be saved twice): one that answers after a
+    // later try was made is out of date.
+    this.statusAttempt = (this.statusAttempt || 0) + 1;
+    const attempt = this.statusAttempt;
+    this.statusError.hidden = true; // a new try: a second failure is then said afresh
     try {
       const status = await this.request('POST', '/status', { message: text });
       this.myStatus = (status && status.message) || null;
     } catch (_) {
-      // The line shows the status as it still is; say so, since the box has gone.
-      this.announce('Your status could not be saved. Try again.');
-      this.renderMyStatus();
+      // The box comes back with what was typed, and says why: nothing is lost, and Enter
+      // tries again. It does not take the cursor from wherever the person has gone.
+      // Not when a newer save has been made since, nor when the box is open again: what is
+      // being typed there now is newer, and its own save follows.
+      if (attempt !== this.statusAttempt || !this.statusInput.hidden) return;
+      // Enter left the cursor on the line, which now goes: it moves into the box with it.
+      const onLine = document.activeElement === this.statusShow;
+      this.statusShow.hidden = true;
+      this.statusInput.hidden = false;
+      this.statusInput.value = text;
+      this.statusError.textContent = 'Your status could not be saved. Press Enter in the box to try again.';
+      this.statusError.hidden = false;
+      if (onLine) this.statusInput.focus();
+      else this.announce('Your status could not be saved.'); // the list may be closed
       return;
     } finally {
       if (this.statusSaving === text) this.statusSaving = null;
     }
+    // An older save that goes through after a newer one failed: the status is now what it
+    // saved, but the newer words stay in the box with their error (renderMyStatus leaves them).
+    if (attempt === this.statusAttempt) this.statusError.hidden = true;
     this.renderMyStatus();
   };
 

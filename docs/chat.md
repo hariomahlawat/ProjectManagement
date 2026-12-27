@@ -37,8 +37,9 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   people, then by name. A search shows the plain lists of everyone who matches. Its
   header has three buttons: Messages (opens the Messages page in a new tab), **Chat settings**
   (the gear: Message sound, Pop-up on this computer and Do not disturb, each a named row) and
-  Close. Your own status is a line of words with a pencil; the box shows only while it is
-  being changed. New group is a button beside the search.
+  Close. Tab out of the settings, or a click elsewhere, puts them away. A pop-up the browser
+  blocks says why in its own row. Your own status is a line of words with a pencil; the box
+  shows only while it is being changed, and comes back with what was typed if the save fails. New group is a button beside the search.
 - **Docked windows**, one per conversation. They can be minimised, closed and reopened, and
   they stay open across page navigation (the set of open windows is remembered per browser
   and per user in `localStorage` key `prism.chat.dock.{userId}`; it holds user ids only, never
@@ -351,12 +352,13 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   files older than a year; you are told, and can restore them for a day too. Files an
   administrator removed say so and are restored by an administrator.
 - **Messages page** (`/Chat`, also linked from the buddy list): every conversation, most recent
-  The page is itself the chat: the contact list and docked windows left open elsewhere do not
-  show on top of it, the top-bar chat button is hidden there, a person picked from New chat
-  opens in the page, and a new message shows as unread in its list instead of opening a
-  window. Chat settings are reached from the gear beside its search. The page does not write
-  the saved dock state, so a tab still on another page keeps its open windows.
-  first, each with its latest message under the name (rank and status in the tooltip). The page
+  first, each with its latest message under the name (rank and status in the tooltip). The
+  page is itself the chat: the contact list and docked windows left open elsewhere do not show
+  on top of it, the top-bar chat button is not drawn there (`_Layout.cshtml`), a person picked
+  from New chat opens in the page, and a new message shows as unread in its list instead of
+  opening a window. Chat settings are reached from the gear beside its search (a second press
+  puts them away). The page does not write the saved dock state, so a tab still on another
+  page keeps its open windows. The page
   fills the screen below its heading; messages sit in a reading column of at most 58rem at
   15 px, so the two sides stay near each other on a wide monitor; the search box has a row of
   its own. On a phone the page opens without the contact list or docked windows that were open

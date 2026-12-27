@@ -5298,6 +5298,12 @@ test('on the Messages page a new message does not open a window on top of the pa
     assert.equal(app.order.length, 0);
     assert.equal(app.windows.has('b'), false);
     assert.equal(window.document.querySelector('.pm-chat__window:not(.is-embedded)'), null);
+    // It is not lost: it counts as unread, and the page's own list shows it.
+    assert.equal(app.contacts.get('b').unreadCount, 1);
+    const row = Array.from(app.page.node.querySelectorAll('.pm-chat-page__item')).find((b) => /Bharat Singh/.test(b.textContent));
+    assert.ok(row, 'the conversation is listed');
+    assert.equal(row.querySelector('.pm-chat__unread').textContent, '1');
+    assert.match(row.textContent, /hello/);
   } finally {
     window.close();
   }
@@ -6976,6 +6982,375 @@ test('Messages opens in a new tab, and New group is a button beside the search',
     assert.ok(row.querySelector('.pm-chat__search-field .bi-search'));
     assert.ok(app.newGroupButton.classList.contains('btn-outline-secondary'));
     assert.equal(app.newGroupButton.parentElement, row);
+  } finally {
+    window.close();
+  }
+});
+
+// ----- fixes from the cold review of the chat look ------------------------------------------
+
+test('a status that could not be saved brings the box back with what was typed, and says so', async () => {
+  let fail = true;
+  const posts = [];
+  const window = bootApp(async (url, init) => {
+    if (url.endsWith('/status') && init.method === 'POST') {
+      posts.push(JSON.parse(init.body).message);
+      if (fail) return { status: 500, body: null };
+      return { userId: 'me', message: JSON.parse(init.body).message };
+    }
+    if (url.endsWith('/status')) return { userId: 'me', message: 'At my desk' };
+    if (url.endsWith('/contacts')) return [contact];
+    return [];
+  });
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    app.statusShow.click();
+    app.statusInput.value = 'In a meeting';
+    app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await tick(); await tick(); await tick();
+    assert.equal(app.statusInput.hidden, false, 'the box is back');
+    assert.equal(app.statusInput.value, 'In a meeting', 'with what was typed');
+    assert.equal(app.statusShow.hidden, true);
+    assert.equal(app.statusError.hidden, false);
+    assert.match(app.statusError.textContent, /could not be saved/);
+
+    // Enter tries again; when it works the line comes back with the new status.
+    fail = false;
+    app.statusInput.focus();
+    app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await tick(); await tick(); await tick();
+    assert.deepEqual(posts, ['In a meeting', 'In a meeting']);
+    assert.equal(app.statusError.hidden, true);
+    assert.equal(app.statusShow.hidden, false);
+    assert.equal(app.statusShow.textContent, 'Your status: In a meeting');
+  } finally {
+    window.close();
+  }
+});
+
+test('Esc while changing the status goes back to the search, so the next Esc closes the list', async () => {
+  const window = lookApp();
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    app.statusShow.click();
+    app.statusInput.value = 'half typed';
+    app.statusInput.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(window.document.activeElement, app.search);
+    assert.equal(app.statusInput.hidden, true);
+    assert.deepEqual(Array.from(window.posts), []);
+  } finally {
+    window.close();
+  }
+});
+
+test('Tab out of Chat settings puts them away; the window losing the focus does not', async () => {
+  const window = lookApp();
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    app.settingsToggle.click();
+    // Between its own rows: still open.
+    app.soundToggle.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: app.dndToggle }));
+    assert.equal(app.settingsMenu.hidden, false);
+    // The whole window lost the focus (another program): still open.
+    app.soundToggle.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+    assert.equal(app.settingsMenu.hidden, false);
+    // On to the search: put away, so they do not cover it.
+    app.dndToggle.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: app.search }));
+    assert.equal(app.settingsMenu.hidden, true);
+    assert.equal(app.settingsToggle.getAttribute('aria-expanded'), 'false');
+  } finally {
+    window.close();
+  }
+});
+
+test('a pop-up the browser blocks says why in its own row of Chat settings', async () => {
+  const window = popupApp(withNotifications('denied'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    await app.setPopup(true);
+    assert.equal(app.popupToggle.getAttribute('aria-checked'), 'false');
+    assert.match(app.popupToggle.textContent, /Blocked by this browser/);
+    assert.ok(app.popupToggle.classList.contains('is-refused'));
+  } finally {
+    window.close();
+  }
+});
+
+test('on the Messages page the message box takes the height of a draft, and the gear opens and closes Chat settings', async () => {
+  const window = bootApp(recentHandler([person('b', 'Bharat Singh', { lastMessageUtc: '2026-12-27T05:00:00Z' })]), pageBody);
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.page.open('b', 0);
+    const win = app.page.current;
+    // jsdom lays nothing out: the box reports the height its words would need.
+    Object.defineProperty(win.input, 'scrollHeight', { configurable: true, get: () => (win.input.value ? 88 : 0) });
+    win.input.value = 'one\ntwo\nthree';
+    app.page.open('c-missing', 0); // away to another view …
+    app.page.open('b', 0); // … and back: nothing was typed in between
+    assert.equal(win.input.style.height, '90px');
+    win.input.value = '';
+    app.renderCounter(win);
+    assert.equal(win.input.style.height, 'auto');
+
+    const gear = app.page.settingsButton;
+    gear.click();
+    assert.equal(app.buddyOpen, true);
+    assert.equal(app.settingsMenu.hidden, false);
+    assert.equal(gear.getAttribute('aria-expanded'), 'true');
+    gear.dispatchEvent(new window.Event('pointerdown', { bubbles: true })); // its own press does not close them first
+    assert.equal(app.settingsMenu.hidden, false);
+    gear.click();
+    assert.equal(app.buddyOpen, false);
+    assert.equal(app.settingsMenu.hidden, true);
+    assert.equal(gear.getAttribute('aria-expanded'), 'false');
+    assert.equal(window.document.activeElement, gear);
+  } finally {
+    window.close();
+  }
+});
+
+test('an earlier status save that fails does not replace what is being typed in the box now', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const window = bootApp(async (url, init) => {
+    if (url.endsWith('/status') && init.method === 'POST') {
+      await gate;
+      return { status: 500, body: null };
+    }
+    if (url.endsWith('/status')) return { userId: 'me', message: null };
+    if (url.endsWith('/contacts')) return [contact];
+    return [];
+  });
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    app.statusShow.click();
+    app.statusInput.value = 'first try';
+    app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    // The save is still on its way; the box is opened again and something newer typed.
+    app.statusShow.click();
+    app.statusInput.value = 'second, newer';
+    release();
+    await tick(); await tick(); await tick();
+    assert.equal(app.statusInput.value, 'second, newer');
+    assert.equal(app.statusInput.hidden, false);
+    assert.equal(app.statusError.hidden, true);
+  } finally {
+    window.close();
+  }
+});
+
+test('on a phone a draft is measured after its pane is showing again', async () => {
+  const window = bootApp(recentHandler([person('b', 'Bharat Singh', { lastMessageUtc: '2026-12-27T05:00:00Z' })]), pageBody);
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.page.open('b', 0);
+    const win = app.page.current;
+    // As a browser would: nothing can be measured while the pane is hidden (no has-thread).
+    Object.defineProperty(win.input, 'scrollHeight', { configurable: true, get: () => (app.page.layout.classList.contains('has-thread') ? 88 : 0) });
+    win.input.value = 'one\ntwo\nthree';
+    app.page.layout.classList.remove('has-thread'); // back to "All conversations"
+    app.page.open('b', 0);
+    assert.equal(win.input.style.height, '90px');
+  } finally {
+    window.close();
+  }
+});
+
+test('a failed status save: the cursor follows the box, a pushed status leaves the typed words, and giving up clears the error', async () => {
+  let answer = 'fail';
+  const window = bootApp(async (url, init) => {
+    if (url.endsWith('/status') && init.method === 'POST') {
+      if (answer === 'fail') return { status: 500, body: null };
+      return { userId: 'me', message: JSON.parse(init.body).message };
+    }
+    if (url.endsWith('/status')) return { userId: 'me', message: 'At my desk' };
+    if (url.endsWith('/contacts')) return [contact];
+    return [];
+  });
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    app.statusShow.click();
+    app.statusInput.value = 'In a meeting';
+    app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    assert.equal(window.document.activeElement, app.statusShow, 'Enter leaves the cursor on the line');
+    await tick(); await tick(); await tick();
+    // The line has gone; the cursor is in the box, where Enter tries again.
+    assert.equal(window.document.activeElement, app.statusInput);
+    assert.equal(app.statusError.hidden, false);
+
+    // Clicking away tries again (the box saves as it is left). A second failure is said
+    // afresh: the error goes while the retry runs, then returns, and the cursor stays put.
+    app.search.focus();
+    assert.equal(app.statusError.hidden, true);
+    await tick(); await tick(); await tick();
+    assert.equal(app.statusError.hidden, false);
+    assert.equal(app.statusInput.hidden, false);
+    assert.equal(app.statusInput.value, 'In a meeting');
+    assert.equal(window.document.activeElement, app.search);
+
+    // A status arriving from elsewhere does not replace what could not be saved.
+    app.myStatus = 'Do not disturb until 17:00';
+    app.renderMyStatus();
+    assert.equal(app.statusInput.value, 'In a meeting');
+
+    // Giving up (the status as it is typed back, then Enter): no error is left beside the line.
+    app.statusInput.focus();
+    app.statusInput.value = 'Do not disturb until 17:00';
+    app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await tick(); await tick();
+    assert.equal(app.statusError.hidden, true);
+    assert.equal(app.statusShow.hidden, false);
+    assert.equal(app.statusInput.hidden, true);
+  } finally {
+    window.close();
+  }
+});
+
+test('a save that fails after a newer one has gone through does not bring its words back', async () => {
+  const waiting = [];
+  const window = bootApp(async (url, init) => {
+    if (url.endsWith('/status') && init.method === 'POST') {
+      const message = JSON.parse(init.body).message;
+      if (message === 'A') {
+        await new Promise((resolve) => { waiting.push(resolve); });
+        return { status: 500, body: null };
+      }
+      return { userId: 'me', message };
+    }
+    if (url.endsWith('/status')) return { userId: 'me', message: null };
+    if (url.endsWith('/contacts')) return [contact];
+    return [];
+  });
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    const submit = () => app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    app.statusShow.click(); app.statusInput.value = 'A'; submit();
+    app.statusShow.click(); app.statusInput.value = 'B'; submit();
+    await tick(); await tick(); await tick();
+    assert.equal(app.statusShow.textContent, 'Your status: B');
+    waiting.forEach((go) => go());
+    await tick(); await tick(); await tick();
+    assert.equal(app.statusShow.textContent, 'Your status: B');
+    assert.equal(app.statusShow.hidden, false);
+    assert.equal(app.statusInput.hidden, true);
+    assert.equal(app.statusError.hidden, true);
+  } finally {
+    window.close();
+  }
+});
+
+test('the pop-up row never says it cannot be shown while it is on', async () => {
+  const window = popupApp(withNotifications('granted'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.popupCannot = true; // an earlier try on this page was refused
+    await app.setPopup(true);
+    assert.equal(app.popupToggle.getAttribute('aria-checked'), 'true');
+    assert.match(app.popupToggle.textContent, /When PRISM is not in front/);
+    assert.equal(app.popupToggle.classList.contains('is-refused'), false);
+    // The browser's own setting changed meanwhile: opening the settings reads it again.
+    await app.setPopup(false);
+    window.Notification.permission = 'denied';
+    app.toggleBuddy(true);
+    app.toggleSettings(true);
+    assert.match(app.popupToggle.textContent, /Blocked by this browser/);
+  } finally {
+    window.close();
+  }
+});
+
+test('an older status save that goes through does not clear a newer one that failed', async () => {
+  let releaseA;
+  const window = bootApp(async (url, init) => {
+    if (url.endsWith('/status') && init.method === 'POST') {
+      const message = JSON.parse(init.body).message;
+      if (message === 'A') {
+        await new Promise((resolve) => { releaseA = resolve; });
+        return { userId: 'me', message };
+      }
+      return { status: 500, body: null };
+    }
+    if (url.endsWith('/status')) return { userId: 'me', message: null };
+    if (url.endsWith('/contacts')) return [contact];
+    return [];
+  });
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    const submit = () => app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    app.statusShow.click(); app.statusInput.value = 'A'; submit();
+    app.statusShow.click(); app.statusInput.value = 'B'; submit();
+    app.search.focus();
+    await tick(); await tick(); await tick();
+    assert.equal(app.statusInput.value, 'B');
+    assert.equal(app.statusError.hidden, false);
+
+    releaseA();
+    await tick(); await tick(); await tick();
+    assert.equal(app.myStatus, 'A');
+    assert.equal(app.statusInput.value, 'B', 'the newer words stay in the box');
+    assert.equal(app.statusInput.hidden, false);
+    assert.equal(app.statusError.hidden, false, 'with their explanation');
+  } finally {
+    window.close();
+  }
+});
+
+test('the first of two saves of the same words failing late does not report the later one as failed', async () => {
+  let failFirst;
+  let seen = 0;
+  const window = bootApp(async (url, init) => {
+    if (url.endsWith('/status') && init.method === 'POST') {
+      const message = JSON.parse(init.body).message;
+      seen += 1;
+      if (seen === 1) {
+        await new Promise((resolve) => { failFirst = resolve; });
+        return { status: 500, body: null };
+      }
+      return { userId: 'me', message };
+    }
+    if (url.endsWith('/status')) return { userId: 'me', message: null };
+    if (url.endsWith('/contacts')) return [contact];
+    return [];
+  });
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    const save = async (words) => {
+      app.statusShow.click();
+      app.statusInput.value = words;
+      app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      await tick(); await tick(); await tick();
+    };
+    await save('A'); // slow, and will fail
+    await save('B');
+    await save('A'); // the same words again: saved
+    assert.equal(seen, 3);
+    assert.equal(app.statusShow.textContent, 'Your status: A');
+
+    failFirst();
+    await tick(); await tick(); await tick();
+    assert.equal(app.statusError.hidden, true, 'no false "could not be saved"');
+    assert.equal(app.statusInput.hidden, true);
+    assert.equal(app.statusShow.textContent, 'Your status: A');
   } finally {
     window.close();
   }

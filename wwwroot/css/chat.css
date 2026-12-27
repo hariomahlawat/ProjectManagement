@@ -2600,6 +2600,20 @@
     max-height: 10rem;
 }
 
+.pm-chat__mystatus-error {
+    margin: .25rem 0 0;
+    color: var(--pm-danger);
+    font-size: .74rem;
+}
+
+.pm-chat__mystatus-error[hidden] {
+    display: none;
+}
+
+.pm-chat__setting.is-refused .pm-chat__setting-hint {
+    color: var(--pm-danger);
+}
+
 /* BEGIN GENERATED: color-mix() fallbacks for older browsers. Do not edit by hand; run node tools/color-mix-fallbacks.js --write */
 /* Browsers without color-mix() (Chromium/Edge before 111) would draw these colours blank.
    Each value here is what the color-mix() in the rule above it produces, worked out for Light
