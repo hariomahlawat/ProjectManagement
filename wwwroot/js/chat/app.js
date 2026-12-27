@@ -155,12 +155,13 @@
     this.watchActivity();
 
     this.attachPersonButtons(document);
+    this.attachDiscussButtons(document);
     if (typeof global.MutationObserver === 'function' && document.body) {
       let pending = null;
       new global.MutationObserver((mutations) => {
         // Chat's own redraws (contacts, messages, presence) never add names to mark.
         if (pending || mutations.every((m) => this.root.contains(m.target))) return;
-        pending = global.setTimeout(() => { pending = null; this.attachPersonButtons(document); }, 200);
+        pending = global.setTimeout(() => { pending = null; this.attachPersonButtons(document); this.attachDiscussButtons(document); }, 200);
       }).observe(document.body, { childList: true, subtree: true });
     }
     this.loadMyStatus();
@@ -221,7 +222,7 @@
   ChatApp.prototype.saveKept = function () {
     if (this.keptOff) return;
     const out = {};
-    const add = (peerId, draft, unsent) => {
+    const add = (peerId, draft, unsent, record) => {
       const messages = unsent.filter((m) => !m.id).map((m) => ({
         clientMessageId: m.clientMessageId,
         body: m.body,
@@ -232,10 +233,13 @@
         failed: !!m.failed,
         error: m.failed ? m.error || null : null,
       }));
-      if ((draft && draft.trim()) || messages.length) out[peerId] = { draft: draft || '', unsent: messages };
+      if ((draft && draft.trim()) || messages.length || record) {
+        out[peerId] = { draft: draft || '', unsent: messages };
+        if (record) out[peerId].record = record;
+      }
     };
-    this.kept.forEach((entry, peerId) => add(peerId, entry.draft, entry.unsent || []));
-    this.windows.forEach((win, peerId) => add(peerId, this.draftOf(win), win.messages || []));
+    this.kept.forEach((entry, peerId) => add(peerId, entry.draft, entry.unsent || [], entry.record || null));
+    this.windows.forEach((win, peerId) => add(peerId, this.draftOf(win), win.messages || [], win.record || null));
     this.keptHadUnsent = Object.keys(out).some((key) => out[key].unsent.length > 0);
     try {
       if (Object.keys(out).length) global.sessionStorage.setItem(this.keptKey, JSON.stringify(out));
@@ -295,7 +299,11 @@
           };
         });
       const draft = typeof entry.draft === 'string' ? entry.draft.slice(0, this.maxLength) : '';
-      if (draft.trim() || unsent.length) this.kept.set(peerId, { draft, unsent, pending: [] });
+      // A record attached for "Discuss this record" stays attached across a page change.
+      const record = entry.record && typeof entry.record === 'object'
+        ? global.PMChatParts.recordFrom(entry.record.link, entry.record.title, entry.record.kind)
+        : null;
+      if (draft.trim() || unsent.length || record) this.kept.set(peerId, { draft, unsent, pending: [], record });
     });
   };
 

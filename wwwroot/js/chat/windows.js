@@ -52,6 +52,13 @@
       win.minimized = false;
     }
 
+    // "Discuss this record" with someone picked from the chat list: this conversation takes it.
+    if (this.recordForNext && opts.focus) {
+      const record = this.recordForNext;
+      this.recordForNext = null;
+      Promise.resolve().then(() => { this.attachRecord(win, record); this.renderRecordHint(); });
+    }
+
     this.order = [peerId].concat(this.order.filter((id) => id !== peerId));
     this.windowRow.prepend(win.node);
     this.renderWindowState(win);
@@ -81,8 +88,8 @@
     const unsent = win.messages.filter((m) => !m.id);
     const pending = win.pending || [];
     const draft = this.draftOf(win);
-    if (draft.trim() || unsent.length || pending.length) {
-      this.kept.set(peerId, { draft, unsent, pending });
+    if (draft.trim() || unsent.length || pending.length || win.record) {
+      this.kept.set(peerId, { draft, unsent, pending, record: win.record || null });
     }
     this.windows.delete(peerId);
     this.order = this.order.filter((id) => id !== peerId);
@@ -323,6 +330,10 @@
       const again = kept.unsent.filter((m) => m.resend);
       again.forEach((m) => { m.resend = false; });
       if (again.length) Promise.resolve().then(() => again.forEach((m) => this.deliver(this.viewFor(win), m)));
+      if (kept.record) {
+        win.record = kept.record;
+        this.renderRecord(win);
+      }
       if (kept.pending && kept.pending.length && win.pendingList) {
         win.pending = kept.pending;
         this.renderPending(win);

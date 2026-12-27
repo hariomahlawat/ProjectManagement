@@ -103,3 +103,8 @@ administrator's view of chats, voice notes, emoji picker.
   from a computer unused since the upgrade (5), a test of the search query plan (9), an
   admin purge and an open page's latest line (10), message text in the list being readable
   over the shoulder (11, the owner's call), the page height figure (13).
+- 27 Dec 2026: the owner chose A, F and C from Part 2 after seeing the mockup
+  (`docs/ux/mockups/chat-part2.html`). Decisions: A suggests the people named on the record;
+  F shows the sender's name only, never the words; C keeps "Waiting for your answer", said to
+  be a guess. A (Discuss this record) is built: project overview, action task, project idea
+  and repository document reader. IT, MOLTI and SRE projects have no card yet, so no button.

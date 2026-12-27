@@ -233,6 +233,30 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   tasks and repository documents, unpublished or archived project documents, and other
   people's tasks (unless the viewer may see all tasks) get no card, and the answer is the same
   as for a record that does not exist. The link itself still works as any link does.
+- **Discuss this record**: a **Chat about this** button on a project's overview, an action
+  task, a project idea and a repository document's reader opens a chat with that record
+  attached. The name, the people icon and the tooltip ("Private chat with this project
+  attached. Nothing is saved on the project.") set it apart from **Add remark**, which writes
+  on the record for everyone who can open it; on a project it sits beside the PO and HoD
+  names, not among the record's actions (owner decision, 27 Dec 2026).
+  The button offers the people named on the record (project officer and head of department; a
+  task's assignee and assigner), then the person's latest conversations, then **Someone else…**,
+  which opens the chat list: the next conversation opened from it takes the record, and closing
+  the list or **Cancel** drops it. The record shows above the message box with a way to take it
+  off, and goes with the next message sent there, with or without words. It stays attached
+  across a page change, like typed text.
+
+  Nothing new is stored: the record travels as its link on a line of its own after the words
+  (`chat/discuss.js`), so everything above about cards applies. For a reader who may open the
+  record the line shows as the card alone, and the conversation lists show the words without
+  the address. A reader who may not open it sees the plain link, as for any record link. The
+  record keeps no list of the conversations about it, and nobody else can see that it was
+  discussed. The button is hidden where chat does not run for the person. A page offers the
+  button with `data-chat-discuss`, `data-chat-link` (a path on this site), `data-chat-title`
+  and `data-chat-kind`; people are suggested from `data-chat-user` marks inside the nearest
+  `data-chat-record`, with `data-chat-role` as the words under the name. On a project these
+  are the project officer, the head of department and whoever holds the MCO role (the MCO has
+  a part in every project; the page marks them without showing them).
 - **File attachments** (when `Chat:Attachments:Enabled` is on; design and owner decisions in
   [`chat-attachments.md`](chat-attachments.md)): a paperclip button beside the message box
   adds up to 5 files per message. Each uploads at once, with progress, Cancel, Remove and

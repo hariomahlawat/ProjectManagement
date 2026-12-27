@@ -11,7 +11,7 @@
     ChatApp, GROUP_LIMIT, PICKER_MAX, RECENT_MAX, sortContacts, filterContacts, recentConversations, lastWhen, shortStamp, groupKey,
     peopleCount, el, focusKeyIn, refocus, icon, iconButton,
     avatar, groupAvatar, setPresence, statusText,
-    countLabel, unreadBadge,
+    countLabel, unreadBadge, previewWords,
   } = global.PMChatParts;
 
   // ----- buddy list ----------------------------------------------------------------
@@ -384,6 +384,11 @@
 
   ChatApp.prototype.toggleBuddy = function (force) {
     this.buddyOpen = typeof force === 'boolean' ? force : !this.buddyOpen;
+    if (!this.buddyOpen && this.recordForNext) {
+      // The list was closed without choosing anyone for "Discuss this record": nothing waits.
+      this.recordForNext = null;
+      this.renderRecordHint();
+    }
     this.renderBuddyVisibility();
     this.saveState();
     if (this.buddyOpen) {
@@ -443,7 +448,7 @@
    * first name in a group, otherwise the words alone. Empty when there is none to show.
    */
   ChatApp.prototype.previewLine = function (entry, isGroup) {
-    const words = entry.lastMessagePreview;
+    const words = previewWords(entry.lastMessagePreview, global.location.origin);
     if (!words) return '';
     if (entry.lastMessageSenderUserId === this.me) return `You: ${words}`;
     if (!isGroup) return words;

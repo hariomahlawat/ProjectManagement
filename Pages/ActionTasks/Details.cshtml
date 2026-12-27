@@ -86,7 +86,7 @@
     <script src="~/js/pages/action-tasks/task-interaction.js" asp-append-version="true"></script>
 }
 
-<div class="at-task-workspace" data-at-v2-task-root data-at-task-intent="@(Model.Intent ?? string.Empty)">
+<div class="at-task-workspace" data-chat-record data-at-v2-task-root data-at-task-intent="@(Model.Intent ?? string.Empty)">
     <header class="at-task-workspace-header">
         <div class="at-task-workspace-identity-line">
             <a href="@Model.BackUrl" class="at-task-back-link" aria-label="Back to tasks"><i class="bi bi-arrow-left" aria-hidden="true"></i><span>Tasks</span></a>
@@ -97,7 +97,7 @@
         <div class="at-task-workspace-meta">
             @if (!Model.IsBacklog)
             {
-                <span class="at-meta-assignee" data-chat-user="@Model.TaskItem.AssignedToUserId" data-chat-name="@Model.ResolveAssigneeName()"><i class="bi bi-person" aria-hidden="true"></i>@Model.ResolveAssigneeName()</span>
+                <span class="at-meta-assignee" data-chat-user="@Model.TaskItem.AssignedToUserId" data-chat-role="Assigned to" data-chat-name="@Model.ResolveAssigneeName()"><i class="bi bi-person" aria-hidden="true"></i>@Model.ResolveAssigneeName()</span>
             }
             <span class="@Model.GetStatusBadgeClass()">@statusLabel</span>
             @if (string.Equals(Model.TaskItem.Priority, "Critical", StringComparison.OrdinalIgnoreCase))
@@ -109,6 +109,12 @@
                 <span class="at-date-warning">Overdue @overdueDays @(overdueDays == 1 ? "day" : "days")</span>
             }
             <span class="at-meta-date"><i class="bi bi-calendar3" aria-hidden="true"></i>@(Model.IsBacklog ? "Target" : "Due") @Model.TaskItem.DueDate.ToString("dd MMM yyyy")</span>
+            @* Shown by the chat scripts when chat runs for this person (chat/discuss.js). *@
+            <button type="button" class="btn btn-sm btn-outline-secondary at-meta-discuss" hidden data-chat-discuss data-chat-kind="task"
+                        data-chat-link="@Url.Page("/ActionTasks/Details", new { id = Model.TaskItem.Id })" data-chat-title="@Model.TaskItem.Title" title="Private chat with this task attached. Nothing is saved on the task.">
+                    <i class="bi bi-people" aria-hidden="true"></i>
+                    Chat about this
+                </button>
         </div>
 
         <partial name="_TaskActionBar" model="@actionBarModel" />
@@ -193,7 +199,7 @@
                     @if (Model.ResolveAssignerName() is string assignerName)
                     {
                         @* The chat scripts add a chat button after the name (not for the viewer). *@
-                        <div class="at-task-property-row"><span class="at-task-property-key">@(Model.IsBacklog ? "Created by" : "Assigned by")</span><span class="at-task-property-value"><span data-chat-user="@Model.AssignerUserId" data-chat-name="@assignerName">@assignerName</span></span></div>
+                        <div class="at-task-property-row"><span class="at-task-property-key">@(Model.IsBacklog ? "Created by" : "Assigned by")</span><span class="at-task-property-value"><span data-chat-user="@Model.AssignerUserId" data-chat-role="@(Model.IsBacklog ? "Created by" : "Assigned by")" data-chat-name="@assignerName">@assignerName</span></span></div>
                     }
                     <div class="at-task-property-row"><span class="at-task-property-key">@(Model.IsBacklog ? "Target date" : "Due date")</span><span class="at-task-property-value">@Model.TaskItem.DueDate.ToString("dd MMM yyyy")</span></div>
                     <div class="at-task-property-row"><span class="at-task-property-key">Sprint</span><span class="at-task-property-value">@Model.GetSprintText()</span></div>

@@ -103,6 +103,12 @@ namespace ProjectManagement.Pages.Projects
         }
 
         public Project Project { get; private set; } = default!;
+
+        /// <summary>
+        /// The people holding the MCO role, who have a part in every project. Only marks for
+        /// chat's Discuss button (docs/chat.md): it suggests them beside the PO and HoD.
+        /// </summary>
+        public IReadOnlyList<string> McoUserIds { get; private set; } = Array.Empty<string>();
         public IList<ProjectStage> Stages { get; private set; } = new List<ProjectStage>();
         public IReadOnlyList<ProjectCategory> CategoryPath { get; private set; } = Array.Empty<ProjectCategory>();
         public IReadOnlyList<TechnicalCategory> TechnicalCategoryPath { get; private set; } = Array.Empty<TechnicalCategory>();
@@ -676,6 +682,11 @@ namespace ProjectManagement.Pages.Projects
 
             VideoPreviewItems = BuildVideoViewModels(project)
                 .Take(2)
+                .ToList();
+
+            McoUserIds = (await _users.GetUsersInRoleAsync(RoleNames.Mco))
+                .Where(user => !user.IsDisabled)
+                .Select(user => user.Id)
                 .ToList();
 
             return Page();

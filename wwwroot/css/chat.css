@@ -1905,6 +1905,144 @@
     font-style: italic;
 }
 
+/* ---------- Discuss this record (chat/discuss.js) ---------- */
+/* The menu under a record page's Discuss button. */
+.pm-chat-discuss {
+    position: absolute;
+    z-index: 1080;
+    width: min(20rem, calc(100vw - 1rem));
+    padding: .5rem;
+    border: 1px solid var(--pm-border);
+    border-radius: .75rem;
+    background: var(--pm-surface);
+    box-shadow: var(--pm-shadow-card-hover);
+    color: var(--pm-text);
+}
+
+.pm-chat-discuss__title {
+    padding: .15rem .5rem .35rem;
+    color: var(--pm-text-muted);
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+}
+
+.pm-chat-discuss__list {
+    display: flex;
+    flex-direction: column;
+    gap: .1rem;
+    max-height: min(22rem, 60vh);
+    overflow-y: auto;
+}
+
+.pm-chat-discuss__item {
+    display: flex;
+    gap: .6rem;
+    align-items: center;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: .35rem .5rem;
+    border: 0;
+    border-radius: .5rem;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+}
+
+.pm-chat-discuss__item:hover,
+.pm-chat-discuss__item:focus-visible {
+    background: var(--pm-surface-subtle);
+}
+
+.pm-chat-discuss__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.pm-chat-discuss__text strong,
+.pm-chat-discuss__text span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pm-chat-discuss__text strong {
+    font-size: .875rem;
+}
+
+.pm-chat-discuss__text span {
+    color: var(--pm-text-muted);
+    font-size: .75rem;
+}
+
+.pm-chat-discuss__other {
+    margin-top: .25rem;
+    border-top: 1px solid var(--pm-border);
+    border-radius: 0 0 .5rem .5rem;
+}
+
+.pm-chat-discuss__plus {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    background: var(--pm-surface-subtle);
+    color: var(--pm-text-muted);
+}
+
+/* The record attached to the next message, above the message box. */
+.pm-chat__record {
+    display: flex;
+    gap: .4rem;
+    align-items: center;
+    padding: .3rem .5rem .3rem .75rem;
+    border-top: 1px solid var(--pm-border);
+    background: var(--pm-surface-subtle);
+    font-size: .78rem;
+}
+
+.pm-chat__record[hidden],
+.pm-chat__record-hint[hidden] {
+    display: none;
+}
+
+.pm-chat__record-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.pm-chat__record-text strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pm-chat__record-kind {
+    color: var(--pm-text-muted);
+    font-size: .68rem;
+}
+
+/* In the chat list while a record waits for its conversation. */
+.pm-chat__record-hint {
+    display: flex;
+    gap: .5rem;
+    align-items: baseline;
+    justify-content: space-between;
+    margin: .4rem .75rem 0;
+    padding: .4rem .6rem;
+    border-radius: .5rem;
+    background: var(--pm-surface-subtle);
+    font-size: .78rem;
+}
+
 /* "Replying to …" / "Editing your message" above the message box. */
 .pm-chat__composing {
     display: flex;
