@@ -6573,6 +6573,22 @@ test('an unread chat opened from Catch up goes to the latest, also after a menti
     await settle();
     assert.equal(jumped, 1);
     assert.equal(win.hasNewer, false);
+test('Discuss suggests a person the page marks without showing, such as the MCO on a project', async () => {
+  const page = `<section data-chat-record>
+    <span data-chat-user="peer" data-chat-role="Project officer">PO Peer Person</span>
+    <data hidden value="third" data-chat-user="third" data-chat-role="MCO"></data>
+    <button type="button" id="discuss" hidden data-chat-discuss data-chat-kind="project" data-chat-link="/Projects/Overview/7" data-chat-title="Simulator Upgrade">Discuss</button>
+  </section>`;
+  const window = bootApp(async (url) => {
+    if (url.endsWith('/contacts')) return [{ ...contact, unreadCount: 0 }, { ...contact, userId: 'third', displayName: 'Third Officer', initials: 'TO', unreadCount: 0 }];
+    return { status: 204, body: null };
+  }, page);
+  try {
+    await tick(); await tick();
+    window.document.getElementById('discuss').click();
+    const rows = Array.from(window.document.querySelectorAll('.pm-chat-discuss__item')).map((row) => row.textContent);
+    assert.match(rows[0], /Peer Person.*Project officer/);
+    assert.match(rows[1], /Third Officer.*MCO/);
   } finally {
     window.close();
   }
