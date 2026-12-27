@@ -9468,6 +9468,12 @@ main[role="main"].analytics-main > .pm-page-shell {
     }
 }
 
+/* "Discuss this record" buttons on record pages stay hidden until the chat scripts show
+   them (chat/discuss.js). Here, not in chat.css, because that file loads only with chat. */
+[data-chat-discuss][hidden] {
+    display: none !important;
+}
+
 /* BEGIN GENERATED: color-mix() fallbacks for older browsers. Do not edit by hand; run node tools/color-mix-fallbacks.js --write */
 /* Browsers without color-mix() (Chromium/Edge before 111) would draw these colours blank.
    Each value here is what the color-mix() in the rule above it produces, worked out for Light

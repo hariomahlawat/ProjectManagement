@@ -28,7 +28,7 @@
         Back to Idea Workspace
     </a>
 
-    <section class="pi-detail-hero pi-detail-hero-compact">
+    <section class="pi-detail-hero pi-detail-hero-compact" data-chat-record>
         <div class="pi-icon big" aria-hidden="true"><span class="bi bi-lightbulb"></span></div>
 
         <div class="pi-detail-title">
@@ -46,13 +46,13 @@
 
             <div class="pi-detail-owner" aria-label="Assigned Project Officer">
                 <span class="pi-detail-owner-label">Assigned Project Officer</span>
-                <strong>@Model.DisplayUser(Model.Idea.AssignedProjectOfficerUser, "Unassigned")</strong>
+                <strong data-chat-user="@Model.Idea.AssignedProjectOfficerUserId" data-chat-role="Project officer" data-chat-name="@Model.DisplayUser(Model.Idea.AssignedProjectOfficerUser, "Unassigned")">@Model.DisplayUser(Model.Idea.AssignedProjectOfficerUser, "Unassigned")</strong>
             </div>
 
             <div class="pi-detail-secondary-meta" aria-label="Idea record information">
                 <span title="Assigned HoD">
                     <span class="bi bi-person-badge" aria-hidden="true"></span>
-                    HoD: <strong>@Model.DisplayUser(Model.Idea.AssignedHodUser, "Unassigned")</strong>
+                    HoD: <strong data-chat-user="@Model.Idea.AssignedHodUserId" data-chat-role="Head of department" data-chat-name="@Model.DisplayUser(Model.Idea.AssignedHodUser, "Unassigned")">@Model.DisplayUser(Model.Idea.AssignedHodUser, "Unassigned")</strong>
                 </span>
                 <span title="Created by">
                     <span class="bi bi-person" aria-hidden="true"></span>
@@ -66,6 +66,12 @@
         </div>
 
         <div class="pi-actions pi-detail-actions">
+            @* Shown by the chat scripts when chat runs for this person (chat/discuss.js). *@
+            <button type="button" class="pi-btn" hidden data-chat-discuss data-chat-kind="idea"
+                        data-chat-link="@Url.Page("/ProjectIdeas/Details", new { id = Model.Idea.Id })" data-chat-title="@Model.Idea.Title">
+                    <i class="bi bi-chat-dots" aria-hidden="true"></i>
+                    Discuss
+                </button>
             @if (Model.CanEdit)
             {
                 <a class="pi-btn" asp-page="Edit" asp-route-id="@Model.Idea.Id">

@@ -5881,3 +5881,183 @@ test('when the session has ended, typed text is not left in the tab', async () =
     window.close();
   }
 });
+
+// ----- Discuss this record (chat/discuss.js) -------------------------------------------
+
+const discussPage = `
+  <section data-chat-record>
+    <span data-chat-user="peer" data-chat-role="Project officer" data-chat-name="Peer Person">PO Peer Person</span>
+    <span data-chat-user="me" data-chat-role="Head of department" data-chat-name="Me">HoD Me</span>
+    <span data-chat-user="gone" data-chat-name="Not in chat">Someone chat cannot reach</span>
+    <button type="button" hidden id="discuss" data-chat-discuss data-chat-kind="project"
+            data-chat-link="/Projects/Overview/12" data-chat-title="Simulator Upgrade">Discuss</button>
+    <button type="button" hidden id="elsewhere" data-chat-discuss data-chat-kind="project"
+            data-chat-link="//evil.example/Projects/Overview/12" data-chat-title="Elsewhere">Discuss</button>
+  </section>
+  <span data-chat-user="third" data-chat-name="Third Officer">Third Officer, outside the record</span>`;
+
+test('Discuss on a record suggests its people and attaches the record to the message', async () => {
+  const window = groupApp(null, discussPage);
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const button = window.document.getElementById('discuss');
+    assert.equal(button.hidden, false, 'shown once chat runs');
+    assert.equal(window.document.getElementById('elsewhere').hidden, true, 'a link off this site is never offered');
+
+    button.click();
+    const menu = window.document.querySelector('.pm-chat-discuss');
+    const rows = Array.from(menu.querySelectorAll('.pm-chat-discuss__item'));
+    assert.match(rows[0].textContent, /Peer Person/);
+    assert.match(rows[0].textContent, /Project officer/);
+    assert.ok(!rows.some((row) => /Third Officer|Not in chat/.test(row.textContent)), 'only people named on the record, whom chat can reach');
+    assert.match(rows[rows.length - 1].textContent, /Someone else/);
+    assert.equal(button.getAttribute('aria-expanded'), 'true');
+
+    rows[0].click();
+    await tick();
+    assert.equal(window.document.querySelector('.pm-chat-discuss'), null);
+    const win = app.windows.get('peer');
+    assert.equal(win.recordBar.hidden, false);
+    assert.match(win.recordBar.textContent, /Project/);
+    assert.match(win.recordBar.textContent, /Simulator Upgrade/);
+
+    win.input.value = 'The PDR date needs a relook.';
+    app.send(win);
+    const sent = win.messages[win.messages.length - 1];
+    assert.equal(sent.body, 'The PDR date needs a relook.\nhttps://prism.local/Projects/Overview/12');
+    assert.equal(win.record, null, 'the record goes with one message');
+    assert.equal(win.recordBar.hidden, true);
+    await wait(80); // the card request for the sent link
+  } finally {
+    window.close();
+  }
+});
+
+test('an attached record can be taken off, and goes alone when nothing is typed', async () => {
+  const window = groupApp(null, discussPage);
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const win = app.openWindow('peer', { focus: true });
+    await tick(); await tick();
+    const record = { link: '/ActionTasks/Details/4', title: 'Collect data', kind: 'task' };
+
+    app.attachRecord(win, record);
+    win.recordBar.querySelector('button').click();
+    assert.equal(win.record, null);
+    win.input.value = 'plain';
+    app.send(win);
+    assert.equal(win.messages[win.messages.length - 1].body, 'plain');
+
+    app.attachRecord(win, record);
+    app.send(win);
+    assert.equal(win.messages[win.messages.length - 1].body, 'https://prism.local/ActionTasks/Details/4');
+    await wait(80); // the card request for the sent link
+  } finally {
+    window.close();
+  }
+});
+
+test('Someone else: the next conversation opened from the chat list takes the record', async () => {
+  const window = groupApp(null, discussPage);
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    window.document.getElementById('discuss').click();
+    window.document.querySelector('.pm-chat-discuss__other').click();
+    await tick();
+    assert.equal(app.buddyOpen, true);
+    assert.match(app.recordHint.textContent, /Choose who to discuss "Simulator Upgrade" with/);
+
+    const win = app.openWindow('third', { focus: true });
+    await tick(); await tick();
+    assert.equal(win.record.link, '/Projects/Overview/12');
+    assert.equal(app.recordForNext, null);
+    assert.equal(app.recordHint.hidden, true);
+
+    // Asked again, then the list is closed without choosing: nothing waits for a later chat.
+    window.document.getElementById('discuss').click();
+    window.document.querySelector('.pm-chat-discuss__other').click();
+    await tick();
+    app.toggleBuddy(false);
+    assert.equal(app.recordForNext, null);
+    const other = app.openWindow('peer', { focus: true });
+    await tick(); await tick();
+    assert.equal(other.record || null, null);
+  } finally {
+    window.close();
+  }
+});
+
+test('an attached record stays with its conversation across a page change', async () => {
+  const storage = {};
+  const prepare = (window) => {
+    Object.keys(storage).forEach((key) => window.sessionStorage.setItem(key, storage[key]));
+  };
+  let window = bootApp(async (url) => (url.endsWith('/contacts') ? [contact] : { status: 204, body: null }), discussPage, '', prepare);
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const win = app.openWindow('peer', { focus: true });
+    await tick(); await tick();
+    app.attachRecord(win, { link: '/Projects/Overview/12', title: 'Simulator Upgrade', kind: 'project' });
+    app.saveKept();
+    storage['prism.chat.kept.me'] = window.sessionStorage.getItem('prism.chat.kept.me');
+    assert.match(storage['prism.chat.kept.me'], /Simulator Upgrade/);
+  } finally {
+    window.close();
+  }
+  // A stored record is checked again on the way back in: only a path on this site is taken.
+  const tampered = JSON.parse(storage['prism.chat.kept.me']);
+  tampered.third = { draft: '', unsent: [], record: { link: 'https://evil.example/x', title: 'X', kind: 'project' } };
+  storage['prism.chat.kept.me'] = JSON.stringify(tampered);
+  window = bootApp(async (url) => (url.endsWith('/contacts') ? [contact] : { status: 204, body: null }), '', '', prepare);
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const win = app.openWindow('peer', { focus: true });
+    await tick(); await tick();
+    assert.equal(win.record.title, 'Simulator Upgrade');
+    assert.equal(win.recordBar.hidden, false);
+    assert.equal(app.kept.has('third'), false);
+  } finally {
+    window.close();
+  }
+});
+
+test('a record line reads as its card for someone who may open it, and as a link for anyone else', async () => {
+  const window = groupApp(async (url) => (url.includes('/previews?')
+    ? [{ link: '/Projects/Overview/12', kind: 'project', title: 'Simulator Upgrade', subtitle: 'Project officer: Bob Bhatia', imageUrl: null }]
+    : undefined));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const win = app.openWindow('peer', { focus: false });
+    await tick(); await tick();
+    app.onMessage(directMessage(91, 'peer', 'The PDR date needs a relook.\nhttps://prism.local/Projects/Overview/12'));
+    app.onMessage(directMessage(92, 'peer', 'And this one.\nhttps://prism.local/Projects/Overview/99'));
+    app.onMessage(directMessage(93, 'peer', 'See https://prism.local/Projects/Overview/12 before the meeting'));
+    await wait(80); await tick();
+    const bodies = Array.from(win.log.querySelectorAll('.pm-chat__bubble')).map((b) => b.textContent);
+    const first = bodies.find((text) => text.includes('PDR date'));
+    assert.ok(!first.includes('https://') && !first.includes('Simulator Upgrade'), 'the card says it: no address, no repeated name');
+    assert.ok(bodies.find((text) => text.includes('And this one.')).includes('https://prism.local/Projects/Overview/99'), 'no card, so the link stays');
+    assert.ok(bodies.find((text) => text.includes('before the meeting')).includes('Simulator Upgrade'), 'a link inside a sentence still reads as the record name');
+    assert.equal(win.log.querySelectorAll('.pm-chat__card').length, 2);
+  } finally {
+    window.close();
+  }
+});
+
+test('a list preview leaves out the PRISM address an attached record adds', () => {
+  const { PMChatParts } = load();
+  const words = (text) => PMChatParts.previewWords(text, 'https://prism.local');
+  assert.equal(words('The PDR date needs a relook. https://prism.local/Projects/Overview/12'), 'The PDR date needs a relook.');
+  assert.equal(words('The PDR date needs a relook before the conference. https://prism.local/Projec…'), 'The PDR date needs a relook before the conference.');
+  assert.equal(words('A long sentence that runs right up to the limit of the preview https://pri…'), 'A long sentence that runs right up to the limit of the preview');
+  assert.equal(words('https://prism.local/Projects/Overview/12'), 'https://prism.local/Projects/Overview/12', 'only a link: it stays');
+  assert.equal(words('See https://example.org/page'), 'See https://example.org/page', 'another site: it stays');
+  assert.equal(words('https://prism.local/Projects/Overview/12 please see'), 'https://prism.local/Projects/Overview/12 please see');
+  assert.equal(words(null), '');
+});

@@ -157,6 +157,19 @@
     return text.length <= PREVIEW_LENGTH ? text : `${text.slice(0, PREVIEW_LENGTH).trimEnd()}…`;
   }
 
+  /**
+   * A list preview without the PRISM address it ends in, when words come before it: a record
+   * attached to a message ("Discuss this record") reads as the words in the lists, as it does in
+   * the conversation. The address may be cut short. A message that is only a link stays as it is.
+   */
+  function previewWords(preview, origin) {
+    const text = preview == null ? '' : String(preview);
+    const match = /^(.*\S)\s+(https?:\/\/\S*?)…?$/.exec(text);
+    if (!match) return text;
+    const address = match[2];
+    return address.startsWith(`${origin}/`) || (text.endsWith('…') && origin.startsWith(address)) ? match[1] : text;
+  }
+
   /** How many chat windows fit beside the buddy list. */
   function windowCapacity(viewportWidth) {
     if (viewportWidth < 576) return 1;
@@ -499,6 +512,23 @@
         : !p.text.trim()));
   }
 
+  /**
+   * The text without any line that is nothing but a link to a record with a card (and no place
+   * inside it, #…): the card under the message says it. This is how an attached record
+   * ("Discuss this record") reads as words plus a card instead of words plus an address.
+   */
+  function withoutCardLines(text, origin, hasCard) {
+    const value = text == null ? '' : String(text);
+    if (previewLinks(value, origin).length === 0) return value;
+    return value.split('\n').filter((line) => {
+      const parts = linkParts(line);
+      const links = parts.filter((p) => p.url);
+      if (links.length !== 1 || parts.some((p) => !p.url && p.text.trim())) return true;
+      const url = links[0].url;
+      return !(url.origin === origin && !url.hash && hasCard(url.pathname + url.search));
+    }).join('\n');
+  }
+
   /** The links in a message that point at this PRISM server, as path + query, at most three. */
   function previewLinks(text, origin) {
     const links = [];
@@ -578,7 +608,7 @@
 
   // Handed to the other chat scripts (chat/app.js … chat/page.js), loaded after this one.
   global.PMChatParts = {
-    countLabel, unreadBadge, newestId, linkParts, appendLinked, onlyCardLinks, previewLinks, previewCard,
+    countLabel, unreadBadge, newestId, linkParts, appendLinked, onlyCardLinks, withoutCardLines, previewWords, previewLinks, previewCard, PREVIEW_KINDS,
     TIME_ZONE, HISTORY_PAGE, POLL_MS, CATCH_UP_PAGES, WINDOW_WIDTH, BUDDY_WIDTH,
     DOCK_GAP, TYPING_SEND_MS, TYPING_SHOW_MS, IDLE_MS, IDLE_CHECK_MS, SEARCH_DELAY_MS,
     UNSENT_RETRY_MS, GROUP_LIMIT, ARM_MS, PICKER_MAX, SERVER_TIMEOUT_MS, UNSENT_LOOKBACK_MS,

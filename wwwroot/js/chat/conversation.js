@@ -11,7 +11,7 @@
     ChatApp, HISTORY_PAGE, CATCH_UP_PAGES, TIME_ZONE, timeFormat, newClientId, dayKey,
     dayLabel, mergeMessages, fetchSince, seenBy, seenByEveryone, el,
     focusKeyIn, refocus, icon,
-    newestId, appendLinked, onlyCardLinks, previewLinks, previewCard, previewOf,
+    newestId, appendLinked, onlyCardLinks, withoutCardLines, previewLinks, previewCard, previewOf,
   } = global.PMChatParts;
 
   const PREVIEW_BATCH = 10; // links per GET {api}/previews (the server's limit)
@@ -505,7 +505,8 @@
         // Links are anchors (built from text, never parsed as HTML); links to PRISM records get
         // a card when the server says this user may open the record.
         const cardOf = (link) => this.previews.get(link) || null;
-        appendLinked(bubble, message.body || '', global.location.origin, (link) => (cardOf(link) || {}).title || null);
+        // A record's address on a line of its own is said by its card (an attached record).
+        appendLinked(bubble, withoutCardLines(message.body || '', global.location.origin, (link) => !!cardOf(link)), global.location.origin, (link) => (cardOf(link) || {}).title || null);
         // chat/actions.js: "@Name" marked for the people mentioned; a mention of me stands out.
         if (this.decorateMentions(bubble, message, win)) item.classList.add('is-mentioned');
         cards = this.cardsFor(message);
@@ -637,14 +638,19 @@
       this.submitEdit(win); // chat/actions.js
       return;
     }
-    const text = win.input.value.replace(/\r\n?/g, '\n').trim();
+    // With a record attached (chat/discuss.js) its address goes with the words.
+    const text = this.withRecord(win, win.input.value.replace(/\r\n?/g, '\n').trim());
     const files = this.readyFiles(win);
     if (files.busy) {
       this.composeNote(win, 'Wait for the files to finish uploading, then send.');
       return;
     }
     if (!text && !files.attachments.length) return;
-    if (text.length > this.maxLength) return;
+    if (text.length > this.maxLength) {
+      // The box's own counter covers the words; an attached record's address needs room too.
+      if (win.record) this.composeNote(win, 'Shorten the message a little: the attached record needs room.');
+      return;
+    }
 
     const message = {
       id: 0,
@@ -661,6 +667,10 @@
     };
     win.replyTo = 0;
     win.mentionIds = new Map();
+    if (win.record) {
+      win.record = null;
+      this.renderRecord(win);
+    }
     this.renderComposing(win);
     this.clearSentFiles(win, files.attachments);
     // Replying: the person has caught up, so "New messages" and "↓ new" go.

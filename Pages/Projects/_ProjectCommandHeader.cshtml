@@ -28,7 +28,7 @@
         ? null
         : Url.Page("/Projects/Photos/View", new { id = project!.Id, photoId = headerCover.Id, size = "xs", v = Model.MediaSummary.CoverPhotoVersion ?? Model.CoverPhotoVersion ?? headerCover.Version });
 }
-<section class="card pm-card project-command-header @lifecycleHeaderClass"
+<section class="card pm-card project-command-header @lifecycleHeaderClass" data-chat-record
          aria-labelledby="project-title"
          data-project-command-header="true">
     <div class="project-command-header__main">
@@ -66,8 +66,8 @@
                 }
                 <span><i class="bi bi-diagram-3" aria-hidden="true"></i> @workflowLabel @project?.WorkflowVersion</span>
                 <span><i class="bi bi-calendar3" aria-hidden="true"></i> @recordDateLabel @(project is { } value ? value.CreatedAt.ToString("dd MMM yyyy") : "—")</span>
-                <span data-chat-user="@project?.LeadPoUserId" data-chat-name="@DisplayUser(project?.LeadPoUser)"><i class="bi bi-person-badge" aria-hidden="true"></i> PO @DisplayUser(project?.LeadPoUser)</span>
-                <span data-chat-user="@project?.HodUserId" data-chat-name="@DisplayUser(project?.HodUser)"><i class="bi bi-person-check" aria-hidden="true"></i> HoD @DisplayUser(project?.HodUser)</span>
+                <span data-chat-user="@project?.LeadPoUserId" data-chat-role="Project officer" data-chat-name="@DisplayUser(project?.LeadPoUser)"><i class="bi bi-person-badge" aria-hidden="true"></i> PO @DisplayUser(project?.LeadPoUser)</span>
+                <span data-chat-user="@project?.HodUserId" data-chat-role="Head of department" data-chat-name="@DisplayUser(project?.HodUser)"><i class="bi bi-person-check" aria-hidden="true"></i> HoD @DisplayUser(project?.HodUser)</span>
                 @if (Model.LifecycleSummary.IsLegacy)
                 {
                     <span class="project-command-header__legacy">
@@ -85,6 +85,15 @@
                         <i class="bi bi-chat-left-text" aria-hidden="true"></i>
                         Add remark
                     </button>
+                }
+                @if (project is not null)
+                {
+                    @* Shown by the chat scripts when chat runs for this person (chat/discuss.js). *@
+                    <button type="button" class="btn btn-outline-secondary" hidden data-chat-discuss data-chat-kind="project"
+                        data-chat-link="@Url.Page("/Projects/Overview", new { id = project.Id })" data-chat-title="@project.Name">
+                    <i class="bi bi-chat-dots" aria-hidden="true"></i>
+                    Discuss
+                </button>
                 }
                 <partial name="_AssignRolesOffcanvas" model="Model.AssignRoles" />
                 @if (Model.LifecycleActions.CanManageLifecycle)

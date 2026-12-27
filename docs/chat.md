@@ -233,6 +233,24 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   tasks and repository documents, unpublished or archived project documents, and other
   people's tasks (unless the viewer may see all tasks) get no card, and the answer is the same
   as for a record that does not exist. The link itself still works as any link does.
+- **Discuss this record**: a **Discuss** button on a project's overview, an action task, a
+  project idea and a repository document's reader opens a chat with that record attached.
+  The button offers the people named on the record (project officer and head of department; a
+  task's assignee and assigner), then the person's latest conversations, then **Someone else…**,
+  which opens the chat list: the next conversation opened from it takes the record, and closing
+  the list or **Cancel** drops it. The record shows above the message box with a way to take it
+  off, and goes with the next message sent there, with or without words. It stays attached
+  across a page change, like typed text.
+
+  Nothing new is stored: the record travels as its link on a line of its own after the words
+  (`chat/discuss.js`), so everything above about cards applies. For a reader who may open the
+  record the line shows as the card alone, and the conversation lists show the words without
+  the address. A reader who may not open it sees the plain link, as for any record link. The
+  record keeps no list of the conversations about it, and nobody else can see that it was
+  discussed. The button is hidden where chat does not run for the person. A page offers the
+  button with `data-chat-discuss`, `data-chat-link` (a path on this site), `data-chat-title`
+  and `data-chat-kind`; people are suggested from `data-chat-user` marks inside the nearest
+  `data-chat-record`, with `data-chat-role` as the words under the name.
 - **File attachments** (when `Chat:Attachments:Enabled` is on; design and owner decisions in
   [`chat-attachments.md`](chat-attachments.md)): a paperclip button beside the message box
   adds up to 5 files per message. Each uploads at once, with progress, Cancel, Remove and

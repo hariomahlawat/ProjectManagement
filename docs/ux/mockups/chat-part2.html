@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat Part 2 Mockup: Discuss this record, Windows notification, Catch up</title>
+<style>
+/* Mockup for docs/ux/chat-improvements.md, Part 2 ideas A, F and C. Made-up names and records.
+   Each idea is one section: numbered frames left to right, the rules it follows underneath. */
+:root {
+  --bg:#f4f6fb; --card:#ffffff; --line:#e2e7f0; --text:#182236; --muted:#667389; --soft:#eef2f8;
+  --primary:#2f62d8; --primary-soft:#e6eeff; --on-primary:#ffffff; --good:#17794a; --good-soft:#e2f4ea;
+  --warn:#a15c07; --warn-soft:#fdf0d9; --danger:#b3261e; --mine:#dfe9ff;
+  --shadow:0 1px 2px rgba(20,30,60,.06),0 6px 18px rgba(20,30,60,.08);
+  --font:'Mulish',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+:root[data-theme="dark"] {
+  --bg:#12151b; --card:#1a1f28; --line:#2b3340; --text:#e8ecf3; --muted:#98a3b5; --soft:#222936;
+  --primary:#7ea4ff; --primary-soft:#1f2c4a; --on-primary:#0e1626; --good:#6fd3a0; --good-soft:#173326;
+  --warn:#f0b866; --warn-soft:#3a2c14; --danger:#ff8a80; --mine:#24345a;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.3); color-scheme:dark }
+* { box-sizing:border-box }
+body { background:var(--bg); color:var(--text); font-family:var(--font); font-size:15px; line-height:1.45; margin:0 }
+.wrap { margin:0 auto; max-width:1180px; padding:16px 16px 60px }
+button { cursor:pointer; font:inherit; color:inherit }
+h1 { font-size:22px; margin:0 0 4px }
+h2 { font-size:19px; margin:0 0 2px }
+.lede { color:var(--muted); margin:0 0 14px }
+.switch { display:flex; gap:6px; margin:0 0 18px }
+.switch button { background:var(--card); border:1px solid var(--line); border-radius:999px; color:var(--muted); font-size:13px; font-weight:700; padding:6px 14px }
+.switch button[aria-pressed="true"] { background:var(--text); border-color:var(--text); color:var(--bg) }
+section.idea { border-top:1px solid var(--line); margin-top:26px; padding-top:22px }
+.tag { background:var(--primary-soft); border-radius:999px; color:var(--primary); display:inline-block; font-size:12px; font-weight:800; margin-bottom:6px; padding:2px 10px }
+.frames { align-items:flex-start; display:flex; flex-wrap:wrap; gap:18px; margin-top:14px }
+.frame { flex:1 1 320px; min-width:300px }
+.frame > .cap { color:var(--muted); font-size:13px; font-weight:700; margin-bottom:6px }
+.frame > .cap b { background:var(--text); border-radius:999px; color:var(--bg); display:inline-block; font-size:12px; height:20px; line-height:20px; margin-right:6px; text-align:center; width:20px }
+.surface { background:var(--card); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); overflow:hidden }
+.rules { background:var(--soft); border-radius:12px; margin-top:16px; padding:12px 16px }
+.rules h3 { font-size:14px; margin:0 0 6px }
+.rules ul { margin:0; padding-left:18px }
+.rules li { margin:3px 0 }
+.ask { background:var(--warn-soft); border-radius:12px; color:var(--warn); font-weight:600; margin-top:10px; padding:10px 16px }
+.ask b { display:block; font-size:13px; letter-spacing:.02em; text-transform:uppercase }
+.btn { align-items:center; background:var(--card); border:1px solid var(--line); border-radius:10px; display:inline-flex; font-size:14px; font-weight:700; gap:6px; min-height:36px; padding:0 12px }
+.btn.primary { background:var(--primary); border-color:var(--primary); color:var(--on-primary) }
+.btn.on { border-color:var(--primary); box-shadow:0 0 0 3px var(--primary-soft); color:var(--primary) }
+.muted { color:var(--muted) } .small { font-size:13px }
+.av { align-items:center; background:var(--primary-soft); border-radius:50%; color:var(--primary); display:inline-flex; flex:none; font-size:12px; font-weight:800; height:34px; justify-content:center; width:34px }
+.av.g { background:var(--soft); color:var(--muted) }
+/* record page header */
+.rec { padding:14px 16px }
+.crumb { color:var(--muted); font-size:12px; margin-bottom:6px }
+.rec h4 { font-size:18px; margin:0 0 2px }
+.rec .row { align-items:center; display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between }
+.pop { border-top:1px solid var(--line); padding:10px 12px 12px }
+.pop .ttl { color:var(--muted); font-size:12px; font-weight:800; letter-spacing:.04em; margin-bottom:6px; text-transform:uppercase }
+.pick { align-items:center; border-radius:10px; display:flex; gap:10px; padding:7px 8px }
+.pick:first-of-type { background:var(--primary-soft) }
+.pick .who { flex:1; min-width:0 } .pick .who b { display:block; font-size:14px }
+/* chat window */
+.win-head { align-items:center; border-bottom:1px solid var(--line); display:flex; gap:10px; padding:10px 12px }
+.win-head b { display:block; font-size:14px } .dot { background:var(--good); border-radius:50%; display:inline-block; height:8px; width:8px }
+.log { display:flex; flex-direction:column; gap:8px; min-height:150px; padding:12px }
+.bub { background:var(--soft); border-radius:14px; max-width:86%; padding:8px 12px }
+.bub.me { align-self:flex-end; background:var(--mine) }
+.time { color:var(--muted); font-size:11px } .me-t { align-self:flex-end }
+.rcard { align-items:center; border:1px solid var(--line); border-radius:12px; display:flex; gap:10px; max-width:86%; padding:8px 10px }
+.rcard.me { align-self:flex-end }
+.rcard .pic { background:linear-gradient(135deg,var(--primary-soft),var(--soft)); border-radius:8px; flex:none; height:38px; width:52px }
+.rcard small { color:var(--muted); display:block; font-size:11px } .rcard b { display:block; font-size:13px }
+.compose { border-top:1px solid var(--line); padding:10px 12px }
+.attached { align-items:center; background:var(--primary-soft); border-radius:10px; display:flex; gap:8px; margin-bottom:8px; padding:6px 8px }
+.attached .x { color:var(--muted); font-weight:800; margin-left:auto }
+.box { border:1px solid var(--primary); border-radius:10px; box-shadow:0 0 0 3px var(--primary-soft); min-height:54px; padding:8px 10px }
+.sendrow { display:flex; justify-content:flex-end; margin-top:8px }
+/* chat list */
+.list-head { align-items:center; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; padding:10px 12px }
+.banner { background:var(--primary-soft); border-radius:12px; margin:10px; padding:10px 12px }
+.banner .acts { display:flex; gap:8px; margin-top:8px }
+.lrow { align-items:center; display:flex; gap:10px; padding:8px 12px }
+.lrow .t { flex:1; min-width:0 } .lrow .t b { display:block; font-size:14px }
+.lrow .t span { color:var(--muted); display:block; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.badge { background:var(--danger); border-radius:999px; color:#fff; font-size:11px; font-weight:800; min-width:20px; padding:1px 6px; text-align:center }
+.sec { color:var(--muted); font-size:11px; font-weight:800; letter-spacing:.05em; padding:10px 12px 2px; text-transform:uppercase }
+/* Windows desktop + toast */
+.desk { background:linear-gradient(160deg,#27406e,#3b6aa8 60%,#6aa0d6); border-radius:14px; height:270px; position:relative }
+.taskbar { background:rgba(20,26,40,.82); border-radius:0 0 14px 14px; bottom:0; color:#dfe6f3; font-size:11px; left:0; padding:8px 12px; position:absolute; right:0; text-align:right }
+.other { background:#fff; border-radius:8px; color:#333; font-size:12px; left:16px; padding:10px 12px; position:absolute; top:16px; width:46% }
+.toast { background:#1f2430; border-radius:10px; bottom:42px; box-shadow:0 10px 30px rgba(0,0,0,.45); color:#f1f4fa; padding:10px 12px; position:absolute; right:12px; width:270px }
+.toast .app { color:#aab4c8; font-size:11px; margin-bottom:4px } .toast b { display:block; font-size:14px } .toast span { color:#d3d9e6; font-size:13px }
+.perm { border:1px solid var(--line); border-radius:10px; margin:10px; padding:10px 12px }
+.perm .acts { display:flex; gap:8px; justify-content:flex-end; margin-top:8px }
+/* catch up */
+.cu-head { border-bottom:1px solid var(--line); padding:12px 16px }
+.cu-head h4 { font-size:17px; margin:0 }
+.cu-sec { padding:10px 16px 4px }
+.cu-sec h5 { align-items:center; display:flex; font-size:13px; gap:8px; margin:0 0 6px }
+.cu-sec h5 i { background:var(--soft); border-radius:999px; color:var(--muted); font-size:12px; font-style:normal; padding:0 8px }
+.cu-item { align-items:flex-start; border-radius:10px; display:flex; gap:10px; padding:7px 8px }
+.cu-item:hover { background:var(--soft) }
+.cu-item .t { flex:1; min-width:0 } .cu-item .t b { font-size:14px } .cu-item .t p { margin:1px 0 0 }
+.cu-item .t mark { background:var(--warn-soft); border-radius:4px; color:var(--warn); padding:0 3px }
+.cu-foot { align-items:center; border-top:1px solid var(--line); display:flex; gap:10px; justify-content:space-between; margin-top:8px; padding:10px 16px }
+.cu-entry { align-items:center; background:var(--primary-soft); border-radius:12px; display:flex; gap:10px; margin:10px; padding:10px 12px }
+.cu-entry .t { flex:1 }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Chat, Part 2: three ideas</h1>
+  <p class="lede">Mockup only. Made-up names and records. Nothing here is built yet.</p>
+  <div class="switch">
+    <button type="button" aria-pressed="true" data-theme-set="light">Light</button>
+    <button type="button" aria-pressed="false" data-theme-set="dark">Dark</button>
+  </div>
+
+  <!-- ================= A ================= -->
+  <section class="idea" id="idea-a">
+    <span class="tag">A</span>
+    <h2>Discuss this record</h2>
+    <p class="lede">Start a chat from the record itself. The other person sees at once which project, task, document or idea is meant.</p>
+    <div class="frames">
+      <div class="frame">
+        <div class="cap"><b>1</b>A Discuss button on the record. It offers the people who belong to it.</div>
+        <div class="surface">
+          <div class="rec">
+            <div class="crumb">Projects / Demo · Tank Driving Simulator Mk II</div>
+            <div class="row">
+              <div><h4>Demo · Tank Driving Simulator Mk II</h4><span class="muted small">Development stage · Project officer: Maj K Srinath</span></div>
+              <div style="display:flex;gap:8px"><span class="btn">Edit</span><span class="btn on">💬 Discuss</span></div>
+            </div>
+          </div>
+          <div class="pop">
+            <div class="ttl">Discuss with</div>
+            <div class="pick"><span class="av">KS</span><span class="who"><b>Maj K Srinath</b><span class="muted small">Project officer · Online</span></span></div>
+            <div class="pick"><span class="av">AM</span><span class="who"><b>Col A Mehra</b><span class="muted small">Head of department · Away</span></span></div>
+            <div class="pick"><span class="av g">👥</span><span class="who"><b>TEC team</b><span class="muted small">Group · 6 people</span></span></div>
+            <div class="pick"><span class="av g">＋</span><span class="who"><b>Someone else…</b><span class="muted small">Search people and groups</span></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="frame">
+        <div class="cap"><b>2</b>The chat opens with the record already attached. Type and send.</div>
+        <div class="surface">
+          <div class="win-head"><span class="av">KS</span><span><b>Maj K Srinath</b><span class="muted small"><span class="dot"></span> Online</span></span></div>
+          <div class="log"><div class="bub">Sir, trial report is with QA.</div><div class="time">Yesterday 16:20</div></div>
+          <div class="compose">
+            <div class="attached"><span class="rcard" style="border:0;padding:0;max-width:none"><span class="pic"></span><span><small>Project</small><b>Demo · Tank Driving Simulator Mk II</b></span></span><span class="x" title="Remove">×</span></div>
+            <div class="box">The PDR date needs a relook before the conference.</div>
+            <div class="sendrow"><span class="btn primary">Send</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="frame">
+        <div class="cap"><b>3</b>What the other person receives. The card opens the record.</div>
+        <div class="surface">
+          <div class="win-head"><span class="av">RV</span><span><b>Col R Verma</b><span class="muted small"><span class="dot"></span> Online</span></span></div>
+          <div class="log">
+            <div class="rcard"><span class="pic"></span><span><small>Project</small><b>Demo · Tank Driving Simulator Mk II</b><small>Project officer: Maj K Srinath</small></span></div>
+            <div class="bub">The PDR date needs a relook before the conference.</div>
+            <div class="time">10:42</div>
+            <div class="bub me">Noted, sir. Revised dates by 1500 h.</div>
+            <div class="time me-t">10:44 ✓✓</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="rules">
+      <h3>How it behaves</h3>
+      <ul>
+        <li>The button is on a project, a task, a document and an idea. IT, MOLTI and SRE projects can follow.</li>
+        <li>It suggests people from the record (project officer, head of department, the task's giver or doer). Anyone else can be searched.</li>
+        <li>The card shows only to a person who may open that record. Anyone else sees a plain link, as today.</li>
+        <li>The record keeps no list of chats about it, and nobody else can see that it was discussed. Chats stay private.</li>
+      </ul>
+    </div>
+    <div class="ask"><b>Your decision</b>Should the button suggest people from the record (as drawn), or just open the people search?</div>
+  </section>
+
+  <!-- ================= F ================= -->
+  <section class="idea" id="idea-f">
+    <span class="tag">F</span>
+    <h2>Windows notification</h2>
+    <p class="lede">A small pop-up in the corner of the screen when a message arrives while PRISM is behind another window. No Internet needed.</p>
+    <div class="frames">
+      <div class="frame">
+        <div class="cap"><b>1</b>Asked once, in the chat list. Then the browser's own question.</div>
+        <div class="surface">
+          <div class="list-head"><b>Chat</b><span class="muted small">3 online</span></div>
+          <div class="banner">
+            <b>Never miss a message</b>
+            <div class="small">See a small pop-up on this computer when a message arrives and PRISM is not the window in front.</div>
+            <div class="acts"><span class="btn primary">Turn on</span><span class="btn">Not now</span></div>
+          </div>
+          <div class="perm">
+            <div class="small muted">The browser then asks, once:</div>
+            <b>prism wants to show notifications</b>
+            <div class="acts"><span class="btn">Block</span><span class="btn primary">Allow</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="frame">
+        <div class="cap"><b>2</b>Option 1 (my pick): the name only.</div>
+        <div class="desk">
+          <div class="other">Noting sheet.docx<br><span style="color:#888">Word is the window in front</span></div>
+          <div class="toast"><div class="app">PRISM · Chat</div><b>Maj K Srinath</b><span>New message</span></div>
+          <div class="taskbar">10:42 · 27 Dec</div>
+        </div>
+      </div>
+      <div class="frame">
+        <div class="cap"><b>3</b>Option 2: the name and the first line.</div>
+        <div class="desk">
+          <div class="other">Noting sheet.docx<br><span style="color:#888">Word is the window in front</span></div>
+          <div class="toast"><div class="app">PRISM · Chat</div><b>Maj K Srinath</b><span>Sir, revised dates are in the folder.</span></div>
+          <div class="taskbar">10:42 · 27 Dec</div>
+        </div>
+      </div>
+    </div>
+    <div class="rules">
+      <h3>How it behaves</h3>
+      <ul>
+        <li>Only when PRISM is not the window in front. When it is, the chat window and the sound do the job as today.</li>
+        <li>Clicking the pop-up brings PRISM forward with that conversation open.</li>
+        <li>Nothing during do not disturb. Nothing for a muted group, except a mention of the person.</li>
+        <li>One pop-up per conversation: a second message replaces the first, it does not pile up.</li>
+        <li>Per computer and per browser, like the sound switch. It can be turned off again from the bell in the chat list.</li>
+        <li>It needs PRISM to be opened over https. The deployment guide says it is; I have not checked the server.</li>
+        <li>If PRISM is closed in every tab, nothing can pop up. That would need a different, larger design.</li>
+      </ul>
+    </div>
+    <div class="ask"><b>Your decision</b>Name only (option 1), or name and first line (option 2)? A pop-up stays on screen for a few seconds where others may see it.</div>
+  </section>
+
+  <!-- ================= C ================= -->
+  <section class="idea" id="idea-c">
+    <span class="tag">C</span>
+    <h2>Catch up</h2>
+    <p class="lede">Back from leave or a long weekend: one place that sorts what waited, most important first.</p>
+    <div class="frames">
+      <div class="frame" style="flex:0 1 330px">
+        <div class="cap"><b>1</b>Offered at the top of the chat list when a lot has waited.</div>
+        <div class="surface">
+          <div class="list-head"><b>Chat</b><span class="muted small">3 online</span></div>
+          <div class="cu-entry"><span class="t"><b>Catch up</b><div class="small">14 unread in 5 chats · 2 mention you</div></span><span class="btn primary">Open</span></div>
+          <div class="sec">Recent</div>
+          <div class="lrow"><span class="av g">👥</span><span class="t"><b>TEC team</b><span>Bharat: Minutes attached for comments</span></span><span class="badge">6</span></div>
+          <div class="lrow"><span class="av">KS</span><span class="t"><b>Maj K Srinath</b><span>Sir, can the PDR move to 12 Jan?</span></span><span class="badge">2</span></div>
+          <div class="lrow"><span class="av">AM</span><span class="t"><b>Col A Mehra</b><span>Please see the draft brief</span></span><span class="badge">1</span></div>
+        </div>
+      </div>
+      <div class="frame" style="flex:2 1 560px">
+        <div class="cap"><b>2</b>The Catch up view, on the Messages page.</div>
+        <div class="surface">
+          <div class="cu-head"><h4>Catch up</h4><span class="muted small">Since your last visit: Thu 24 Dec, 17:40</span></div>
+          <div class="cu-sec">
+            <h5>Mentions of you <i>2</i></h5>
+            <div class="cu-item"><span class="av g">👥</span><span class="t"><b>TEC team</b> <span class="muted small">· Lt Col Bharat Singh · Fri 09:12</span><p><mark>@Verma</mark> please confirm the board composition by Monday.</p></span><span class="btn">Open</span></div>
+            <div class="cu-item"><span class="av g">👥</span><span class="t"><b>Trials</b> <span class="muted small">· Maj R Nair · Sat 11:30</span><p>Range is booked for the 5th, <mark>@Verma</mark> for information.</p></span><span class="btn">Open</span></div>
+          </div>
+          <div class="cu-sec">
+            <h5>Waiting for your answer <i>2</i></h5>
+            <div class="cu-item"><span class="av">KS</span><span class="t"><b>Maj K Srinath</b> <span class="muted small">· Fri 15:05</span><p>Sir, can the PDR move to 12 Jan?</p></span><span class="btn">Reply</span></div>
+            <div class="cu-item"><span class="av">VR</span><span class="t"><b>Lt Col V Rao</b> <span class="muted small">· Sat 10:02</span><p>Shall I send the ToT draft to the firm today?</p></span><span class="btn">Reply</span></div>
+          </div>
+          <div class="cu-sec">
+            <h5>Everything else unread <i>10 in 3 chats</i></h5>
+            <div class="cu-item"><span class="av g">👥</span><span class="t"><b>TEC team</b> <span class="muted small">· 5 more · latest Sun 18:40</span><p class="muted">Bharat: Minutes attached for comments</p></span><span class="btn">Open</span></div>
+            <div class="cu-item"><span class="av">AM</span><span class="t"><b>Col A Mehra</b> <span class="muted small">· 1 · Fri 12:15</span><p class="muted">Please see the draft brief</p></span><span class="btn">Open</span></div>
+            <div class="cu-item"><span class="av g">👥</span><span class="t"><b>Trials</b> <span class="muted small">· 4 more · latest Sat 16:00</span><p class="muted">Nair: Ammunition indent raised</p></span><span class="btn">Open</span></div>
+          </div>
+          <div class="cu-foot"><span class="muted small">Opening a chat marks it read, as always.</span><span class="btn">Mark everything as read</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="rules">
+      <h3>How it behaves</h3>
+      <ul>
+        <li>Offered when there are unread messages in three or more chats, or the person was away for more than a day. Always reachable from the Messages page.</li>
+        <li>Order: mentions first, then questions put to the person, then the rest, newest chat first.</li>
+        <li>"Waiting for your answer" is a guess: a direct message that ends in a question mark and has no reply from the person after it. It can miss a question or include one already settled by phone.</li>
+        <li>Each line opens the chat at that message. "Mark everything as read" asks first and offers Undo.</li>
+        <li>Only the person's own chats. Nothing is summarised or rewritten; these are the messages as sent.</li>
+      </ul>
+    </div>
+    <div class="ask"><b>Your decision</b>Keep "Waiting for your answer" even though it is a guess, or show only mentions and unread chats?</div>
+  </section>
+</div>
+<script>
+document.querySelectorAll('[data-theme-set]').forEach(function (button) {
+  button.addEventListener('click', function () {
+    document.documentElement.setAttribute('data-theme', button.dataset.themeSet);
+    document.querySelectorAll('[data-theme-set]').forEach(function (b) { b.setAttribute('aria-pressed', String(b === button)); });
+  });
+});
+</script>
+</body>
+</html>
