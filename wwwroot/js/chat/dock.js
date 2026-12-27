@@ -339,7 +339,10 @@
   };
 
   ChatApp.prototype.renderMyStatus = function () {
-    if (this.statusInput && document.activeElement !== this.statusInput) {
+    // Not while the box holds words that could not be saved: a status arriving from another
+    // tab, or set by do not disturb, must not replace them.
+    const failed = !!this.statusError && !this.statusError.hidden;
+    if (this.statusInput && document.activeElement !== this.statusInput && !failed) {
       this.statusInput.value = this.myStatus || '';
     }
     if (!this.statusShow) return;
@@ -373,7 +376,10 @@
     this.settingsToggle.setAttribute('aria-expanded', String(open));
     this.settingsToggle.classList.toggle('is-open', open);
     if (this.page && this.page.settingsButton) this.page.settingsButton.setAttribute('aria-expanded', String(open));
-    if (open) this.soundToggle.focus();
+    if (open) {
+      this.renderPopup(); // the browser's own setting may have changed since the list was built
+      this.soundToggle.focus();
+    }
     else if (!this.dndMenu.hidden) this.toggleDndMenu(false);
   };
 
@@ -455,22 +461,32 @@
   ChatApp.prototype.saveMyStatus = async function () {
     const text = this.statusInput.value.replace(/\s+/g, ' ').trim();
     // Enter saves and then leaves the box, whose blur saves too: one request for the same text.
-    if (text === (this.myStatus || '') || text === this.statusSaving) return;
+    if (text === this.statusSaving) return;
+    if (text === (this.myStatus || '')) {
+      this.statusError.hidden = true; // nothing to save: an earlier failure no longer matters
+      return;
+    }
     this.statusSaving = text;
+    this.statusLatest = text; // an older save that answers later is out of date
+    this.statusError.hidden = true; // a new try: a second failure is then said afresh
     try {
       const status = await this.request('POST', '/status', { message: text });
       this.myStatus = (status && status.message) || null;
     } catch (_) {
       // The box comes back with what was typed, and says why: nothing is lost, and Enter
       // tries again. It does not take the cursor from wherever the person has gone.
-      // Not when the box is open again: what is being typed there now is newer, and its own
-      // save follows.
-      if (!this.statusInput.hidden) return;
+      // Not when a newer save has been made since, nor when the box is open again: what is
+      // being typed there now is newer, and its own save follows.
+      if (text !== this.statusLatest || !this.statusInput.hidden) return;
+      // Enter left the cursor on the line, which now goes: it moves into the box with it.
+      const onLine = document.activeElement === this.statusShow;
       this.statusShow.hidden = true;
       this.statusInput.hidden = false;
       this.statusInput.value = text;
       this.statusError.textContent = 'Your status could not be saved. Press Enter in the box to try again.';
       this.statusError.hidden = false;
+      if (onLine) this.statusInput.focus();
+      else this.announce('Your status could not be saved.'); // the list may be closed
       return;
     } finally {
       if (this.statusSaving === text) this.statusSaving = null;

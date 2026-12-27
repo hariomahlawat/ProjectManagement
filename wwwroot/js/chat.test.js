@@ -7166,3 +7166,111 @@ test('on a phone a draft is measured after its pane is showing again', async () 
     window.close();
   }
 });
+
+test('a failed status save: the cursor follows the box, a pushed status leaves the typed words, and giving up clears the error', async () => {
+  let answer = 'fail';
+  const window = bootApp(async (url, init) => {
+    if (url.endsWith('/status') && init.method === 'POST') {
+      if (answer === 'fail') return { status: 500, body: null };
+      return { userId: 'me', message: JSON.parse(init.body).message };
+    }
+    if (url.endsWith('/status')) return { userId: 'me', message: 'At my desk' };
+    if (url.endsWith('/contacts')) return [contact];
+    return [];
+  });
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    app.statusShow.click();
+    app.statusInput.value = 'In a meeting';
+    app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    assert.equal(window.document.activeElement, app.statusShow, 'Enter leaves the cursor on the line');
+    await tick(); await tick(); await tick();
+    // The line has gone; the cursor is in the box, where Enter tries again.
+    assert.equal(window.document.activeElement, app.statusInput);
+    assert.equal(app.statusError.hidden, false);
+
+    // Clicking away tries again (the box saves as it is left). A second failure is said
+    // afresh: the error goes while the retry runs, then returns, and the cursor stays put.
+    app.search.focus();
+    assert.equal(app.statusError.hidden, true);
+    await tick(); await tick(); await tick();
+    assert.equal(app.statusError.hidden, false);
+    assert.equal(app.statusInput.hidden, false);
+    assert.equal(app.statusInput.value, 'In a meeting');
+    assert.equal(window.document.activeElement, app.search);
+
+    // A status arriving from elsewhere does not replace what could not be saved.
+    app.myStatus = 'Do not disturb until 17:00';
+    app.renderMyStatus();
+    assert.equal(app.statusInput.value, 'In a meeting');
+
+    // Giving up (the status as it is typed back, then Enter): no error is left beside the line.
+    app.statusInput.focus();
+    app.statusInput.value = 'Do not disturb until 17:00';
+    app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await tick(); await tick();
+    assert.equal(app.statusError.hidden, true);
+    assert.equal(app.statusShow.hidden, false);
+    assert.equal(app.statusInput.hidden, true);
+  } finally {
+    window.close();
+  }
+});
+
+test('a save that fails after a newer one has gone through does not bring its words back', async () => {
+  const waiting = [];
+  const window = bootApp(async (url, init) => {
+    if (url.endsWith('/status') && init.method === 'POST') {
+      const message = JSON.parse(init.body).message;
+      if (message === 'A') {
+        await new Promise((resolve) => { waiting.push(resolve); });
+        return { status: 500, body: null };
+      }
+      return { userId: 'me', message };
+    }
+    if (url.endsWith('/status')) return { userId: 'me', message: null };
+    if (url.endsWith('/contacts')) return [contact];
+    return [];
+  });
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    const submit = () => app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    app.statusShow.click(); app.statusInput.value = 'A'; submit();
+    app.statusShow.click(); app.statusInput.value = 'B'; submit();
+    await tick(); await tick(); await tick();
+    assert.equal(app.statusShow.textContent, 'Your status: B');
+    waiting.forEach((go) => go());
+    await tick(); await tick(); await tick();
+    assert.equal(app.statusShow.textContent, 'Your status: B');
+    assert.equal(app.statusShow.hidden, false);
+    assert.equal(app.statusInput.hidden, true);
+    assert.equal(app.statusError.hidden, true);
+  } finally {
+    window.close();
+  }
+});
+
+test('the pop-up row never says it cannot be shown while it is on', async () => {
+  const window = popupApp(withNotifications('granted'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.popupCannot = true; // an earlier try on this page was refused
+    await app.setPopup(true);
+    assert.equal(app.popupToggle.getAttribute('aria-checked'), 'true');
+    assert.match(app.popupToggle.textContent, /When PRISM is not in front/);
+    assert.equal(app.popupToggle.classList.contains('is-refused'), false);
+    // The browser's own setting changed meanwhile: opening the settings reads it again.
+    await app.setPopup(false);
+    window.Notification.permission = 'denied';
+    app.toggleBuddy(true);
+    app.toggleSettings(true);
+    assert.match(app.popupToggle.textContent, /Blocked by this browser/);
+  } finally {
+    window.close();
+  }
+});

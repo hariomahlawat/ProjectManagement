@@ -70,6 +70,7 @@
       // yet refuse to make one from a page (a phone's browser): then it is not on.
       if (this.showPopup('prism-chat-sample', 'PRISM chat', 'This is how a new message will show.', null)) {
         this.storePopupChoice('on');
+        this.popupCannot = false;
         this.popupNoteText('');
       } else {
         this.storePopupChoice('off');
@@ -136,9 +137,10 @@
       const on = this.popupOn();
       // Why the switch will not go on is said in its own row: the note under the header is
       // behind the open settings.
-      const hint = global.Notification.permission === 'denied'
-        ? 'Blocked by this browser. Allow notifications for PRISM (the padlock beside the address), then turn this on.'
-        : this.popupCannot ? 'This browser cannot show pop-ups from PRISM.' : 'When PRISM is not in front';
+      const hint = on ? 'When PRISM is not in front'
+        : global.Notification.permission === 'denied'
+          ? 'Blocked by this browser. Allow notifications for PRISM (the padlock beside the address), then turn this on.'
+          : this.popupCannot ? 'This browser cannot show pop-ups from PRISM.' : 'When PRISM is not in front';
       this.popupToggle.classList.toggle('is-refused', !on && hint !== 'When PRISM is not in front');
       setSettingRow(this.popupToggle, { icon: on ? 'app-indicator' : 'app', on, hint });
     }
