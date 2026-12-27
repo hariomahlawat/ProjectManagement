@@ -9,7 +9,7 @@
   const document = global.document;
   const {
     POLL_MS, IDLE_MS, IDLE_CHECK_MS, UNSENT_RETRY_MS, SERVER_TIMEOUT_MS, UNSENT_LOOKBACK_MS,
-    TitleFlasher, groupIdOf, Chime, icon, mergeMessages,
+    TitleFlasher, groupIdOf, Chime, icon, mergeMessages, windowCapacity,
   } = global.PMChatParts;
 
   const KEPT_PREFIX = 'prism.chat.kept.'; // + user id, in sessionStorage (see saveKept)
@@ -164,6 +164,12 @@
     if (pageNode) this.page = new global.PMChatParts.MessagesPage(this, pageNode);
 
     const saved = this.readState();
+    // On a phone the Messages page is the whole screen and is itself the chat: the contact list
+    // and docked windows left open on another page do not come back on top of it.
+    if (this.page && windowCapacity(global.innerWidth || 1280) === 1) {
+      saved.buddyOpen = false;
+      saved.open = [];
+    }
     this.buddyOpen = !!saved.buddyOpen;
     this.renderBuddyVisibility();
 

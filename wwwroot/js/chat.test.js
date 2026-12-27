@@ -5171,3 +5171,53 @@ test('tips are for people who have not chatted yet: with a conversation they go,
     some.close();
   }
 });
+
+// --- Messages page: latest message in the list; phones ---------------------------------------------
+
+const pageBody = '<section data-chat-page data-open-with="" data-open-at="" data-open-view=""></section>';
+
+test('the Messages page lists each conversation with its latest message', async () => {
+  const window = bootApp(recentHandler([
+    person('b', 'Bharat Singh', { rank: 'Lt Col', lastMessageUtc: '2026-12-27T05:00:00Z', lastMessageId: 5, lastMessageSenderUserId: 'me', lastMessagePreview: 'Draft is ready' }),
+    person('c', 'Chetan Kumar', { rank: 'Maj', lastMessageUtc: '2026-12-26T05:00:00Z' }),
+  ], [
+    { id: 7, title: 'TEC team', managerUserId: 'me', memberCount: 3, unreadCount: 0, lastMessageUtc: '2026-12-27T06:00:00Z', lastMessageId: 8, lastMessageSenderUserId: 'b', lastMessagePreview: 'Minutes attached' },
+  ]), pageBody);
+  try {
+    await tick(); await tick();
+    const list = window.PMChat.page.list;
+    const row = (key) => list.querySelector(`[data-focus-key="conv:${key}"]`);
+    assert.equal(row('g:7').querySelector('.pm-chat__contact-last').textContent, 'Bharat: Minutes attached');
+    assert.equal(row('g:7').title, 'Group · 3 people');
+    assert.equal(row('b').querySelector('.pm-chat__contact-last').textContent, 'You: Draft is ready');
+    assert.equal(row('b').title, 'Lt Col · Offline');
+    // Nothing to show yet (an older server, or files since removed): rank and status as before.
+    assert.equal(row('c').querySelector('.pm-chat__contact-last'), null);
+    assert.equal(row('c').querySelector('.pm-chat__contact-meta').textContent, 'Maj · Offline');
+  } finally {
+    window.close();
+  }
+});
+
+test('on a phone the Messages page opens without the contact list or docked windows on top', async () => {
+  const boot = (width) => bootApp(recentHandler([person('b', 'Bharat Singh')]), pageBody, '', (w) => {
+    w.innerWidth = width;
+    w.localStorage.setItem('prism.chat.dock.me', JSON.stringify({ buddyOpen: true, open: [{ id: 'b', minimized: false }] }));
+  });
+  const phone = boot(390);
+  try {
+    await tick(); await tick();
+    assert.equal(phone.PMChat.buddyOpen, false);
+    assert.equal(phone.PMChat.order.length, 0);
+  } finally {
+    phone.close();
+  }
+  const desk = boot(1366);
+  try {
+    await tick(); await tick();
+    assert.equal(desk.PMChat.buddyOpen, true);
+    assert.equal(desk.PMChat.order.join(), 'b');
+  } finally {
+    desk.close();
+  }
+});

@@ -252,7 +252,11 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   files older than a year; you are told, and can restore them for a day too. Files an
   administrator removed say so and are restored by an administrator.
 - **Messages page** (`/Chat`, also linked from the buddy list): every conversation, most recent
-  first, with a large conversation view, and **search across all your messages** (at least two
+  first, each with its latest message under the name (rank and status in the tooltip). The page
+  fills the screen below its heading; messages sit in a reading column of at most 58rem at
+  15 px, so the two sides stay near each other on a wide monitor; the search box has a row of
+  its own. On a phone the page opens without the contact list or docked windows that were open
+  elsewhere, since it is itself the chat. It has a large conversation view, and **search across all your messages** (at least two
   characters, case-insensitive, newest 50 matches). A search hit opens the conversation at
   that message, highlighted, with "Show earlier" and "Show newer" to read around it. Links
   take the form `/Chat?with={userId}&at={messageId}`. Opening a conversation there closes its
