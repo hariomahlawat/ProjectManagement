@@ -1107,6 +1107,11 @@
     padding: .5rem .75rem 0;
 }
 
+.pm-chat__contact-failed {
+    color: var(--pm-danger);
+    font-weight: 600;
+}
+
 .pm-chat__contact-note {
     overflow: hidden;
     color: var(--pm-text-secondary);

@@ -67,7 +67,7 @@
     this.dndKey = `prism.chat.dnd.${this.me}`;
     this.settingsSyncedKey = `prism.chat.settings.synced.${this.me}`;
     this.settingsOnServer = false; // until GET /settings has answered (an older server has none)
-    this.settingsWaiting = []; // choices made before that answer (saveSetting)
+    this.settingsPendingKey = `prism.chat.settings.pending.${this.me}`; // choices still to go up (saveSetting)
     this.contacts = new Map();
     this.groups = new Map(); // groupId -> { id, title, managerUserId, memberCount, unreadCount, lastMessageUtc }
     // Live unread changes (a message pushed, a conversation read) by conversation key, numbered.
@@ -108,6 +108,8 @@
 
   ChatApp.prototype.start = function () {
     this.restoreKept();
+    // After the windows left open have taken theirs back (they send their own again).
+    Promise.resolve().then(() => this.resendKept());
     this.buildDock();
     this.applyDnd(this.dnd); // set on an earlier page: shown, and ended when its time comes
     this.launchers.forEach((button) => {
@@ -297,6 +299,71 @@
     });
   };
 
+  /**
+   * A message still on its way when the page changed, in a conversation that has no window on
+   * this page (it was open on the Messages page, say): sent again now, not whenever that
+   * conversation is next opened. The server stores a message once per clientMessageId.
+   */
+  ChatApp.prototype.resendKept = function () {
+    this.kept.forEach((entry, peerId) => {
+      (entry.unsent || []).filter((m) => m.resend).forEach((message) => {
+        message.resend = false;
+        this.deliverKept(peerId, message);
+      });
+    });
+  };
+
+  ChatApp.prototype.deliverKept = async function (peerId, message) {
+    const groupId = groupIdOf(peerId);
+    const eventsBefore = this.messageEventSeq;
+    let saved = null;
+    try {
+      saved = groupId
+        ? await this.request('POST', `/groups/${groupId}/messages`, {
+          clientMessageId: message.clientMessageId,
+          body: message.body,
+          attachmentIds: message.attachmentIds || [],
+          replyToMessageId: message.replyToMessageId || null,
+          mentionedUserIds: message.mentionedUserIds || [],
+        }, { keepalive: true })
+        : await this.request('POST', '/messages', {
+          recipientUserId: peerId,
+          clientMessageId: message.clientMessageId,
+          body: message.body,
+          attachmentIds: message.attachmentIds || [],
+          replyToMessageId: message.replyToMessageId || null,
+        }, { keepalive: true });
+    } catch (error) {
+      message.failed = true;
+      message.error = error.message;
+    }
+    // Its conversation may have been opened meanwhile: the window then holds the message.
+    const win = this.windows.get(peerId);
+    const view = win ? this.viewFor(win) : null;
+    if (view && view.messages.includes(message)) {
+      if (saved) this.acceptSaved(view, this.settleFetched([saved], eventsBefore));
+      else this.renderMessages(view, { stickToBottom: true });
+    } else if (saved) {
+      const entry = this.kept.get(peerId);
+      if (entry) {
+        entry.unsent = entry.unsent.filter((m) => m !== message);
+        if (!entry.unsent.length && !(entry.draft || '').trim()) this.kept.delete(peerId);
+      }
+    }
+    this.saveKept();
+    if (!saved) {
+      this.announce(`Message not sent. ${message.error}`);
+      this.renderContacts(); // the row says "Not sent"
+    }
+  };
+
+  /** True when a conversation holds a message that failed to send (shown in the lists). */
+  ChatApp.prototype.hasFailed = function (key) {
+    const win = this.windows.get(key);
+    const entry = this.kept.get(key);
+    return !!((win && (win.messages || []).some((m) => m.failed)) || (entry && (entry.unsent || []).some((m) => m.failed)));
+  };
+
   ChatApp.prototype.forgetKept = function () {
     if (this.keptTimer) global.clearTimeout(this.keptTimer);
     this.keptTimer = null;
@@ -350,7 +417,7 @@
     this.applyMutedChange(next);
     // Kept with the person's account, so their other computers follow. Should this fail, the
     // choice still holds in this browser.
-    this.saveSetting(() => this.request('POST', `/groups/${groupId}/mute`, { muted: !!muted }));
+    this.saveSetting({ groupId, muted: !!muted });
   };
 
   ChatApp.prototype.storeMuted = function (muted) {
@@ -375,20 +442,103 @@
   };
 
   /**
-   * Sends a mute or do-not-disturb choice to the account. Until the first answer says whether
-   * this server keeps settings at all, the choice waits (it already holds in this browser) and
-   * goes up before that answer is applied, so the answer cannot undo it.
+   * Sends a mute or do-not-disturb choice to the account: { groupId, muted } or { dnd: null |
+   * { until, status } }. The choice is first noted in this browser as "still to go up", and the
+   * note is removed only when the server has taken it (or refused it for good). So a choice
+   * made before the first settings answer, or one whose request failed for now, is sent again by
+   * the next settings load and is not undone by the server's older answer.
    */
-  ChatApp.prototype.saveSetting = function (send) {
+  ChatApp.prototype.saveSetting = function (change) {
     this.settingsSeq = (this.settingsSeq || 0) + 1;
-    if (this.settingsOnServer) {
-      // One after another, in the order chosen: mute then unmute must not arrive the other way
-      // round and leave the account on the older choice.
-      this.settingsWrites = (this.settingsWrites || Promise.resolve()).then(send).catch(() => {});
-    } else if (this.settingsWaiting) {
-      this.settingsWaiting.push(send);
+    const pending = this.readPendingSettings();
+    // Each choice has its own mark, so the answer to an earlier one cannot tick off a later
+    // choice that happens to say the same (mute, unmute, mute).
+    change.rev = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    if ('groupId' in change) {
+      pending.mutes[change.groupId] = { muted: !!change.muted, rev: change.rev };
+    } else {
+      pending.dnd = change.dnd;
+      pending.dndRev = change.rev;
+    }
+    this.storePendingSettings(pending);
+    if (this.settingsOnServer) this.sendSetting(change);
+  };
+
+  /** One after another, in the order chosen: mute then unmute must not arrive the other way round. */
+  ChatApp.prototype.sendSetting = function (change) {
+    const send = async () => {
+      let done = true;
+      try {
+        if ('groupId' in change) {
+          await this.request('POST', `/groups/${change.groupId}/mute`, { muted: !!change.muted });
+        } else {
+          await this.request('POST', '/settings/do-not-disturb', {
+            untilUtc: change.dnd ? new Date(change.dnd.until).toISOString() : null,
+            status: change.dnd ? change.dnd.status || null : null,
+          });
+        }
+      } catch (error) {
+        done = !mayPassLater(error); // refused for good (no longer in that group): nothing to keep
+      }
+      if (!done) return;
+      // Taken: no longer waiting, unless the person has chosen again since.
+      const pending = this.readPendingSettings();
+      if ('groupId' in change) {
+        const waiting = pending.mutes[change.groupId];
+        if (waiting && waiting.rev === change.rev) delete pending.mutes[change.groupId];
+      } else if ('dnd' in pending && pending.dndRev === change.rev) {
+        delete pending.dnd;
+        delete pending.dndRev;
+      }
+      this.storePendingSettings(pending);
+    };
+    this.settingsWrites = (this.settingsWrites || Promise.resolve()).then(send).catch(() => {});
+    return this.settingsWrites;
+  };
+
+  ChatApp.prototype.readPendingSettings = function () {
+    // Storage blocked or full: this page's own copy, so the choice still goes up from this page.
+    if (this.pendingInMemory) return { ...this.pendingInMemory, mutes: { ...this.pendingInMemory.mutes } };
+    const pending = { mutes: {} };
+    try {
+      const stored = JSON.parse(global.localStorage.getItem(this.settingsPendingKey) || 'null');
+      if (stored && typeof stored === 'object') {
+        Object.keys(stored.mutes || {}).forEach((key) => {
+          const id = Number(key);
+          const entry = stored.mutes[key];
+          if (Number.isSafeInteger(id) && id > 0 && entry && typeof entry === 'object') {
+            pending.mutes[id] = { muted: !!entry.muted, rev: String(entry.rev || '') };
+          }
+        });
+        if (stored.dnd === null) pending.dnd = null;
+        else if (stored.dnd && Number(stored.dnd.until) > Date.now()) {
+          pending.dnd = { until: Number(stored.dnd.until), status: typeof stored.dnd.status === 'string' ? stored.dnd.status : null };
+        }
+        if ('dnd' in pending) pending.dndRev = String(stored.dndRev || '');
+      }
+    } catch (_) { /* nothing waiting */ }
+    return pending;
+  };
+
+  ChatApp.prototype.storePendingSettings = function (pending) {
+    try {
+      if (Object.keys(pending.mutes).length || 'dnd' in pending) {
+        global.localStorage.setItem(this.settingsPendingKey, JSON.stringify(pending));
+      } else {
+        global.localStorage.removeItem(this.settingsPendingKey);
+      }
+      this.pendingInMemory = null;
+    } catch (_) {
+      this.pendingInMemory = pending; // this page only (readPendingSettings)
     }
   };
+
+  /** The changes still waiting to go up, as a list for sendSetting. */
+  function pendingChanges(pending) {
+    const changes = Object.keys(pending.mutes).map((key) => ({ groupId: Number(key), muted: pending.mutes[key].muted, rev: pending.mutes[key].rev }));
+    if ('dnd' in pending) changes.push({ dnd: pending.dnd, rev: pending.dndRev });
+    return changes;
+  }
 
   ChatApp.prototype.fetchSettings = async function () {
     // An answer is only as new as its request. If mute or do not disturb changed while it was on
@@ -401,21 +551,31 @@
       } catch (error) {
         // An older server keeps no settings: nothing waits for it. No connection: this browser's
         // own copy stands, and what was chosen meanwhile still goes up when the answer comes.
-        if (!mayPassLater(error)) this.settingsWaiting = null;
+        if (!mayPassLater(error)) this.storePendingSettings({ mutes: {} });
         return;
       }
       if (!settings || !Array.isArray(settings.mutedGroupIds)) return;
       this.settingsOnServer = true;
-      // Choices made while this was on its way go up now; the answer is then asked for again.
-      const waiting = this.settingsWaiting || [];
-      this.settingsWaiting = null;
-      for (const send of waiting) {
-        try {
-          await send();
-        } catch (_) { /* holds in this browser */ }
+      // Choices still waiting (made before this answer, or whose request failed earlier) go up
+      // now, once; the answer is then asked for again.
+      const waiting = attempt === 0 ? pendingChanges(this.readPendingSettings()) : [];
+      if (waiting.length) {
+        waiting.forEach((change) => this.sendSetting(change));
+        await this.settingsWrites;
+        continue;
       }
       await this.offerLocalSettings(settings);
       if ((this.settingsSeq || 0) !== asked && attempt < 2) continue;
+      // What still could not go up stays in force here, whatever the account says for now.
+      const left = this.readPendingSettings();
+      Object.keys(left.mutes).forEach((key) => {
+        const id = Number(key);
+        settings.mutedGroupIds = settings.mutedGroupIds.filter((x) => x !== id).concat(left.mutes[key].muted ? [id] : []);
+      });
+      if ('dnd' in left) {
+        settings.doNotDisturbUntilUtc = left.dnd ? new Date(left.dnd.until).toISOString() : null;
+        settings.doNotDisturbStatus = left.dnd ? left.dnd.status : null;
+      }
       this.applySettings(settings, true);
       return;
     }
@@ -602,10 +762,7 @@
     } catch (_) { /* this page only */ }
     this.applyDnd(next);
     // With the account, so the person's other computers go quiet (or loud again) too.
-    this.saveSetting(() => this.request('POST', '/settings/do-not-disturb', {
-      untilUtc: next ? new Date(next.until).toISOString() : null,
-      status: next ? next.status : null,
-    }));
+    this.saveSetting({ dnd: next ? { until: next.until, status: next.status || null } : null });
     if (next && next.status) {
       await this.setStatusText(next.status);
     } else if (previous && previous.status && this.myStatus === previous.status) {
@@ -669,6 +826,9 @@
     if (response.status === 401 || (response.status === 404 && response.headers && response.headers.get('X-Chat-Disabled'))) {
       // Signed out, or chat switched off on the server: stand down quietly. Any other 404 (a
       // conversation that no longer exists, a bad link) is an ordinary error for this request.
+      // Signed out (the session ran out, or was ended): what was typed does not wait in this
+      // tab for whoever signs in next.
+      if (response.status === 401) this.forgetKept();
       this.shutdown();
       throw new Error('Chat is not available.');
     }

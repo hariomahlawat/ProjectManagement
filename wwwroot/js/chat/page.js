@@ -133,9 +133,11 @@
         text.append(el('span', 'pm-chat__contact-name', entry.group.title));
         const about = `Group · ${peopleCount(entry.group.memberCount)}`;
         const last = this.app.previewLine(entry.group, true);
-        text.append(last
-          ? el('span', 'pm-chat__contact-meta pm-chat__contact-last', last)
-          : el('span', 'pm-chat__contact-meta', about));
+        text.append(this.app.hasFailed(entry.key)
+          ? el('span', 'pm-chat__contact-meta pm-chat__contact-failed', 'Not sent. Open to try again.')
+          : last
+            ? el('span', 'pm-chat__contact-meta pm-chat__contact-last', last)
+            : el('span', 'pm-chat__contact-meta', about));
         if (last) button.title = about;
       } else {
         const contact = entry.contact;
@@ -145,9 +147,13 @@
         text.append(el('span', 'pm-chat__contact-name', contact.displayName));
         const about = contact.rank ? `${contact.rank} · ${statusText(contact)}` : statusText(contact);
         const last = this.app.previewLine(contact, false);
-        text.append(last
-          ? el('span', 'pm-chat__contact-meta pm-chat__contact-last', last)
-          : el('span', 'pm-chat__contact-meta', about));
+        text.append(this.app.hasFailed(entry.key)
+          ? el('span', 'pm-chat__contact-meta pm-chat__contact-failed', 'Not sent. Open to try again.')
+          : last
+            ? el('span', 'pm-chat__contact-meta pm-chat__contact-last', last)
+            : el('span', 'pm-chat__contact-meta', about));
+        // Their status message ("Do not disturb until 15:00") stays in view, also on a phone.
+        if (contact.statusMessage) text.append(el('span', 'pm-chat__contact-note', contact.statusMessage));
         if (last) button.title = about;
       }
       const side = el('span', 'pm-chat-page__item-side');

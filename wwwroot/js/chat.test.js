@@ -5694,3 +5694,190 @@ test('a read in another tab does not clear the count when something newer has ar
     window.close();
   }
 });
+
+// --- Cold review fixes: settings that failed to save, status under Recent, messages left sending ----
+
+test('a mute or do not disturb whose save failed is kept, sent again by the next page, and not undone', async () => {
+  const state = { muted: [], until: null, status: null };
+  const { handler, posts } = settingsServer(state, teamGroups);
+  let down = false;
+  const flaky = async (url, init = {}) => ((init.method === 'POST' && down && /mute$|do-not-disturb$/.test(url))
+    ? { status: 503, body: null }
+    : handler(url, init));
+  const synced = (w) => w.localStorage.setItem('prism.chat.settings.synced.me', '1');
+  const first = bootApp(flaky, '', '', synced);
+  let stored;
+  try {
+    await settle();
+    down = true;
+    first.PMChat.setMuted(7, true);
+    await first.PMChat.setDnd(new first.Date(Date.now() + 3600000));
+    await settle();
+    assert.deepEqual(state.muted, [], 'the server did not take it');
+    assert.equal(first.PMChat.isMuted(7), true);
+    stored = ['muted', 'dnd', 'settings.pending'].map((k) => [`prism.chat.${k}.me`, first.localStorage.getItem(`prism.chat.${k}.me`)]);
+    assert.ok(stored[2][1], 'noted as still to go up');
+  } finally {
+    first.close();
+  }
+
+  // The next page: the server is back. Its answer (nothing muted) does not undo the choice.
+  down = false;
+  posts.length = 0;
+  const next = bootApp(flaky, '', '', (w) => { synced(w); stored.forEach(([k, v]) => v && w.localStorage.setItem(k, v)); });
+  try {
+    await settle(); await settle();
+    assert.deepEqual(state.muted, [7]);
+    assert.ok(state.until);
+    assert.equal(next.PMChat.isMuted(7), true);
+    assert.equal(next.PMChat.isQuiet(), true);
+    assert.equal(next.localStorage.getItem('prism.chat.settings.pending.me'), null, 'nothing left waiting');
+  } finally {
+    next.close();
+  }
+});
+
+test('with storage blocked, a choice made before the first settings answer still goes up from that page', async () => {
+  const state = { muted: [], until: null, status: null };
+  const { handler } = settingsServer(state, teamGroups);
+  let release;
+  let hold = true;
+  const slow = async (url, init = {}) => {
+    const answer = await handler(url, init);
+    if (hold && url.endsWith('/settings') && (init.method || 'GET') === 'GET') {
+      hold = false;
+      await new Promise((resolve) => { release = resolve; });
+    }
+    return answer;
+  };
+  const window = bootApp(slow, '', '', (w) => {
+    w.localStorage.setItem('prism.chat.settings.synced.me', '1');
+    const blocked = () => { throw new Error('blocked'); };
+    Object.defineProperty(w.Storage.prototype, 'setItem', { value: blocked });
+    Object.defineProperty(w.Storage.prototype, 'removeItem', { value: blocked });
+  });
+  try {
+    await settle();
+    window.PMChat.setMuted(8, true);
+    release();
+    await settle(); await settle();
+    assert.deepEqual(state.muted, [8]);
+    assert.equal(window.PMChat.isMuted(8), true);
+  } finally {
+    window.close();
+  }
+});
+
+test('mute, unmute, mute: the answer to the first does not tick off the last, which failed', async () => {
+  const state = { muted: [], until: null, status: null };
+  const { handler } = settingsServer(state, teamGroups);
+  let calls = 0;
+  const third = async (url, init = {}) => {
+    if (init.method === 'POST' && /groups\/8\/mute$/.test(url)) {
+      calls += 1;
+      if (calls === 3) return { status: 503, body: null };
+    }
+    return handler(url, init);
+  };
+  const window = bootApp(third, '', '', (w) => w.localStorage.setItem('prism.chat.settings.synced.me', '1'));
+  try {
+    await settle();
+    const app = window.PMChat;
+    app.setMuted(8, true);
+    app.setMuted(8, false);
+    app.setMuted(8, true);
+    await settle(); await settle();
+    assert.equal(calls, 3);
+    assert.deepEqual(state.muted, [], 'the account is on the second choice');
+    const waiting = JSON.parse(window.localStorage.getItem('prism.chat.settings.pending.me'));
+    assert.equal(waiting.mutes['8'].muted, true, 'the last choice still waits to go up');
+    // The next settings load sends it.
+    await app.loadSettings();
+    await settle();
+    assert.deepEqual(state.muted, [8]);
+    assert.equal(app.isMuted(8), true);
+    assert.equal(window.localStorage.getItem('prism.chat.settings.pending.me'), null);
+  } finally {
+    window.close();
+  }
+});
+
+test('a status message stays in view under Recent, beside the latest message', async () => {
+  const window = bootApp(recentHandler([
+    person('b', 'Bharat Singh', { statusMessage: 'Do not disturb until 15:00', lastMessageUtc: '2026-12-27T05:00:00Z', lastMessageId: 5, lastMessageSenderUserId: 'b', lastMessagePreview: 'Draft is ready' }),
+  ]), '<section data-chat-page data-open-with="" data-open-at="" data-open-view=""></section>', '', (w) => w.localStorage.setItem('prism.chat.tips.me', 'done'));
+  try {
+    await tick(); await tick();
+    const row = window.PMChat.recentList.querySelector('[data-focus-key="contact:b"]');
+    assert.equal(row.querySelector('.pm-chat__contact-last').textContent, 'Draft is ready');
+    assert.equal(row.querySelector('.pm-chat__contact-note').textContent, 'Do not disturb until 15:00');
+    const pageRow = window.PMChat.page.list.querySelector('[data-focus-key="conv:b"]');
+    assert.equal(pageRow.querySelector('.pm-chat__contact-note').textContent, 'Do not disturb until 15:00');
+  } finally {
+    window.close();
+  }
+});
+
+test('a message left sending goes again at once without its window; one that fails marks its row', async () => {
+  const sent = [];
+  let refuse = false;
+  const handler = async (url, init = {}) => {
+    if (url.endsWith('/messages') && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      sent.push(body);
+      if (refuse) return { status: 500, body: null };
+      return { id: 40 + sent.length, clientMessageId: body.clientMessageId, senderUserId: 'me', recipientUserId: body.recipientUserId, body: body.body, sentUtc: '2026-12-27T08:00:00Z' };
+    }
+    return recentHandler([person('b', 'Bharat Singh', { lastMessageUtc: '2026-12-27T05:00:00Z', lastMessageId: 5, lastMessageSenderUserId: 'b', lastMessagePreview: 'Earlier' })])(url);
+  };
+  const kept = (w) => {
+    w.localStorage.setItem('prism.chat.tips.me', 'done');
+    w.sessionStorage.setItem('prism.chat.kept.me', JSON.stringify({ b: { draft: '', unsent: [{ clientMessageId: 'c-left', body: 'Was on its way', sentUtc: '2026-12-27T07:59:00Z', failed: false }] } }));
+  };
+  const first = bootApp(handler, '', '', kept);
+  try {
+    await tick(); await tick(); await tick();
+    assert.deepEqual(sent.map((m) => [m.recipientUserId, m.clientMessageId, m.body]), [['b', 'c-left', 'Was on its way']]);
+    assert.equal(first.PMChat.windows.size, 0, 'no window was needed');
+    assert.equal(first.sessionStorage.getItem('prism.chat.kept.me'), null, 'nothing left to keep');
+  } finally {
+    first.close();
+  }
+
+  refuse = true;
+  sent.length = 0;
+  const second = bootApp(handler, '', '', kept);
+  try {
+    await tick(); await tick(); await tick();
+    assert.equal(sent.length, 1);
+    const row = second.PMChat.recentList.querySelector('[data-focus-key="contact:b"]');
+    assert.match(row.querySelector('.pm-chat__contact-failed').textContent, /Not sent/);
+    assert.match(row.getAttribute('aria-label'), /a message was not sent/);
+    // Opening it shows the message with its retry, as a failed send always did.
+    const win = second.PMChat.openWindow('b', { focus: false });
+    await tick();
+    assert.equal(win.messages.filter((m) => m.failed).length, 1);
+    assert.equal(sent.length, 1, 'not sent a second time by opening');
+  } finally {
+    second.close();
+  }
+});
+
+test('when the session has ended, typed text is not left in the tab', async () => {
+  let ended = false;
+  const window = bootApp(async (url) => (ended && url.endsWith('/contacts') ? { status: 401, body: null } : recentHandler([person('b', 'Bharat Singh')])(url)));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const win = app.openWindow('b', { focus: false });
+    win.input.value = 'Half a sentence';
+    app.saveKept();
+    assert.ok(window.sessionStorage.getItem('prism.chat.kept.me'));
+    ended = true;
+    await app.refreshContacts();
+    await tick();
+    assert.equal(window.sessionStorage.getItem('prism.chat.kept.me'), null);
+  } finally {
+    window.close();
+  }
+});

@@ -175,7 +175,9 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
 - **Group chats** (owner decisions, 2026-10-22): "New group" under the people search in the
   buddy list. A group has a name and up to 50 people (active accounts only). A member whose
   account was later switched off or removed stays listed as no longer active (the manager can
-  remove them) but takes none of the 50 places.
+  remove them) but takes none of the 50 places. Should such an account be switched on again
+  after others took its place, the group is over 50 until someone leaves; nobody is put out, and
+  no more can be added until it is back under.
   - **Any member can add people; only the manager can remove people or rename the group;
     anyone can leave.** The manager is the creator; if they leave, or their account is
     deactivated or removed, the longest-standing member with an active account becomes manager
@@ -328,7 +330,21 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   of a read made in another tab and has no window open for that conversation clears the unread
   count only when the list knows of nothing newer from someone else (`arrivedAfter`); otherwise
   it asks the server for the number.
-- **The chat button is not shown to accounts nobody can write to.** Chat reaches active human
+- **A settings choice is never lost quietly.** Mute and do not disturb are noted in the browser
+  as "still to go up" (`prism.chat.settings.pending.{user}`) until the server has taken them. A
+  choice made before the first settings answer, or one whose request failed (no connection, too
+  many requests, a server fault), is sent again by the next settings load and stays in force
+  meanwhile; a refusal (no longer in that group) drops it. Requests from one page go one after
+  another, in the order chosen.
+- **A message left sending is sent again when the next page starts**, whether or not its
+  conversation has a window there (`resendKept`); the server stores a message once per client id.
+  If it fails, the conversation's row in the lists says "Not sent. Open to try again."
+- **Typed text is removed when the session ends**: on sign-out, on the sign-in page, and when a
+  chat request is answered 401.
+- **A status message shows under Recent too**, below the latest message, and on the Messages
+  page: it is how "Do not disturb until 15:00" reaches the people who write most.
+- **The chat button is not shown to accounts nobody can write to.** The Messages page says so
+  for such an account instead of staying empty. Chat reaches active human
   accounts only, so a test or service account is in no contact list. `ChatAccess` tells the
   layout (remembered five minutes per account, so pages do not ask the database each time);
   for such an account the button, the dock and the chat scripts are left out. This is only what

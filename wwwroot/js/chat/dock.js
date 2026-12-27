@@ -463,16 +463,21 @@
     const text = el('span', 'pm-chat__contact-text');
     text.append(el('span', 'pm-chat__contact-name', contact.displayName));
     const preview = recent ? this.previewLine(contact, false) : '';
-    if (preview) {
+    const failed = this.hasFailed(contact.userId);
+    if (failed) {
+      text.append(el('span', 'pm-chat__contact-meta pm-chat__contact-failed', 'Not sent. Open to try again.'));
+    } else if (preview) {
       text.append(el('span', 'pm-chat__contact-meta pm-chat__contact-last', preview));
     } else {
       text.append(el('span', 'pm-chat__contact-meta', contact.rank ? `${contact.rank} · ${statusText(contact)}` : statusText(contact)));
-      if (contact.statusMessage) text.append(el('span', 'pm-chat__contact-note', contact.statusMessage));
     }
+    // The status message stays in view under Recent too: it is how "Do not disturb until 15:00"
+    // reaches the people who write most.
+    if (contact.statusMessage) text.append(el('span', 'pm-chat__contact-note', contact.statusMessage));
     button.append(face, text);
     this.appendRowSide(button, contact, recent);
     button.title = preview ? `${contact.rank ? `${contact.rank} · ` : ''}${statusText(contact)}${contact.statusMessage ? ` · ${contact.statusMessage}` : ''}` : '';
-    button.setAttribute('aria-label', `${contact.displayName}, ${statusText(contact)}${contact.statusMessage ? `, ${contact.statusMessage}` : ''}${contact.unreadCount ? `, ${contact.unreadCount} unread` : ''}${preview ? `, last message: ${preview}` : ''}`);
+    button.setAttribute('aria-label', `${contact.displayName}, ${statusText(contact)}${contact.statusMessage ? `, ${contact.statusMessage}` : ''}${contact.unreadCount ? `, ${contact.unreadCount} unread` : ''}${failed ? ', a message was not sent' : ''}${preview ? `, last message: ${preview}` : ''}`);
     button.addEventListener('click', () => this.openWindow(contact.userId, { focus: true }));
     item.append(button);
     return item;
@@ -543,9 +548,12 @@
     const text = el('span', 'pm-chat__contact-text');
     text.append(el('span', 'pm-chat__contact-name', group.title));
     const preview = recent ? this.previewLine(group, true) : '';
-    text.append(preview
-      ? el('span', 'pm-chat__contact-meta pm-chat__contact-last', preview)
-      : el('span', 'pm-chat__contact-meta', peopleCount(group.memberCount)));
+    const failed = this.hasFailed(groupKey(group.id));
+    text.append(failed
+      ? el('span', 'pm-chat__contact-meta pm-chat__contact-failed', 'Not sent. Open to try again.')
+      : preview
+        ? el('span', 'pm-chat__contact-meta pm-chat__contact-last', preview)
+        : el('span', 'pm-chat__contact-meta', peopleCount(group.memberCount)));
     button.append(groupAvatar(group.title), text);
     const muted = this.isMuted(group.id);
     if (muted) {
@@ -556,7 +564,7 @@
     }
     this.appendRowSide(button, group, recent);
     button.title = preview ? peopleCount(group.memberCount) : '';
-    button.setAttribute('aria-label', `Group ${group.title}, ${peopleCount(group.memberCount)}${muted ? ', muted' : ''}${group.unreadCount ? `, ${group.unreadCount} unread` : ''}${preview ? `, last message: ${preview}` : ''}`);
+    button.setAttribute('aria-label', `Group ${group.title}, ${peopleCount(group.memberCount)}${muted ? ', muted' : ''}${group.unreadCount ? `, ${group.unreadCount} unread` : ''}${failed ? ', a message was not sent' : ''}${preview ? `, last message: ${preview}` : ''}`);
     button.addEventListener('click', () => this.openWindow(groupKey(group.id), { focus: true }));
     item.append(button);
     return item;
