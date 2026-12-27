@@ -365,6 +365,82 @@ public sealed class ChatService
             .ToList();
     }
 
+    /// <summary>How many mentions and how many questions Catch up lists at most.</summary>
+    public const int MaxCatchUpItems = 20;
+
+    /// <summary>How far back Catch up looks for a question left without an answer.</summary>
+    public static readonly TimeSpan CatchUpQuestionWindow = TimeSpan.FromDays(7);
+
+    private const int CatchUpBodyLength = 200;
+
+    /// <summary>
+    /// What waited for this person beyond the unread counts: unread group messages that mention
+    /// them, and questions put to them directly that they have not answered. Reads only the
+    /// person's own conversations, and a group only from when they (last) joined it.
+    ///
+    /// "Question" is a guess, and the screen says so: a message from the other person that ends
+    /// in a question mark, sent within <see cref="CatchUpQuestionWindow"/>, after which this
+    /// person has sent nothing in that conversation and to which they have not reacted (Noted
+    /// counts as an answer). One per conversation, the latest.
+    /// </summary>
+    public async Task<ChatCatchUpDto> GetCatchUpAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        var mentions = await (
+                from mine in _db.ChatParticipants.AsNoTracking()
+                where mine.UserId == userId && mine.Conversation!.Kind == ChatConversation.GroupKind
+                join m in _db.ChatMessages.AsNoTracking()
+                    on mine.ConversationId equals m.ConversationId
+                where m.Id > (mine.LastReadMessageId ?? 0)
+                    && m.SenderUserId != userId
+                    && m.UnsentUtc == null && m.EventKind == null
+                    && m.SentUtc >= mine.JoinedUtc
+                    && _db.ChatMessageMentions.Any(x => x.MessageId == m.Id && x.UserId == userId)
+                orderby m.Id descending
+                select new { m.Id, m.ConversationId, m.SenderUserId, m.Body, m.SentUtc })
+            .Take(MaxCatchUpItems)
+            .ToListAsync(cancellationToken);
+
+        var since = _clock.UtcNow - CatchUpQuestionWindow;
+        var asked = await (
+                from mine in _db.ChatParticipants.AsNoTracking()
+                where mine.UserId == userId
+                    && mine.Conversation!.Kind == ChatConversation.DirectKind
+                    && mine.Conversation.LastMessageUtc >= since
+                join m in _db.ChatMessages.AsNoTracking()
+                    on mine.ConversationId equals m.ConversationId
+                where m.SenderUserId != userId
+                    && m.UnsentUtc == null && m.EventKind == null
+                    && m.SentUtc >= since
+                    && m.Body.TrimEnd().EndsWith("?")
+                    && !_db.ChatMessages.Any(r => r.ConversationId == m.ConversationId
+                        && r.SenderUserId == userId && r.Id > m.Id && r.EventKind == null && r.UnsentUtc == null)
+                    && !_db.ChatMessageReactions.Any(x => x.MessageId == m.Id && x.UserId == userId)
+                orderby m.Id descending
+                select new { m.Id, m.ConversationId, m.SenderUserId, m.Body, m.SentUtc })
+            // Several unanswered questions in one conversation count once; read enough rows
+            // that twenty conversations can still be found behind a talkative one.
+            .Take(MaxCatchUpItems * 5)
+            .ToListAsync(cancellationToken);
+
+        var questions = asked
+            .GroupBy(m => m.ConversationId)
+            .Select(g => g.First())
+            .Take(MaxCatchUpItems)
+            .Select(m => new ChatCatchUpItemDto(m.Id, m.SenderUserId, null, m.SenderUserId, CatchUpBody(m.Body), m.SentUtc))
+            .ToList();
+
+        return new ChatCatchUpDto(
+            mentions.Select(m => new ChatCatchUpItemDto(m.Id, string.Empty, m.ConversationId, m.SenderUserId, CatchUpBody(m.Body), m.SentUtc)).ToList(),
+            questions);
+    }
+
+    /// <summary>A message's words on one line, cut to what a list row shows. A question keeps its end.</summary>
+    private static string CatchUpBody(string body)
+    {
+        var text = string.Join(' ', body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return text.Length <= CatchUpBodyLength ? text : "…" + text[^CatchUpBodyLength..].TrimStart();
+    }
+
     public async Task<ChatSendResult> SendAsync(
         string senderUserId,
         ChatSendRequest request,

@@ -211,6 +211,17 @@ public sealed record ChatSearchHitDto(
     long? GroupId = null);
 
 /// <summary>
+/// Catch up: what waited for the person, beyond the unread counts the lists already carry.
+/// Mentions are unread group messages that mention them. Questions are a guess: in each direct
+/// conversation, the latest recent message from the other person that ends in a question mark
+/// and that the person has neither written after nor reacted to.
+/// </summary>
+public sealed record ChatCatchUpDto(IReadOnlyList<ChatCatchUpItemDto> Mentions, IReadOnlyList<ChatCatchUpItemDto> Questions);
+
+/// <summary>One line of Catch up. GroupId is set for a group message; otherwise PeerUserId.</summary>
+public sealed record ChatCatchUpItemDto(long MessageId, string PeerUserId, long? GroupId, string SenderUserId, string Body, DateTimeOffset SentUtc);
+
+/// <summary>
 /// A preview card for a link to a PRISM record in a message, built for the person asking.
 /// Link is the link as asked for (path and query); Kind is project, document, task, idea or
 /// repository-document; ImageUrl, when set, is a small picture (a project's cover photo).

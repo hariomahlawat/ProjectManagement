@@ -522,6 +522,118 @@ public sealed class ChatGroupServiceTests
 
     private static ChatGroupSendRequest Send(string body) => new(Guid.NewGuid(), body);
 
+    private static ChatSendRequest Direct(string to, string body) => new(to, Guid.NewGuid(), body);
+
+    private static ChatGroupSendRequest Mention(string body, params string[] users) => new(Guid.NewGuid(), body, MentionedUserIds: users);
+
+    [Fact]
+    public async Task CatchUp_ListsUnreadMentionsOfTheCaller_Only()
+    {
+        await using var scope = await GroupScope.CreateAsync();
+        var desk = (await scope.Groups.CreateAsync("alice", "Desk", new[] { "bob", "carol" })).Group!.Id;
+        var other = (await scope.Groups.CreateAsync("alice", "Without Bob", new[] { "carol" })).Group!.Id;
+
+        var read = await scope.Groups.SendAsync("alice", desk, Mention("@Bob Bhatia first", "bob"));
+        await scope.Groups.MarkReadAsync("bob", desk, read.Message!.Id);
+        await scope.Groups.SendAsync("alice", desk, Send("nobody mentioned"));
+        await scope.Groups.SendAsync("alice", desk, Mention("@Carol Chauhan for you", "carol"));
+        var waiting = await scope.Groups.SendAsync("carol", desk, Mention("@Bob Bhatia   please confirm\nthe board", "bob"));
+        var unsent = await scope.Groups.SendAsync("alice", desk, Mention("@Bob Bhatia wrong group", "bob"));
+        await scope.Chat.UnsendAsync("alice", unsent.Message!.Id);
+        await scope.Groups.SendAsync("bob", desk, Mention("@Bob Bhatia note to self", "bob"));
+        await scope.Groups.SendAsync("alice", other, Mention("@Carol Chauhan elsewhere", "carol"));
+
+        var bob = await scope.Chat.GetCatchUpAsync("bob");
+        var mention = Assert.Single(bob.Mentions);
+        Assert.Equal(waiting.Message!.Id, mention.MessageId);
+        Assert.Equal(desk, mention.GroupId);
+        Assert.Equal("carol", mention.SenderUserId);
+        Assert.Equal("@Bob Bhatia please confirm the board", mention.Body);
+        Assert.Empty(bob.Questions);
+
+        // Once read, it is no longer waiting.
+        await scope.Groups.MarkReadAsync("bob", desk, waiting.Message.Id);
+        Assert.Empty((await scope.Chat.GetCatchUpAsync("bob")).Mentions);
+        // Someone outside both groups sees nothing of them.
+        var dave = await scope.Chat.GetCatchUpAsync("dave");
+        Assert.Empty(dave.Mentions);
+        Assert.Empty(dave.Questions);
+    }
+
+    [Fact]
+    public async Task CatchUp_AMentionFromBeforeTheCallerJoinedAgain_IsNotListed()
+    {
+        await using var scope = await GroupScope.CreateAsync();
+        var desk = (await scope.Groups.CreateAsync("alice", "Desk", new[] { "bob", "carol" })).Group!.Id;
+        await scope.Groups.SendAsync("alice", desk, Mention("@Bob Bhatia before", "bob"));
+        await scope.Groups.RemoveMemberAsync("alice", desk, "bob");
+        await scope.Groups.AddMembersAsync("alice", desk, new[] { "bob" });
+
+        Assert.Empty((await scope.Chat.GetCatchUpAsync("bob")).Mentions);
+    }
+
+    [Fact]
+    public async Task CatchUp_ListsTheLatestUnansweredQuestionOfEachDirectConversation()
+    {
+        await using var scope = await GroupScope.CreateAsync();
+        await scope.Chat.SendAsync("alice", Direct("bob", "Can the PDR move to 12 Jan?"));
+        var latest = await scope.Chat.SendAsync("alice", Direct("bob", "Or shall we keep it?  "));
+        await scope.Chat.SendAsync("carol", Direct("bob", "For information only."));
+        await scope.Chat.SendAsync("bob", Direct("carol", "Is the range booked?"));
+
+        var bob = await scope.Chat.GetCatchUpAsync("bob");
+        var question = Assert.Single(bob.Questions);
+        Assert.Equal(latest.Message!.Id, question.MessageId);
+        Assert.Equal("alice", question.PeerUserId);
+        Assert.Null(question.GroupId);
+        Assert.Equal("Or shall we keep it?", question.Body);
+        // Bob's own question waits for Carol, not for Bob; and it is nobody else's business.
+        Assert.Equal("bob", Assert.Single((await scope.Chat.GetCatchUpAsync("carol")).Questions).PeerUserId);
+        Assert.Empty((await scope.Chat.GetCatchUpAsync("alice")).Questions);
+    }
+
+    [Fact]
+    public async Task CatchUp_AQuestionIsAnswered_ByAReply_AReaction_OrByBeingOld()
+    {
+        await using var scope = await GroupScope.CreateAsync();
+
+        await scope.Chat.SendAsync("alice", Direct("bob", "Can the PDR move?"));
+        await scope.Chat.SendAsync("bob", Direct("alice", "Yes."));
+        Assert.Empty((await scope.Chat.GetCatchUpAsync("bob")).Questions);
+
+        // A reply that was unsent again is no answer.
+        var asked = await scope.Chat.SendAsync("alice", Direct("bob", "And the venue?"));
+        var slip = await scope.Chat.SendAsync("bob", Direct("alice", "wrong chat"));
+        await scope.Chat.UnsendAsync("bob", slip.Message!.Id);
+        Assert.Equal(asked.Message!.Id, Assert.Single((await scope.Chat.GetCatchUpAsync("bob")).Questions).MessageId);
+
+        // Noted (any reaction of the person's own) answers it.
+        await scope.Chat.ReactAsync("bob", asked.Message.Id, ChatReactionKind.Noted, true);
+        Assert.Empty((await scope.Chat.GetCatchUpAsync("bob")).Questions);
+
+        // A question the asker unsent is gone; one older than the window no longer waits.
+        var withdrawn = await scope.Chat.SendAsync("carol", Direct("bob", "Are you free?"));
+        await scope.Chat.UnsendAsync("carol", withdrawn.Message!.Id);
+        var old = await scope.Chat.SendAsync("carol", Direct("bob", "Did the file reach you?"));
+        Assert.Equal(old.Message!.Id, Assert.Single((await scope.Chat.GetCatchUpAsync("bob")).Questions).MessageId);
+        var row = await scope.Db.ChatMessages.SingleAsync(m => m.Id == old.Message.Id);
+        row.SentUtc -= ChatService.CatchUpQuestionWindow + TimeSpan.FromHours(1);
+        await scope.Db.SaveChangesAsync();
+        Assert.Empty((await scope.Chat.GetCatchUpAsync("bob")).Questions);
+    }
+
+    [Fact]
+    public async Task CatchUp_ALongQuestionKeepsItsEnd()
+    {
+        await using var scope = await GroupScope.CreateAsync();
+        await scope.Chat.SendAsync("alice", Direct("bob", string.Join(' ', Enumerable.Repeat("background", 40)) + " so shall I send it today?"));
+
+        var body = Assert.Single((await scope.Chat.GetCatchUpAsync("bob")).Questions).Body;
+        Assert.StartsWith("…", body);
+        Assert.EndsWith("so shall I send it today?", body);
+        Assert.True(body.Length <= 201);
+    }
+
     [Fact]
     public async Task TheUnsentCatchUp_LeavesOutMessagesFromBeforeTheCallerJoined()
     {
