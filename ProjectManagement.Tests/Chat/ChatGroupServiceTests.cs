@@ -290,6 +290,99 @@ public sealed class ChatGroupServiceTests
         => Assert.Equal(expected, ChatLastMessages.Preview(body, files));
 
     [Fact]
+    public async Task Search_TakesPercentAndUnderscoreAsTyped_AndIgnoresCase()
+    {
+        await using var scope = await GroupScope.CreateAsync();
+        await scope.Chat.SendAsync("alice", new ChatSendRequest("bob", Guid.NewGuid(), "Trial is 100% complete"));
+        await scope.Chat.SendAsync("alice", new ChatSendRequest("bob", Guid.NewGuid(), "Trial is 1000 m away"));
+        await scope.Chat.SendAsync("alice", new ChatSendRequest("bob", Guid.NewGuid(), "see file_name.pdf"));
+        await scope.Chat.SendAsync("alice", new ChatSendRequest("bob", Guid.NewGuid(), "see filename.pdf and C:\\Temp"));
+
+        Assert.Equal("Trial is 100% complete", Assert.Single(await scope.Chat.SearchAsync("bob", "100%", 50)).Body);
+        Assert.Equal("see file_name.pdf", Assert.Single(await scope.Chat.SearchAsync("bob", "FILE_NAME", 50)).Body);
+        Assert.Equal(2, (await scope.Chat.SearchAsync("bob", "trial IS", 50)).Count);
+        Assert.Single(await scope.Chat.SearchAsync("bob", "c:\\temp", 50));
+        Assert.Empty(await scope.Chat.SearchAsync("bob", "%%", 50));
+    }
+
+    [Fact]
+    public async Task Mute_IsEachMembersOwn_AndEndsOnLeaving()
+    {
+        await using var scope = await GroupScope.CreateAsync();
+        var id = (await scope.Groups.CreateAsync("alice", "TEC team", new[] { "bob" })).Group!.Id;
+
+        Assert.True(await scope.Groups.SetMutedAsync("bob", id, true));
+        Assert.Equal(new[] { id }, (await scope.Chat.GetSettingsAsync("bob")).MutedGroupIds);
+        Assert.Empty((await scope.Chat.GetSettingsAsync("alice")).MutedGroupIds);
+
+        // Not a member, no such group, or a direct conversation: nothing to mute.
+        Assert.False(await scope.Groups.SetMutedAsync("carol", id, true));
+        Assert.False(await scope.Groups.SetMutedAsync("bob", id + 100, true));
+        await scope.Chat.SendAsync("alice", new ChatSendRequest("bob", Guid.NewGuid(), "hello"));
+        var direct = await scope.Db.ChatConversations.Where(c => c.Kind == ChatConversation.DirectKind).Select(c => c.Id).SingleAsync();
+        Assert.False(await scope.Groups.SetMutedAsync("bob", direct, true));
+
+        Assert.True(await scope.Groups.SetMutedAsync("bob", id, false));
+        Assert.Empty((await scope.Chat.GetSettingsAsync("bob")).MutedGroupIds);
+
+        // Muted, left, added again: a fresh start.
+        Assert.True(await scope.Groups.SetMutedAsync("bob", id, true));
+        await scope.Groups.LeaveAsync("bob", id);
+        Assert.Empty((await scope.Chat.GetSettingsAsync("bob")).MutedGroupIds);
+        scope.Db.ChangeTracker.Clear(); // one context for the whole test; a request has its own
+        await scope.Groups.AddMembersAsync("alice", id, new[] { "bob" });
+        Assert.Empty((await scope.Chat.GetSettingsAsync("bob")).MutedGroupIds);
+    }
+
+    [Fact]
+    public async Task DoNotDisturb_IsKeptUntilItsTime_CappedAndCleared()
+    {
+        await using var scope = await GroupScope.CreateAsync();
+        var start = new DateTimeOffset(2026, 10, 22, 9, 0, 0, TimeSpan.Zero); // the test clock's start
+
+        await scope.Chat.SetDoNotDisturbAsync("alice", start.AddHours(1), "  Do not disturb   until 10:00 ");
+        var set = await scope.Chat.GetSettingsAsync("alice");
+        Assert.Equal(start.AddHours(1), set.DoNotDisturbUntilUtc);
+        Assert.Equal("Do not disturb until 10:00", set.DoNotDisturbStatus);
+        Assert.Null((await scope.Chat.GetSettingsAsync("bob")).DoNotDisturbUntilUtc);
+
+        // Changed, without a status of its own this time; never further ahead than the limit.
+        await scope.Chat.SetDoNotDisturbAsync("alice", start.AddDays(90), null);
+        var capped = await scope.Chat.GetSettingsAsync("alice");
+        Assert.InRange(capped.DoNotDisturbUntilUtc!.Value, start + ChatService.MaxDoNotDisturb, start + ChatService.MaxDoNotDisturb + TimeSpan.FromMinutes(1));
+        Assert.Null(capped.DoNotDisturbStatus);
+        Assert.Equal(1, await scope.Db.ChatUserSettings.CountAsync());
+
+        // A past time or none ends it, and takes the kept status with it.
+        await scope.Chat.SetDoNotDisturbAsync("alice", start.AddHours(1), "Do not disturb until 10:00");
+        await scope.Chat.SetDoNotDisturbAsync("alice", start.AddDays(-1), "ignored");
+        var off = await scope.Chat.GetSettingsAsync("alice");
+        Assert.Null(off.DoNotDisturbUntilUtc);
+        Assert.Null(off.DoNotDisturbStatus);
+
+        // Ending what was never set stores nothing.
+        await scope.Chat.SetDoNotDisturbAsync("carol", null, null);
+        Assert.Equal(1, await scope.Db.ChatUserSettings.CountAsync());
+    }
+
+    [Fact]
+    public async Task DoNotDisturb_ThatRanOut_IsStillReported_SoAPageCanTidyUp()
+    {
+        await using var scope = await GroupScope.CreateAsync();
+        scope.Db.ChatUserSettings.Add(new ChatUserSetting
+        {
+            UserId = "alice",
+            DoNotDisturbUntilUtc = new DateTimeOffset(2026, 10, 1, 9, 0, 0, TimeSpan.Zero),
+            DoNotDisturbStatus = "Do not disturb until 09:00",
+        });
+        await scope.Db.SaveChangesAsync();
+
+        var ended = await scope.Chat.GetSettingsAsync("alice");
+        Assert.Equal(new DateTimeOffset(2026, 10, 1, 9, 0, 0, TimeSpan.Zero), ended.DoNotDisturbUntilUtc);
+        Assert.Equal("Do not disturb until 09:00", ended.DoNotDisturbStatus);
+    }
+
+    [Fact]
     public async Task Groups_StayOutOfTheContactList_ButAreSearchable()
     {
         await using var scope = await GroupScope.CreateAsync();

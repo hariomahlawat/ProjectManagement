@@ -65,6 +65,8 @@
     this.dingKey = `prism.chat.ding.${this.me}`;
     this.muteKey = `prism.chat.muted.${this.me}`;
     this.dndKey = `prism.chat.dnd.${this.me}`;
+    this.settingsSyncedKey = `prism.chat.settings.synced.${this.me}`;
+    this.settingsOnServer = false; // until GET /settings has answered (an older server has none)
     this.contacts = new Map();
     this.groups = new Map(); // groupId -> { id, title, managerUserId, memberCount, unreadCount, lastMessageUtc }
     // Live unread changes (a message pushed, a conversation read) by conversation key, numbered.
@@ -322,7 +324,8 @@
   };
 
   /**
-   * Groups muted in this browser (like the sound setting): their messages still count as unread,
+   * Muted groups, as this browser last knew them (the account keeps them: loadSettings): their
+   * messages still count as unread,
    * but do not chime, flash the tab title or pop the group's window open. Group ids only.
    */
   ChatApp.prototype.readMuted = function () {
@@ -342,10 +345,107 @@
     // Start from what is stored, not this tab's copy: another tab may have changed it since.
     const next = this.readMuted();
     if (muted) next.add(groupId); else next.delete(groupId);
-    try {
-      global.localStorage.setItem(this.muteKey, JSON.stringify(Array.from(next)));
-    } catch (_) { /* this page only */ }
+    this.storeMuted(next);
     this.applyMutedChange(next);
+    // Kept with the person's account, so their other computers follow. Should this fail, the
+    // choice still holds in this browser.
+    if (this.settingsOnServer) {
+      this.request('POST', `/groups/${groupId}/mute`, { muted: !!muted }).catch(() => {});
+    }
+  };
+
+  ChatApp.prototype.storeMuted = function (muted) {
+    try {
+      global.localStorage.setItem(this.muteKey, JSON.stringify(Array.from(muted)));
+    } catch (_) { /* this page only */ }
+  };
+
+  // ----- settings kept with the account ------------------------------------------------
+
+  /**
+   * Muted groups and do not disturb as the server has them (GET /settings), so they are the
+   * same on every computer. The copy in this browser stays: it is there before the answer, and
+   * it is all there is with a server from before this.
+   */
+  ChatApp.prototype.loadSettings = async function () {
+    let settings = null;
+    try {
+      settings = await this.request('GET', '/settings');
+    } catch (_) {
+      return; // an older server, or no connection: this browser's own copy stands
+    }
+    if (!settings || !Array.isArray(settings.mutedGroupIds)) return;
+    this.settingsOnServer = true;
+    await this.offerLocalSettings(settings);
+    this.applySettings(settings, true);
+  };
+
+  /**
+   * Once per browser: what was chosen here before settings were kept on the server goes up, so
+   * nobody's muted groups come back to life with the upgrade. Changes `settings` to match.
+   */
+  ChatApp.prototype.offerLocalSettings = async function (settings) {
+    try {
+      if (global.localStorage.getItem(this.settingsSyncedKey)) return;
+    } catch (_) {
+      return;
+    }
+    const onServer = new Set(settings.mutedGroupIds);
+    for (const groupId of this.readMuted()) {
+      if (onServer.has(groupId)) continue;
+      try {
+        await this.request('POST', `/groups/${groupId}/mute`, { muted: true });
+        settings.mutedGroupIds.push(groupId);
+      } catch (_) { /* no longer in that group: nothing to keep */ }
+    }
+    const local = this.readDnd();
+    if (local && !settings.doNotDisturbUntilUtc) {
+      try {
+        const kept = await this.request('POST', '/settings/do-not-disturb', { untilUtc: new Date(local.until).toISOString(), status: local.status });
+        settings.doNotDisturbUntilUtc = kept.doNotDisturbUntilUtc;
+        settings.doNotDisturbStatus = kept.doNotDisturbStatus;
+      } catch (_) { /* stays in this browser */ }
+    }
+    try {
+      global.localStorage.setItem(this.settingsSyncedKey, '1');
+    } catch (_) { /* asked again next time */ }
+  };
+
+  /** Takes the server's settings: from the first load (`initial`), or pushed from another page. */
+  ChatApp.prototype.applySettings = function (settings, initial) {
+    if (!settings || !Array.isArray(settings.mutedGroupIds)) return;
+    const muted = new Set(settings.mutedGroupIds.filter((id) => Number.isSafeInteger(id) && id > 0));
+    const before = this.readMuted();
+    if (muted.size !== before.size || Array.from(muted).some((id) => !before.has(id))) {
+      this.storeMuted(muted);
+      this.applyMutedChange(muted);
+    }
+
+    const until = Date.parse(settings.doNotDisturbUntilUtc || '') || 0;
+    const status = typeof settings.doNotDisturbStatus === 'string' ? settings.doNotDisturbStatus : null;
+    const local = this.readDnd();
+    if (until > Date.now()) {
+      if (!local || local.until !== until || local.status !== status) {
+        const next = { until, status };
+        try {
+          global.localStorage.setItem(this.dndKey, JSON.stringify(next));
+        } catch (_) { /* this page only */ }
+        this.applyDnd(next);
+      }
+      return;
+    }
+    // Off, or over. Over with nobody's page open to end it: its status message goes now, if it
+    // is still the one shown, and the server's record is cleared so this happens once.
+    if (local) {
+      try {
+        global.localStorage.removeItem(this.dndKey);
+      } catch (_) { /* nothing stored */ }
+      this.applyDnd(null);
+    }
+    if (initial && until) {
+      if (status && this.myStatus === status) this.setStatusText('');
+      this.request('POST', '/settings/do-not-disturb', { untilUtc: null, status: null }).catch(() => {});
+    }
   };
 
   /** Takes a new set of muted groups and shows it: contact list, group windows and panels. */
@@ -362,7 +462,8 @@
   // ----- do not disturb -------------------------------------------------------------
 
   /**
-   * Do not disturb, in this browser (like sound and mute) and shared by its tabs: until a time,
+   * Do not disturb, as this browser last knew it (the account keeps it: loadSettings) and shared
+   * by its tabs: until a time,
    * no chime, title flash, pop-up window or announcement for arriving messages; they still count
    * as unread. { until: ms, status: the status message it set, or null }.
    */
@@ -401,7 +502,7 @@
     return !!this.dnd && this.dnd.until > Date.now();
   };
 
-  /** Starts (until: a Date) or ends (null) do not disturb, in every tab of this browser. */
+  /** Starts (until: a Date) or ends (null) do not disturb, on every page of this person. */
   ChatApp.prototype.setDnd = async function (until) {
     const previous = this.readDnd();
     let next = null;
@@ -416,6 +517,13 @@
       else global.localStorage.removeItem(this.dndKey);
     } catch (_) { /* this page only */ }
     this.applyDnd(next);
+    if (this.settingsOnServer) {
+      // With the account, so the person's other computers go quiet (or loud again) too.
+      this.request('POST', '/settings/do-not-disturb', {
+        untilUtc: next ? new Date(next.until).toISOString() : null,
+        status: next ? next.status : null,
+      }).catch(() => {});
+    }
     if (next && next.status) {
       await this.setStatusText(next.status);
     } else if (previous && previous.status && this.myStatus === previous.status) {
@@ -543,6 +651,8 @@
     connection.on('Typing', (typing) => this.onTyping(typing));
     connection.on('MessageUnsent', (message) => this.onUnsent(message));
     connection.on('StatusChanged', (status) => this.onStatus(status));
+    // Mute or do not disturb changed on another of this person's pages, on any computer.
+    connection.on('SettingsChanged', (settings) => this.applySettings(settings, false));
     // Group messages come on their own events, so pages from before group chats never see them.
     connection.on('ReceiveGroupMessage', (message) => this.onMessage(message));
     connection.on('GroupMessageUnsent', (message) => this.onUnsent(message));

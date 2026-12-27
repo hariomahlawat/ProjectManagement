@@ -135,6 +135,7 @@ namespace ProjectManagement.Data
         public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
         public DbSet<ChatAttachment> ChatAttachments => Set<ChatAttachment>();
         public DbSet<ChatUserStatus> ChatUserStatuses => Set<ChatUserStatus>();
+        public DbSet<ChatUserSetting> ChatUserSettings => Set<ChatUserSetting>();
         public DbSet<ChatMessageReaction> ChatMessageReactions => Set<ChatMessageReaction>();
         public DbSet<ChatMessageMention> ChatMessageMentions => Set<ChatMessageMention>();
         public DbSet<ProjectDocument> ProjectDocuments => Set<ProjectDocument>();
@@ -4549,6 +4550,8 @@ namespace ProjectManagement.Data
             {
                 e.HasKey(x => new { x.ConversationId, x.UserId });
                 e.Property(x => x.UserId).HasMaxLength(450).IsRequired();
+                // A database default: a build from before the column still adds members.
+                e.Property(x => x.IsMuted).HasDefaultValue(false);
                 e.HasIndex(x => x.UserId);
                 e.HasOne(x => x.Conversation)
                     .WithMany(x => x.Participants)
@@ -4563,11 +4566,23 @@ namespace ProjectManagement.Data
                 e.Property(x => x.Message).HasMaxLength(ChatUserStatus.MaxMessageLength).IsRequired();
             });
 
+            builder.Entity<ChatUserSetting>(e =>
+            {
+                e.HasKey(x => x.UserId);
+                e.Property(x => x.UserId).HasMaxLength(450);
+                e.Property(x => x.DoNotDisturbStatus).HasMaxLength(ChatUserStatus.MaxMessageLength);
+            });
+
             builder.Entity<ChatMessage>(e =>
             {
                 e.Property(x => x.SenderUserId).HasMaxLength(450).IsRequired();
                 e.Property(x => x.Body).HasMaxLength(ChatMessage.MaxBodyLength).IsRequired();
                 e.HasIndex(x => new { x.ConversationId, x.Id });
+                // Catching up on unsent messages after the live connection was down: only the few
+                // unsent rows of the person's conversations, not every message in them. (Message
+                // search has a trigram index on lower("Body"), created by the migration alone:
+                // IX_ChatMessages_BodyTrgm.)
+                e.HasIndex(x => new { x.ConversationId, x.UnsentUtc }).HasFilter("\"UnsentUtc\" IS NOT NULL");
                 e.HasIndex(x => new { x.SenderUserId, x.ClientMessageId }).IsUnique();
                 // An unsent message keeps its row (so ids, read markers and ticks stay consistent)
                 // but loses its text.

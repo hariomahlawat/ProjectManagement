@@ -267,6 +267,8 @@
       return; // the box just stays empty
     }
     this.clearExpiredDndStatus();
+    // After the status: do not disturb that ended elsewhere may have a status message to remove.
+    this.loadSettings();
   };
 
   ChatApp.prototype.renderMyStatus = function () {

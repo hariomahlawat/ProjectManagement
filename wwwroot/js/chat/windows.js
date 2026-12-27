@@ -480,7 +480,7 @@
     muteBox.checked = this.isMuted(win.groupId);
     muteBox.dataset.focusKey = 'mute';
     muteBox.addEventListener('change', () => this.setMuted(win.groupId, muteBox.checked));
-    mute.append(muteBox, el('span', 'form-check-label', 'Mute this group on this computer'));
+    mute.append(muteBox, el('span', 'form-check-label', 'Mute this group'));
 
     const parts = [head, notice, list, mute];
 

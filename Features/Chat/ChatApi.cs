@@ -65,6 +65,8 @@ public static class ChatApi
         group.MapGet("/previews", GetPreviewsAsync).RequireRateLimiting(PreviewRateLimitPolicy);
         group.MapGet("/status", GetStatusAsync);
         group.MapPost("/status", SetStatusAsync).RequireRateLimiting(ChangeRateLimitPolicy);
+        group.MapGet("/settings", GetSettingsAsync);
+        group.MapPost("/settings/do-not-disturb", SetDoNotDisturbAsync).RequireRateLimiting(ChangeRateLimitPolicy);
         group.MapPost("/messages/{messageId:long}/unsend", UnsendAsync).RequireRateLimiting(ChangeRateLimitPolicy);
         group.MapGet("/unsent", GetUnsentSinceAsync);
         group.MapGet("/messages/current", GetCurrentMessagesAsync);
@@ -77,6 +79,7 @@ public static class ChatApi
         group.MapGet("/groups/{groupId:long}/messages", GetGroupHistoryAsync);
         group.MapPost("/groups/{groupId:long}/messages", SendToGroupAsync).RequireRateLimiting(SendRateLimitPolicy);
         group.MapPost("/groups/{groupId:long}/read", MarkGroupReadAsync);
+        group.MapPost("/groups/{groupId:long}/mute", MuteGroupAsync).RequireRateLimiting(ChangeRateLimitPolicy);
         group.MapPost("/groups/{groupId:long}/members", AddGroupMembersAsync).RequireRateLimiting(ChangeRateLimitPolicy);
         group.MapPost("/groups/{groupId:long}/members/{memberUserId}/remove", RemoveGroupMemberAsync).RequireRateLimiting(ChangeRateLimitPolicy);
         group.MapPost("/groups/{groupId:long}/leave", LeaveGroupAsync).RequireRateLimiting(ChangeRateLimitPolicy);
@@ -216,6 +219,72 @@ public static class ChatApi
         // Everyone's buddy list shows it, including this user's other tabs.
         await hub.Clients.All.StatusChanged(status);
         return Results.Ok(status);
+    }
+
+    private static async Task<IResult> GetSettingsAsync(
+        HttpContext httpContext,
+        ChatService chat,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(httpContext.User, out var userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        SetNoStoreHeaders(httpContext.Response);
+        return Results.Ok(await chat.GetSettingsAsync(userId, cancellationToken));
+    }
+
+    private static async Task<IResult> SetDoNotDisturbAsync(
+        ChatDoNotDisturbRequest? request,
+        HttpContext httpContext,
+        ChatService chat,
+        IHubContext<ChatHub, IChatClient> hub,
+        IAntiforgery antiforgery,
+        CancellationToken cancellationToken)
+    {
+        var failure = await ValidateAntiforgeryAsync(httpContext, antiforgery);
+        if (failure is not null || !TryGetUserId(httpContext.User, out var userId))
+        {
+            return failure ?? Results.Unauthorized();
+        }
+
+        await chat.SetDoNotDisturbAsync(userId, request?.UntilUtc, request?.Status, cancellationToken);
+        var settings = await chat.GetSettingsAsync(userId, cancellationToken);
+        // Only the person's own pages, on any computer: nobody else is told.
+        await hub.Clients.User(userId).SettingsChanged(settings);
+        return Results.Ok(settings);
+    }
+
+    private static async Task<IResult> MuteGroupAsync(
+        long groupId,
+        ChatMuteRequest? request,
+        HttpContext httpContext,
+        ChatService chat,
+        ChatGroupService groups,
+        IHubContext<ChatHub, IChatClient> hub,
+        IAntiforgery antiforgery,
+        CancellationToken cancellationToken)
+    {
+        var failure = await ValidateAntiforgeryAsync(httpContext, antiforgery);
+        if (failure is not null || !TryGetUserId(httpContext.User, out var userId))
+        {
+            return failure ?? Results.Unauthorized();
+        }
+
+        if (request is null)
+        {
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid request", detail: "Say whether to mute the group.");
+        }
+
+        if (!await groups.SetMutedAsync(userId, groupId, request.Muted, cancellationToken))
+        {
+            return Results.NotFound();
+        }
+
+        var settings = await chat.GetSettingsAsync(userId, cancellationToken);
+        await hub.Clients.User(userId).SettingsChanged(settings);
+        return Results.Ok(settings);
     }
 
     private static async Task<IResult> GetUnsentSinceAsync(

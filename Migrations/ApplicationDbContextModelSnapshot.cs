@@ -3711,6 +3711,9 @@ namespace ProjectManagement.Migrations
 
                     b.HasIndex("ConversationId", "Id");
 
+                    b.HasIndex("ConversationId", "UnsentUtc")
+                        .HasFilter("\"UnsentUtc\" IS NOT NULL");
+
                     b.HasIndex("SenderUserId", "ClientMessageId")
                         .IsUnique();
 
@@ -3772,6 +3775,11 @@ namespace ProjectManagement.Migrations
                     b.Property<DateTimeOffset>("JoinedUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("IsMuted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<long?>("LastReadMessageId")
                         .HasColumnType("bigint");
 
@@ -3780,6 +3788,27 @@ namespace ProjectManagement.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("ChatParticipants");
+                });
+
+            modelBuilder.Entity("ProjectManagement.Models.Chat.ChatUserSetting", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<string>("DoNotDisturbStatus")
+                        .HasMaxLength(140)
+                        .HasColumnType("character varying(140)");
+
+                    b.Property<DateTimeOffset?>("DoNotDisturbUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("UpdatedUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("ChatUserSettings");
                 });
 
             modelBuilder.Entity("ProjectManagement.Models.Chat.ChatUserStatus", b =>

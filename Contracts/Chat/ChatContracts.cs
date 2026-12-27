@@ -177,6 +177,22 @@ public sealed record ChatStatusDto(string UserId, string? Message);
 public sealed record ChatStatusRequest(string? Message);
 
 /// <summary>
+/// A person's own chat settings, the same on every computer: the groups they have muted, and do
+/// not disturb (until a time; DoNotDisturbStatus is the status message it set, null when they had
+/// their own). DoNotDisturbUntilUtc is null when off; a past time means it ended with no page open
+/// to tidy up (the next page removes that status message and clears it). Sent only to the person.
+/// </summary>
+public sealed record ChatSettingsDto(
+    IReadOnlyList<long> MutedGroupIds,
+    DateTimeOffset? DoNotDisturbUntilUtc,
+    string? DoNotDisturbStatus);
+
+/// <summary>Starts do not disturb until a time; a null or past time ends it.</summary>
+public sealed record ChatDoNotDisturbRequest(DateTimeOffset? UntilUtc, string? Status);
+
+public sealed record ChatMuteRequest(bool Muted);
+
+/// <summary>
 /// Unsent message ids, newest first. HasMore: ask again with before = the smallest id here.
 /// </summary>
 public sealed record ChatUnsentPageDto(IReadOnlyList<long> Ids, bool HasMore);
