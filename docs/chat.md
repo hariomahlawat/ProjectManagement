@@ -250,7 +250,9 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   discussed. The button is hidden where chat does not run for the person. A page offers the
   button with `data-chat-discuss`, `data-chat-link` (a path on this site), `data-chat-title`
   and `data-chat-kind`; people are suggested from `data-chat-user` marks inside the nearest
-  `data-chat-record`, with `data-chat-role` as the words under the name.
+  `data-chat-record`, with `data-chat-role` as the words under the name. On a project these
+  are the project officer, the head of department and whoever holds the MCO role (the MCO has
+  a part in every project; the page marks them without showing them).
 - **File attachments** (when `Chat:Attachments:Enabled` is on; design and owner decisions in
   [`chat-attachments.md`](chat-attachments.md)): a paperclip button beside the message box
   adds up to 5 files per message. Each uploads at once, with progress, Cancel, Remove and
