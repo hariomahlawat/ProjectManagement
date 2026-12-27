@@ -5153,6 +5153,31 @@ test('the keyboard stays on a row that moves into Recent or out of it', async ()
   }
 });
 
+test('a file removed or restored updates the "Sent 2 files" line, also with the conversation closed', async () => {
+  let files = 2;
+  const window = bootApp(async (url) => (url.endsWith('/contacts')
+    ? [person('b', 'Bharat Singh', { lastMessageUtc: '2026-12-27T05:00:00Z', lastMessageId: 5, lastMessageSenderUserId: 'b', lastMessagePreview: files === 1 ? 'Sent a file' : `Sent ${files} files` })]
+    : recentHandler([], [])(url)), '', '', (w) => w.localStorage.setItem('prism.chat.tips.me', 'done'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const line = () => (app.recentList.querySelector('[data-focus-key="contact:b"] .pm-chat__contact-last') || {}).textContent;
+    assert.equal(line(), 'Sent 2 files');
+
+    files = 1;
+    app.onAttachmentRemoved({ attachmentId: 11, removalReason: 'ByUploader' });
+    await tick(); await tick();
+    assert.equal(line(), 'Sent a file');
+
+    files = 2;
+    app.onAttachmentRestored({ messageId: 5, attachment: { id: 11, fileName: 'minutes.pdf', isRemoved: false } });
+    await tick(); await tick();
+    assert.equal(line(), 'Sent 2 files');
+  } finally {
+    window.close();
+  }
+});
+
 test('tips are for people who have not chatted yet: with a conversation they go, in any browser', async () => {
   const fresh = (w) => w.localStorage.removeItem('prism.chat.tips.me');
   const none = bootApp(recentHandler([person('a', 'Asha Rao')]), '', '', fresh);
