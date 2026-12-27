@@ -12,6 +12,8 @@
     TitleFlasher, groupIdOf, Chime, icon, mergeMessages,
   } = global.PMChatParts;
 
+  const KEPT_PREFIX = 'prism.chat.kept.'; // + user id, in sessionStorage (see saveKept)
+  const KEPT_SAVE_MS = 300; // after the last keystroke
   const OFFLINE_NOTICE_MS = 4000; // a drop shorter than this shows no "Reconnecting…"
   const dndTimeFormat = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -73,9 +75,13 @@
     this.unreadTouched = new Map();
     this.windows = new Map(); // conversation key -> window state (docked, or embedded in the Messages page)
     this.order = []; // docked peer ids, most recently opened first
-    // Drafts and failed messages of closed windows, until the conversation is opened again. In
-    // memory only: like the rest of chat, message text is never written to browser storage.
+    // Drafts and failed messages of closed windows, until the conversation is opened again.
+    // Together with what the open windows hold they are also written to this tab's
+    // sessionStorage (saveKept), so they survive opening another PRISM page; nothing goes to
+    // localStorage, and the copy goes on sign-out and when the tab closes.
     this.kept = new Map();
+    this.keptKey = `${KEPT_PREFIX}${this.me}`;
+    this.keptTimer = null;
     // Preview cards for links to PRISM records, by link (path + query): the card, or null for
     // "no card" (not a record, or not one this user may open). Asked for in batches, once per page.
     this.previews = new Map();
@@ -97,6 +103,7 @@
   }
 
   ChatApp.prototype.start = function () {
+    this.restoreKept();
     this.buildDock();
     this.applyDnd(this.dnd); // set on an earlier page: shown, and ended when its time comes
     this.launchers.forEach((button) => {
@@ -115,6 +122,18 @@
       else this.toggleBuddy(true);
     });
     global.addEventListener('resize', () => this.enforceCapacity());
+    // What is typed is noted shortly after each change and again as the page goes away.
+    document.addEventListener('input', (event) => {
+      const target = event.target;
+      if (!target || !target.classList || !target.classList.contains('pm-chat__input')) return;
+      this.saveKeptSoon();
+    });
+    global.addEventListener('pagehide', () => this.saveKept());
+    // Signing out: the next person at this computer must not find this one's words.
+    document.addEventListener('submit', (event) => {
+      const action = String((event.target && event.target.getAttribute && event.target.getAttribute('action')) || '');
+      if (/\/Account\/Logout(\?|$)/i.test(action)) this.forgetKept();
+    }, true);
     // Muting a group in another tab of this user applies here too.
     global.addEventListener('storage', (event) => {
       if (event.key === this.muteKey) this.applyMutedChange(this.readMuted());
@@ -179,6 +198,100 @@
     } catch (_) {
       // Storage blocked: the dock simply starts closed on the next page.
     }
+  };
+
+  /**
+   * Writes drafts and messages not yet stored on the server to this tab's sessionStorage, for
+   * every conversation: open windows (docked or on the Messages page) and closed ones (kept).
+   * Files still uploading or waiting in the box are not included; a message that failed keeps
+   * the files it was sent with.
+   */
+  ChatApp.prototype.saveKept = function () {
+    if (this.keptOff) return;
+    const out = {};
+    const add = (peerId, draft, unsent) => {
+      const messages = unsent.filter((m) => !m.id).map((m) => ({
+        clientMessageId: m.clientMessageId,
+        body: m.body,
+        sentUtc: m.sentUtc,
+        attachments: m.attachments || [],
+        replyToMessageId: m.replyToMessageId || null,
+        mentionedUserIds: m.mentionedUserIds || [],
+        failed: !!m.failed,
+        error: m.failed ? m.error || null : null,
+      }));
+      if ((draft && draft.trim()) || messages.length) out[peerId] = { draft: draft || '', unsent: messages };
+    };
+    this.kept.forEach((entry, peerId) => add(peerId, entry.draft, entry.unsent || []));
+    this.windows.forEach((win, peerId) => add(peerId, this.draftOf(win), win.messages || []));
+    this.keptHadUnsent = Object.keys(out).some((key) => out[key].unsent.length > 0);
+    try {
+      if (Object.keys(out).length) global.sessionStorage.setItem(this.keptKey, JSON.stringify(out));
+      else global.sessionStorage.removeItem(this.keptKey);
+    } catch (_) {
+      // Storage blocked or full: as before, what is typed lasts for this page only.
+    }
+  };
+
+  /** saveKept shortly, once, however often it is asked for meanwhile. */
+  ChatApp.prototype.saveKeptSoon = function () {
+    if (this.keptTimer || this.keptOff) return;
+    this.keptTimer = global.setTimeout(() => { this.keptTimer = null; this.saveKept(); }, KEPT_SAVE_MS);
+  };
+
+  /** Brings back what saveKept wrote on the page before; windows pick it up as they open. */
+  ChatApp.prototype.restoreKept = function () {
+    let stored = null;
+    try {
+      const store = global.sessionStorage;
+      // Someone else signed in on this tab since: their page never shows the other's words.
+      for (let i = store.length - 1; i >= 0; i -= 1) {
+        const key = store.key(i);
+        if (key && key.startsWith(KEPT_PREFIX) && key !== this.keptKey) store.removeItem(key);
+      }
+      stored = JSON.parse(store.getItem(this.keptKey) || 'null');
+    } catch (_) {
+      return;
+    }
+    if (!stored || typeof stored !== 'object') return;
+    this.keptHadUnsent = true; // the stored copy is checked again after the first redraw
+    Object.keys(stored).forEach((peerId) => {
+      const entry = stored[peerId];
+      if (!entry || typeof entry !== 'object') return;
+      const groupId = groupIdOf(peerId);
+      const unsent = (Array.isArray(entry.unsent) ? entry.unsent : [])
+        .filter((m) => m && typeof m.clientMessageId === 'string' && typeof m.body === 'string')
+        .map((m) => {
+          const attachments = Array.isArray(m.attachments) ? m.attachments : [];
+          return {
+            id: 0,
+            clientMessageId: m.clientMessageId,
+            senderUserId: this.me,
+            recipientUserId: groupId ? '' : peerId,
+            groupId: groupId || null,
+            body: m.body,
+            sentUtc: typeof m.sentUtc === 'string' ? m.sentUtc : new Date().toISOString(),
+            attachments,
+            attachmentIds: attachments.map((a) => a && a.id).filter(Boolean),
+            replyToMessageId: m.replyToMessageId || null,
+            mentionedUserIds: Array.isArray(m.mentionedUserIds) ? m.mentionedUserIds : [],
+            failed: !!m.failed,
+            error: m.failed ? m.error || null : null,
+            // Still sending when the page went away: sent again as its window opens. The server
+            // stores a message once per clientMessageId, so this can never make a duplicate.
+            resend: !m.failed,
+          };
+        });
+      const draft = typeof entry.draft === 'string' ? entry.draft.slice(0, this.maxLength) : '';
+      if (draft.trim() || unsent.length) this.kept.set(peerId, { draft, unsent, pending: [] });
+    });
+  };
+
+  ChatApp.prototype.forgetKept = function () {
+    if (this.keptTimer) global.clearTimeout(this.keptTimer);
+    this.keptTimer = null;
+    this.keptOff = true; // nothing typed from here on is written again
+    try { global.sessionStorage.removeItem(this.keptKey); } catch (_) { /* nothing was stored */ }
   };
 
   ChatApp.prototype.readSoundPreference = function () {
@@ -333,7 +446,7 @@
 
   // ----- HTTP ------------------------------------------------------------------
 
-  ChatApp.prototype.request = async function (method, path, body) {
+  ChatApp.prototype.request = async function (method, path, body, options) {
     const headers = { Accept: 'application/json' };
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
@@ -348,6 +461,8 @@
         headers,
         credentials: 'same-origin',
         body: body === undefined ? undefined : JSON.stringify(body),
+        // A send must reach the server even when the person opens another page right after it.
+        keepalive: !!(options && options.keepalive),
       });
     } catch (_) {
       // The browser's own text ("Failed to fetch") means nothing to people.
