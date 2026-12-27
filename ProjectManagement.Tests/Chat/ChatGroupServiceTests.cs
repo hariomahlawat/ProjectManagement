@@ -628,7 +628,7 @@ public sealed class ChatGroupServiceTests
     {
         await using var scope = await GroupScope.CreateAsync();
         // "Chat about this" puts the record's address on a line of its own after the words.
-        await scope.Chat.SendAsync("alice", Direct("bob", "Can you clear this?\nhttps://prism.example/Projects/Overview/7"));
+        await scope.Chat.SendAsync("alice", Direct("bob", "Can you clear this?\n/Projects/Overview/7"));
         await scope.Chat.SendAsync("carol", Direct("bob", "https://prism.example/Search?q=pdr"));
         await scope.Chat.SendAsync("carol", Direct("bob", "Is it at https://prism.example/Search?q=pdr or not"));
 
@@ -667,6 +667,10 @@ public sealed class ChatGroupServiceTests
     [InlineData("Ready\uFF1F", true)]
     [InlineData("Done. \U0001F642", false)]
     [InlineData("?", true)]
+    [InlineData("Can you clear this?\n/Projects/Overview/7", true)]
+    [InlineData("Done.\n/Projects/Overview/7", false)]
+    [InlineData("/Projects/Overview/7", false)]
+    [InlineData("is it this and/or that?", true)]
     [InlineData("", false)]
     public void AsksSomething_LooksAtTheLastLineOfWords(string body, bool expected)
         => Assert.Equal(expected, ChatService.AsksSomething(body));

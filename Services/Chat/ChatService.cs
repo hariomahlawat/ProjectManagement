@@ -515,7 +515,9 @@ public sealed class ChatService
             }
 
             var last = text[start..];
-            if (!last.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !last.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            // A record sent with "Chat about this" is its path on this site, with no host.
+            var sitePath = last.Length > 2 && last[0] == '/' && char.IsLetter(last[1]) && last.IndexOf('/', 1) > 0;
+            if (!sitePath && !last.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !last.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
                 break;
             }

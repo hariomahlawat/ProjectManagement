@@ -5925,7 +5925,7 @@ test('Discuss on a record suggests its people and attaches the record to the mes
     win.input.value = 'The PDR date needs a relook.';
     app.send(win);
     const sent = win.messages[win.messages.length - 1];
-    assert.equal(sent.body, 'The PDR date needs a relook.\nhttps://prism.local/Projects/Overview/12');
+    assert.equal(sent.body, 'The PDR date needs a relook.\n/Projects/Overview/12', 'the path alone: no host, so any address the reader uses will do');
     assert.equal(win.record, null, 'the record goes with one message');
     assert.equal(win.recordBar.hidden, true);
     await wait(80); // the card request for the sent link
@@ -5952,7 +5952,7 @@ test('an attached record can be taken off, and goes alone when nothing is typed'
 
     app.attachRecord(win, record);
     app.send(win);
-    assert.equal(win.messages[win.messages.length - 1].body, 'https://prism.local/ActionTasks/Details/4');
+    assert.equal(win.messages[win.messages.length - 1].body, '/ActionTasks/Details/4');
     await wait(80); // the card request for the sent link
   } finally {
     window.close();
@@ -6726,6 +6726,46 @@ test('a group made from the chat list takes the record waiting for Someone else'
     await tick(); await tick();
     assert.equal(win.record.link, '/Projects/Overview/12');
     assert.equal(app.recordHint.hidden, true);
+  } finally {
+    window.close();
+  }
+});
+
+test('a record sent as a path reads as a link and a card on whichever address the reader uses', async () => {
+  const { PMChatParts } = load();
+  const origin = 'https://prism.local';
+  const links = (text) => Array.from(PMChatParts.linkParts(text, origin)).filter((p) => p.url).map((p) => p.url.href);
+  assert.deepEqual(links('Please see.\n/Projects/Overview/12'), ['https://prism.local/Projects/Overview/12']);
+  assert.deepEqual(links('  /ActionTasks/Details?id=4  \r'), ['https://prism.local/ActionTasks/Details?id=4']);
+  assert.equal(PMChatParts.linkParts('a\n/Projects/Overview/12\nb', origin).map((p) => p.text).join(''), 'a\n/Projects/Overview/12\nb', 'nothing of the text is lost');
+  // Only a whole line, and only a path on this site.
+  assert.deepEqual(links('see /Projects/Overview/12 please'), []);
+  assert.deepEqual(links('/shrug'), []);
+  assert.deepEqual(links('//evil.example/Projects/Overview/12'), []);
+  assert.deepEqual(links('/Projects/Overview/12#stage'), []);
+  assert.equal(PMChatParts.linkParts('/Projects/Overview/12').filter((p) => p.url).length, 0, 'without an address to resolve against, it is text');
+  assert.deepEqual(Array.from(PMChatParts.previewLinks('Words\n/Projects/Overview/12\nhttps://prism.local/ActionTasks/Details/3', origin)), ['/Projects/Overview/12', '/ActionTasks/Details/3']);
+  assert.equal(PMChatParts.previewWords('The PDR date needs a relook. /Projects/Overview/12', origin), 'The PDR date needs a relook.');
+  assert.equal(PMChatParts.previewWords('The PDR date needs a relook. /Projects/Over…', origin), 'The PDR date needs a relook.');
+  assert.equal(PMChatParts.previewWords('/Projects/Overview/12', origin), '/Projects/Overview/12', 'only the record: it stays');
+
+  const window = groupApp(async (url) => (url.includes('/previews?')
+    ? [{ link: '/Projects/Overview/12', kind: 'project', title: 'Simulator Upgrade', subtitle: 'Project officer: Bob Bhatia', imageUrl: null }]
+    : undefined));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const win = app.openWindow('peer', { focus: false });
+    await tick(); await tick();
+    app.onMessage(directMessage(91, 'peer', 'The PDR date needs a relook.\n/Projects/Overview/12'));
+    app.onMessage(directMessage(92, 'peer', 'No card for this one.\n/Projects/Overview/99'));
+    await wait(80); await tick();
+    const bubbles = Array.from(win.log.querySelectorAll('.pm-chat__bubble'));
+    const first = bubbles.find((b) => b.textContent.includes('PDR date'));
+    assert.ok(!first.textContent.includes('/Projects/'), 'the card says it');
+    assert.equal(win.log.querySelectorAll('.pm-chat__card').length, 1);
+    const plain = bubbles.find((b) => b.textContent.includes('No card')).querySelector('a.pm-chat__link');
+    assert.equal(plain.href, 'https://prism.local/Projects/Overview/99', 'no card: a link on this address all the same');
   } finally {
     window.close();
   }
