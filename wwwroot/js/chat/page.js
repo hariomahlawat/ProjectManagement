@@ -8,7 +8,7 @@
 
   const document = global.document;
   const {
-    ChatApp, SEARCH_DELAY_MS, shortStamp, conversationList, groupKey, conversationKey,
+    ChatApp, SEARCH_DELAY_MS, shortStamp, conversationList, lastWhen, groupKey, conversationKey,
     peopleCount, el, focusKeyIn, refocus, icon, avatar,
     groupAvatar, setPresence, statusText, appendHighlighted,
     unreadBadge,
@@ -111,10 +111,10 @@
 
   MessagesPage.prototype.renderConversations = function () {
     const direct = conversationList(Array.from(this.app.contacts.values())).map((contact) => ({
-      key: contact.userId, contact, last: contact.lastMessageUtc, unread: contact.unreadCount,
+      key: contact.userId, contact, last: lastWhen(contact), unread: contact.unreadCount,
     }));
     const groups = Array.from(this.app.groups.values()).map((group) => ({
-      key: groupKey(group.id), group, last: group.lastMessageUtc, unread: group.unreadCount || 0,
+      key: groupKey(group.id), group, last: lastWhen(group), unread: group.unreadCount || 0,
     }));
     const conversations = direct.concat(groups)
       .sort((a, b) => (Date.parse(b.last) || 0) - (Date.parse(a.last) || 0));
@@ -131,14 +131,24 @@
       if (entry.group) {
         face = groupAvatar(entry.group.title);
         text.append(el('span', 'pm-chat__contact-name', entry.group.title));
-        text.append(el('span', 'pm-chat__contact-meta', `Group · ${peopleCount(entry.group.memberCount)}`));
+        const about = `Group · ${peopleCount(entry.group.memberCount)}`;
+        const last = this.app.previewLine(entry.group, true);
+        text.append(last
+          ? el('span', 'pm-chat__contact-meta pm-chat__contact-last', last)
+          : el('span', 'pm-chat__contact-meta', about));
+        if (last) button.title = about;
       } else {
         const contact = entry.contact;
         if (!contact.isActive) button.classList.add('is-inactive');
         face = avatar(contact);
         setPresence(face, contact);
         text.append(el('span', 'pm-chat__contact-name', contact.displayName));
-        text.append(el('span', 'pm-chat__contact-meta', contact.rank ? `${contact.rank} · ${statusText(contact)}` : statusText(contact)));
+        const about = contact.rank ? `${contact.rank} · ${statusText(contact)}` : statusText(contact);
+        const last = this.app.previewLine(contact, false);
+        text.append(last
+          ? el('span', 'pm-chat__contact-meta pm-chat__contact-last', last)
+          : el('span', 'pm-chat__contact-meta', about));
+        if (last) button.title = about;
       }
       const side = el('span', 'pm-chat-page__item-side');
       if (entry.last) side.append(el('span', 'pm-chat-page__stamp', shortStamp(new Date(entry.last), now)));

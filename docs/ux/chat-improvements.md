@@ -89,4 +89,4 @@ administrator's view of chats, voice notes, emoji picker.
 ## Status
 
 - 27 Dec 2026: plan written (#3511). Part 1: PR 2 typed text #3512, PR 3 offline flicker #3513,
-  PR 4 tips and recent conversations (this change).
+  PR 4 tips and recent conversations #3514, PR 5 Messages page (this change).
