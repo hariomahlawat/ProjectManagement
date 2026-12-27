@@ -112,6 +112,10 @@
     if (fresh && !muted && !(win && this.isAttended(win))) {
       this.alert(message, contact, group);
     }
+    // The pop-up on the computer, when PRISM is not the window in front (chat/notify.js).
+    // Not held back for a conversation "being read": with PRISM behind another window nothing
+    // is being read, even when the message box still holds the cursor.
+    if (fresh) this.popup(message, key, contact, group, muted);
     // A muted group is announced only while the person is in it.
     if (fresh && (!muted || (win && this.isAttended(win)))) this.announceMessage(message, win, group);
 

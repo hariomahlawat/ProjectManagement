@@ -108,3 +108,6 @@ administrator's view of chats, voice notes, emoji picker.
   F shows the sender's name only, never the words; C keeps "Waiting for your answer", said to
   be a guess. A (Discuss this record) is built: project overview, action task, project idea
   and repository document reader. IT, MOLTI and SRE projects have no card yet, so no button.
+  F (pop-up on the computer) is built: browser notification, name only, one per conversation,
+  quiet under do not disturb and mute; its switch is its own button beside the sound button.
+  Not checked on the production server: that PRISM is opened over https there, which it needs.
