@@ -487,6 +487,8 @@
   };
 
   ChatApp.prototype.readPendingSettings = function () {
+    // Storage blocked or full: this page's own copy, so the choice still goes up from this page.
+    if (this.pendingInMemory) return { ...this.pendingInMemory, mutes: { ...this.pendingInMemory.mutes } };
     const pending = { mutes: {} };
     try {
       const stored = JSON.parse(global.localStorage.getItem(this.settingsPendingKey) || 'null');
@@ -511,7 +513,10 @@
       } else {
         global.localStorage.removeItem(this.settingsPendingKey);
       }
-    } catch (_) { /* this page only */ }
+      this.pendingInMemory = null;
+    } catch (_) {
+      this.pendingInMemory = pending; // this page only (readPendingSettings)
+    }
   };
 
   /** The changes still waiting to go up, as a list for sendSetting. */

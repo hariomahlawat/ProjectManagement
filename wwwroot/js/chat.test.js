@@ -5737,6 +5737,37 @@ test('a mute or do not disturb whose save failed is kept, sent again by the next
   }
 });
 
+test('with storage blocked, a choice made before the first settings answer still goes up from that page', async () => {
+  const state = { muted: [], until: null, status: null };
+  const { handler } = settingsServer(state, teamGroups);
+  let release;
+  let hold = true;
+  const slow = async (url, init = {}) => {
+    const answer = await handler(url, init);
+    if (hold && url.endsWith('/settings') && (init.method || 'GET') === 'GET') {
+      hold = false;
+      await new Promise((resolve) => { release = resolve; });
+    }
+    return answer;
+  };
+  const window = bootApp(slow, '', '', (w) => {
+    w.localStorage.setItem('prism.chat.settings.synced.me', '1');
+    const blocked = () => { throw new Error('blocked'); };
+    Object.defineProperty(w.Storage.prototype, 'setItem', { value: blocked });
+    Object.defineProperty(w.Storage.prototype, 'removeItem', { value: blocked });
+  });
+  try {
+    await settle();
+    window.PMChat.setMuted(8, true);
+    release();
+    await settle(); await settle();
+    assert.deepEqual(state.muted, [8]);
+    assert.equal(window.PMChat.isMuted(8), true);
+  } finally {
+    window.close();
+  }
+});
+
 test('a status message stays in view under Recent, beside the latest message', async () => {
   const window = bootApp(recentHandler([
     person('b', 'Bharat Singh', { statusMessage: 'Do not disturb until 15:00', lastMessageUtc: '2026-12-27T05:00:00Z', lastMessageId: 5, lastMessageSenderUserId: 'b', lastMessagePreview: 'Draft is ready' }),
