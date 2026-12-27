@@ -227,6 +227,62 @@ public sealed class ChatGroupServiceTests
     }
 
     [Fact]
+    public async Task Lists_CarryTheLatestMessageThatIsStillThere_OnOneLine()
+    {
+        await using var scope = await GroupScope.CreateAsync();
+        await scope.Chat.SendAsync("alice", new ChatSendRequest("bob", Guid.NewGuid(), "First"));
+        var second = await scope.Chat.SendAsync("bob", new ChatSendRequest("alice", Guid.NewGuid(), "Draft is ready,\n  sending it by 1030 h."));
+        var third = await scope.Chat.SendAsync("alice", new ChatSendRequest("bob", Guid.NewGuid(), new string('x', 200)));
+
+        var bob = (await scope.Chat.ListContactsAsync("alice")).Single(c => c.UserId == "bob");
+        Assert.Equal(third.Message!.Id, bob.LastMessageId);
+        Assert.Equal("alice", bob.LastMessageSenderUserId);
+        Assert.Equal(new string('x', ChatLastMessages.PreviewLength) + "…", bob.LastMessagePreview);
+
+        // Unsent: the one before it is the latest, line breaks folded.
+        await scope.Chat.UnsendAsync("alice", third.Message.Id);
+        bob = (await scope.Chat.ListContactsAsync("alice")).Single(c => c.UserId == "bob");
+        Assert.Equal(second.Message!.Id, bob.LastMessageId);
+        Assert.Equal("bob", bob.LastMessageSenderUserId);
+        Assert.Equal("Draft is ready, sending it by 1030 h.", bob.LastMessagePreview);
+
+        var carol = (await scope.Chat.ListContactsAsync("alice")).Single(c => c.UserId == "carol");
+        Assert.Null(carol.LastMessagePreview);
+        Assert.Null(carol.LastMessageId);
+    }
+
+    [Fact]
+    public async Task GroupList_ShowsOnlyALatestMessageTheMemberMayRead()
+    {
+        await using var scope = await GroupScope.CreateAsync();
+        var id = (await scope.Groups.CreateAsync("alice", "TEC team", new[] { "bob" })).Group!.Id;
+        await scope.Groups.SendAsync("alice", id, Send("before carol"));
+
+        await scope.Groups.AddMembersAsync("alice", id, new[] { "carol" });
+
+        // A notice is not a message; the earlier message is from before Carol joined.
+        Assert.Equal("before carol", (await scope.Groups.ListGroupsAsync("bob")).Single().LastMessagePreview);
+        var forCarol = (await scope.Groups.ListGroupsAsync("carol")).Single();
+        Assert.Null(forCarol.LastMessagePreview);
+        Assert.Null(forCarol.LastMessageId);
+
+
+        var sent = await scope.Groups.SendAsync("bob", id, Send("welcome"));
+        forCarol = (await scope.Groups.ListGroupsAsync("carol")).Single();
+        Assert.Equal("welcome", forCarol.LastMessagePreview);
+        Assert.Equal(sent.Message!.Id, forCarol.LastMessageId);
+        Assert.Equal("bob", forCarol.LastMessageSenderUserId);
+    }
+
+    [Theory]
+    [InlineData("", 0, "")]
+    [InlineData("  ", 1, "Sent a file")]
+    [InlineData(null, 3, "Sent 3 files")]
+    [InlineData("Report attached", 2, "Report attached")]
+    public void Preview_OfAMessageWithoutTextNamesItsFiles(string? body, int files, string expected)
+        => Assert.Equal(expected, ChatLastMessages.Preview(body, files));
+
+    [Fact]
     public async Task Groups_StayOutOfTheContactList_ButAreSearchable()
     {
         await using var scope = await GroupScope.CreateAsync();

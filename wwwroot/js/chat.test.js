@@ -135,7 +135,8 @@ function bootApp(handler, extraBody = '', rootAttributes = '', prepare = null) {
       ok: status >= 200 && status < 300,
       status,
       headers: { get: (name) => (result && result.headers ? result.headers[name] || null : null) },
-      json: async () => body,
+      // A copy, as a real response is: the page changes what it receives, and tests share fixtures.
+      json: async () => (body == null ? body : JSON.parse(JSON.stringify(body))),
     };
   };
   if (prepare) prepare(window);
@@ -815,13 +816,13 @@ test('status messages show for others and my own can be set from the contact lis
     await tick(); await tick();
     const app = window.PMChat;
     assert.equal(app.statusInput.value, 'At my desk');
-    assert.equal(app.list.querySelector('.pm-chat__contact-note').textContent, 'In review meeting till 4');
+    assert.equal(app.buddy.querySelector('.pm-chat__contact-note').textContent, 'In review meeting till 4');
 
     const win = app.openWindow('peer', { focus: false });
     assert.match(win.status.textContent, /In review meeting till 4/);
 
     app.onStatus({ userId: 'peer', message: null });
-    assert.equal(app.list.querySelector('.pm-chat__contact-note'), null);
+    assert.equal(app.buddy.querySelector('.pm-chat__contact-note'), null);
 
     app.statusInput.value = '  Out   for lunch ';
     await app.saveMyStatus();
@@ -1170,7 +1171,7 @@ test('groups are listed with their unread count, which joins the launcher total'
   try {
     await tick(); await tick();
     const app = window.PMChat;
-    const row = app.groupList.querySelector('.pm-chat__contact');
+    const row = app.buddy.querySelector('.pm-chat__contact');
     assert.match(row.textContent, /TEC desk/);
     assert.match(row.textContent, /3 people/);
     assert.equal(app.unreadTotal(), 2);
@@ -1772,7 +1773,7 @@ test('keyboard focus in the contact list survives presence and unread updates', 
     const app = window.PMChat;
     app.toggleBuddy(true);
     await tick(); await tick();
-    app.list.querySelector('[data-focus-key="contact:third"]').focus();
+    app.buddy.querySelector('[data-focus-key="contact:third"]').focus();
 
     app.onPresence({ userId: 'peer', isOnline: false, isAway: false });
     app.contacts.get('third').unreadCount = 4;
@@ -1781,7 +1782,7 @@ test('keyboard focus in the contact list survives presence and unread updates', 
     assert.equal(focusKeyOf(window), 'contact:third');
     assert.match(window.document.activeElement.getAttribute('aria-label'), /4 unread/);
 
-    app.groupList.querySelector('[data-focus-key="group:5"]').focus();
+    app.buddy.querySelector('[data-focus-key="group:5"]').focus();
     app.groups.get(5).unreadCount = 7;
     app.renderContacts();
     assert.equal(focusKeyOf(window), 'group:5');
@@ -2178,7 +2179,7 @@ test('a muted group counts unread but neither pops open nor alerts, and stays mu
     let alerts = 0;
     app.alert = () => { alerts += 1; };
     app.setMuted(5, true);
-    const row = app.groupList.querySelector('[data-focus-key="group:5"]');
+    const row = app.buddy.querySelector('[data-focus-key="group:5"]');
     assert.match(row.getAttribute('aria-label'), /muted/);
     assert.ok(row.querySelector('.pm-chat__muted'));
 
@@ -3335,7 +3336,7 @@ test('files dropped on a person in the contact list open their chat with the fil
   try {
     await tick(); await tick();
     const app = window.PMChat;
-    const button = app.list.querySelector('[data-focus-key="contact:peer"]');
+    const button = app.buddy.querySelector('[data-focus-key="contact:peer"]');
     const over = fileDrag(window, 'dragover', []);
     button.dispatchEvent(over);
     assert.equal(over.defaultPrevented, true);
@@ -4943,5 +4944,102 @@ test('a kept failed message that turns out to be stored is forgotten', async () 
     assert.equal(window.sessionStorage.getItem('prism.chat.kept.me'), null);
   } finally {
     window.close();
+  }
+});
+
+// --- Recent conversations and tips in the contact list ---------------------------------------------
+
+const person = (userId, displayName, extra = {}) => ({ ...contact, userId, displayName, initials: displayName.slice(0, 2), isOnline: false, ...extra });
+const recentHandler = (contacts, groups) => async (url) => {
+  if (url.endsWith('/contacts')) return contacts;
+  if (url.endsWith('/groups')) return groups || [];
+  if (url.includes('/messages')) return pageOf([], false);
+  return { status: 204, body: null };
+};
+const rowsOf = (list) => Array.from(list.querySelectorAll('.pm-chat__contact'), (b) => b.dataset.focusKey);
+
+test('the contact list starts with recent conversations and their latest message; everyone else follows once', async () => {
+  const window = bootApp(recentHandler([
+    person('a', 'Asha Rao'),
+    person('b', 'Bharat Singh', { lastMessageUtc: '2026-12-27T05:00:00Z', lastMessageId: 5, lastMessageSenderUserId: 'b', lastMessagePreview: 'Draft is ready' }),
+    person('c', 'Chetan Kumar', { lastMessageUtc: '2026-12-27T06:00:00Z', lastMessageId: 9, lastMessageSenderUserId: 'me', lastMessagePreview: 'Noted', statusMessage: 'On leave' }),
+    person('d', 'Deepa Nair', { lastMessageUtc: '2026-12-20T06:00:00Z', lastMessageId: 2, lastMessageSenderUserId: 'd', lastMessagePreview: 'Old one', unreadCount: 2 }),
+  ], [
+    { id: 7, title: 'TEC team', managerUserId: 'me', memberCount: 3, unreadCount: 0, lastMessageUtc: '2026-12-27T05:30:00Z', lastMessageId: 8, lastMessageSenderUserId: 'b', lastMessagePreview: 'Minutes attached' },
+  ]));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    assert.deepEqual(rowsOf(app.recentList), ['contact:d', 'contact:c', 'group:7', 'contact:b'], 'unread first, then newest');
+    assert.deepEqual(rowsOf(app.list), ['contact:a']);
+    assert.deepEqual(rowsOf(app.groupList), []);
+    assert.equal(app.recentHeading.hidden, false);
+    assert.equal(app.peopleHeading.hidden, false);
+    assert.equal(app.groupHeading.hidden, true);
+
+    const line = (key) => app.recentList.querySelector(`[data-focus-key="${key}"] .pm-chat__contact-last`).textContent;
+    assert.equal(line('contact:b'), 'Draft is ready');
+    assert.equal(line('contact:c'), 'You: Noted');
+    assert.equal(line('group:7'), 'Bharat: Minutes attached');
+    assert.match(app.recentList.querySelector('[data-focus-key="contact:c"]').title, /On leave/, 'the status stays within reach');
+    assert.match(app.recentList.querySelector('[data-focus-key="contact:d"]').getAttribute('aria-label'), /2 unread, last message: Old one/);
+
+    // A search looks through everyone in the plain lists.
+    app.search.value = 'bha';
+    app.renderContacts();
+    assert.deepEqual(rowsOf(app.recentList), []);
+    assert.equal(app.recentHeading.hidden, true);
+    assert.deepEqual(rowsOf(app.list), ['contact:b']);
+  } finally {
+    window.close();
+  }
+});
+
+test('a message, an edit and an unsend change the latest message shown in the list', async () => {
+  let unsent = false;
+  const peerRow = () => person('b', 'Bharat Singh', unsent
+    ? { lastMessageUtc: '2026-12-27T05:00:00Z', lastMessageId: 5, lastMessageSenderUserId: 'b', lastMessagePreview: 'Earlier one' }
+    : {});
+  const window = bootApp(async (url) => (url.endsWith('/contacts') ? [peerRow()] : recentHandler([], [])(url)),
+    '', '', (w) => w.localStorage.setItem('prism.chat.tips.me', 'done'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const line = () => (app.recentList.querySelector('[data-focus-key="contact:b"] .pm-chat__contact-last') || {}).textContent;
+    assert.deepEqual(rowsOf(app.recentList), []);
+
+    app.onMessage({ id: 6, senderUserId: 'b', recipientUserId: 'me', clientMessageId: 'c-6', body: 'Report  attached\nbelow', sentUtc: '2026-12-27T07:00:00Z' });
+    assert.equal(line(), 'Report attached below');
+    app.onMessage({ id: 7, senderUserId: 'me', recipientUserId: 'b', clientMessageId: 'c-7', body: '', attachments: [{ id: 1 }, { id: 2 }], sentUtc: '2026-12-27T07:01:00Z' });
+    assert.equal(line(), 'You: Sent 2 files');
+
+    app.onEdited({ id: 7, senderUserId: 'me', recipientUserId: 'b', body: 'Two files, as asked', editedUtc: '2026-12-27T07:02:00Z' });
+    assert.equal(line(), 'You: Two files, as asked');
+
+    unsent = true;
+    app.onUnsent({ id: 7, senderUserId: 'me', recipientUserId: 'b', isUnsent: true, body: '' });
+    await tick(); await tick();
+    assert.equal(line(), 'Earlier one', 'the list is asked for the message before it');
+  } finally {
+    window.close();
+  }
+});
+
+test('tips are for people who have not chatted yet: with a conversation they go, in any browser', async () => {
+  const fresh = (w) => w.localStorage.removeItem('prism.chat.tips.me');
+  const none = bootApp(recentHandler([person('a', 'Asha Rao')]), '', '', fresh);
+  try {
+    await tick(); await tick();
+    assert.equal(none.PMChat.buddy.querySelector('.pm-chat__tips').hidden, false, 'nobody written to yet: tips');
+  } finally {
+    none.close();
+  }
+  const some = bootApp(recentHandler([person('a', 'Asha Rao', { lastMessageUtc: '2026-12-27T05:00:00Z' })]), '', '', fresh);
+  try {
+    await tick(); await tick();
+    assert.equal(some.PMChat.buddy.querySelector('.pm-chat__tips'), null);
+    assert.equal(some.localStorage.getItem('prism.chat.tips.me'), 'done');
+  } finally {
+    some.close();
   }
 });

@@ -11,7 +11,7 @@
     ChatApp, HISTORY_PAGE, CATCH_UP_PAGES, TIME_ZONE, timeFormat, newClientId, dayKey,
     dayLabel, mergeMessages, fetchSince, seenBy, seenByEveryone, el,
     focusKeyIn, refocus, icon,
-    newestId, appendLinked, previewLinks, previewCard,
+    newestId, appendLinked, previewLinks, previewCard, previewOf,
   } = global.PMChatParts;
 
   const PREVIEW_BATCH = 10; // links per GET {api}/previews (the server's limit)
@@ -117,6 +117,29 @@
       fresh.unreadCount = previous.unreadCount;
     }
     return fresh;
+  };
+
+  /**
+   * As keepLiveUnread, for the latest message: a message pushed while the list was on its way is
+   * newer than what the list says, so the entry keeps the newer one.
+   */
+  ChatApp.prototype.keepLiveLast = function (fresh, previous) {
+    if (previous && (previous.lastMessageId || 0) > (fresh.lastMessageId || 0)) {
+      fresh.lastMessageId = previous.lastMessageId;
+      fresh.lastMessagePreview = previous.lastMessagePreview;
+      fresh.lastMessageSenderUserId = previous.lastMessageSenderUserId;
+      fresh.lastMessageUtc = previous.lastMessageUtc;
+    }
+    return fresh;
+  };
+
+  /** A message arrived or changed: the list entry of its conversation shows it as the latest. */
+  ChatApp.prototype.noteLast = function (entry, message) {
+    if (!entry || !message.id || message.eventKind || message.isUnsent) return;
+    if (message.id < (entry.lastMessageId || 0)) return;
+    entry.lastMessageId = message.id;
+    entry.lastMessagePreview = previewOf(message);
+    entry.lastMessageSenderUserId = message.senderUserId;
   };
 
   ChatApp.prototype.maybeMarkRead = function (win) {

@@ -17,7 +17,9 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   its rules are at the top of the script.
 - **First-open tips** at the top of the contact list (`buildTips` in `chat/dock.js`): say hello,
   the chat icon next to names, unsend (when on), status message, files (when on), conversations
-  are saved. **Got it** hides them for good (`prism.chat.tips.{userId}`).
+  are saved. **Got it** hides them for good (`prism.chat.tips.{userId}`). The answer is kept per
+  browser, so they are also shown only to someone who has no conversation yet: once the lists
+  hold one the card is gone on every computer. It appears only after the list has arrived.
 - **Quick guide** at `/Chat/Guide`: one printable page; the numbers (unsend minutes, files per
   message, file size, allowance) come from the live settings, and the files section appears only
   while attachments are on. 404 when chat is off.
@@ -27,7 +29,12 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
 - A **chat button** in the top bar, beside the notification bell, with a red badge for unread
   messages. It opens the **buddy list**: every active user, with a presence dot (green =
   online, amber = away, grey = offline), rank, a search box and per-person unread counts.
-  Unread conversations sort first, then online, away and offline people, then by name. Its
+  It starts with **Recent**: up to eight conversations (people and groups together), unread
+  ones first, then by latest message, each with that message's opening words ("You: …" for
+  one's own, the sender's first name in a group, "Sent 2 files" for files alone) and its time;
+  rank, status and status message of a person listed there are in the row's tooltip. The other
+  groups and people follow, each listed once: unread first, then online, away and offline
+  people, then by name. A search shows the plain lists of everyone who matches. Its
   header has a **sound on/off** toggle and a link to the Messages page.
 - **Docked windows**, one per conversation. They can be minimised, closed and reopened, and
   they stay open across page navigation (the set of open windows is remembered per browser
@@ -396,6 +403,14 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   the window received as history (`contiguousId` in `chat/conversation.js`), not the newest it
   shows: a message pushed or returned by a send can be newer than messages missed while the
   connection was down, and starting from it would skip them.
+- **Latest message in the lists.** `GET /contacts` and `GET /groups` carry `lastMessagePreview`
+  (one line, at most 80 characters), `lastMessageId` and `lastMessageSenderUserId` for the
+  newest message that is not unsent and not a notice; for a group, the newest the member may
+  read (nothing from before they joined). The id comes from a `MAX(Id)` per conversation on the
+  `(ConversationId, Id)` index, the words from one more query (`Services/Chat/ChatLastMessages.cs`).
+  The page keeps them current from pushed messages and edits (`noteLast`), asks the list again
+  when the latest message is unsent, and keeps a pushed message that is newer than a list
+  answer on its way (`keepLiveLast`).
 - **Unread counts** are changed live by pushes and reads, and replaced by each contacts or
   groups list from the server. A list requested before a live change to a conversation is
   older than that change, so the page keeps its own count for that conversation

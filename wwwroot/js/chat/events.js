@@ -40,11 +40,14 @@
     const group = message.groupId ? this.groups.get(message.groupId) : null;
     const contact = message.groupId ? null : this.contacts.get(key);
     if (message.groupId) {
-      if (group) group.lastMessageUtc = message.sentUtc;
-      else this.refreshGroups(); // a group this tab does not know yet (just added to it)
+      if (group) {
+        group.lastMessageUtc = message.sentUtc;
+        this.noteLast(group, message);
+      } else this.refreshGroups(); // a group this tab does not know yet (just added to it)
     } else {
       if (contact) {
         contact.lastMessageUtc = message.sentUtc;
+        this.noteLast(contact, message);
       }
       if (!contact || (incoming && !contact.isActive)) {
         // Someone this tab has not seen yet, or still holds as inactive, is writing: the account
@@ -224,8 +227,15 @@
     const win = this.windows.get(this.keyOfMessage(message));
     if (win) this.applyUnsent(win, message);
     if (this.page) this.page.refreshResults();
-    // An unread message that was unsent no longer counts; the server has the exact number.
-    if (message.senderUserId !== this.me) {
+    // An unread message that was unsent no longer counts; the server has the exact number. The
+    // lists may also show it as the latest message: they then need the one before it.
+    const entry = message.groupId ? this.groups.get(message.groupId) : this.contacts.get(this.keyOfMessage(message));
+    const wasLatest = !!entry && entry.lastMessageId === message.id;
+    if (wasLatest) {
+      entry.lastMessageId = 0; // so the list's answer is taken (keepLiveLast)
+      entry.lastMessagePreview = null;
+    }
+    if (message.senderUserId !== this.me || wasLatest) {
       if (message.groupId) this.refreshGroups(); else this.refreshContacts();
     }
   };
@@ -292,7 +302,7 @@
       const since = this.unreadSeq;
       const groups = await this.request('GET', '/groups');
       const previous = this.groups;
-      this.groups = new Map(groups.map((g) => [g.id, this.keepLiveUnread(g, groupKey(g.id), previous.get(g.id), since)]));
+      this.groups = new Map(groups.map((g) => [g.id, this.keepLiveLast(this.keepLiveUnread(g, groupKey(g.id), previous.get(g.id), since), previous.get(g.id))]));
       this.windows.forEach((w) => {
         if (!w.groupId) return;
         const g = this.groups.get(w.groupId);

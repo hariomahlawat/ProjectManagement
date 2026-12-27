@@ -8,7 +8,7 @@
 
   const document = global.document;
   const {
-    ChatApp, GROUP_LIMIT, PICKER_MAX, sortContacts, filterContacts, groupKey,
+    ChatApp, GROUP_LIMIT, PICKER_MAX, RECENT_MAX, sortContacts, filterContacts, recentConversations, shortStamp, groupKey,
     peopleCount, el, focusKeyIn, refocus, icon, iconButton,
     avatar, groupAvatar, setPresence, statusText,
     countLabel, unreadBadge,
@@ -112,6 +112,10 @@
     this.groupForm.hidden = true;
 
     const scroller = el('div', 'pm-chat__scroller');
+    // Conversations by latest message, with its opening words; everyone else follows below.
+    this.recentHeading = el('h3', 'pm-chat__section', 'Recent');
+    this.recentList = el('ul', 'pm-chat__contacts pm-chat__recent');
+    this.recentList.setAttribute('role', 'list');
     this.groupHeading = el('h3', 'pm-chat__section', 'Groups');
     this.groupList = el('ul', 'pm-chat__contacts pm-chat__groups');
     this.groupList.setAttribute('role', 'list');
@@ -120,8 +124,12 @@
     this.list.setAttribute('role', 'list');
     this.emptyNote = el('p', 'pm-chat__empty', 'Loading…');
     this.tips = this.buildTips();
-    if (this.tips) scroller.append(this.tips);
-    scroller.append(this.groupHeading, this.groupList, this.peopleHeading, this.list, this.emptyNote);
+    if (this.tips) {
+      // Not shown before the list has arrived: only then is it known whether they are needed.
+      this.tips.hidden = true;
+      scroller.append(this.tips);
+    }
+    scroller.append(this.recentHeading, this.recentList, this.groupHeading, this.groupList, this.peopleHeading, this.list, this.emptyNote);
 
     this.offlineNote = el('p', 'pm-chat__offline');
     this.offlineNote.hidden = true;
@@ -186,7 +194,9 @@
   /**
    * First-open tips at the top of the contact list: what people would not find on their own.
    * Shown until "Got it", remembered per browser and user (prism.chat.tips.{userId}); never shown
-   * when the browser cannot remember that, so it does not come back on every page.
+   * when the browser cannot remember that, so it does not come back on every page. They are for
+   * people who have not chatted yet: once the lists show a conversation the card goes for good
+   * (renderContacts), so it does not return on a new browser or another computer.
    */
   ChatApp.prototype.buildTips = function () {
     const key = `prism.chat.tips.${this.me}`;
@@ -406,8 +416,9 @@
       const since = this.unreadSeq;
       const contacts = await this.request('GET', '/contacts');
       const previous = this.contacts;
-      const fresh = new Map(contacts.map((c) => [c.userId, this.keepLiveUnread(c, c.userId, previous.get(c.userId), since)]));
+      const fresh = new Map(contacts.map((c) => [c.userId, this.keepLiveLast(this.keepLiveUnread(c, c.userId, previous.get(c.userId), since), previous.get(c.userId))]));
       this.contacts = fresh;
+      this.contactsLoaded = true;
       this.renderContacts();
       this.refreshMemberPanels();
       this.windows.forEach((w) => {
@@ -421,39 +432,91 @@
     }
   };
 
+  /**
+   * What a list shows under a name for its latest message: "You: …" for one's own, the sender's
+   * first name in a group, otherwise the words alone. Empty when there is none to show.
+   */
+  ChatApp.prototype.previewLine = function (entry, isGroup) {
+    const words = entry.lastMessagePreview;
+    if (!words) return '';
+    if (entry.lastMessageSenderUserId === this.me) return `You: ${words}`;
+    if (!isGroup) return words;
+    const sender = this.contacts.get(entry.lastMessageSenderUserId);
+    return sender ? `${sender.displayName.split(' ')[0]}: ${words}` : words;
+  };
+
+  /** One row of the contact list. Under "Recent" it carries the latest message and its time. */
+  ChatApp.prototype.contactRow = function (contact, recent) {
+    const item = el('li');
+    const button = el('button', 'pm-chat__contact');
+    button.type = 'button';
+    button.dataset.focusKey = `contact:${contact.userId}`;
+    if (!contact.isActive) button.classList.add('is-inactive');
+    const face = avatar(contact);
+    setPresence(face, contact);
+    const text = el('span', 'pm-chat__contact-text');
+    text.append(el('span', 'pm-chat__contact-name', contact.displayName));
+    const preview = recent ? this.previewLine(contact, false) : '';
+    if (preview) {
+      text.append(el('span', 'pm-chat__contact-meta pm-chat__contact-last', preview));
+    } else {
+      text.append(el('span', 'pm-chat__contact-meta', contact.rank ? `${contact.rank} · ${statusText(contact)}` : statusText(contact)));
+      if (contact.statusMessage) text.append(el('span', 'pm-chat__contact-note', contact.statusMessage));
+    }
+    button.append(face, text);
+    this.appendRowSide(button, contact, recent);
+    button.title = preview ? `${contact.rank ? `${contact.rank} · ` : ''}${statusText(contact)}${contact.statusMessage ? ` · ${contact.statusMessage}` : ''}` : '';
+    button.setAttribute('aria-label', `${contact.displayName}, ${statusText(contact)}${contact.statusMessage ? `, ${contact.statusMessage}` : ''}${contact.unreadCount ? `, ${contact.unreadCount} unread` : ''}${preview ? `, last message: ${preview}` : ''}`);
+    button.addEventListener('click', () => this.openWindow(contact.userId, { focus: true }));
+    item.append(button);
+    return item;
+  };
+
+  /** The right-hand side of a row: when the latest message was sent (Recent), and the unread count. */
+  ChatApp.prototype.appendRowSide = function (button, entry, recent) {
+    const unread = entry.unreadCount > 0 ? unreadBadge(entry.unreadCount) : null;
+    if (!recent || !entry.lastMessageUtc) {
+      if (unread) button.append(unread);
+      return;
+    }
+    const side = el('span', 'pm-chat__contact-side');
+    side.append(el('span', 'pm-chat__contact-when', shortStamp(new Date(entry.lastMessageUtc), new Date())));
+    if (unread) side.append(unread);
+    button.append(side);
+  };
+
   ChatApp.prototype.renderContacts = function () {
     const all = sortContacts(Array.from(this.contacts.values()));
-    const shown = filterContacts(all, this.search.value);
     const online = all.filter((c) => c.isOnline && c.isActive && !c.isAway).length;
     this.onlineCount.textContent = `${online} online`;
 
+    // The tips are for someone who has not chatted yet (see buildTips).
+    if (this.tips && (this.groups.size > 0 || all.some((c) => c.lastMessageUtc))) {
+      this.tips.remove();
+      this.tips = null;
+      try { global.localStorage.setItem(`prism.chat.tips.${this.me}`, 'done'); } catch (_) { /* gone for this page anyway */ }
+    } else if (this.tips && this.contactsLoaded) {
+      this.tips.hidden = false;
+    }
+
+    // Recent conversations first; a search looks through everyone, so it shows the plain lists.
+    const searching = !!(this.search.value || '').trim();
+    const recent = searching ? [] : recentConversations(all, Array.from(this.groups.values()), RECENT_MAX);
+    this.recentKeys = new Set(recent.map((r) => r.key));
+    const focusedRecent = focusKeyIn(this.recentList);
+    this.recentList.replaceChildren(...recent.map((r) => (r.group ? this.groupRow(r.group, true) : this.contactRow(r.contact, true))));
+    refocus(this.recentList, focusedRecent);
+    this.recentHeading.hidden = recent.length === 0;
+
+    const shown = filterContacts(all, this.search.value).filter((c) => !this.recentKeys.has(c.userId));
     const focused = focusKeyIn(this.list);
-    this.list.replaceChildren(...shown.map((contact) => {
-      const item = el('li');
-      const button = el('button', 'pm-chat__contact');
-      button.type = 'button';
-      button.dataset.focusKey = `contact:${contact.userId}`;
-      if (!contact.isActive) button.classList.add('is-inactive');
-      const face = avatar(contact);
-      setPresence(face, contact);
-      const text = el('span', 'pm-chat__contact-text');
-      text.append(el('span', 'pm-chat__contact-name', contact.displayName));
-      text.append(el('span', 'pm-chat__contact-meta', contact.rank ? `${contact.rank} · ${statusText(contact)}` : statusText(contact)));
-      if (contact.statusMessage) text.append(el('span', 'pm-chat__contact-note', contact.statusMessage));
-      button.append(face, text);
-      if (contact.unreadCount > 0) {
-        button.append(unreadBadge(contact.unreadCount));
-      }
-      button.setAttribute('aria-label', `${contact.displayName}, ${statusText(contact)}${contact.statusMessage ? `, ${contact.statusMessage}` : ''}${contact.unreadCount ? `, ${contact.unreadCount} unread` : ''}`);
-      button.addEventListener('click', () => this.openWindow(contact.userId, { focus: true }));
-      item.append(button);
-      return item;
-    }));
+    this.list.replaceChildren(...shown.map((contact) => this.contactRow(contact, false)));
     refocus(this.list, focused);
 
-    this.emptyNote.hidden = shown.length > 0;
+    this.emptyNote.hidden = shown.length > 0 || recent.length > 0;
     this.emptyNote.textContent = all.length ? 'No one matches that search.' : 'No other users yet.';
-    this.renderGroupList();
+    const groupsShown = this.renderGroupList();
+    this.peopleHeading.hidden = shown.length === 0 || (recent.length === 0 && groupsShown === 0);
     this.renderLauncherBadge();
     if (this.page) this.page.renderConversations();
   };
@@ -465,37 +528,45 @@
       || a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
   };
 
+  ChatApp.prototype.groupRow = function (group, recent) {
+    const item = el('li');
+    const button = el('button', 'pm-chat__contact');
+    button.type = 'button';
+    button.dataset.focusKey = `group:${group.id}`;
+    const text = el('span', 'pm-chat__contact-text');
+    text.append(el('span', 'pm-chat__contact-name', group.title));
+    const preview = recent ? this.previewLine(group, true) : '';
+    text.append(preview
+      ? el('span', 'pm-chat__contact-meta pm-chat__contact-last', preview)
+      : el('span', 'pm-chat__contact-meta', peopleCount(group.memberCount)));
+    button.append(groupAvatar(group.title), text);
+    const muted = this.isMuted(group.id);
+    if (muted) {
+      const bell = icon('bell-slash');
+      bell.classList.add('pm-chat__muted');
+      bell.title = 'Muted';
+      button.append(bell);
+    }
+    this.appendRowSide(button, group, recent);
+    button.title = preview ? peopleCount(group.memberCount) : '';
+    button.setAttribute('aria-label', `Group ${group.title}, ${peopleCount(group.memberCount)}${muted ? ', muted' : ''}${group.unreadCount ? `, ${group.unreadCount} unread` : ''}${preview ? `, last message: ${preview}` : ''}`);
+    button.addEventListener('click', () => this.openWindow(groupKey(group.id), { focus: true }));
+    item.append(button);
+    return item;
+  };
+
+  /** The groups not already under "Recent". Returns how many it shows. */
   ChatApp.prototype.renderGroupList = function () {
     const needle = (this.search.value || '').trim().toLowerCase();
-    const groups = this.sortedGroups().filter((g) => !needle || g.title.toLowerCase().includes(needle));
+    const listed = this.recentKeys || new Set();
+    const groups = this.sortedGroups()
+      .filter((g) => !needle || g.title.toLowerCase().includes(needle))
+      .filter((g) => !listed.has(groupKey(g.id)));
     const focused = focusKeyIn(this.groupList);
-    this.groupList.replaceChildren(...groups.map((group) => {
-      const item = el('li');
-      const button = el('button', 'pm-chat__contact');
-      button.type = 'button';
-      button.dataset.focusKey = `group:${group.id}`;
-      const text = el('span', 'pm-chat__contact-text');
-      text.append(el('span', 'pm-chat__contact-name', group.title));
-      text.append(el('span', 'pm-chat__contact-meta', peopleCount(group.memberCount)));
-      button.append(groupAvatar(group.title), text);
-      if (group.unreadCount > 0) {
-        button.append(unreadBadge(group.unreadCount));
-      }
-      const muted = this.isMuted(group.id);
-      if (muted) {
-        const bell = icon('bell-slash');
-        bell.classList.add('pm-chat__muted');
-        bell.title = 'Muted';
-        button.append(bell);
-      }
-      button.setAttribute('aria-label', `Group ${group.title}, ${peopleCount(group.memberCount)}${muted ? ', muted' : ''}${group.unreadCount ? `, ${group.unreadCount} unread` : ''}`);
-      button.addEventListener('click', () => this.openWindow(groupKey(group.id), { focus: true }));
-      item.append(button);
-      return item;
-    }));
+    this.groupList.replaceChildren(...groups.map((group) => this.groupRow(group, false)));
     refocus(this.groupList, focused);
     this.groupHeading.hidden = groups.length === 0;
-    this.peopleHeading.hidden = groups.length === 0;
+    return groups.length;
   };
 
   /**

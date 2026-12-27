@@ -59,6 +59,8 @@
   const UNSENT_RETRY_MS = 15000;
   const GROUP_LIMIT = 50; // people in a group, the creator included (ChatConversation.MaxGroupMembers)
   const ARM_MS = 5000; // how long a "click again to confirm" button stays armed
+  const RECENT_MAX = 8; // conversations under "Recent" in the contact list
+  const PREVIEW_LENGTH = 80; // as ChatLastMessages.PreviewLength on the server
   const PICKER_MAX = 200; // people listed in a picker at once; the search narrows the rest
   const SERVER_TIMEOUT_MS = 90000; // how long a silent drop can go unnoticed
   // Catch-up looks back this far before the moment a drop was noticed: the whole detection
@@ -121,6 +123,29 @@
     return contacts
       .filter((c) => c.lastMessageUtc)
       .sort((a, b) => Date.parse(b.lastMessageUtc) - Date.parse(a.lastMessageUtc));
+  }
+
+  /**
+   * The top of the contact list: conversations (people and groups) by latest message, unread
+   * ones first, at most `limit`. Each entry is { key, contact } or { key, group }.
+   */
+  function recentConversations(contacts, groups, limit) {
+    const when = (x) => Date.parse(x.lastMessageUtc) || 0;
+    return contacts.filter((c) => c.lastMessageUtc).map((contact) => ({ key: contact.userId, contact, entry: contact }))
+      .concat(groups.filter((g) => g.lastMessageUtc).map((group) => ({ key: groupKey(group.id), group, entry: group })))
+      .sort((a, b) => (Number((b.entry.unreadCount || 0) > 0) - Number((a.entry.unreadCount || 0) > 0))
+        || (when(b.entry) - when(a.entry)))
+      .slice(0, limit);
+  }
+
+  /** A message's opening words on one line, as the server builds them for the lists. */
+  function previewOf(message) {
+    const text = String(message.body || '').split(/\s+/).filter(Boolean).join(' ');
+    if (!text) {
+      const files = (message.attachments || []).filter((a) => !a.removedUtc).length;
+      return files === 0 ? '' : (files === 1 ? 'Sent a file' : `Sent ${files} files`);
+    }
+    return text.length <= PREVIEW_LENGTH ? text : `${text.slice(0, PREVIEW_LENGTH).trimEnd()}…`;
   }
 
   /** How many chat windows fit beside the buddy list. */
@@ -282,7 +307,7 @@
 
   global.PMChatInternals = {
     groupKey, groupIdOf, conversationKey, seenBy, seenByEveryone, typingLine, peopleCount,
-    newClientId, dayLabel, shortStamp, sortContacts, filterContacts, conversationList,
+    newClientId, dayLabel, shortStamp, sortContacts, filterContacts, conversationList, recentConversations, previewOf,
     windowCapacity, mergeMessages, fetchSince, highlightParts, TitleFlasher,
   };
 
@@ -527,7 +552,7 @@
     DOCK_GAP, TYPING_SEND_MS, TYPING_SHOW_MS, IDLE_MS, IDLE_CHECK_MS, SEARCH_DELAY_MS,
     UNSENT_RETRY_MS, GROUP_LIMIT, ARM_MS, PICKER_MAX, SERVER_TIMEOUT_MS, UNSENT_LOOKBACK_MS,
     timeFormat, dayKeyFormat, dayLabelFormat, newClientId, dayKey, dayLabel,
-    shortStamp, sortContacts, filterContacts, conversationList, windowCapacity, mergeMessages,
+    shortStamp, sortContacts, filterContacts, conversationList, recentConversations, previewOf, RECENT_MAX, windowCapacity, mergeMessages,
     fetchSince, highlightParts, TitleFlasher, GROUP_PREFIX, groupKey, groupIdOf,
     conversationKey, couldSee, seenBy, seenByEveryone, peopleCount, typingLine,
     el, focusKeyIn, refocus, setText, icon, iconButton,
