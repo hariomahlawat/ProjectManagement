@@ -5968,9 +5968,15 @@ test('Someone else: the next conversation opened from the chat list takes the re
     window.document.querySelector('.pm-chat-discuss__other').click();
     await tick();
     assert.equal(app.buddyOpen, true);
-    assert.match(app.recordHint.textContent, /Choose who to discuss "Simulator Upgrade" with/);
+    assert.match(app.recordHint.textContent, /Choose who to chat with about "Simulator Upgrade"/);
 
-    const win = app.openWindow('third', { focus: true });
+    // A chat opened some other way meanwhile (a pop-up, a person's button) does not take it.
+    const elsewhere = app.openWindow('peer', { focus: true });
+    await tick(); await tick();
+    assert.equal(elsewhere.record || null, null);
+    assert.equal(app.recordForNext.link, '/Projects/Overview/12');
+
+    const win = app.openWindow('third', { focus: true, pick: true });
     await tick(); await tick();
     assert.equal(win.record.link, '/Projects/Overview/12');
     assert.equal(app.recordForNext, null);
@@ -6482,6 +6488,7 @@ test('Catch up still shows the unread chats when the server has no answer for it
     const panel = window.document.querySelector('.pm-chat-catchup__panel');
     assert.deepEqual(Array.from(panel.querySelectorAll('.pm-chat-catchup__heading')).map((h) => h.textContent), ['Unread chats3']);
     assert.ok(!panel.textContent.includes('Looking for'));
+    assert.match(panel.textContent, /Could not check for mentions and questions/);
   } finally {
     window.close();
   }
@@ -6594,6 +6601,71 @@ test('Discuss suggests a person the page marks without showing, such as the MCO 
     const rows = Array.from(window.document.querySelectorAll('.pm-chat-discuss__item')).map((row) => row.textContent);
     assert.match(rows[0], /Peer Person.*Project officer/);
     assert.match(rows[1], /Third Officer.*MCO/);
+  } finally {
+    window.close();
+  }
+});
+
+test('Catch up never says all caught up when it could not ask about mentions and questions', async () => {
+  const window = catchUpApp(() => ({ status: 429, body: null }), [{ ...contact, unreadCount: 0, lastMessageUtc: null }]);
+  try {
+    await settle();
+    const app = window.PMChat;
+    app.groups.forEach((g) => { g.unreadCount = 0; });
+    app.openCatchUp(null);
+    await settle();
+    const text = window.document.querySelector('.pm-chat-catchup__panel').textContent;
+    assert.match(text, /Could not check for mentions and questions/);
+    assert.ok(!/all caught up/.test(text));
+  } finally {
+    window.close();
+  }
+});
+
+test('Mark everything as read leaves a chat that turned up after the list was drawn', async () => {
+  const window = catchUpApp(waited);
+  try {
+    await settle();
+    const app = window.PMChat;
+    app.openCatchUp(null);
+    await settle();
+    const button = () => Array.from(window.document.querySelectorAll('.pm-chat-catchup__foot button')).pop();
+    button().click(); // armed: the list is as drawn now
+    app.contacts.get('quiet').unreadCount = 1; // then someone else writes
+    app.contacts.get('quiet').lastMessageId = 50;
+    app.contacts.get('peer').lastMessageId = 45; // and one more in a listed chat
+    button().click();
+    await settle();
+    const urls = window.posts.filter(([url]) => url.endsWith('/read')).map(([url, body]) => [url.split('/api/chat')[1], body.upToMessageId]);
+    assert.ok(!urls.some(([url]) => url.includes('quiet')), 'not listed, so not marked');
+    assert.deepEqual(urls.find(([url]) => url.includes('/with/peer/')), ['/with/peer/read', 40], 'up to the message that was shown');
+  } finally {
+    window.close();
+  }
+});
+
+test('when chat stops on a page, Chat about this goes with it; a hidden mark gets no person button', async () => {
+  const page = `<section data-chat-record>
+    <span data-chat-user="peer" data-chat-role="Project officer">PO Peer Person</span>
+    <data hidden value="third" data-chat-user="third" data-chat-role="MCO"></data>
+    <button type="button" id="discuss" hidden data-chat-discuss data-chat-kind="project" data-chat-link="/Projects/Overview/7" data-chat-title="Simulator Upgrade">Chat about this</button>
+  </section>`;
+  const window = groupApp(null, page);
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const button = window.document.getElementById('discuss');
+    assert.equal(button.getAttribute('aria-haspopup'), 'dialog');
+    assert.equal(window.document.querySelector('data .pm-chat-person'), null);
+    assert.ok(window.document.querySelector('span[data-chat-user] .pm-chat-person'));
+
+    button.click();
+    assert.ok(window.document.querySelector('.pm-chat-discuss'));
+    app.shutdown();
+    assert.equal(window.document.querySelector('.pm-chat-discuss'), null);
+    assert.equal(button.hidden, true);
+    app.openDiscussMenu(button, { link: '/Projects/Overview/7', title: 'Simulator Upgrade', kind: 'project' });
+    assert.equal(window.document.querySelector('.pm-chat-discuss'), null);
   } finally {
     window.close();
   }

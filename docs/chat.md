@@ -263,16 +263,20 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   this order: **Mentions of you** (unread group messages that mention the person; **Open**
   goes to that message), **Waiting for your answer** (**Reply** opens the conversation), then
   **Unread chats** with their count and latest line. "Waiting for your answer" is a guess and
-  the view says so: a direct message ending in a question mark that the person has not
-  written after or reacted to (Noted counts), from the last 7 days, one per conversation. It
+  the view says so: a direct message whose words end in a question mark (a record attached
+  with **Chat about this** sits on a line of its own after the words and does not count
+  against it) that the person has not written after or reacted to (Noted counts), from the
+  last 7 days, one per conversation. It
   can miss a question asked without a question mark and can show one settled by phone
   (owner decision, 27 Dec 2026: keep it, labelled as a guess). Nothing is summarised or
   rewritten; these are the messages as sent, and only the person's own.
 
   The chat list offers it in a card at the top when there is unread in three or more chats
   or ten or more unread messages; the Messages page always has a **Catch up** button.
-  **Mark everything as read** needs a second click and then marks each unread chat read up to
-  its latest message; it cannot be undone. Questions stay listed after that, because they
+  **Mark everything as read** needs a second click and then marks the chats the view lists,
+  each up to the message it showed; a chat or message that turned up after the list was drawn
+  stays unread. It cannot be undone. If the mentions and questions could not be asked for
+  (the request failed, or an older server), the view says so and never "all caught up". Questions stay listed after that, because they
   still wait for an answer. Code: `chat/catchup.js`, `ChatService.GetCatchUpAsync`.
 - **Discuss this record**: a **Chat about this** button on a project's overview, an action
   task, a project idea and a repository document's reader opens a chat with that record
@@ -282,8 +286,9 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   names, not among the record's actions (owner decision, 27 Dec 2026).
   The button offers the people named on the record (project officer and head of department; a
   task's assignee and assigner), then the person's latest conversations, then **Someone else…**,
-  which opens the chat list: the next conversation opened from it takes the record, and closing
-  the list or **Cancel** drops it. The record shows above the message box with a way to take it
+  which opens the chat list: the next conversation picked from that list takes the record (a
+  chat opened some other way meanwhile, by a pop-up or a person's button, does not), and
+  closing the list or **Cancel** drops it. When chat stops on a page the buttons go with it. The record shows above the message box with a way to take it
   off, and goes with the next message sent there, with or without words. It stays attached
   across a page change, like typed text.
 
@@ -532,7 +537,8 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
 - **Catch up** (`GET /api/chat/catch-up`) joins through the caller's own participant rows
   too: unread group messages that mention the caller (from when they last joined the group),
   and for each direct conversation the latest message of the last 7 days from the other
-  person that ends in a question mark, after which the caller has sent nothing there and to
+  person whose last line of words ends in a question mark (`ChatService.AsksSomething`; lines
+  at the end that hold only a link are skipped, and dropped from the text sent back), after which the caller has sent nothing there and to
   which they have not reacted. At most 20 of each; message text is cut to 200 characters (a
   question keeps its end). It shares the search rate limit. An older server has no such
   route; the view then shows the unread chats alone.

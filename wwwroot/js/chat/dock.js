@@ -489,7 +489,7 @@
     this.appendRowSide(button, contact, recent);
     button.title = preview ? `${contact.rank ? `${contact.rank} · ` : ''}${statusText(contact)}${contact.statusMessage ? ` · ${contact.statusMessage}` : ''}` : '';
     button.setAttribute('aria-label', `${contact.displayName}, ${statusText(contact)}${contact.statusMessage ? `, ${contact.statusMessage}` : ''}${contact.unreadCount ? `, ${contact.unreadCount} unread` : ''}${failed ? ', a message was not sent' : ''}${preview ? `, last message: ${preview}` : ''}`);
-    button.addEventListener('click', () => this.openWindow(contact.userId, { focus: true }));
+    button.addEventListener('click', () => this.openWindow(contact.userId, { focus: true, pick: true }));
     item.append(button);
     return item;
   };
@@ -578,7 +578,7 @@
     this.appendRowSide(button, group, recent);
     button.title = preview ? peopleCount(group.memberCount) : '';
     button.setAttribute('aria-label', `Group ${group.title}, ${peopleCount(group.memberCount)}${muted ? ', muted' : ''}${group.unreadCount ? `, ${group.unreadCount} unread` : ''}${failed ? ', a message was not sent' : ''}${preview ? `, last message: ${preview}` : ''}`);
-    button.addEventListener('click', () => this.openWindow(groupKey(group.id), { focus: true }));
+    button.addEventListener('click', () => this.openWindow(groupKey(group.id), { focus: true, pick: true }));
     item.append(button);
     return item;
   };
@@ -729,7 +729,8 @@
     if (this.stopped) return;
     scope.querySelectorAll('[data-chat-user]').forEach((node) => {
       const userId = node.dataset.chatUser;
-      if (!userId || userId === this.me || node.querySelector(':scope > .pm-chat-person')) return;
+      // A hidden mark (the MCO on a project, for "Chat about this") names nobody on the page.
+      if (!userId || userId === this.me || node.hidden || node.querySelector(':scope > .pm-chat-person')) return;
       const name = node.dataset.chatName || node.textContent.trim();
       const button = el('button', 'pm-chat-person');
       button.type = 'button';

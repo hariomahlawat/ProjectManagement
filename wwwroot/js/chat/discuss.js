@@ -33,7 +33,7 @@
       if (!record) return;
       button.dataset.chatDiscussReady = '1';
       button.hidden = false;
-      button.setAttribute('aria-haspopup', 'true');
+      button.setAttribute('aria-haspopup', 'dialog');
       button.setAttribute('aria-expanded', 'false');
       button.addEventListener('click', (event) => {
         event.preventDefault();
@@ -41,6 +41,13 @@
         else this.openDiscussMenu(button, record);
       });
     });
+  };
+
+  /** Chat has stopped on this page: the buttons would open nothing, so they go. */
+  ChatApp.prototype.detachDiscussButtons = function () {
+    this.closeDiscussMenu(false);
+    this.recordForNext = null;
+    document.querySelectorAll('[data-chat-discuss]').forEach((button) => { button.hidden = true; });
   };
 
   /** The people named on the record's page (data-chat-user), whom chat can reach, each once. */
@@ -59,6 +66,7 @@
 
   ChatApp.prototype.openDiscussMenu = function (button, record) {
     this.closeDiscussMenu(false);
+    if (this.stopped) return;
     const menu = el('div', 'pm-chat-discuss');
     menu.setAttribute('role', 'dialog');
     menu.setAttribute('aria-label', `Chat about ${record.title}`);
@@ -169,7 +177,7 @@
       this.recordForNext = null;
       this.renderRecordHint();
     });
-    hint.append(el('span', null, `Choose who to discuss "${this.recordForNext.title}" with.`), cancel);
+    hint.append(el('span', null, `Choose who to chat with about "${this.recordForNext.title}".`), cancel);
   };
 
   /** Puts a record on a conversation's message box: it goes with the next message sent there. */
