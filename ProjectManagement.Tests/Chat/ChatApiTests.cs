@@ -206,7 +206,11 @@ public sealed class ChatApiTests
         Assert.Contains("data-chat-root", hers);
         Assert.Contains("data-chat-launcher", hers);
 
-        Assert.Contains("data-chat-page", await alice.GetStringAsync("/Chat"));
+        // The Messages page is itself the chat: it has the scripts but no top-bar button.
+        var messagesPage = await alice.GetStringAsync("/Chat");
+        Assert.Contains("data-chat-page", messagesPage);
+        Assert.Contains("data-chat-root", messagesPage);
+        Assert.DoesNotContain("data-chat-launcher", messagesPage);
 
         foreach (var account in new[] { "tester", "robot" })
         {

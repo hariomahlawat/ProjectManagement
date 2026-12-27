@@ -5298,6 +5298,12 @@ test('on the Messages page a new message does not open a window on top of the pa
     assert.equal(app.order.length, 0);
     assert.equal(app.windows.has('b'), false);
     assert.equal(window.document.querySelector('.pm-chat__window:not(.is-embedded)'), null);
+    // It is not lost: it counts as unread, and the page's own list shows it.
+    assert.equal(app.contacts.get('b').unreadCount, 1);
+    const row = Array.from(app.page.node.querySelectorAll('.pm-chat-page__item')).find((b) => /Bharat Singh/.test(b.textContent));
+    assert.ok(row, 'the conversation is listed');
+    assert.equal(row.querySelector('.pm-chat__unread').textContent, '1');
+    assert.match(row.textContent, /hello/);
   } finally {
     window.close();
   }
@@ -6976,6 +6982,136 @@ test('Messages opens in a new tab, and New group is a button beside the search',
     assert.ok(row.querySelector('.pm-chat__search-field .bi-search'));
     assert.ok(app.newGroupButton.classList.contains('btn-outline-secondary'));
     assert.equal(app.newGroupButton.parentElement, row);
+  } finally {
+    window.close();
+  }
+});
+
+// ----- fixes from the cold review of the chat look ------------------------------------------
+
+test('a status that could not be saved brings the box back with what was typed, and says so', async () => {
+  let fail = true;
+  const posts = [];
+  const window = bootApp(async (url, init) => {
+    if (url.endsWith('/status') && init.method === 'POST') {
+      posts.push(JSON.parse(init.body).message);
+      if (fail) return { status: 500, body: null };
+      return { userId: 'me', message: JSON.parse(init.body).message };
+    }
+    if (url.endsWith('/status')) return { userId: 'me', message: 'At my desk' };
+    if (url.endsWith('/contacts')) return [contact];
+    return [];
+  });
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    app.statusShow.click();
+    app.statusInput.value = 'In a meeting';
+    app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await tick(); await tick(); await tick();
+    assert.equal(app.statusInput.hidden, false, 'the box is back');
+    assert.equal(app.statusInput.value, 'In a meeting', 'with what was typed');
+    assert.equal(app.statusShow.hidden, true);
+    assert.equal(app.statusError.hidden, false);
+    assert.match(app.statusError.textContent, /could not be saved/);
+
+    // Enter tries again; when it works the line comes back with the new status.
+    fail = false;
+    app.statusInput.focus();
+    app.statusInput.form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await tick(); await tick(); await tick();
+    assert.deepEqual(posts, ['In a meeting', 'In a meeting']);
+    assert.equal(app.statusError.hidden, true);
+    assert.equal(app.statusShow.hidden, false);
+    assert.equal(app.statusShow.textContent, 'Your status: In a meeting');
+  } finally {
+    window.close();
+  }
+});
+
+test('Esc while changing the status goes back to the search, so the next Esc closes the list', async () => {
+  const window = lookApp();
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    app.statusShow.click();
+    app.statusInput.value = 'half typed';
+    app.statusInput.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(window.document.activeElement, app.search);
+    assert.equal(app.statusInput.hidden, true);
+    assert.deepEqual(Array.from(window.posts), []);
+  } finally {
+    window.close();
+  }
+});
+
+test('Tab out of Chat settings puts them away; the window losing the focus does not', async () => {
+  const window = lookApp();
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.toggleBuddy(true);
+    app.settingsToggle.click();
+    // Between its own rows: still open.
+    app.soundToggle.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: app.dndToggle }));
+    assert.equal(app.settingsMenu.hidden, false);
+    // The whole window lost the focus (another program): still open.
+    app.soundToggle.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+    assert.equal(app.settingsMenu.hidden, false);
+    // On to the search: put away, so they do not cover it.
+    app.dndToggle.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: app.search }));
+    assert.equal(app.settingsMenu.hidden, true);
+    assert.equal(app.settingsToggle.getAttribute('aria-expanded'), 'false');
+  } finally {
+    window.close();
+  }
+});
+
+test('a pop-up the browser blocks says why in its own row of Chat settings', async () => {
+  const window = popupApp(withNotifications('denied'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    await app.setPopup(true);
+    assert.equal(app.popupToggle.getAttribute('aria-checked'), 'false');
+    assert.match(app.popupToggle.textContent, /Blocked by this browser/);
+    assert.ok(app.popupToggle.classList.contains('is-refused'));
+  } finally {
+    window.close();
+  }
+});
+
+test('on the Messages page the message box takes the height of a draft, and the gear opens and closes Chat settings', async () => {
+  const window = bootApp(recentHandler([person('b', 'Bharat Singh', { lastMessageUtc: '2026-12-27T05:00:00Z' })]), pageBody);
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    app.page.open('b', 0);
+    const win = app.page.current;
+    // jsdom lays nothing out: the box reports the height its words would need.
+    Object.defineProperty(win.input, 'scrollHeight', { configurable: true, get: () => (win.input.value ? 88 : 0) });
+    win.input.value = 'one\ntwo\nthree';
+    app.page.open('c-missing', 0); // away to another view …
+    app.page.open('b', 0); // … and back: nothing was typed in between
+    assert.equal(win.input.style.height, '90px');
+    win.input.value = '';
+    app.renderCounter(win);
+    assert.equal(win.input.style.height, 'auto');
+
+    const gear = app.page.settingsButton;
+    gear.click();
+    assert.equal(app.buddyOpen, true);
+    assert.equal(app.settingsMenu.hidden, false);
+    assert.equal(gear.getAttribute('aria-expanded'), 'true');
+    gear.dispatchEvent(new window.Event('pointerdown', { bubbles: true })); // its own press does not close them first
+    assert.equal(app.settingsMenu.hidden, false);
+    gear.click();
+    assert.equal(app.buddyOpen, false);
+    assert.equal(app.settingsMenu.hidden, true);
+    assert.equal(gear.getAttribute('aria-expanded'), 'false');
+    assert.equal(window.document.activeElement, gear);
   } finally {
     window.close();
   }

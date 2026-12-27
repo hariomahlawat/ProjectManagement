@@ -51,11 +51,19 @@
     settings.type = 'button';
     settings.title = 'Chat settings';
     settings.setAttribute('aria-label', 'Chat settings');
+    settings.setAttribute('aria-expanded', 'false');
     settings.append(icon('gear'));
     settings.addEventListener('click', () => {
+      // A second press puts the settings (and the list they live in) away again.
+      if (this.app.buddyOpen && !this.app.settingsMenu.hidden) {
+        this.app.toggleBuddy(false);
+        settings.focus();
+        return;
+      }
       this.app.toggleBuddy(true);
       this.app.toggleSettings(true);
     });
+    this.settingsButton = settings;
     tools.append(search, settings, fresh);
     if (this.app.hasCatchUp) {
       // chat/catchup.js: mentions, unanswered questions and unread chats in one view.
@@ -227,6 +235,7 @@
     this.current = win;
     this.placeholder.hidden = true;
     if (!win.node.isConnected) this.pane.append(win.node);
+    app.renderCounter(win); // the box takes the height of a draft now that it is on the page
     this.layout.classList.add('has-thread');
     app.renderWindowState(win);
     this.renderConversations();
