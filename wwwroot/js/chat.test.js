@@ -5269,6 +5269,12 @@ test('the Messages page opens without the contact list or docked windows on top,
       assert.equal(app.order.length, 0, 'nothing docked');
       assert.equal(app.buddyOpen, false);
 
+      // Picking the same person again (already in the page) puts the list away too.
+      app.page.newButton.click();
+      app.buddy.querySelector('.pm-chat__contact').click();
+      await tick();
+      assert.equal(app.buddyOpen, false, 'the list does not stay over a conversation already open');
+
       // Chat settings are reached from the page.
       app.page.node.querySelector('.pm-chat-page__settings').click();
       assert.equal(app.buddyOpen, true);

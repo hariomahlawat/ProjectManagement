@@ -23,10 +23,10 @@
     let win = this.windows.get(peerId);
     if (win && win.embedded) {
       // The Messages page holds this conversation (on screen or kept aside): show it there,
-      // bring it back into view on a phone, and get the contact sheet out of the way.
+      // and get the contact list out of the way, at any width (it would sit on top of it).
       if (opts.focus) {
         if (this.page) this.page.open(peerId, 0);
-        if (windowCapacity(global.innerWidth || 1280) === 1 && this.buddyOpen) this.toggleBuddy(false);
+        if (this.buddyOpen) this.toggleBuddy(false);
         win.input.focus();
         this.maybeMarkRead(win);
       }
