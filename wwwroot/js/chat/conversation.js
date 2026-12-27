@@ -505,8 +505,10 @@
         // Links are anchors (built from text, never parsed as HTML); links to PRISM records get
         // a card when the server says this user may open the record.
         const cardOf = (link) => this.previews.get(link) || null;
-        // A record's address on a line of its own is said by its card (an attached record).
-        appendLinked(bubble, withoutCardLines(message.body || '', global.location.origin, (link) => !!cardOf(link)), global.location.origin, (link) => (cardOf(link) || {}).title || null);
+        // A record's address on a line of its own is said by its card (an attached record):
+        // only where this message really shows that card (cardsFor draws the first few links).
+        const carded = new Set(previewLinks(message.body || '', global.location.origin).filter((link) => cardOf(link)));
+        appendLinked(bubble, withoutCardLines(message.body || '', global.location.origin, (link) => carded.has(link)), global.location.origin, (link) => (cardOf(link) || {}).title || null);
         // chat/actions.js: "@Name" marked for the people mentioned; a mention of me stands out.
         if (this.decorateMentions(bubble, message, win)) item.classList.add('is-mentioned');
         cards = this.cardsFor(message);

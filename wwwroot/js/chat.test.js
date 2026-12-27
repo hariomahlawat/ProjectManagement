@@ -6294,3 +6294,26 @@ test('chat runs when a page from the previous build lists neither discuss.js nor
     if (window) window.close();
   }
 });
+
+test('a record line is hidden only when this message shows its card', async () => {
+  const cardFor = (id) => ({ link: `/Projects/Overview/${id}`, kind: 'project', title: `Project ${id}`, subtitle: null, imageUrl: null });
+  const window = groupApp(async (url) => (url.includes('/previews?') ? [1, 2, 3, 4].map(cardFor) : undefined));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const win = app.openWindow('peer', { focus: false });
+    await tick(); await tick();
+    // The fourth record is known from another message, but a message draws three cards only.
+    app.onMessage(directMessage(94, 'peer', 'https://prism.local/Projects/Overview/4'));
+    app.onMessage(directMessage(95, 'peer', ['Four of them', 1, 2, 3, 4].map((x) => (typeof x === 'number' ? `https://prism.local/Projects/Overview/${x}` : x)).join('\n')));
+    await wait(80); await tick();
+    const item = Array.from(win.log.querySelectorAll('.pm-chat__bubble')).find((b) => b.textContent.includes('Four of them')).closest('li');
+    assert.equal(item.querySelectorAll('.pm-chat__card').length, 3);
+    const bubble = item.querySelector('.pm-chat__bubble');
+    assert.ok(!bubble.textContent.includes('Overview/1'), 'said by its card');
+    assert.equal(bubble.querySelectorAll('a').length, 1, 'the fourth record keeps its line');
+    assert.match(bubble.querySelector('a').href, /Overview\/4$/);
+  } finally {
+    window.close();
+  }
+});
