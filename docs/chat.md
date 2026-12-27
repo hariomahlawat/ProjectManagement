@@ -101,6 +101,31 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   only allow sound after you have clicked or typed on the page, so the first message after
   opening a fresh page may arrive silently. The sound setting is remembered per browser
   (`prism.chat.sound.{userId}`).
+- **Pop-up on the computer**: when a message arrives and PRISM is not the window in front
+  (another program or another browser tab is), a small pop-up shows in the corner of the
+  screen. It is the browser's own notification, shown by the open PRISM page: nothing leaves
+  the LAN and no outside service is used. It names who wrote ("Maj K Srinath", or "Maj K
+  Srinath in TEC desk") and says "New message" or "Mentioned you", never the words, because it
+  stays on screen for a few seconds where others may see it (owner decision, 27 Dec 2026).
+  Clicking it brings PRISM forward with that conversation open. One pop-up per conversation: a
+  later message replaces the earlier one. It makes no sound of its own; the chime above is the
+  sound.
+
+  Nothing pops up during do not disturb, for a muted group (except a mention), for a
+  conversation being read, or while any PRISM tab is the window in front: that tab answers
+  for the others, and of several background tabs only one shows it.
+
+  The person is offered it once, at the top of the chat list (**Turn on** / **Not now**); the
+  browser then asks its own question once. After that the button beside the sound button
+  switches it. It is a choice per browser, like the sound, because the browser's permission
+  is. If the browser is set to block notifications for PRISM, turning it on explains where to
+  allow them. Turning it on shows a sample pop-up.
+
+  Limits: it needs PRISM opened over https (browsers give notifications to secure pages
+  only); where it is not, or the browser has none, the offer and the button do not show. A
+  pop-up can only come from an open PRISM page: with PRISM closed in every tab there is none.
+  Windows' own settings (Focus assist, notifications off for the browser) can still hold it
+  back. Code: `chat/notify.js`.
 - **Online / away / offline**: online while any PRISM tab is open and in use; **away** after
   five minutes without mouse or keyboard activity in every open tab; offline with no tab open.
   Opening another PRISM page closes the live connection and opens a new one: the server waits
