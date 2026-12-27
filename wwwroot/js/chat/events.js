@@ -180,6 +180,10 @@
       // An older slice (opened from search) doesn't hold the newer messages, so it can't count
       // what is still unread; ask the server instead.
       this.refreshContacts();
+    } else if (contact && !win && this.arrivedAfter(contact, read.upToMessageId)) {
+      // No window here to count from, and something has arrived since what was read (in the
+      // other tab): the count is not zero. The server has the number.
+      this.refreshContacts();
     } else if (contact) {
       // Recount from what this tab knows; the next contacts refresh corrects any gap.
       contact.unreadCount = win
@@ -190,6 +194,11 @@
     this.renderContacts();
     // Read in another tab: nothing left to call attention to here.
     if (this.unreadTotal() === 0) this.title.stop();
+  };
+
+  /** True when the list knows of a message from someone else that is newer than `readUpTo`. */
+  ChatApp.prototype.arrivedAfter = function (entry, readUpTo) {
+    return (entry.lastMessageId || 0) > readUpTo && entry.lastMessageSenderUserId !== this.me;
   };
 
   /** The other person has read up to a message: tick our messages as seen. */
@@ -370,7 +379,7 @@
         win.attention = false;
         this.renderWindowState(win);
       }
-      if (group && win && win.hasNewer) {
+      if (group && ((win && win.hasNewer) || (!win && this.arrivedAfter(group, read.upToMessageId)))) {
         this.refreshGroups();
       } else if (group) {
         group.unreadCount = win

@@ -5415,3 +5415,48 @@ test('do not disturb that ran out with no page open is tidied by the next page, 
     window.close();
   }
 });
+
+// --- A read in another tab, with no window open here ------------------------------------------------
+
+test('a read in another tab does not clear the count when something newer has arrived since', async () => {
+  let unread = 2;
+  let asked = 0;
+  const contactNow = () => person('b', 'Bharat Singh', { unreadCount: unread, lastMessageUtc: '2026-12-27T07:00:00Z', lastMessageId: 9, lastMessageSenderUserId: 'b', lastMessagePreview: 'And one more' });
+  const groupNow = () => ({ id: 7, title: 'TEC team', managerUserId: 'me', memberCount: 3, unreadCount: unread, lastMessageUtc: '2026-12-27T07:00:00Z', lastMessageId: 19, lastMessageSenderUserId: 'b', lastMessagePreview: 'Minutes' });
+  const window = bootApp(async (url) => {
+    if (url.endsWith('/contacts')) { asked += 1; return [contactNow()]; }
+    if (url.endsWith('/groups')) { asked += 1; return [groupNow()]; }
+    return recentHandler([], [])(url);
+  }, '', '', (w) => w.localStorage.setItem('prism.chat.tips.me', 'done'));
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    const badge = (key) => (app.recentList.querySelector(`[data-focus-key="${key}"] .pm-chat__unread`) || {}).textContent || '';
+    assert.equal(badge('contact:b'), '2');
+
+    // The other tab read up to message 8; message 9 came after it. One is still unread.
+    asked = 0;
+    unread = 1;
+    app.onRead({ peerUserId: 'b', upToMessageId: 8 });
+    assert.equal(badge('contact:b'), '2', 'not cleared on a guess');
+    await tick(); await tick();
+    assert.equal(asked, 1, 'the server is asked for the number');
+    assert.equal(badge('contact:b'), '1');
+
+    // Read up to the newest: nothing to ask, the count goes.
+    asked = 0;
+    app.onRead({ peerUserId: 'b', upToMessageId: 9 });
+    assert.equal(badge('contact:b'), '');
+    assert.equal(asked, 0);
+
+    // The same for a group.
+    app.onGroupRead({ groupId: 7, userId: 'me', upToMessageId: 18 });
+    await tick(); await tick();
+    assert.equal(asked, 1);
+    assert.equal(badge('group:7'), '1');
+    app.onGroupRead({ groupId: 7, userId: 'me', upToMessageId: 19 });
+    assert.equal(badge('group:7'), '');
+  } finally {
+    window.close();
+  }
+});

@@ -8,6 +8,7 @@
 @inject IAntiforgery Antiforgery
 @inject SignInManager<ApplicationUser> SignInManager
 @inject UserManager<ApplicationUser> UserManager
+@inject ProjectManagement.Services.Chat.ChatAccess ChatAccess
 @inject IErpUsageModuleCatalog ErpUsageModules
 @inject IOptions<ErpUsageOptions> ErpUsageConfiguration
 @inject IOptionsMonitor<ChatOptions> ChatConfiguration
@@ -81,7 +82,9 @@
 <body class="d-flex flex-column min-vh-100 @sceneClass">
     @{
         var signedIn = SignInManager.IsSignedIn(User);
-        var chatEnabled = signedIn && ChatConfiguration.CurrentValue.Enabled;
+        // Not for a test or service account: nobody can write back to one (ChatAccess).
+        var chatEnabled = signedIn && ChatConfiguration.CurrentValue.Enabled
+            && await ChatAccess.ShowsChatAsync(UserManager.GetUserId(User));
         var currentPage = ViewContext.RouteData.Values["page"]?.ToString();
         var currentArea = ViewContext.RouteData.Values["area"]?.ToString();
         var currentController = ViewContext.RouteData.Values["controller"]?.ToString();

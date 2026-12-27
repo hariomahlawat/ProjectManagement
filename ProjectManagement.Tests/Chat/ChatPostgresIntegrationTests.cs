@@ -198,6 +198,83 @@ public sealed class ChatPostgresIntegrationTests
         }
     }
 
+    /// <summary>
+    /// Two things only a real database can vouch for: the same message sent twice at once is
+    /// stored once (the unique index on sender and client id), and two people added to a group
+    /// with one place left do not both get in (the row lock on the group).
+    /// </summary>
+    [PostgresMigrationFact]
+    public async Task SendsAndMemberChangesAtTheSameMoment_StayConsistent()
+    {
+        var server = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("PRISM_TEST_POSTGRES_CONNECTION")!);
+        var databaseName = $"prism_test_chat_{Guid.NewGuid():N}"[..40];
+        var maintenance = new NpgsqlConnectionStringBuilder(server.ConnectionString) { Database = "postgres" }.ConnectionString;
+        var target = new NpgsqlConnectionStringBuilder(server.ConnectionString) { Database = databaseName }.ConnectionString;
+
+        await ExecuteAsync(maintenance, $"CREATE DATABASE \"{databaseName}\"");
+        try
+        {
+            var clock = new MovableClock(new DateTimeOffset(2026, 12, 27, 9, 0, 0, TimeSpan.Zero));
+            var options = new StaticOptions();
+            ApplicationDbContext NewDb() => new(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(target).Options);
+
+            await using (var setup = NewDb())
+            {
+                await setup.Database.MigrateAsync();
+                setup.Users.AddRange(Human("alice"), Human("bob"), Human("carol"));
+                setup.Users.AddRange(Enumerable.Range(0, ChatConversation.MaxGroupMembers).Select(i => Human($"user{i}")));
+                await setup.SaveChangesAsync();
+            }
+
+            // The same message from two tabs (or a retry racing its first attempt), several times
+            // over: each time one row, and both callers get that same message.
+            for (var round = 0; round < 5; round++)
+            {
+                var request = new ChatSendRequest("bob", Guid.NewGuid(), $"Once only {round}");
+                await using var first = NewDb();
+                await using var second = NewDb();
+                var results = await Task.WhenAll(
+                    Task.Run(() => new ChatService(first, clock, new ChatPresenceTracker(), options).SendAsync("alice", request)),
+                    Task.Run(() => new ChatService(second, clock, new ChatPresenceTracker(), options).SendAsync("alice", request)));
+                Assert.All(results, r => Assert.Equal(ChatSendStatus.Sent, r.Status));
+                Assert.Equal(results[0].Message!.Id, results[1].Message!.Id);
+            }
+
+            await using (var check = NewDb())
+            {
+                Assert.Equal(5, await check.ChatMessages.CountAsync(m => m.EventKind == null));
+            }
+
+            // A group one short of full; two managers' pages each add a different person.
+            long groupId;
+            await using (var create = NewDb())
+            {
+                var members = Enumerable.Range(0, ChatConversation.MaxGroupMembers - 2).Select(i => $"user{i}").ToList();
+                groupId = (await new ChatGroupService(create, clock, options).CreateAsync("alice", "Nearly full", members)).Group!.Id;
+            }
+
+            await using (var first = NewDb())
+            await using (var second = NewDb())
+            {
+                var changes = await Task.WhenAll(
+                    Task.Run(() => new ChatGroupService(first, clock, options).AddMembersAsync("alice", groupId, new[] { "bob" })),
+                    Task.Run(() => new ChatGroupService(second, clock, options).AddMembersAsync("alice", groupId, new[] { "carol" })));
+                Assert.Single(changes, c => c.Status == ChatGroupStatus.Ok);
+                Assert.Single(changes, c => c.Status == ChatGroupStatus.Invalid);
+            }
+
+            await using (var check = NewDb())
+            {
+                Assert.Equal(ChatConversation.MaxGroupMembers, await check.ChatParticipants.CountAsync(p => p.ConversationId == groupId));
+            }
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await ExecuteAsync(maintenance, $"DROP DATABASE IF EXISTS \"{databaseName}\" WITH (FORCE)");
+        }
+    }
+
     private static ApplicationUser Human(string id) => new()
     {
         Id = id,

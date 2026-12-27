@@ -246,7 +246,10 @@ public sealed class ChatGroupService
             return ChatGroupChange.Fail(ChatGroupStatus.Invalid, "Those people are already in the group.");
         }
 
-        if (current.Count + adding.Count > ChatConversation.MaxGroupMembers)
+        // Places are for people who can still take part: a member whose account has since been
+        // switched off or removed stays listed (a manager can remove them) but takes no place.
+        var former = (await UnreachableAsync(current.ToList(), cancellationToken)).Count;
+        if (current.Count - former + adding.Count > ChatConversation.MaxGroupMembers)
         {
             return ChatGroupChange.Fail(ChatGroupStatus.Invalid, $"A group can have at most {ChatConversation.MaxGroupMembers} people.");
         }
