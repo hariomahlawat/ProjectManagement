@@ -558,10 +558,22 @@
       this.renderMessages(win, { stickToBottom: false });
     });
     if (this.filesPanelOpen) this.filesPanelOpen.refresh();
+    this.refreshLatestAfterFileChange();
+  };
+
+  /**
+   * The lists show a files-only latest message as "Sent 2 files", counted by the server without
+   * removed files. A file removed or restored may change that line, also for a conversation that
+   * is not open here, so both lists are asked again (these changes are rare).
+   */
+  ChatApp.prototype.refreshLatestAfterFileChange = function () {
+    this.refreshContacts();
+    this.refreshGroups();
   };
 
   /** A removed file came back (restored within the undo window). */
   ChatApp.prototype.onAttachmentRestored = function (restored) {
+    this.refreshLatestAfterFileChange();
     const file = restored.attachment;
     // Remembered like a removal, so a history page or send response still in flight (or a
     // message not loaded yet) shows the file too.
