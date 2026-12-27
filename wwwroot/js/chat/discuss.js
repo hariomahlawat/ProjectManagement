@@ -95,7 +95,8 @@
     // Then the conversations the person is in the middle of, which is where a record often goes.
     const taken = new Set(suggested.map((s) => s.contact.userId));
     recentConversations(Array.from(this.contacts.values()), Array.from(this.groups.values()), RECENT_OFFERED + taken.size)
-      .filter((entry) => !(entry.contact && taken.has(entry.contact.userId)))
+      // Not someone already suggested, and not an account that can no longer be written to.
+      .filter((entry) => !(entry.contact && (taken.has(entry.contact.userId) || !entry.contact.isActive)))
       .slice(0, RECENT_OFFERED)
       .forEach((entry) => {
         if (entry.group) {
@@ -136,7 +137,19 @@
       if (event.key === 'Escape') {
         event.stopPropagation();
         this.closeDiscussMenu(true);
+        return;
       }
+      // The keyboard stays in the menu while it is open: Tab and the arrows go round its rows.
+      const stops = Array.from(menu.querySelectorAll('button'));
+      const at = stops.indexOf(document.activeElement);
+      let next = -1;
+      if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey)) next = (at + 1) % stops.length;
+      else if (event.key === 'ArrowUp' || (event.key === 'Tab' && event.shiftKey)) next = (at - 1 + stops.length) % stops.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = stops.length - 1;
+      if (next < 0 || !stops.length) return;
+      event.preventDefault();
+      stops[next].focus();
     };
     const onOutside = (event) => {
       if (!menu.contains(event.target) && !button.contains(event.target)) this.closeDiscussMenu(false);

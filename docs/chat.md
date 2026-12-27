@@ -286,9 +286,12 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
   names, not among the record's actions (owner decision, 27 Dec 2026).
   The button offers the people named on the record (project officer and head of department; a
   task's assignee and assigner), then the person's latest conversations, then **Someone else…**,
-  which opens the chat list: the next conversation picked from that list takes the record (a
+  which opens the chat list: the next conversation picked from that list, or a group made
+  there, takes the record (a
   chat opened some other way meanwhile, by a pop-up or a person's button, does not), and
-  closing the list or **Cancel** drops it. When chat stops on a page the buttons go with it. The record shows above the message box with a way to take it
+  closing the list or **Cancel** drops it. When chat stops on a page the buttons go with it.
+  The menu keeps the keyboard inside while open (Tab and the arrow keys go round its rows,
+  Esc closes it) and offers only people who can still be written to. The record shows above the message box with a way to take it
   off, and goes with the next message sent there, with or without words. It stays attached
   across a page change, like typed text.
 
@@ -537,8 +540,11 @@ everyone; messages are kept indefinitely; administrators cannot read chats.
 - **Catch up** (`GET /api/chat/catch-up`) joins through the caller's own participant rows
   too: unread group messages that mention the caller (from when they last joined the group),
   and for each direct conversation the latest message of the last 7 days from the other
-  person whose last line of words ends in a question mark (`ChatService.AsksSomething`; lines
-  at the end that hold only a link are skipped, and dropped from the text sent back), after which the caller has sent nothing there and to
+  person whose words end in a question mark (`ChatService.AsksSomething`; links at the end
+  are skipped and dropped from the text sent back, and a bracket, quote or smiley after the
+  question mark does not count against it). The database makes a first cut (the message has
+  a "?" somewhere) and the rule is applied to batches of 100 rows, up to 20 batches, so a run
+  of shared links cannot push a real question out of reach, after which the caller has sent nothing there and to
   which they have not reacted. At most 20 of each; message text is cut to 200 characters (a
   question keeps its end). It shares the search rate limit. An older server has no such
   route; the view then shows the unread chats alone.

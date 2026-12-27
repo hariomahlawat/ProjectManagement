@@ -226,7 +226,8 @@
         : 'Could not check for mentions and questions. No chat has unread messages.'));
     } else if (!parts.length) parts.push(el('p', 'pm-chat-catchup__empty', 'You are all caught up.'));
     // What "Mark everything as read" covers: the chats listed here, up to the message shown.
-    view.listed = unread.filter((r) => r.entry.lastMessageId).map((r) => ({ key: r.key, upTo: r.entry.lastMessageId }));
+    // Fixed while the button is armed, so nothing drawn after the first click slips in.
+    if (!view.armed) view.listed = unread.filter((r) => r.entry.lastMessageId).map((r) => ({ key: r.key, upTo: r.entry.lastMessageId }));
     view.sub.textContent = unread.length ? unreadLine(unread) : 'Nothing unread';
     view.body.replaceChildren(...parts);
 
@@ -284,10 +285,13 @@
       }, () => false);
     }));
     view.marking = false;
+    if (this.stopped) return; // signed out meanwhile: nothing more to say or draw
     const failed = results.filter((ok) => !ok).length;
     this.renderContacts();
-    if (this.unreadTotal() === 0) this.title.stop();
-    this.announce(failed ? `${failed} ${failed === 1 ? 'chat' : 'chats'} could not be marked as read. Try again.` : 'Everything is marked as read.');
+    const left = this.unreadTotal();
+    if (left === 0) this.title.stop();
+    this.announce(failed ? `${failed} ${failed === 1 ? 'chat' : 'chats'} could not be marked as read. Try again.`
+      : left === 0 ? 'Everything is marked as read.' : 'The chats listed are marked as read.');
     if (this.catchUp === view) {
       // What was mentioned or asked has been seen now; questions stay, they still wait.
       if (view.extra && !failed) view.extra = { mentions: [], questions: view.extra.questions || [] };

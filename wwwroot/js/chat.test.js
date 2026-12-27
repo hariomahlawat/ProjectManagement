@@ -6670,3 +6670,63 @@ test('when chat stops on a page, Chat about this goes with it; a hidden mark get
     window.close();
   }
 });
+
+test('the Chat with menu keeps the keyboard inside and leaves out people who can no longer be written to', async () => {
+  const page = `<section data-chat-record>
+    <span data-chat-user="peer" data-chat-role="Project officer">PO Peer Person</span>
+    <button type="button" id="discuss" hidden data-chat-discuss data-chat-kind="project" data-chat-link="/Projects/Overview/7" data-chat-title="Simulator Upgrade">Chat about this</button>
+  </section>`;
+  const window = bootApp(async (url) => {
+    if (url.endsWith('/contacts')) {
+      return [
+        { ...contact, unreadCount: 0 },
+        { ...contact, userId: 'third', displayName: 'Third Officer', initials: 'TO', unreadCount: 0, lastMessageUtc: '2026-12-26T09:00:00Z', lastMessageId: 9 },
+        { ...contact, userId: 'gone', displayName: 'Gone Officer', initials: 'GO', unreadCount: 0, isActive: false, lastMessageUtc: '2026-12-27T09:00:00Z', lastMessageId: 12 },
+      ];
+    }
+    return { status: 204, body: null };
+  }, page);
+  try {
+    await tick(); await tick();
+    const document = window.document;
+    document.getElementById('discuss').click();
+    const menu = document.querySelector('.pm-chat-discuss');
+    const rows = Array.from(menu.querySelectorAll('button'));
+    assert.ok(rows.some((row) => /Third Officer/.test(row.textContent)));
+    assert.ok(!rows.some((row) => /Gone Officer/.test(row.textContent)), 'an inactive account is not offered');
+
+    const press = (key, shiftKey) => menu.dispatchEvent(new window.KeyboardEvent('keydown', { key, shiftKey: !!shiftKey, bubbles: true, cancelable: true }));
+    assert.equal(document.activeElement, rows[0]);
+    press('ArrowDown');
+    assert.equal(document.activeElement, rows[1]);
+    press('Tab', true); press('Tab', true);
+    assert.equal(document.activeElement, rows[rows.length - 1], 'Shift+Tab from the first row goes to the last, not out to the page');
+    press('Tab');
+    assert.equal(document.activeElement, rows[0], 'Tab from the last row comes round');
+    press('Escape');
+    assert.equal(document.querySelector('.pm-chat-discuss'), null);
+    assert.equal(document.activeElement, document.getElementById('discuss'));
+  } finally {
+    window.close();
+  }
+});
+
+test('a group made from the chat list takes the record waiting for Someone else', async () => {
+  const window = groupApp(null, discussPage);
+  try {
+    await tick(); await tick();
+    const app = window.PMChat;
+    window.document.getElementById('discuss').click();
+    window.document.querySelector('.pm-chat-discuss__other').click();
+    await tick();
+    assert.ok(app.recordForNext);
+    const source = require('node:fs').readFileSync(require('node:path').join(__dirname, 'chat', 'dock.js'), 'utf8');
+    assert.match(source, /this\.onGroupChanged\(group\);[\s\S]{0,200}this\.openWindow\(groupKey\(group\.id\), \{ focus: true, pick: true \}\)/);
+    const win = app.openWindow('g:5', { focus: true, pick: true });
+    await tick(); await tick();
+    assert.equal(win.record.link, '/Projects/Overview/12');
+    assert.equal(app.recordHint.hidden, true);
+  } finally {
+    window.close();
+  }
+});

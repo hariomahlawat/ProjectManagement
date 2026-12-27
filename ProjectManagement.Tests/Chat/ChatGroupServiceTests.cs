@@ -637,13 +637,36 @@ public sealed class ChatGroupServiceTests
         Assert.Equal("Can you clear this?", question.Body);
     }
 
+    [Fact]
+    public async Task CatchUp_AQuestionBehindManySharedLinks_IsStillFound()
+    {
+        await using var scope = await GroupScope.CreateAsync();
+        await scope.Chat.SendAsync("alice", Direct("bob", "Can the PDR move to 12 Jan?"));
+        // More than one batch of messages that only look like questions to the database.
+        for (var i = 0; i < ChatService.CatchUpQuestionBatchSize + 5; i++)
+        {
+            await scope.Chat.SendAsync("carol", Direct("bob", $"https://prism.example/Search?q=item{i}"));
+        }
+
+        var question = Assert.Single((await scope.Chat.GetCatchUpAsync("bob")).Questions);
+        Assert.Equal("alice", question.PeerUserId);
+    }
+
     [Theory]
     [InlineData("Ready?", true)]
     [InlineData("Ready?  \n", true)]
     [InlineData("Ready?\nhttps://a.example/x\n\nHTTP://b.example/y?z=1", true)]
     [InlineData("Ready.\nhttps://a.example/x?", false)]
     [InlineData("https://a.example/x?", false)]
-    [InlineData("see https://a.example/x?", true)]
+    [InlineData("see https://a.example/x?", false)]
+    [InlineData("Is this ok? https://a.example/x", true)]
+    [InlineData("Ready?\r\nhttps://a.example/x\r\n", true)]
+    [InlineData("ok? \U0001F642", true)]
+    [InlineData("(shall we go ahead?)", true)]
+    [InlineData("Really?!", true)]
+    [InlineData("Ready\uFF1F", true)]
+    [InlineData("Done. \U0001F642", false)]
+    [InlineData("?", true)]
     [InlineData("", false)]
     public void AsksSomething_LooksAtTheLastLineOfWords(string body, bool expected)
         => Assert.Equal(expected, ChatService.AsksSomething(body));
@@ -657,6 +680,19 @@ public sealed class ChatGroupServiceTests
         var body = Assert.Single((await scope.Chat.GetCatchUpAsync("bob")).Questions).Body;
         Assert.StartsWith("…", body);
         Assert.EndsWith("so shall I send it today?", body);
+        Assert.True(body.Length <= 201);
+    }
+
+    [Fact]
+    public async Task CatchUp_ALongMentionKeepsItsStart()
+    {
+        await using var scope = await GroupScope.CreateAsync();
+        var desk = (await scope.Groups.CreateAsync("alice", "Desk", new[] { "bob" })).Group!.Id;
+        await scope.Groups.SendAsync("alice", desk, Mention("@Bob Bhatia please confirm the board " + string.Join(' ', Enumerable.Repeat("background", 40)), "bob"));
+
+        var body = Assert.Single((await scope.Chat.GetCatchUpAsync("bob")).Mentions).Body;
+        Assert.StartsWith("@Bob Bhatia please confirm the board", body);
+        Assert.EndsWith("…", body);
         Assert.True(body.Length <= 201);
     }
 

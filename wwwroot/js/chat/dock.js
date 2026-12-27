@@ -710,7 +710,8 @@
         const group = await this.request('POST', '/groups', { title: title.value, memberUserIds: picker.selected() });
         form.hidden = true;
         this.onGroupChanged(group);
-        this.openWindow(groupKey(group.id), { focus: true });
+        // Made from the chat list, so it is a pick: a record waiting for "Someone else…" goes to it.
+        this.openWindow(groupKey(group.id), { focus: true, pick: true });
       } catch (failure) {
         error.textContent = failure.message;
       } finally {
