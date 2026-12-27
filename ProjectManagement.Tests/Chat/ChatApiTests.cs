@@ -94,7 +94,7 @@ public sealed class ChatApiTests
             .ToList();
 
         Assert.Equal(
-            new[] { "core", "app", "events", "dock", "windows", "conversation", "actions", "files", "page" }.Select(n => $"/js/chat/{n}.js"),
+            new[] { "core", "app", "events", "dock", "windows", "conversation", "actions", "files", "discuss", "notify", "page" }.Select(n => $"/js/chat/{n}.js"),
             scripts);
         Assert.DoesNotContain("/js/chat.js", html);
         foreach (var src in scripts)
