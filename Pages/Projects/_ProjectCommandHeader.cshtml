@@ -73,6 +73,18 @@
                     @* No words: a mark for chat's Discuss button, which suggests the MCO for every project. Not a span: the row's span rule would show it. *@
                     <data hidden value="@mcoUserId" data-chat-user="@mcoUserId" data-chat-role="MCO"></data>
                 }
+                @if (project is not null)
+                {
+                    @* Beside the people it reaches, away from Add remark: a remark goes on the record, this
+                       is a private chat. Shown by the chat scripts when chat runs for this person
+                       (chat/discuss.js). *@
+                    <button type="button" class="project-command-header__chat" hidden data-chat-discuss data-chat-kind="project"
+                            data-chat-link="@Url.Page("/Projects/Overview", new { id = project.Id })" data-chat-title="@project.Name"
+                            title="Private chat with this project attached. Nothing is saved on the project.">
+                        <i class="bi bi-people" aria-hidden="true"></i>
+                        Chat about this
+                    </button>
+                }
                 @if (Model.LifecycleSummary.IsLegacy)
                 {
                     <span class="project-command-header__legacy">
@@ -90,15 +102,6 @@
                         <i class="bi bi-chat-left-text" aria-hidden="true"></i>
                         Add remark
                     </button>
-                }
-                @if (project is not null)
-                {
-                    @* Shown by the chat scripts when chat runs for this person (chat/discuss.js). *@
-                    <button type="button" class="btn btn-outline-secondary" hidden data-chat-discuss data-chat-kind="project"
-                        data-chat-link="@Url.Page("/Projects/Overview", new { id = project.Id })" data-chat-title="@project.Name">
-                    <i class="bi bi-chat-dots" aria-hidden="true"></i>
-                    Discuss
-                </button>
                 }
                 <partial name="_AssignRolesOffcanvas" model="Model.AssignRoles" />
                 @if (Model.LifecycleActions.CanManageLifecycle)
