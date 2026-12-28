@@ -1230,3 +1230,48 @@ test('keyboard focus returns to the opened event when a panel closes, and to New
     await settle();
     assert.equal(document.activeElement, document.body);
 });
+
+test('web addresses in Location and Details become links; nothing else is turned into markup', async () => {
+    const window = loadCalendar(DETAILS_HTML, []);
+    await new Promise(resolve => setTimeout(resolve, 25));
+    const document = window.document;
+    window.bootstrap = { Offcanvas: { getOrCreateInstance: () => ({ show() {}, hide() {} }) } };
+
+    await FakeCalendar.lastInstance.opts.eventClick({
+        event: {
+            id: 'c-1', title: 'Briefing',
+            start: new Date('2026-10-05T00:00:00Z'), end: new Date('2026-10-06T00:00:00Z'), allDay: true,
+            extendedProps: {
+                isCelebration: true, category: 'Birthday',
+                location: 'Hall 2 or https://meet.example.test/room/42.',
+                description: 'Agenda at http://files.example.test/a?b=1&c=2 <img src=x onerror=alert(1)> javascript:alert(1) ftp://old.example.test'
+            }
+        }
+    });
+
+    const place = document.getElementById('eventDetailsLocation');
+    const placeLinks = [...place.querySelectorAll('a')];
+    assert.equal(placeLinks.length, 1);
+    assert.equal(placeLinks[0].getAttribute('href'), 'https://meet.example.test/room/42', 'the full stop that ends the sentence is not in the address');
+    assert.equal(placeLinks[0].target, '_blank');
+    assert.equal(placeLinks[0].rel, 'noopener noreferrer');
+    assert.equal(place.textContent, 'Hall 2 or https://meet.example.test/room/42.', 'the words read exactly as typed');
+
+    const details = document.getElementById('eventDetailsDescription');
+    assert.deepEqual([...details.querySelectorAll('a')].map(a => a.getAttribute('href')), ['http://files.example.test/a?b=1&c=2']);
+    assert.equal(details.querySelector('img'), null, 'typed markup stays text');
+    assert.ok(details.textContent.includes('javascript:alert(1)'), 'only http and https addresses become links');
+
+    // A bracket that belongs to the address stays in it; one that closes the sentence does not.
+    const typed = 'Minutes (https://lan.example.test/docs/Planning_(draft)). Server http://[::1] or [https://lan.example.test/x].';
+    await FakeCalendar.lastInstance.opts.eventClick({
+        event: {
+            id: 'c-2', title: 'Briefing',
+            start: new Date('2026-10-05T00:00:00Z'), end: new Date('2026-10-06T00:00:00Z'), allDay: true,
+            extendedProps: { isCelebration: true, category: 'Birthday', description: typed }
+        }
+    });
+    assert.deepEqual([...details.querySelectorAll('a')].map(a => a.textContent),
+        ['https://lan.example.test/docs/Planning_(draft)', 'http://[::1]', 'https://lan.example.test/x']);
+    assert.equal(details.textContent, typed, 'the words read exactly as typed');
+});

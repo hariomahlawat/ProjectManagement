@@ -74,6 +74,56 @@
 
   const isTimeGridView = (view) => (view?.type || '').toString().startsWith('timeGrid');
 
+  // Turns web addresses written as plain text into links, inside an element whose content is
+  // already safe to show. Only http and https addresses; text already inside a link is left.
+  // The address becomes the link's text and href as typed, never as HTML.
+  const URL_IN_TEXT = /https?:\/\/[^\s<>"']+/g;
+  // A full stop that ends the sentence is not part of the address. A closing bracket is left
+  // out only when the address has no opening one for it: "(see https://x.test/a)" loses it,
+  // "https://x.test/Planning_(draft)" and "http://[::1]" keep theirs.
+  function trimAddress(raw) {
+    const count = (text, ch) => text.split(ch).length - 1;
+    let address = raw;
+    for (;;) {
+      const before = address;
+      address = address.replace(/[.,;:!?]+$/, '');
+      if (address.endsWith(')') && count(address, ')') > count(address, '(')) address = address.slice(0, -1);
+      if (address.endsWith(']') && count(address, ']') > count(address, '[')) address = address.slice(0, -1);
+      if (address === before) return address;
+    }
+  }
+
+  function linkifyText(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.parentElement?.closest('a') && /https?:\/\//.test(node.nodeValue)) texts.push(node);
+    }
+    texts.forEach(node => {
+      const text = node.nodeValue;
+      const parts = document.createDocumentFragment();
+      let last = 0;
+      for (const match of text.matchAll(URL_IN_TEXT)) {
+        const address = trimAddress(match[0]);
+        let url;
+        try { url = new URL(address); } catch { continue; }
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') continue;
+        parts.append(text.slice(last, match.index));
+        const link = document.createElement('a');
+        link.className = 'calendar-details-link';
+        link.href = url.href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = address;
+        parts.append(link);
+        last = match.index + address.length;
+      }
+      if (!last) return;
+      parts.append(text.slice(last));
+      node.replaceWith(parts);
+    });
+  }
+
   const createEventTextElement = (tagName, className, text) => {
     const element = document.createElement(tagName);
     element.className = className;
@@ -2255,7 +2305,10 @@
     viewCategoryRow?.classList.toggle('d-none', isCelebration);
 
     const location = (payload.location || '').trim();
-    if (viewLocation) viewLocation.textContent = location;
+    if (viewLocation) {
+      viewLocation.textContent = location;
+      linkifyText(viewLocation);
+    }
     viewLocationRow?.classList.toggle('d-none', !location);
 
     const hasDescription = !!(payload.descriptionHtml || (payload.description || '').trim());
@@ -2266,6 +2319,7 @@
         viewDescription.textContent = payload.description || '';
       }
     }
+    if (viewDescription) linkifyText(viewDescription);
     viewDescriptionRow?.classList.toggle('d-none', !hasDescription);
 
     if (viewTime) {
