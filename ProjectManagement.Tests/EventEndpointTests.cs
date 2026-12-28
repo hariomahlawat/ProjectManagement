@@ -395,7 +395,78 @@ namespace ProjectManagement.Tests
             Assert.NotNull(items);
             var match = Assert.Single(items!.Where(i => i.SeriesId == ev.Id && i.AllDay && i.Start == start));
             Assert.False(match.IsCelebration);
-            Assert.Equal($"/calendar/events/{ev.Id}/task", match.TaskUrl);
+            Assert.Equal($"/calendar/events/{ev.Id}/task?occurrence=2024-03-01T00:00:00Z", match.TaskUrl);
+        }
+
+        [Fact]
+        public async Task ATaskFromARepeatingEventIsDueOnTheDateThatWasOpen()
+        {
+            var first = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(-70).AddHours(4.5), TimeSpan.Zero);
+            var id = Guid.NewGuid();
+            using (var scope = _factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                db.Events.Add(new ProjectManagement.Models.Event
+                {
+                    Id = id, Title = "Weekly for tasks", Category = ProjectManagement.Models.EventCategory.Other,
+                    StartUtc = first, EndUtc = first.AddHours(1), RecurrenceRule = "FREQ=WEEKLY",
+                    CreatedAt = first, UpdatedAt = first
+                });
+                await db.SaveChangesAsync();
+            }
+
+            var client = CreateClient(RoleNames.Admin, "user-task-date");
+            async Task<DateTimeOffset> DueAfter(string query)
+            {
+                Assert.Equal(System.Net.HttpStatusCode.OK, (await client.PostAsync($"/calendar/events/{id}/task{query}", null)).StatusCode);
+                using var scope = _factory.Services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var task = await db.TodoItems.SingleAsync(t => t.OwnerId == "user-task-date");
+                db.Remove(task);
+                await db.SaveChangesAsync();
+                return task.DueAtUtc!.Value;
+            }
+
+            var open = first.AddDays(84);
+            Assert.Equal(open, await DueAfter($"?occurrence={open:yyyy-MM-ddTHH:mm:ssZ}"));
+            // No date named (an older page), or one that is not in the series: the next one.
+            foreach (var query in new[] { "", $"?occurrence={open.AddDays(1):yyyy-MM-ddTHH:mm:ssZ}" })
+            {
+                var due = await DueAfter(query);
+                Assert.InRange(due, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddDays(7));
+                Assert.Equal(0, (due - first).TotalDays % 7);
+            }
+        }
+
+        [Fact]
+        public async Task EveryChangeToAnEventIsInTheAuditLog()
+        {
+            var client = CreateClient(RoleNames.HoD, "user-audit");
+            var start = new DateTimeOffset(2030, 5, 6, 4, 30, 0, TimeSpan.Zero);
+            object Body(string title, DateTimeOffset at) => new
+            {
+                title, description = "Agenda", category = "Visit", location = "Hall 1",
+                startUtc = at, endUtc = at.AddHours(1), isAllDay = false
+            };
+            var created = await client.PostAsJsonAsync("/calendar/events", Body("Audited", start));
+            var id = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetGuid();
+            var url = $"/calendar/events/{id}";
+            (await client.PutAsJsonAsync(url, Body("Audited", start.AddHours(2)))).EnsureSuccessStatusCode();
+            (await client.PutAsJsonAsync(url, Body("Audited", start.AddHours(2)))).EnsureSuccessStatusCode(); // nothing changed
+            (await client.DeleteAsync(url)).EnsureSuccessStatusCode();
+            (await client.PostAsync(url + "/restore", null)).EnsureSuccessStatusCode();
+
+            using var scope = _factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var rows = (await db.AuditLogs.AsNoTracking().Where(a => a.UserId == "user-audit").ToListAsync())
+                .Where(a => a.DataJson!.Contains(id.ToString())).OrderBy(a => a.Id).ToList();
+            Assert.Equal(
+                new[] { "Calendar.EventCreated", "Calendar.EventUpdated", "Calendar.EventDeleted", "Calendar.EventRestored" },
+                rows.Select(a => a.Action));
+            var edit = JsonDocument.Parse(rows[1].DataJson!).RootElement;
+            Assert.Equal("06 May 2030, 10:00 IST", edit.GetProperty("StartBefore").GetString());
+            Assert.Equal("06 May 2030, 12:00 IST", edit.GetProperty("StartAfter").GetString());
+            Assert.False(edit.TryGetProperty("TitleBefore", out _), "only what changed is listed");
         }
 
         [Fact]

@@ -99,6 +99,12 @@ back); someone reading List on a desktop stays in it.
   request without a version (a page loaded before this existed) is accepted as before.
 - **Dragging between the all-day row and a time** works both ways: FullCalendar gives such an
   event no end, so it is saved as it is drawn, one day or one hour long.
+- **Add to My Tasks** on a repeating event makes a task due on the date that was open, which the
+  task address names (`?occurrence=`). Without one, or with one the series no longer has, it is
+  the next date.
+- **The audit log** has a line for every event created, changed, deleted and brought back by
+  Undo, saved in the same transaction as the change. An edit lists each changed detail before
+  and after; a save that changed nothing writes no line.
 - **Phones:** List opens at the top of the page with today first. In the current month the
   days before today are folded behind one line above the list ("10 earlier events this month ·
   Show"), only when there is something earlier and something still to come. A day chosen in the

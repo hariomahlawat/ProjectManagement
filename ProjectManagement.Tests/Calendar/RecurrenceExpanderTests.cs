@@ -50,6 +50,31 @@ public sealed class RecurrenceExpanderTests
         Assert.Equal(4, occurrences.Select(o => o.InstanceId).Distinct().Count());
     }
 
+    [Theory]
+    [InlineData(0, 24)] // all day
+    [InlineData(3, 1)]
+    [InlineData(10, 1)]
+    [InlineData(19, 2)] // evening: was missing from the last day of the window
+    public void AnOccurrenceIsFoundExactlyWhenItOverlapsTheWindow(int hour, int length)
+    {
+        var first = new DateTimeOffset(2026, 10, 5, hour, 0, 0, Ist);
+        var ev = new Event { Id = Guid.NewGuid(), StartUtc = first, EndUtc = first.AddHours(length), RecurrenceRule = "FREQ=WEEKLY" };
+        var start = first.AddDays(28);
+        var end = start.AddHours(length);
+        bool Found(DateTimeOffset from, DateTimeOffset to) => RecurrenceExpander.Expand(ev, from, to).Any(o => o.Start == start);
+
+        // The IST day it falls on, as Day view asks for it.
+        var midnight = new DateTimeOffset(start.Date, Ist);
+        Assert.True(Found(midnight, midnight.AddDays(1)));
+        Assert.False(Found(midnight.AddDays(-1), midnight));
+        Assert.False(Found(midnight.AddDays(1), midnight.AddDays(2)));
+        // To the minute, at both ends.
+        Assert.False(Found(start.AddHours(-2), start));
+        Assert.True(Found(start.AddHours(-2), start.AddMinutes(1)));
+        Assert.True(Found(end.AddMinutes(-1), end.AddHours(2)));
+        Assert.False(Found(end, end.AddHours(2)));
+    }
+
     [Fact]
     public void BadRule_IsReported_AndTheEventShowsOnce()
     {
