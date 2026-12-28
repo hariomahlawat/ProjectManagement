@@ -518,9 +518,29 @@ test('a link to one event opens it on its day, once', async ({ page }) => {
   await expect(details(page)).toBeHidden();
 });
 
-test('a link to an event that is gone, or a wrong date, just shows the Calendar', async ({ page }) => {
+test('a link from an older notice opens the event where it is now, and says so', async ({ page }) => {
+  await openCalendar(page, [...events(), event(51, 'Demo moved visit', '2027-01-20T10:00:00', '2027-01-20T11:00:00')],
+    { query: `?date=2026-12-29&event=${guid(51)}` });
+  await open(details(page));
+  await expect(details(page)).toContainText('Demo moved visit');
+  await expect(page.locator('.prism-toast')).toContainText('That event is now on Wednesday 20 January');
+  await expect(page.locator('#calTitle')).toContainText('January 2027');
+});
+
+test('a link to one day of a series opens its next day when that one is gone', async ({ page }) => {
+  const series = (day) => event(50, 'Demo weekly drill', `${day}T09:00:00`, `${day}T10:00:00`, { recurrenceRule: 'FREQ=WEEKLY;BYDAY=TH' });
+  await openCalendar(page, [{ ...series('2026-12-31'), id: `${guid(50)}_20261231T033000Z` }, series('2026-10-01')],
+    { query: `?date=2026-12-29&event=${guid(50)}_20261229T033000Z` });
+  await open(details(page));
+  await expect(details(page)).toContainText('Demo weekly drill');
+  await expect(details(page)).toContainText('31 Dec');
+  await expect(page.locator('.prism-toast')).toContainText('no longer on Tuesday 29 December');
+});
+
+test('a link to an event that is gone says so; a wrong date just shows the Calendar', async ({ page }) => {
   await openCalendar(page, events(), { query: `?date=2026-12-29&event=${guid(77)}` });
   await expect(eventBox(page, 2)).toBeVisible();
+  await expect(page.locator('.prism-toast')).toContainText('That event has been deleted.');
   await expect(details(page)).toBeHidden();
   await page.goto('/calendar-test?date=2026-13-99&event=x');
   await expect(eventBox(page, 1)).toBeVisible();
