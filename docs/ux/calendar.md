@@ -118,7 +118,30 @@ back); someone reading List on a desktop stays in it.
   Show"), only when there is something earlier and something still to come. A day chosen in the
   month is where Week and Day open; the choice does not follow to another month.
 
+## Notices
+
+People are told about visits, inspections and conferences in the bell, without opening the
+Calendar (`Services/Calendar/CalendarNotices.cs`). Other events, holidays and celebrations send
+nothing. An event does not say who attends, so everyone with a person's account is told.
+
+- **Morning notice**, 08:00 IST (`Hosted/CalendarNoticeWorker.cs`): one notice naming what starts
+  tomorrow and the day after, so each event is named two days before and the day before. A morning
+  with nothing to name sends nothing. A server that was off at 08:00 sends it when it is back.
+- **Moved, Cancelled, New**: a short notice when an event people have been told about gets another
+  start or is deleted, or when one is added too late for the morning notice. Not to the person who
+  made the change. A change of words, place or length is not a move. A repeating event is judged by
+  its next day.
+- **Two minutes' wait** before a change is delivered (`LockedUntilUtc` on the outbox row). A second
+  change replaces the waiting notice and is measured from what people knew, so a drag that is
+  undone sends nothing.
+- **Off for one person:** Event notices on My account (`UserNotificationPreferences`, both kinds).
+  **Off for all:** `Calendar:Notices:Enabled`.
+- No migration: the kinds are stored by name in existing tables. A morning notice is one per person
+  and date by its fingerprint, so two processes at once are harmless.
+
 ## Tests
+
+- `ProjectManagement.Tests/CalendarNoticesTests.cs`: who is told what, and when.
 
 - `wwwroot/js/calendar.test.js` (in `npm test`): the page's own logic, with a stand-in for
   FullCalendar and no layout.

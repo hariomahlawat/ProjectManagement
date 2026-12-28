@@ -274,6 +274,38 @@ namespace ProjectManagement.Tests
         }
 
         [Fact]
+        public async Task AddingAndDeletingAnEventForTodayQueuesANoticeForOthersAndTakesItBack()
+        {
+            var suffix = Guid.NewGuid().ToString("N");
+            using (var scope = _factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                db.Users.Add(new ApplicationUser { Id = $"reader-{suffix}", UserName = $"reader-{suffix}" });
+                await db.SaveChangesAsync();
+            }
+
+            var client = CreateClient(RoleNames.Admin, "user-admin");
+            var start = DateTimeOffset.UtcNow.AddMinutes(5);
+            var created = await client.PostAsJsonAsync("/calendar/events", new
+            {
+                title = "Short notice", category = "Visit", startUtc = start, endUtc = start.AddHours(1), isAllDay = false
+            });
+            created.EnsureSuccessStatusCode();
+            var id = JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetGuid();
+
+            async Task<int> WaitingAsync()
+            {
+                using var scope = _factory.Services.CreateScope();
+                return await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().NotificationDispatches
+                    .CountAsync(row => row.ScopeId == id.ToString("N") && row.RecipientUserId == $"reader-{suffix}" && row.Title == "New: Short notice");
+            }
+
+            Assert.Equal(1, await WaitingAsync());
+            (await client.DeleteAsync($"/calendar/events/{id}")).EnsureSuccessStatusCode();
+            Assert.Equal(0, await WaitingAsync());
+        }
+
+        [Fact]
         public async Task CreateEventAcceptsMinutePrecisionOutsideQuarterHourSlots()
         {
             var client = CreateClient(RoleNames.Admin);

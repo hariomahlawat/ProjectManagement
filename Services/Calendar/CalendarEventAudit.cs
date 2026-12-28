@@ -33,6 +33,7 @@ public static class CalendarEventAudit
     };
 
     /// <param name="before">For an edit: the snapshot taken before the change.</param>
+    /// <param name="alongside">Work that belongs to the change, in its transaction once it is saved.</param>
     public static async Task SaveAsync(
         ApplicationDbContext db,
         IAuditService audit,
@@ -41,6 +42,7 @@ public static class CalendarEventAudit
         string? userId,
         string? userName,
         IReadOnlyDictionary<string, string?>? before = null,
+        Func<CancellationToken, Task>? alongside = null,
         CancellationToken cancellationToken = default)
     {
         await using var transaction = db.Database.IsRelational()
@@ -61,6 +63,7 @@ public static class CalendarEventAudit
             await audit.LogAsync(action, $"Calendar event '{ev.Title}' {verb}.", userId: userId, userName: userName, data: data);
         }
 
+        if (alongside is not null) await alongside(cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
     }
 

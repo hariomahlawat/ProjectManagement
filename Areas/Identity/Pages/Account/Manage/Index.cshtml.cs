@@ -12,6 +12,7 @@ using ProjectManagement.Infrastructure;
 using ProjectManagement.Models;
 using ProjectManagement.Services.Accounts;
 using ProjectManagement.Services.Admin;
+using ProjectManagement.Services.Calendar;
 using ProjectManagement.Services.Celebrations;
 
 namespace ProjectManagement.Areas.Identity.Pages.Account.Manage
@@ -24,6 +25,10 @@ namespace ProjectManagement.Areas.Identity.Pages.Account.Manage
         private readonly IMediaPersonUserLinkService _mediaPersonUserLinks;
         private readonly IAccountSignInHistoryService _signInHistory;
         private readonly IMyCelebrationService? _myCelebrations;
+        private readonly CalendarNoticePreference? _eventNotices;
+
+        /// <summary>Whether the person gets notices about coming events (docs/ux/calendar.md).</summary>
+        public bool EventNoticesOn { get; private set; } = true;
 
         /// <summary>How many recent sign-ins the page lists.</summary>
         public const int RecentSignInCount = 5;
@@ -32,8 +37,10 @@ namespace ProjectManagement.Areas.Identity.Pages.Account.Manage
             UserManager<ApplicationUser> userManager,
             IMediaPersonUserLinkService mediaPersonUserLinks,
             IAccountSignInHistoryService signInHistory,
-            IMyCelebrationService? myCelebrations = null)
+            IMyCelebrationService? myCelebrations = null,
+            CalendarNoticePreference? eventNotices = null)
         {
+            _eventNotices = eventNotices;
             _myCelebrations = myCelebrations;
             _userManager = userManager ?? throw new ArgumentNullException(nameof(userManager));
             _mediaPersonUserLinks = mediaPersonUserLinks ?? throw new ArgumentNullException(nameof(mediaPersonUserLinks));
@@ -109,6 +116,11 @@ namespace ProjectManagement.Areas.Identity.Pages.Account.Manage
                 user.Id,
                 HttpContext.RequestAborted);
 
+            if (_eventNotices is not null)
+            {
+                EventNoticesOn = await _eventNotices.IsOnAsync(user.Id, HttpContext.RequestAborted);
+            }
+
             if (_myCelebrations is not null)
             {
                 MyCelebrations = await _myCelebrations.GetAsync(user.Id, HttpContext.RequestAborted);
@@ -136,6 +148,24 @@ namespace ProjectManagement.Areas.Identity.Pages.Account.Manage
                 .ToArray();
 
             return Page();
+        }
+
+        /// <summary>The Event notices switch: the person's own choice, for this account only.</summary>
+        public async Task<IActionResult> OnPostEventNoticesAsync(bool on)
+        {
+            var user = await _userManager.GetUserAsync(User);
+            if (user is null)
+            {
+                return Challenge();
+            }
+
+            if (_eventNotices is not null)
+            {
+                await _eventNotices.SetAsync(user.Id, on, HttpContext.RequestAborted);
+            }
+
+            // Back to the switch, which shows the new choice.
+            return RedirectToPage(null, null, null, "eventNotices");
         }
 
         // Birthday and anniversary: always the signed-in person's own entry; the id comes from the session.

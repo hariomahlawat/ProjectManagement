@@ -20,6 +20,7 @@ using ProjectManagement.Data;
 using ProjectManagement.Features.MediaLibrary.Services;
 using ProjectManagement.Models;
 using ProjectManagement.Services.Accounts;
+using ProjectManagement.Services.Calendar;
 using Xunit;
 
 namespace ProjectManagement.Tests;
@@ -238,12 +239,32 @@ public sealed class AccountManagePageTests
         return user;
     }
 
+    [Fact]
+    public async Task EventNotices_AreOnUntilThePersonSwitchesThemOff()
+    {
+        await using var context = CreateApplicationContext();
+        using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        using var userManager = CreateUserManager(context, services);
+        var user = await CreateUserAsync(userManager);
+        var page = CreatePage(userManager, new NullMediaPersonUserLinkService(), user, eventNotices: new CalendarNoticePreference(context));
+
+        await page.OnGetAsync();
+        Assert.True(page.EventNoticesOn);
+
+        var result = Assert.IsType<RedirectToPageResult>(await page.OnPostEventNoticesAsync(on: false));
+        Assert.Equal("eventNotices", result.Fragment);
+        await page.OnGetAsync();
+        Assert.False(page.EventNoticesOn);
+        Assert.All(await context.UserNotificationPreferences.ToListAsync(), choice => Assert.Equal((user.Id, false), (choice.UserId, choice.Allow)));
+    }
+
     private static IndexModel CreatePage(
         UserManager<ApplicationUser> userManager,
         IMediaPersonUserLinkService links,
         ApplicationUser user,
         IAccountSignInHistoryService? signIns = null,
-        string? remoteAddress = null)
+        string? remoteAddress = null,
+        CalendarNoticePreference? eventNotices = null)
     {
         var httpContext = new DefaultHttpContext
         {
@@ -259,7 +280,7 @@ public sealed class AccountManagePageTests
             httpContext.Connection.RemoteIpAddress = System.Net.IPAddress.Parse(remoteAddress);
         }
 
-        return new IndexModel(userManager, links, signIns ?? new FixedSignInHistory())
+        return new IndexModel(userManager, links, signIns ?? new FixedSignInHistory(), eventNotices: eventNotices)
         {
             PageContext = new PageContext(new ActionContext(
                 httpContext,

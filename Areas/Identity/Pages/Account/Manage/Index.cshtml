@@ -315,6 +315,17 @@
 
     <div class="account__row">
       <div class="account__row-copy">
+        <h3 id="eventNotices">Event notices</h3>
+        <p id="eventNoticesHelp">A notice in the bell two days before and the day before a visit, inspection or conference.</p>
+      </div>
+      <form method="post" asp-page-handler="EventNotices" class="account__row-action">
+        <input type="hidden" name="on" value="@(Model.EventNoticesOn ? "false" : "true")" />
+        <button type="submit" class="account__switch" role="switch" aria-checked="@(Model.EventNoticesOn ? "true" : "false")" aria-labelledby="eventNotices" aria-describedby="eventNoticesHelp"></button>
+      </form>
+    </div>
+
+    <div class="account__row">
+      <div class="account__row-copy">
         <h3>Password</h3>
         <p>The password you use to sign in to PRISM.</p>
       </div>
