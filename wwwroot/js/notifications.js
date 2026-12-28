@@ -611,6 +611,8 @@
     handleNewNotification(raw) {
       const notification = normalizeNotification(raw);
       this.views.forEach(view => view.handleNewNotification(notification));
+      // For the event pop-up (event-popup.js).
+      document.dispatchEvent(new CustomEvent('prism:notification', { detail: notification }));
     }
 
     handleNotificationList(raw) {
