@@ -1175,4 +1175,34 @@ test('keyboard focus returns to the opened event when a panel closes, and to New
     fire(editor, 'hidden.bs.offcanvas');
     await settle();
     assert.equal(document.activeElement, newEvent);
+
+    // FullCalendar keeps a hidden copy of an event that sits behind "+2 more". It cannot take
+    // focus, so it is passed over.
+    const hiddenCopy = document.createElement('a');
+    hiddenCopy.tabIndex = 0;
+    hiddenCopy.style.visibility = 'hidden';
+    hiddenCopy.setAttribute('data-pm-event-key', '7|2024-12-12T09:00:00Z');
+    const inPopover = document.createElement('a');
+    inPopover.tabIndex = 0;
+    inPopover.setAttribute('data-pm-event-key', '7|2024-12-12T09:00:00Z');
+    document.getElementById('calendar').append(hiddenCopy, inPopover);
+    inPopover.focus();
+    fire(details, 'show.bs.offcanvas');
+    inPopover.remove();
+    newEvent.blur();
+    fire(details, 'hidden.bs.offcanvas');
+    await settle();
+    assert.equal(document.activeElement, newEvent);
+
+    // Opened with the mouse: a click does not focus an event, so there is nowhere to go back
+    // to. Focus is left alone (and the page does not jump to whatever was focused before).
+    const stale = document.createElement('button');
+    document.body.appendChild(stale);
+    stale.focus();
+    hiddenCopy.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
+    fire(details, 'show.bs.offcanvas');
+    stale.blur();
+    fire(details, 'hidden.bs.offcanvas');
+    await settle();
+    assert.equal(document.activeElement, document.body);
 });

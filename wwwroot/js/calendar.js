@@ -2087,20 +2087,37 @@
   let focusOrigin = null;
   let panelHandOver = false;
   let refocusUntil = 0;
+  // A click or tap does not put focus on an event, so a panel opened that way has nowhere to
+  // return to: focus is then left alone, and the page does not jump.
+  let lastPointerAt = 0;
+  let lastPointerTarget = null;
+  document.addEventListener('pointerdown', (e) => {
+    lastPointerAt = Date.now();
+    lastPointerTarget = e.target;
+  }, true);
+  document.addEventListener('keydown', () => { lastPointerAt = 0; }, true);
   function rememberFocusOrigin() {
-    if (focusOrigin) return;
     const active = document.activeElement;
-    const eventEl = active?.closest?.('[data-pm-event-key]');
+    const byPointer = Date.now() - lastPointerAt < 5000
+      && !(active && active !== document.body && active.contains(lastPointerTarget));
+    if (byPointer || !active || active === document.body) {
+      focusOrigin = null;
+      return;
+    }
+    const eventEl = active.closest?.('[data-pm-event-key]');
     focusOrigin = {
-      el: active && active !== document.body ? active : null,
+      el: active,
       key: eventEl?.getAttribute('data-pm-event-key') || '',
       id: eventEl?.getAttribute('data-pm-event-id') || ''
     };
   }
+  // FullCalendar keeps a hidden copy of an event that sits behind "+2 more"; it cannot take focus.
+  const canTakeFocus = (node) => !!node && node.isConnected && !node.hidden
+    && window.getComputedStyle(node).visibility !== 'hidden';
   function focusOriginTarget(origin) {
-    if (origin.el?.isConnected && !origin.el.hidden) return origin.el;
+    if (canTakeFocus(origin.el)) return origin.el;
     const find = (name, value) => value
-      ? [...calendarEl.querySelectorAll(`[${name}]`)].find(node => node.getAttribute(name) === value)
+      ? [...calendarEl.querySelectorAll(`[${name}]`)].find(node => node.getAttribute(name) === value && canTakeFocus(node))
       : null;
     return find('data-pm-event-key', origin.key)
       || find('data-pm-event-id', origin.id)
@@ -2108,25 +2125,32 @@
       || document.getElementById('btnToday');
   }
   let lastOrigin = null;
+  const panelOpen = () => [viewCanvas, formCanvas]
+    .some(canvas => canvas?.classList.contains('show') || canvas?.classList.contains('showing'));
   function returnFocus() {
     // Edit event closes the details and opens the editor: focus waits for the editor to close.
-    if (panelHandOver) { panelHandOver = false; return; }
-    if (!focusOrigin) return;
+    if (panelHandOver || panelOpen() || !focusOrigin) return;
     lastOrigin = focusOrigin;
     focusOrigin = null;
-    focusOriginTarget(lastOrigin)?.focus();
+    focusOriginTarget(lastOrigin)?.focus({ preventScroll: true });
     // A save or delete redraws the events a moment later and takes the focused one away.
     refocusUntil = Date.now() + 3000;
   }
+  // The details panel always starts afresh. The editor keeps the origin when it follows the
+  // details panel (Edit event), and starts afresh when opened on its own.
+  viewCanvas?.addEventListener('show.bs.offcanvas', () => { panelHandOver = false; rememberFocusOrigin(); });
+  formCanvas?.addEventListener('show.bs.offcanvas', () => {
+    if (panelHandOver) panelHandOver = false;
+    else rememberFocusOrigin();
+  });
   [viewCanvas, formCanvas].forEach(canvas => {
-    canvas?.addEventListener('show.bs.offcanvas', rememberFocusOrigin);
     canvas?.addEventListener('hidden.bs.offcanvas', () => setTimeout(returnFocus, 0));
   });
   calendar.on('eventsSet', () => setTimeout(() => {
     if (!lastOrigin || Date.now() > refocusUntil) return;
     const active = document.activeElement;
     if (active && active !== document.body && active.isConnected) return;
-    focusOriginTarget(lastOrigin)?.focus();
+    focusOriginTarget(lastOrigin)?.focus({ preventScroll: true });
   }, 0));
   const viewTitle = document.getElementById('eventDetailsLabel');
   const viewEyebrow = document.getElementById('eventDetailsEyebrow');

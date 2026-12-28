@@ -28,7 +28,8 @@ back); someone reading List on a desktop stays in it.
   units inside `@supports`; an older browser keeps the plain cut at the box edge.
 - **Crowded hours.** Events in the same hour sit side by side (`slotEventOverlap: false`). When
   a column cannot give each about 70px, the rest go behind a "+2" link that lists them
-  (`eventMaxStack`, set from the column's width).
+  (`eventMaxStack`, set from the column's width). The link has a strip of its own at the right
+  of the day so it covers no event, and the list it opens shows each event's time and title.
 - **Month shading** (weekends, holidays) is drawn on the day's frame, so the frame is as tall
   as its row: `min-height: max(112px, 100%)`.
 - **Category classes come from `eventClassNames`.** FullCalendar rewrites an event's class list
@@ -44,15 +45,17 @@ back); someone reading List on a desktop stays in it.
 - **Holidays** are tinted days with a badge in Month, Week and Day, and rows of their own in
   List. The phone month names the holiday in the day list.
 - **Phones:** every control on the page and in its two panels is at least 44px to tap.
-- **Text** is never under 12px.
+- **Text** is never under 12px. The one exception is the "RH" mark in the holiday guide, which
+  is a small badge with its meaning written beside it.
 - **Focus:** one ring everywhere, the 2px blue outline of the top bar. When the details or the
   editor panel closes, focus goes back to the event it was opened from (found again by
-  `data-pm-event-key` after a redraw), or to New event when that event is gone. The editor
-  opens with focus in Title.
+  `data-pm-event-key` after a redraw), or to New event when that event is gone. A panel
+  opened with the mouse moves no focus on closing, because a click does not focus an event and
+  the page must not jump. The editor opens with focus in Title.
 - **Toolbar:** Previous, Today and Next stay together at the left with the period beside them.
   When the two halves do not fit on one row the second drops below; labels never fold.
-- **Legend counts** are for the period on screen (this month, week or day), not for everything
-  the calendar has loaded.
+- **Legend counts** are for the period named in the title (this month, week or day), not for
+  everything the calendar has loaded. Grey days of the neighbouring months are not counted.
 
 ## Not covered here
 

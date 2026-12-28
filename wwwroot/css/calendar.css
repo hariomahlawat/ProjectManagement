@@ -539,25 +539,27 @@
 /* Whole lines only: the title is cut after the last line that fits, never through one, and
    a place that does not fit is left out (it wraps to a second column, which is hidden).
    Browsers without these units keep the plain cut at the box edge. */
+/* Only boxes placed in the grid (inside a harness) have a height to measure; the copies
+   FullCalendar lists behind "+2" do not, and would collapse to nothing. */
 @supports (max-height: round(down, 100cqh, 1lh)) {
-  .fc .fc-timegrid-event:not(.fc-timegrid-event-short).pm-standard-event .fc-event-main {
+  .fc .fc-timegrid-event-harness > .fc-timegrid-event:not(.fc-timegrid-event-short).pm-standard-event .fc-event-main {
     container-type: size;
   }
 
-  .fc .fc-timegrid-event:not(.fc-timegrid-event-short).pm-standard-event .pm-calendar-event__content {
+  .fc .fc-timegrid-event-harness > .fc-timegrid-event:not(.fc-timegrid-event-short).pm-standard-event .pm-calendar-event__content {
     flex-wrap: wrap;
     align-content: flex-start;
   }
 
-  .fc .fc-timegrid-event:not(.fc-timegrid-event-short).pm-standard-event .pm-calendar-event__content > :not(.pm-calendar-event__recurrence) {
+  .fc .fc-timegrid-event-harness > .fc-timegrid-event:not(.fc-timegrid-event-short).pm-standard-event .pm-calendar-event__content > :not(.pm-calendar-event__recurrence) {
     width: 100%;
   }
 
-  .fc .fc-timegrid-event:not(.fc-timegrid-event-short).pm-recurring .pm-calendar-event__time {
+  .fc .fc-timegrid-event-harness > .fc-timegrid-event:not(.fc-timegrid-event-short).pm-recurring .pm-calendar-event__content > .pm-calendar-event__time {
     width: calc(100% - 16px);
   }
 
-  .fc .fc-timegrid-event:not(.fc-timegrid-event-short).pm-standard-event .pm-calendar-event__title {
+  .fc .fc-timegrid-event-harness > .fc-timegrid-event:not(.fc-timegrid-event-short).pm-standard-event .pm-calendar-event__title {
     max-height: max(1lh, round(down, calc(100cqh - 1rem), 1lh));
     overflow: hidden;
   }
@@ -583,6 +585,23 @@
 
 .fc .fc-timegrid-more-link-inner {
   padding: 3px 2px;
+}
+
+/* The link has a strip of its own at the right of the day, so it covers no event. Without
+   :has() it lies over the edge of the last box, as FullCalendar draws it. */
+.fc .fc-timegrid-col-events:has(> .fc-timegrid-more-link) {
+  margin-right: calc(2.5% + 22px);
+}
+
+.fc .fc-timegrid-col-events:has(> .fc-timegrid-more-link) > .fc-timegrid-more-link {
+  width: 20px;
+  transform: translateX(22px);
+}
+
+/* In the list behind the link an event reads as in Month: time, then title. */
+.fc .fc-popover .fc-timegrid-event {
+  position: static;
+  margin-bottom: 4px;
 }
 
 .fc .fc-timegrid-event.pm-recurring .pm-calendar-event__time {
@@ -2429,10 +2448,6 @@
 :where([data-bs-theme="dark"]) .calendar-holiday-help__button[aria-expanded="true"] {
     border-color: #3a3f45;
     color: #6ea8fe;
-}
-
-:where([data-bs-theme="dark"]) .calendar-holiday-help__button:focus-visible {
-    outline: 3px solid rgba(110, 168, 254, 0.26);
 }
 
 :where([data-bs-theme="dark"]) .calendar-holiday-help__menu {
