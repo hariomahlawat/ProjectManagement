@@ -141,6 +141,36 @@ test('Month: the list behind "+N more" in the last week can be read to its end',
   await expect.poll(reached, { message: 'the last event in the list is cut off', timeout: 3000 }).toBe(true);
 });
 
+test('wide screen: the view buttons stay put, and the grid is as wide as its card in every view', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await openCalendar(page, events());
+  const left = () => page.locator('.calendar-view-switch').evaluate((el) => Math.round(el.getBoundingClientRect().left));
+  const start = await left();
+  // Day is reached from Month, from List and from Week: each left a different width behind.
+  for (const name of ['timeGridDay', 'listMonth', 'timeGridDay', 'timeGridWeek', 'timeGridDay', 'dayGridMonth']) {
+    await view(page, name);
+    await expect(page.locator('.calendar-page-shell')).toHaveAttribute('data-calendar-view', name);
+    expect(await left(), `the view buttons moved in ${name}`).toBe(start);
+    await expect.poll(() => page.evaluate(() => {
+      const card = document.querySelector('.calendar-card').getBoundingClientRect();
+      const grid = document.querySelector('#calendar .fc-view').getBoundingClientRect();
+      const events = [...document.querySelectorAll('#calendar .fc-event')].map((el) => el.getBoundingClientRect().right);
+      return Math.abs(grid.left - card.left) <= 2 && Math.abs(grid.right - card.right) <= 2 && Math.max(0, ...events) <= card.right;
+    }), { message: `the grid does not match its card in ${name}`, timeout: 3000 }).toBe(true);
+  }
+});
+
+test('Month fits a 1366 x 768 laptop: the last week is on screen without scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await openCalendar(page, events());
+  await expect(eventBox(page, 1)).toBeVisible();
+  const foot = await page.locator('.fc-daygrid-body').evaluate((el) => Math.round(el.getBoundingClientRect().bottom));
+  expect(foot).toBeLessThanOrEqual(768);
+  // One line per event there: the time and the title side by side, and no title cut by the repeat mark.
+  const chip = await eventBox(page, 1).evaluate((el) => Math.round(el.getBoundingClientRect().height));
+  expect(chip).toBeLessThanOrEqual(30);
+});
+
 test('no text under 12px in Month, Week, Day or List', async ({ page }) => {
   await openCalendar(page, events());
   for (const name of ['dayGridMonth', 'timeGridWeek', 'timeGridDay', 'listMonth']) {
