@@ -105,6 +105,11 @@ back); someone reading List on a desktop stays in it.
 - **The audit log** has a line for every event created, changed, deleted and brought back by
   Undo, saved in the same transaction as the change. An edit lists each changed detail before
   and after; a save that changed nothing writes no line.
+- **Closing the editor with unsaved changes** (the close button, Cancel, Escape, a click beside
+  it) asks "Discard your changes?" or "Discard this new event?". With nothing changed, or
+  changed back, it closes at once.
+- **An end before the start** gives one message, "End time must be after the start time." The
+  field's own "Select a valid end time." is for an empty field.
 - **Phones:** List opens at the top of the page with today first. In the current month the
   days before today are folded behind one line above the list ("10 earlier events this month ·
   Show"), only when there is something earlier and something still to come. A day chosen in the

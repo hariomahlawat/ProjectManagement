@@ -301,9 +301,11 @@ test('Escape on the delete question answers the question only: the editor and wh
   await page.waitForTimeout(600);
   await open(editor(page));
   await expect(page.locator('#eventForm [name="title"]')).toHaveValue('Typed and not yet saved');
-  // Escape now closes the editor as before.
+  // Escape now closes the editor, once the typed title may go.
   await page.locator('#eventForm [name="title"]').focus();
   await page.keyboard.press('Escape');
+  await expect(question).toContainText('Discard your changes?');
+  await page.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(editor(page)).toBeHidden();
 });
 
@@ -430,6 +432,93 @@ test('the editor does not save over a change someone else made, and can show the
   await page.locator('#btnSaveEvent').click();
   await expect(toast(page, 'Event saved.')).toBeVisible();
   expect(calls.stored(1).title).toBe('Agreed title');
+});
+
+test('closing the editor asks before typed text is lost, and only then', async ({ page }) => {
+  const calls = await openCalendar(page, events());
+  const title = page.locator('#eventForm [name="title"]');
+  const question = page.locator('[data-prism-confirm-dialog]');
+  const cancel = editor(page).getByRole('button', { name: 'Cancel' });
+
+  // Nothing typed, or typed and taken back: it closes at once.
+  await page.locator('#btnNewEvent').click();
+  await open(editor(page));
+  await title.fill('x');
+  await title.fill('');
+  await cancel.click();
+  await expect(editor(page)).toBeHidden();
+  await expect(question).toBeHidden();
+
+  // Escape, Cancel and the close button each ask; "Keep editing" keeps the text.
+  await page.locator('#btnNewEvent').click();
+  await open(editor(page));
+  await title.fill('Half typed');
+  for (const close of [() => page.keyboard.press('Escape'), () => cancel.click(), () => editor(page).locator('.btn-close').click()]) {
+    await close();
+    await expect(question).toBeVisible();
+    await expect(question).toContainText('Discard this new event?');
+    await expect(page.getByRole('button', { name: 'Keep editing' })).toBeFocused();
+    await page.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(question).toBeHidden();
+    await page.waitForTimeout(400);
+    await open(editor(page));
+    await expect(title).toHaveValue('Half typed');
+    await title.focus();
+  }
+  await cancel.click();
+  await page.getByRole('button', { name: 'Discard', exact: true }).click();
+  await expect(editor(page)).toBeHidden();
+  expect(calls.filter((c) => c.startsWith('POST'))).toEqual([]);
+
+  // Saving is not discarding.
+  await page.locator('#btnNewEvent').click();
+  await open(editor(page));
+  await expect(title).toHaveValue('');
+  await title.fill('Saved at once');
+  await page.locator('#btnSaveEvent').click();
+  await expect(toast(page, 'Event created.')).toBeVisible();
+  await expect(editor(page)).toBeHidden();
+  await expect(question).toBeHidden();
+});
+
+test('a change to the weekdays of a series alone is asked about too', async ({ page }) => {
+  await openCalendar(page, events());
+  await page.locator('#calendar .fc-event', { hasText: 'Weekly stand-up' }).first().click();
+  await open(details(page));
+  await page.locator('#btnEditEvent').click();
+  await open(editor(page));
+  const monday = editor(page).locator('input[type="checkbox"][value="MO"]');
+  await expect(monday).not.toBeChecked();
+  await editor(page).locator('.calendar-weekday-picker').getByText('Mon', { exact: true }).click();
+  await editor(page).getByRole('button', { name: 'Cancel' }).click();
+  const question = page.locator('[data-prism-confirm-dialog]');
+  await expect(question).toBeVisible();
+  await expect(question).toContainText('Discard your changes?');
+  await page.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(monday).toBeChecked();
+  // Put back, there is nothing to ask about.
+  await editor(page).locator('.calendar-weekday-picker').getByText('Mon', { exact: true }).click();
+  await editor(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(editor(page)).toBeHidden();
+  await expect(question).toBeHidden();
+});
+
+test('an end before the start gives one message, the right one', async ({ page }) => {
+  await openCalendar(page, events());
+  await page.locator('#btnNewEvent').click();
+  await open(editor(page));
+  await page.locator('#eventForm [name="title"]').fill('Backwards');
+  const messages = () => editor(page).locator('.invalid-feedback, #eventDateRangeError').filter({ visible: true }).allInnerTexts();
+  await page.locator('#eventStartTimeTimed').fill('14:00');
+  await page.locator('#eventEndTimeTimed').fill('13:00');
+  await page.locator('#btnSaveEvent').click();
+  await expect.poll(messages).toEqual(['End time must be after the start time.']);
+  // Left empty, the field's own message is the right one.
+  await page.locator('#eventEndTimeTimed').fill('');
+  await page.locator('#btnSaveEvent').click();
+  await expect.poll(messages).toEqual(['Select a valid end time.']);
+  await page.locator('#eventEndTimeTimed').fill('15:00');
+  await expect.poll(messages).toEqual([]);
 });
 
 test('a new event saved for another month is shown, not only announced', async ({ page }) => {
