@@ -41,7 +41,8 @@ public sealed class CalendarNotices(
     internal static readonly EventCategory[] Announced = { EventCategory.Visit, EventCategory.Insp, EventCategory.Conference };
 
     /// <summary>A day of an event as people know it.</summary>
-    private sealed record Told(DateTimeOffset Start, DateTimeOffset End, bool AllDay);
+    /// <param name="Place">Empty when it has none; null in a notice kept from before places were told.</param>
+    private sealed record Told(DateTimeOffset Start, DateTimeOffset End, bool AllDay, string? Place);
 
     /// <summary>Kept with a notice about a change: what people knew before it, and know after it.</summary>
     /// <param name="Before">Null when they had not been told of the event, or knew it was cancelled.</param>
@@ -186,12 +187,15 @@ public sealed class CalendarNotices(
             // as known, and the ones it had not reached get the next notice instead.
             // Asked after the delete, so one picked up for delivery in between is not missed.
             var sent = await rows.AsNoTracking().AnyAsync(item => item.Fingerprint == last.Fingerprint && item.DeadLetteredUtc == null, cancellationToken);
-            if (!sent) return (payload.Before, payload.CancelledBefore);
+            if (!sent) return (WithPlace(payload.Before), payload.CancelledBefore);
             if (payload.After is null) return (null, true);
-            if (payload.After.End > now) return (payload.After, false);
+            if (payload.After.End > now) return (WithPlace(payload.After), false);
         }
 
         return (before is null ? null : NextTold(before, now), false);
+
+        // Not kept with an older notice: then the place it had before this change.
+        Told? WithPlace(Told? known) => known is { Place: null } && before is not null ? known with { Place = Place(before) } : known;
     }
 
     private Notice? Describe(Told? told, bool cancelled, Event either, Event? after, DateTimeOffset now)
@@ -208,18 +212,40 @@ public sealed class CalendarNotices(
         {
             if (next is null || (cancelled ? next.End <= now : NextTold(after, now) is null)) return null;
             return new Notice(cancelled ? "EventRestored" : "EventAdded", $"{(cancelled ? "Back on" : "New")}: {after.Title}",
-                When(next.Start, next.End, after.IsAllDay) + (string.IsNullOrWhiteSpace(after.Location) ? "." : $", {after.Location.Trim()}."),
+                When(next.Start, next.End, after.IsAllDay) + (Place(after) is { Length: > 0 } place ? $", {place}." : "."),
                 Link(next), Known(next, after));
         }
 
         // A repeating event with no day left to come is over.
         if (next is null) return Cancelled(told);
-        if (next.Start == told.Start && after.IsAllDay == told.AllDay) return null;
+
+        var newPlace = told.Place is null || string.Equals(Place(after), told.Place, StringComparison.OrdinalIgnoreCase) ? null
+            : (Place(after), told.Place) switch
+            {
+                ("", var old) => $"No place is given now (was {old}).",
+                (var place, "") => $"Now at: {place}.",
+                var (place, old) => $"Now at: {place} (was {old})."
+            };
+        if (next.Start == told.Start && after.IsAllDay == told.AllDay)
+        {
+            var newEnd = next.End == told.End ? null
+                : $"Now until {Until(next.End)} (was {Until(told.End)}).";
+            if (newEnd is null && newPlace is null) return null;
+            return new Notice("EventChanged", $"Changed: {after.Title}",
+                $"{DayText(Day(next.Start))}. {string.Join(" ", new[] { newEnd, newPlace }.OfType<string>())}", Link(next), Known(next, after));
+
+            // The time alone when both ends are on the first day.
+            string Until(DateTimeOffset end)
+            {
+                var both = LastDay(next.Start, next.End) == Day(next.Start) && LastDay(told.Start, told.End) == Day(told.Start);
+                return after.IsAllDay ? DayText(LastDay(next.Start, end)) : both ? Clock(end) : $"{DayText(Day(end))}, {Clock(end)}";
+            }
+        }
 
         var sameDay = Day(next.Start) == Day(told.Start);
         var was = told.AllDay ? (sameDay ? "all day" : $"{DayText(Day(told.Start))}, all day")
             : sameDay ? Clock(told.Start) : $"{DayText(Day(told.Start))}, {Clock(told.Start)}";
-        return new Notice("EventMoved", $"Moved: {after.Title}", $"Now {When(next.Start, next.End, after.IsAllDay)} (was {was}).", Link(next), Known(next, after));
+        return new Notice("EventMoved", $"Moved: {after.Title}", $"Now {When(next.Start, next.End, after.IsAllDay)} (was {was}).{(newPlace is null ? "" : " " + newPlace)}", Link(next), Known(next, after));
 
         Notice Cancelled(Told was) => new(
             "EventCancelled", $"Cancelled: {(after ?? either).Title}",
@@ -230,7 +256,9 @@ public sealed class CalendarNotices(
             $"/Calendar?date={Day(was.Start):yyyy-MM-dd}", null);
     }
 
-    private static Told Known(RecurrenceExpander.Occ occurrence, Event ev) => new(occurrence.Start, occurrence.End, ev.IsAllDay);
+    private static Told Known(RecurrenceExpander.Occ occurrence, Event ev) => new(occurrence.Start, occurrence.End, ev.IsAllDay, Place(ev));
+
+    private static string Place(Event ev) => ev.Location?.Trim() ?? string.Empty;
 
     /// <summary>The event's next day that a morning notice has already named, or none.</summary>
     private Told? NextTold(Event ev, DateTimeOffset now)
@@ -272,7 +300,7 @@ public sealed class CalendarNotices(
     {
         var (from, to) = (DayText(Day(start)), DayText(LastDay(start, end)));
         if (from == to) return allDay ? $"{from}, all day" : $"{from}, {Clock(start)}–{Clock(end)}";
-        return allDay ? $"{from} to {to}" : $"{from}, {Clock(start)} to {to}, {Clock(end)}";
+        return allDay ? $"{from} to {to}" : $"{from}, {Clock(start)} to {DayText(Day(end))}, {Clock(end)}";
     }
 
     // An end at midnight belongs to the day before.

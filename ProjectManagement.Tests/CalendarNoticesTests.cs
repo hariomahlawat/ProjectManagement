@@ -186,11 +186,11 @@ public sealed class CalendarNoticesTests : IDisposable
     }
 
     [Fact]
-    public async Task WordsPlaceAndLength_AreNotAMove()
+    public async Task WordsAlone_SendNothing()
     {
         var ev = AddEvent("Study group", Ist(29, 10), EventCategory.Visit);
         await _db.SaveChangesAsync();
-        await ChangeAsync(ev, "a", item => { item.Title = "Study group visit"; item.Location = "Bay 1"; item.EndUtc = Ist(29, 13); });
+        await ChangeAsync(ev, "a", item => { item.Title = "Study group visit"; item.Description = "Bring the file."; });
 
         Assert.Empty(await _db.NotificationDispatches.ToListAsync());
     }
@@ -306,6 +306,65 @@ public sealed class CalendarNoticesTests : IDisposable
         Assert.Equal(("Cancelled: Exhibition", rule is null
             ? "It was from Sun 27 Dec to Tue 29 Dec."
             : "Every date is cancelled. The next was Sun 27 Dec, all day."), await WaitingAsync());
+    }
+
+    [Theory]
+    [InlineData("Bay 1", "Bay 9", 11, "Tue 29 Dec. Now at: Bay 9 (was Bay 1).")]
+    [InlineData(null, "Bay 9", 13, "Tue 29 Dec. Now until 13:00 (was 11:00). Now at: Bay 9.")]
+    [InlineData("Bay 1", " ", 11, "Tue 29 Dec. No place is given now (was Bay 1).")]
+    [InlineData("Bay 1", " bay 1 ", 11, null)]
+    public async Task ANewPlaceOrEnd_IsTold(string? place, string newPlace, int end, string? expected)
+    {
+        var ev = AddEvent("Visit", Ist(29, 10), EventCategory.Visit);
+        ev.Location = place;
+        await _db.SaveChangesAsync();
+        await ChangeAsync(ev, "a", item => { item.Location = newPlace; item.EndUtc = Ist(29, end); });
+
+        if (expected is null) Assert.Empty(await _db.NotificationDispatches.ToListAsync());
+        else Assert.Equal(("Changed: Visit", expected), await WaitingAsync());
+    }
+
+    [Fact]
+    public async Task ALongerRun_AndAMoveToAnotherPlace_AreSaidInOneNotice()
+    {
+        var ev = AddEvent("Exhibition", Ist(29, 0), EventCategory.Visit, allDay: true);
+        await _db.SaveChangesAsync();
+        await ChangeAsync(ev, "a", item => item.EndUtc = Ist(31, 0).AddDays(1));
+        Assert.Equal(("Changed: Exhibition", "Tue 29 Dec. Now until Thu 31 Dec (was Tue 29 Dec)."), await WaitingAsync());
+
+        await ChangeAsync(ev, "a", item => { item.StartUtc = Ist(30, 0); item.Location = "Hall 2"; });
+        Assert.Equal(("Moved: Exhibition", "Now Wed 30 Dec to Thu 31 Dec (was Tue 29 Dec, all day). Now at: Hall 2."), await WaitingAsync());
+    }
+
+    [Fact]
+    public async Task AnEndAtMidnight_IsNamedByItsOwnDay()
+    {
+        var ev = AddEvent("Exercise", Ist(29, 10), EventCategory.Visit);
+        await _db.SaveChangesAsync();
+        await ChangeAsync(ev, "a", item => item.EndUtc = Ist(31, 0));
+        Assert.Equal(("Changed: Exercise", "Tue 29 Dec. Now until Thu 31 Dec, 00:00 (was Tue 29 Dec, 11:00)."), await WaitingAsync());
+
+        await ChangeAsync(ev, "a", item => item.StartUtc = Ist(29, 12));
+        Assert.Equal(("Moved: Exercise", "Now Tue 29 Dec, 12:00 to Thu 31 Dec, 00:00 (was 10:00)."), await WaitingAsync());
+    }
+
+    [Fact]
+    public async Task AnOlderNoticeWithoutThePlace_IsComparedWithThePlaceBeforeTheChange()
+    {
+        var ev = AddEvent("Visit", Ist(29, 10), EventCategory.Visit);
+        ev.Location = "Bay 1";
+        await _db.SaveChangesAsync();
+        await ChangeAsync(ev, "a", item => item.StartUtc = Ist(29, 9));
+        await DeliverAsync();
+        foreach (var row in await _db.NotificationDispatches.ToListAsync()) row.PayloadJson = row.PayloadJson.Replace(",\"place\":\"Bay 1\"", "");
+        await _db.SaveChangesAsync();
+        Assert.All(await _db.NotificationDispatches.ToListAsync(), row => Assert.DoesNotContain("Bay 1", row.PayloadJson));
+        var sent = await _db.NotificationDispatches.CountAsync();
+
+        await ChangeAsync(ev, "a", item => item.Title = "Study visit");
+        Assert.Equal(sent, await _db.NotificationDispatches.CountAsync());
+        await ChangeAsync(ev, "a", item => item.Location = null);
+        Assert.Equal(("Changed: Study visit", "Tue 29 Dec. No place is given now (was Bay 1)."), await WaitingAsync());
     }
 
     [Fact]
