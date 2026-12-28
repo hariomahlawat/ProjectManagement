@@ -959,6 +959,8 @@ test('phone: opens on List, Week is a list by day, and Month lists the tapped da
     assert.deepEqual(rows.map(row => row.querySelector('.calendar-day-agenda__title').textContent), ['Visit', 'Inspection'],
         'all-day first, holiday rows are not events');
     assert.equal(rows[0].querySelector('.calendar-day-agenda__time').textContent, 'All day');
+    rows.forEach(row => assert.equal(row.hasAttribute('data-pm-event-key'), !!row.getAttribute('data-pm-event-id'),
+        'a row carries the event marks focus looks for, when the event has an id'));
     assert.equal(rows[1].querySelector('.calendar-day-agenda__time').textContent, '09:00 - 11:00');
     assert.equal(rows[1].querySelector('.calendar-day-agenda__place').textContent, 'Workshop');
     assert.ok(rows[1].querySelector('.legend-dot.pm-cat-insp'));
@@ -1093,4 +1095,138 @@ test('Week and Day tell of events outside 08:00 to 18:00 and open those hours', 
     calendar.changeView('dayGridMonth');
     await settle();
     assert.equal(later.hidden, true);
+});
+
+test('the legend counts the period on screen, not everything loaded', async () => {
+    const window = loadCalendar('', []);
+    await new Promise(resolve => setTimeout(resolve, 25));
+    const calendar = FakeCalendar.lastInstance;
+    const document = window.document;
+    const legend = document.createElement('div');
+    legend.id = 'categoryLegend';
+    document.body.appendChild(legend);
+
+    const wall = (text) => new Date(`${text}Z`);
+    calendar._events = [
+        { title: 'In December', start: wall('2024-12-10T09:00:00'), end: wall('2024-12-10T10:00:00'), extendedProps: { category: 'Visit' } },
+        { title: 'Also December', start: wall('2024-12-20T09:00:00'), end: wall('2024-12-20T10:00:00'), extendedProps: { category: 'Visit' } },
+        { title: 'Began in November', start: wall('2024-11-28T00:00:00'), end: wall('2024-12-02T00:00:00'), allDay: true, extendedProps: { category: 'Other' } },
+        { title: 'Grey day of January', start: wall('2025-01-02T09:00:00'), end: wall('2025-01-02T10:00:00'), extendedProps: { category: 'Conference' } }
+    ];
+    calendar._emit('eventsSet', calendar._events);
+    assert.equal(legend.textContent, 'Visit (2)Other (1)');
+
+    // A single day counts that day only.
+    calendar.view.currentStart = new Date('2024-12-10T00:00:00Z');
+    calendar.view.currentEnd = new Date('2024-12-11T00:00:00Z');
+    calendar._emit('eventsSet', calendar._events);
+    assert.equal(legend.textContent, 'Visit (1)');
+});
+
+test('keyboard focus returns to the opened event when a panel closes, and to New event when it is gone', async () => {
+    const window = loadCalendar('<div id="eventDetailsCanvas"></div><div id="eventFormCanvas"></div><button id="btnNewEvent" type="button"></button>', []);
+    await new Promise(resolve => setTimeout(resolve, 25));
+    const calendar = FakeCalendar.lastInstance;
+    const document = window.document;
+    const settle = () => new Promise(resolve => setTimeout(resolve, 5));
+    const fire = (el, name) => el.dispatchEvent(new window.Event(name));
+    const ensure = (id, tag) => {
+        let el = document.getElementById(id);
+        if (!el) { el = document.createElement(tag); el.id = id; document.body.appendChild(el); }
+        return el;
+    };
+    const details = document.getElementById('eventDetailsCanvas');
+    const editor = document.getElementById('eventFormCanvas');
+    assert.ok(details && editor, 'the page has both panels');
+    const newEvent = ensure('btnNewEvent', 'button');
+
+    const eventEl = document.createElement('a');
+    eventEl.tabIndex = 0;
+    document.getElementById('calendar').appendChild(eventEl);
+    calendar.opts.eventDidMount({
+        el: eventEl,
+        event: { id: '42', startStr: '2024-12-10T09:00:00Z', title: 'Review', extendedProps: {}, setExtendedProp() {} },
+        view: { type: 'dayGridMonth' }
+    });
+    assert.equal(eventEl.getAttribute('data-pm-event-key'), '42|2024-12-10T09:00:00Z');
+
+    // Details opened from the event, then closed: focus is back on the event.
+    eventEl.focus();
+    fire(details, 'show.bs.offcanvas');
+    document.body.focus();
+    fire(details, 'hidden.bs.offcanvas');
+    await settle();
+    assert.equal(document.activeElement, eventEl);
+
+    // The event was redrawn (a save): focus goes to the new element for the same event.
+    eventEl.focus();
+    fire(editor, 'show.bs.offcanvas');
+    const redrawn = document.createElement('a');
+    redrawn.tabIndex = 0;
+    redrawn.setAttribute('data-pm-event-id', '42');
+    redrawn.setAttribute('data-pm-event-key', '42|2024-12-10T09:00:00Z');
+    eventEl.replaceWith(redrawn);
+    fire(editor, 'hidden.bs.offcanvas');
+    await settle();
+    assert.equal(document.activeElement, redrawn);
+
+    // The event was deleted: focus goes to New event.
+    redrawn.focus();
+    fire(editor, 'show.bs.offcanvas');
+    redrawn.remove();
+    fire(editor, 'hidden.bs.offcanvas');
+    await settle();
+    assert.equal(document.activeElement, newEvent);
+
+    // FullCalendar keeps a hidden copy of an event that sits behind "+2 more". It cannot take
+    // focus, so it is passed over.
+    const hiddenCopy = document.createElement('a');
+    hiddenCopy.tabIndex = 0;
+    hiddenCopy.style.visibility = 'hidden';
+    hiddenCopy.setAttribute('data-pm-event-key', '7|2024-12-12T09:00:00Z');
+    const inPopover = document.createElement('a');
+    inPopover.tabIndex = 0;
+    inPopover.setAttribute('data-pm-event-key', '7|2024-12-12T09:00:00Z');
+    document.getElementById('calendar').append(hiddenCopy, inPopover);
+    inPopover.focus();
+    fire(details, 'show.bs.offcanvas');
+    inPopover.remove();
+    newEvent.blur();
+    fire(details, 'hidden.bs.offcanvas');
+    await settle();
+    assert.equal(document.activeElement, newEvent);
+
+    // The phone month's day list sits beside the calendar, not inside it, and is rebuilt after
+    // a save: focus goes to the new row for the same event.
+    const agenda = document.querySelector('.calendar-day-agenda');
+    agenda.hidden = false;
+    const hiddenChip = document.createElement('a');
+    hiddenChip.setAttribute('data-pm-event-key', '9|2024-12-13T09:00:00Z');
+    const hiddenBox = document.createElement('div');
+    hiddenBox.style.display = 'none';
+    hiddenBox.appendChild(hiddenChip);
+    document.getElementById('calendar').appendChild(hiddenBox);
+    const row = document.createElement('button');
+    row.setAttribute('data-pm-event-key', '9|2024-12-13T09:00:00Z');
+    agenda.appendChild(row);
+    row.focus();
+    fire(editor, 'show.bs.offcanvas');
+    const rebuilt = document.createElement('button');
+    rebuilt.setAttribute('data-pm-event-key', '9|2024-12-13T09:00:00Z');
+    row.replaceWith(rebuilt);
+    fire(editor, 'hidden.bs.offcanvas');
+    await settle();
+    assert.equal(document.activeElement, rebuilt);
+
+    // Opened with the mouse: a click does not focus an event, so there is nowhere to go back
+    // to. Focus is left alone (and the page does not jump to whatever was focused before).
+    const stale = document.createElement('button');
+    document.body.appendChild(stale);
+    stale.focus();
+    hiddenCopy.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
+    fire(details, 'show.bs.offcanvas');
+    stale.blur();
+    fire(details, 'hidden.bs.offcanvas');
+    await settle();
+    assert.equal(document.activeElement, document.body);
 });
