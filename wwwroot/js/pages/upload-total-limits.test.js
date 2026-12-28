@@ -153,7 +153,7 @@ test('activity form: refused files are named in red and the good ones stay', () 
 
     choose([file('good.pdf', 1), file('x.exe', 1), file('none.pdf', 0)]);
     assert.deepEqual(names(), ['good.pdf']);
-    assert.equal(error.textContent, 'Not added. File extension not allowed: x.exe. none.pdf is empty.');
+    assert.equal(error.textContent, 'Not added. x.exe: this kind of file cannot be added. none.pdf is empty.');
     assert.equal(error.hidden, false);
     assert.equal(input.validationMessage, '', 'the good file can be sent');
 
@@ -165,7 +165,7 @@ test('activity form: refused files are named in red and the good ones stay', () 
     assert.match(error.textContent, /large\.pdf exceeds the 25 MB limit/);
     drop([file('x.exe', 1)]);
     assert.deepEqual(names(), []);
-    assert.equal(error.textContent, 'Not added. File extension not allowed: x.exe.', 'no message is left from the files before');
+    assert.equal(error.textContent, 'Not added. x.exe: this kind of file cannot be added.', 'no message is left from the files before');
 
     choose([file('good.pdf', 1)]);
     assert.equal(error.hidden, true);
@@ -173,8 +173,10 @@ test('activity form: refused files are named in red and the good ones stay', () 
 });
 
 test('activity form: the page has the places the scripts and the server write to', () => {
-    const markup = script('../../../Pages/Activities/Edit.cshtml');
-    assert.match(markup, /<span asp-validation-for="Input\.Files"[^>]*data-activity-upload-error/);
+    // The form and the activity page share one file chooser; the form hands it the server's reasons.
+    assert.match(script('../../../Pages/Activities/Edit.cshtml'), /<partial name="_ActivityFilePicker"[^\n]*fileError/);
+    const markup = script('../../../Pages/Activities/_ActivityFilePicker.cshtml');
+    assert.match(markup, /role="alert" data-activity-upload-error[^>]*>@Model\.Error</);
     assert.match(markup, /data-doc-file\s+data-activity-upload-input/);
 });
 

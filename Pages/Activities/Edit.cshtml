@@ -6,8 +6,9 @@
     ViewData["Title"] = isEdit ? "Edit Activity" : "Add Activity";
     var remainingSlots = Model.RemainingAttachmentSlots;
     var canUpload = remainingSlots > 0;
-    var standardMaxMb = Model.MaxStandardAttachmentSizeMegabytes;
-    var videoMaxMb = Model.MaxVideoAttachmentSizeMegabytes;
+    var fileError = string.Join(" ", ViewData.ModelState.TryGetValue("Input.Files", out var fileState)
+        ? fileState.Errors.Select(error => error.ErrorMessage)
+        : Enumerable.Empty<string>());
     var savedTitle = string.IsNullOrWhiteSpace(Model.SavedTitle) ? Model.Input.Title : Model.SavedTitle;
     var existingCount = Model.ExistingAttachmentCount;
     var existingPhotos = Model.ExistingPhotoCount;
@@ -43,7 +44,7 @@
         }
     </header>
 
-    <form method="post" class="visit-editor-split needs-validation" novalidate enctype="multipart/form-data">
+    <form method="post" class="visit-editor-split needs-validation" novalidate enctype="multipart/form-data" data-activity-busy-form>
         <input type="hidden" asp-for="Input.Id" />
         <input type="hidden" asp-for="Input.RowVersion" />
 
@@ -137,31 +138,7 @@
 
                 @if (canUpload)
                 {
-                    <div class="visit-photo-picker" data-doc-dropzone>
-                        <label class="visually-hidden" asp-for="Input.Files">Attach photos, videos or documents related to the activity</label>
-                        <div class="visit-photo-picker__drop" data-doc-drop-target tabindex="0" role="button" aria-describedby="activity-upload-help">
-                            <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
-                            <span class="visit-photo-picker__prompt" data-doc-drop-label><strong>@(isEdit && existingCount > 0 ? "Add more files" : "Choose files")</strong> or drop them here</span>
-                            <span class="visit-photo-picker__limits" id="activity-upload-help">
-                                Photos, videos, PDF and Office files · @standardMaxMb MB each (videos @videoMaxMb MB) · @Model.MaxUploadBatchSizeMegabytes MB in all · up to @remainingSlots file@(remainingSlots == 1 ? string.Empty : "s")
-                            </span>
-                        </div>
-                        <div class="visit-photo-picker__summary" data-doc-drop-filename></div>
-                        <input asp-for="Input.Files"
-                               class="form-control visually-hidden"
-                               type="file"
-                               multiple
-                               accept="@Model.AttachmentAcceptAttribute"
-                               data-doc-file
-                               data-activity-upload-input
-                               data-standard-max="@Model.MaxStandardAttachmentSizeBytes"
-                               data-video-max="@Model.MaxVideoAttachmentSizeBytes"
-                               data-batch-max="@Model.MaxUploadBatchSizeBytes"
-                               data-max-files="@remainingSlots"
-                               data-allowed="@string.Join(',', Model.AllowedAttachmentContentTypes)"
-                               data-extensions="@string.Join(',', Model.AllowedAttachmentExtensions)" />
-                        <span asp-validation-for="Input.Files" class="invalid-feedback d-block" role="alert" data-activity-upload-error></span>
-                    </div>
+                    <partial name="_ActivityFilePicker" model='new ActivityFilePickerModel("Input_Files", "Input.Files", remainingSlots, isEdit && existingCount > 0 ? "Add more files" : "Choose files", fileError)' />
                 }
                 else
                 {
@@ -184,12 +161,12 @@
             }
             @* The main button comes first so that Enter in a field saves; it is shown on the right. *@
             <div class="visit-editor__submit visit-editor__submit--main-first">
-                <button type="submit" name="SaveMode" value="save" class="btn btn-primary">
+                <button type="submit" name="SaveMode" value="save" class="btn btn-primary" data-busy-label="Saving…">
                     <i class="bi bi-check2" aria-hidden="true"></i> @(isEdit ? "Save changes" : "Save activity")
                 </button>
                 @if (!isEdit)
                 {
-                    <button type="submit" name="SaveMode" value="save-add-another" class="btn btn-outline-primary">Save and add another</button>
+                    <button type="submit" name="SaveMode" value="save-add-another" class="btn btn-outline-primary" data-busy-label="Saving…">Save and add another</button>
                 }
             </div>
         </footer>

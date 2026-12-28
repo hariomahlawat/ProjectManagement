@@ -29,32 +29,6 @@ public sealed class EditModel : PageModel
     // The name the page shows file errors under; plain "Files" is shown nowhere.
     private const string FilesFieldKey = $"{nameof(Input)}.{nameof(InputModel.Files)}";
 
-    private static readonly IReadOnlyList<string> AttachmentExtensions = new[]
-    {
-        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "png", "jpg", "jpeg", "mp4", "mov", "webm"
-    };
-
-    private static readonly IReadOnlyList<string> AttachmentContentTypes = new[]
-    {
-        "application/pdf",
-        "application/msword",
-        "application/vnd.ms-excel",
-        "application/vnd.ms-powerpoint",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        "image/png",
-        "image/jpeg",
-        "video/mp4",
-        "video/quicktime",
-        "video/webm"
-    };
-
-    private static readonly IReadOnlyList<string> AttachmentSummaryLabels = new[]
-    {
-        "PDF", "DOC/DOCX", "XLS/XLSX", "PPT/PPTX", "PNG", "JPG/JPEG", "MP4", "MOV", "WEBM"
-    };
-
     private readonly IActivityService _activityService;
     private readonly IActivityTypeService _activityTypeService;
     private readonly IActivityAttachmentValidator _attachmentValidator;
@@ -96,88 +70,49 @@ public sealed class EditModel : PageModel
 
     public int RemainingAttachmentSlots => Math.Max(0, ActivityAttachmentManager.MaxAttachmentsPerActivity - ExistingAttachmentCount);
 
-    public long MaxStandardAttachmentSizeBytes => ActivityAttachmentValidator.MaxStandardAttachmentSizeBytes;
-
-    public long MaxVideoAttachmentSizeBytes => ActivityAttachmentValidator.MaxVideoAttachmentSizeBytes;
-
-    public long MaxUploadBatchSizeBytes => ActivityAttachmentValidator.MaxUploadBatchSizeBytes;
-
-    public int MaxStandardAttachmentSizeMegabytes => (int)Math.Ceiling(MaxStandardAttachmentSizeBytes / (1024m * 1024m));
-
-    public int MaxVideoAttachmentSizeMegabytes => (int)Math.Ceiling(MaxVideoAttachmentSizeBytes / (1024m * 1024m));
-
-    public int MaxUploadBatchSizeMegabytes => (int)(MaxUploadBatchSizeBytes / (1024 * 1024));
-
-    public IReadOnlyList<string> AllowedAttachmentExtensions => AttachmentExtensions;
-
-    public IReadOnlyList<string> AllowedAttachmentContentTypes => AttachmentContentTypes;
-
-    public string AllowedAttachmentSummary => string.Join(", ", AttachmentSummaryLabels);
-
-    public string AttachmentAcceptAttribute => string.Join(',', new[]
-    {
-        "application/pdf",
-        "application/msword",
-        "application/vnd.ms-excel",
-        "application/vnd.ms-powerpoint",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        "image/png",
-        "image/jpeg",
-        "video/mp4",
-        "video/quicktime",
-        "video/webm",
-        ".pdf",
-        ".doc",
-        ".docx",
-        ".xls",
-        ".xlsx",
-        ".ppt",
-        ".pptx",
-        ".png",
-        ".jpg",
-        ".jpeg",
-        ".mp4",
-        ".mov",
-        ".webm"
-    });
+    // The saved activity a handler loaded and checked the user may manage. The summary beside the
+    // form is built from it, so nothing is read twice and nothing is shown before that check.
+    private Activity? _shownActivity;
 
     // Whenever the form is shown for a saved activity, on first load or after a refused save,
     // say what is already attached.
     public override async Task OnPageHandlerExecutionAsync(PageHandlerExecutingContext context, PageHandlerExecutionDelegate next)
     {
         var executed = await next();
-        if (executed.Result is PageResult && Input?.Id is int id && id > 0)
+        if (executed.Result is PageResult && _shownActivity is not null)
         {
-            await LoadExistingAttachmentSummaryAsync(id, context.HttpContext.RequestAborted);
+            await LoadExistingAttachmentSummaryAsync(_shownActivity, context.HttpContext.RequestAborted);
         }
     }
 
-    private async Task LoadExistingAttachmentSummaryAsync(int activityId, CancellationToken cancellationToken)
+    private void ShowSavedActivity(Activity activity)
+    {
+        _shownActivity = activity;
+        // Kept now: a refused save leaves what was typed on the loaded activity.
+        SavedTitle = activity.Title;
+    }
+
+    private async Task LoadExistingAttachmentSummaryAsync(Activity activity, CancellationToken cancellationToken)
     {
         const int thumbnailLimit = 4;
 
-        var activity = await _activityService.GetAsync(activityId, cancellationToken);
-        if (activity is null)
-        {
-            return;
-        }
-
-        SavedTitle = activity.Title;
-        var attachments = await _activityService.GetAttachmentMetadataAsync(activityId, cancellationToken);
+        var attachments = activity.Attachments ?? new List<ActivityAttachment>();
         ExistingAttachmentCount = attachments.Count;
         var photos = attachments
-            .Where(a => ActivityAttachmentClassifier.Classify(a.FileName, a.ContentType) == ActivityAttachmentKind.Photo)
+            .Where(a => ActivityAttachmentClassifier.Classify(a.OriginalFileName, a.ContentType) == ActivityAttachmentKind.Photo)
+            .OrderByDescending(a => a.UploadedAtUtc)
             .ToList();
         ExistingPhotoCount = photos.Count;
 
-        var shown = photos.Take(thumbnailLimit).ToList();
-        var assets = await ActivityPhotoAssetLookup.LoadAsync(_mediaLibraryDb, shown.Select(photo => photo.Id), _logger, cancellationToken);
-        ExistingPhotoThumbnails = shown
-            .Select(photo => assets.TryGetValue(photo.Id, out var asset)
-                ? Url.Page("/Photos/Media", new { id = asset.Id, variant = "thumb", v = asset.CacheVersion }) ?? photo.InlineUrl
-                : photo.InlineUrl)
+        // Only photos that already have a small copy in the photo library are shown; the full
+        // original is too heavy for a tile this size. The count beside them covers the rest.
+        var newest = photos.Take(thumbnailLimit).Select(photo => photo.Id).ToList();
+        var assets = await ActivityPhotoAssetLookup.LoadAsync(_mediaLibraryDb, newest, _logger, cancellationToken);
+        ExistingPhotoThumbnails = newest
+            .Where(assets.ContainsKey)
+            .Select(photoId => Url.Page("/Photos/Media", new { id = assets[photoId].Id, variant = "thumb", v = assets[photoId].CacheVersion }))
+            .Where(url => !string.IsNullOrEmpty(url))
+            .Select(url => url!)
             .ToList();
     }
 
@@ -197,6 +132,7 @@ public sealed class EditModel : PageModel
                 return Forbid();
             }
 
+            ShowSavedActivity(activity);
             ApplyActivityToInput(activity);
         }
         else
@@ -239,6 +175,8 @@ public sealed class EditModel : PageModel
             {
                 return Forbid();
             }
+
+            ShowSavedActivity(existing);
         }
         else
         {
@@ -341,8 +279,9 @@ public sealed class EditModel : PageModel
             return RedirectToPage("./Edit");
         }
 
+        // To the activity itself, as a saved visit goes to its record: the user sees what was saved.
         TempData["ToastMessage"] = isNew ? "Activity created." : "Activity updated.";
-        return RedirectToPage("./Index");
+        return RedirectToPage("./Details", new { id = activity.Id });
     }
 
     // The activity exists by now, so the form is not shown again: saving it twice would add a

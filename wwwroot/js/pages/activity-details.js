@@ -57,7 +57,41 @@
         });
     }
 
+    // Shows that a save or upload is on its way and stops a second click from sending it
+    // again. The buttons are locked a moment after the submit event, so the pressed button's
+    // own value still goes with the form, and only if nothing stopped the form.
+    function initBusyForms() {
+        document.querySelectorAll('form[data-activity-busy-form]').forEach(form => {
+            form.addEventListener('submit', event => {
+                const pressed = event.submitter;
+                window.setTimeout(() => {
+                    if (event.defaultPrevented) return;
+                    form.querySelectorAll('button[type="submit"]').forEach(button => {
+                        button.disabled = true;
+                    });
+                    const label = pressed?.dataset.busyLabel;
+                    if (pressed && label) {
+                        pressed.dataset.idleHtml = pressed.innerHTML;
+                        pressed.textContent = label;
+                    }
+                }, 0);
+            });
+        });
+
+        // Coming back with the browser's Back button shows the page as it was left.
+        window.addEventListener('pageshow', () => {
+            document.querySelectorAll('form[data-activity-busy-form] button[type="submit"]').forEach(button => {
+                button.disabled = false;
+                if (button.dataset.idleHtml) {
+                    button.innerHTML = button.dataset.idleHtml;
+                    delete button.dataset.idleHtml;
+                }
+            });
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
+        initBusyForms();
         initUploadValidation();
     });
 })();

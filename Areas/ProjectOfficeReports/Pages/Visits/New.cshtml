@@ -37,11 +37,12 @@
 
         <footer class="visit-editor__footer visit-editor__footer--bar">
             <a asp-page="Index" class="btn btn-link visit-editor__cancel">Cancel</a>
-            <div class="visit-editor__submit">
-                <button type="submit" name="SaveMode" value="save-add-another" class="btn btn-outline-primary" data-visits-busy-label="Saving…">Record and add another</button>
+            @* The main button comes first so that Enter in a field records the visit; it is shown on the right. *@
+            <div class="visit-editor__submit visit-editor__submit--main-first">
                 <button type="submit" name="SaveMode" value="save" class="btn btn-primary" data-visits-busy-label="Saving…">
                     <i class="bi bi-check2" aria-hidden="true"></i> Record visit
                 </button>
+                <button type="submit" name="SaveMode" value="save-add-another" class="btn btn-outline-primary" data-visits-busy-label="Saving…">Record and add another</button>
             </div>
         </footer>
     </form>
