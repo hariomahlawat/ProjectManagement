@@ -45,6 +45,14 @@ back); someone reading List on a desktop stays in it.
   List. The phone month names the holiday in the day list.
 - **Phones:** every control on the page and in its two panels is at least 44px to tap.
 - **Text** is never under 12px.
+- **Focus:** one ring everywhere, the 2px blue outline of the top bar. When the details or the
+  editor panel closes, focus goes back to the event it was opened from (found again by
+  `data-pm-event-key` after a redraw), or to New event when that event is gone. The editor
+  opens with focus in Title.
+- **Toolbar:** Previous, Today and Next stay together at the left with the period beside them.
+  When the two halves do not fit on one row the second drops below; labels never fold.
+- **Legend counts** are for the period on screen (this month, week or day), not for everything
+  the calendar has loaded.
 
 ## Not covered here
 
