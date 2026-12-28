@@ -135,15 +135,16 @@ nothing. An event does not say who attends, so everyone with a person's account 
   the change. "Changed" is a new place or end time, or a day taken out of a series or put into it; a
   change of words alone sends nothing. An event counts as coming until it ends.
 - **What people know** is the last notice about the event, kept in that notice's payload, or else the
-  morning notices that have gone out; each keeps the events as it named them. An event with a notice
-  of its own that day is not named in the same morning's notice. An event made an "Other" event is
+  morning notices that have gone out; each keeps the events as it named them. The day that an
+  event's own notice gave is not named again in the same morning's notice; its other days are. An event made an "Other" event is
   still one people were told of. When a notice goes out under a new name, it gives the old one too.
 - **A repeating event** is compared on the day people know; the other days they were told of are
   looked at as well. The notice says that it repeats, or that later dates change too.
 - **Two minutes' wait** before a change is delivered (`LockedUntilUtc` on the outbox row). A second
   change replaces the waiting notice and is measured from what people knew, so a drag that is
   undone sends nothing. Once some people have the notice, everyone gets the next one; if there is
-  nothing new to say, the others still get the one that is waiting.
+  nothing new to say, the others still get the one that was waiting, also when a second change
+  replaced it and was undone.
 - **Windows pop-up** (`wwwroot/js/event-popup.js`): off until switched on, on My account, for that
   browser. It is the browser's own notification and shows only while PRISM is open. Someone who
   opens PRISM after 08:00 gets that morning's pop-up then, once, unless they have looked in the
