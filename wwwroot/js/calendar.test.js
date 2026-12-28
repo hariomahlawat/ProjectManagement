@@ -121,6 +121,7 @@ test('calendar uses compact month rows and official 24-hour time labels', async 
     assert.equal(options.dayMaxEvents, 2, 'a chip may take two title lines, so two a day');
     assert.equal(options.allDayText, 'All day');
     assert.equal(options.eventShortHeight, 44, 'half an hour is a one-line event');
+    assert.equal(options.slotEventOverlap, false, 'events in one hour sit side by side');
     assert.equal(options.eventTimeFormat.hour, '2-digit');
     assert.equal(options.eventTimeFormat.minute, '2-digit');
     assert.equal(options.eventTimeFormat.hour12, false);
@@ -1082,6 +1083,11 @@ test('Week and Day tell of events outside 08:00 to 18:00 and open those hours', 
     await settle();
     assert.equal(earlier.hidden, true);
     assert.equal(later.hidden, false);
+
+    // Both lines sit together above the grid, so the evening one is seen without scrolling.
+    assert.equal(earlier.parentElement.className, 'calendar-hours-row');
+    assert.equal(later.parentElement, earlier.parentElement);
+    assert.equal(earlier.parentElement.nextElementSibling.id, 'calendar');
 
     // Back in Month the lines go.
     calendar.changeView('dayGridMonth');

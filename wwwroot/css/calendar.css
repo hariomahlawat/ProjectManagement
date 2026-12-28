@@ -245,7 +245,7 @@
 
 .calendar-holiday-help__item small {
   color: #6b7890;
-  font-size: .72rem;
+  font-size: .75rem;
   line-height: 1.35;
 }
 
@@ -341,7 +341,8 @@
 }
 
 .fc .fc-day-other .fc-daygrid-day-number {
-  color: #a0aabd;
+  color: var(--pm-text-muted, #64748b);
+  font-weight: 500;
 }
 
 .fc .fc-day-today {
@@ -359,8 +360,10 @@
   background-image: linear-gradient(to bottom, rgba(148, 163, 184, .045), rgba(148, 163, 184, .045));
 }
 
+/* At least 112px, and as tall as the row when a busy day makes the row grow: the weekend
+   and holiday shading is drawn on this frame and must reach the bottom of the cell. */
 .fc .fc-daygrid-day-frame {
-  min-height: 112px;
+  min-height: max(112px, 100%);
 }
 
 .fc .fc-daygrid-day-events {
@@ -509,7 +512,57 @@
 }
 
 .fc .fc-timegrid-event.pm-standard-event .pm-calendar-event__time {
+  font-size: .75rem;
   text-overflow: ellipsis;
+}
+
+/* Whole lines only: the title is cut after the last line that fits, never through one, and
+   a place that does not fit is left out (it wraps to a second column, which is hidden).
+   Browsers without these units keep the plain cut at the box edge. */
+@supports (max-height: round(down, 100cqh, 1lh)) {
+  .fc .fc-timegrid-event:not(.fc-timegrid-event-short).pm-standard-event .fc-event-main {
+    container-type: size;
+  }
+
+  .fc .fc-timegrid-event:not(.fc-timegrid-event-short).pm-standard-event .pm-calendar-event__content {
+    flex-wrap: wrap;
+    align-content: flex-start;
+  }
+
+  .fc .fc-timegrid-event:not(.fc-timegrid-event-short).pm-standard-event .pm-calendar-event__content > :not(.pm-calendar-event__recurrence) {
+    width: 100%;
+  }
+
+  .fc .fc-timegrid-event:not(.fc-timegrid-event-short).pm-recurring .pm-calendar-event__time {
+    width: calc(100% - 16px);
+  }
+
+  .fc .fc-timegrid-event:not(.fc-timegrid-event-short).pm-standard-event .pm-calendar-event__title {
+    max-height: max(1lh, round(down, calc(100cqh - 1rem), 1lh));
+    overflow: hidden;
+  }
+}
+
+/* When more events share an hour than a column can show side by side, the rest sit behind
+   a "+2" link that lists them. */
+.fc .fc-timegrid-more-link {
+  border-radius: 6px;
+  background: var(--pm-card);
+  box-shadow: inset 0 0 0 1px var(--pm-border);
+  color: var(--pm-link, var(--pm-primary));
+  font-size: .75rem;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+.fc .fc-timegrid-more-link:hover,
+.fc .fc-timegrid-more-link:focus-visible {
+  text-decoration: underline;
+}
+
+.fc .fc-timegrid-more-link-inner {
+  padding: 3px 2px;
 }
 
 .fc .fc-timegrid-event.pm-recurring .pm-calendar-event__time {
@@ -596,9 +649,19 @@
   display: none;
 }
 
-.calendar-hours-bar--later {
-  border-top: 1px solid var(--pm-border);
-  border-bottom: 0;
+/* Both lines sit above the grid, so the evening one is seen without scrolling. */
+.calendar-hours-row {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.calendar-hours-row .calendar-hours-bar {
+  flex: 1 1 260px;
+  width: auto;
+}
+
+.calendar-hours-bar--earlier:not([hidden]) + .calendar-hours-bar--later {
+  box-shadow: inset 1px 0 0 var(--pm-border);
 }
 
 .calendar-hours-bar:hover {
@@ -648,8 +711,8 @@
 
 .fc .fc-timegrid-axis-cushion,
 .fc .fc-timegrid-slot-label-cushion {
-  color: #7a8799;
-  font-size: .73rem;
+  color: var(--pm-text-muted, #64748b);
+  font-size: .75rem;
 }
 
 .fc .fc-list {
@@ -1175,7 +1238,7 @@
   padding: 2px 7px;
   border: 1px solid transparent;
   border-radius: 8px;
-  font-size: .64rem;
+  font-size: .75rem;
   font-weight: 800;
   line-height: 1.2;
 }
@@ -1191,7 +1254,7 @@
 
 .pm-holiday-badge__secondary {
   opacity: .84;
-  font-size: .58rem;
+  font-size: .75rem;
   font-weight: 700;
 }
 .pm-holiday-badge--gazetted { border-color: rgba(248, 113, 113, .55); background: rgba(254, 226, 226, .9); color: #b42318; }
@@ -1226,7 +1289,7 @@
   border-top: 1px solid #e4eaf2;
   background: #fbfcfe;
   color: #66758a;
-  font-size: .73rem;
+  font-size: .75rem;
 }
 
 .calendar-legend {
@@ -1371,7 +1434,7 @@
 .calendar-details-eyebrow {
   margin-bottom: 3px;
   color: var(--pm-accent-slate-mid, #64748b);
-  font-size: .68rem;
+  font-size: .75rem;
   font-weight: 800;
   letter-spacing: .1em;
   line-height: 1.2;
@@ -1438,7 +1501,7 @@
   gap: 7px;
   margin-bottom: 6px;
   color: var(--pm-accent-slate-mid, #64748b);
-  font-size: .72rem;
+  font-size: .75rem;
   font-weight: 750;
   letter-spacing: .06em;
   text-transform: uppercase;
@@ -1453,7 +1516,7 @@
   border-radius: 999px;
   background: var(--pm-surface-subtle, #f8fafc);
   color: var(--pm-accent-slate-strong, #475569);
-  font-size: .72rem;
+  font-size: .75rem;
   font-weight: 750;
 }
 
@@ -1516,7 +1579,7 @@
 .calendar-editor-eyebrow {
   margin-bottom: 1px;
   color: #6b7a91;
-  font-size: .68rem;
+  font-size: .75rem;
   font-weight: 750;
   letter-spacing: .08em;
   text-transform: uppercase;
@@ -1591,7 +1654,7 @@
 .calendar-form-section-header p {
   margin: 3px 0 0;
   color: #748197;
-  font-size: .74rem;
+  font-size: .75rem;
   line-height: 1.35;
 }
 
@@ -1605,7 +1668,7 @@
 .calendar-required,
 .calendar-optional {
   margin-left: 4px;
-  font-size: .66rem;
+  font-size: .75rem;
   font-weight: 650;
 }
 
@@ -1681,7 +1744,7 @@
   min-height: 22px;
   margin-top: 9px;
   color: #66758a;
-  font-size: .72rem;
+  font-size: .75rem;
   font-weight: 600;
 }
 
@@ -1709,7 +1772,7 @@
 .calendar-field-caption {
   margin-bottom: 8px;
   color: #526075;
-  font-size: .73rem;
+  font-size: .75rem;
   font-weight: 750;
 }
 
@@ -1732,7 +1795,7 @@
   border-radius: 8px;
   background: var(--pm-card, #fff);
   color: #58667a;
-  font-size: .68rem;
+  font-size: .75rem;
   font-weight: 700;
   transition: border-color .15s ease, background-color .15s ease, color .15s ease, box-shadow .15s ease;
 }
@@ -1801,7 +1864,7 @@
 
 .calendar-repeat-on-date .invalid-feedback {
   margin-top: 4px;
-  font-size: .7rem;
+  font-size: .75rem;
 }
 
 .calendar-repeat-on-date .form-control:disabled {
@@ -2062,7 +2125,7 @@
   gap: 6px;
   margin-bottom: 12px;
   color: #66758a;
-  font-size: .73rem;
+  font-size: .75rem;
   font-weight: 600;
 }
 
@@ -2114,7 +2177,7 @@
   display: block;
   margin-top: 3px;
   color: #748197;
-  font-size: .74rem;
+  font-size: .75rem;
   line-height: 1.35;
 }
 
@@ -2251,7 +2314,7 @@
 }
 
 .calendar-date-time-inputs .invalid-feedback {
-  font-size: .7rem;
+  font-size: .75rem;
   line-height: 1.25;
 }
 
