@@ -14,9 +14,7 @@ using ProjectManagement.Services.Notebook;
 using ProjectManagement.Services.Dashboard;
 using ProjectManagement.Models.ItProjects;
 using ProjectManagement.Services.ItProjects;
-using ProjectManagement.Helpers;
 using System;
-using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Generic;
@@ -25,7 +23,6 @@ using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using ProjectManagement.Configuration;
 using ProjectManagement.Models.Stages;
-using ProjectManagement.Models.Scheduling;
 using ProjectManagement.Models.Execution;
 using ProjectManagement.Models.ProjectIdeas;
 using ProjectManagement.ViewModels.Dashboard;
@@ -77,7 +74,6 @@ namespace ProjectManagement.Pages.Dashboard
         }
 
         public NotebookWidgetVm? NotebookWidget { get; set; }
-        public List<UpcomingEventVM> UpcomingEvents { get; set; } = new();
         public List<MyProjectsSection> MyProjectSections { get; private set; } = new();
         public bool HasMyProjects => MyProjectSections.Any(section => section.Items.Count > 0);
         // SECTION: Dashboard KPI widgets
@@ -159,14 +155,6 @@ namespace ProjectManagement.Pages.Dashboard
         public bool ShowEmptyMyProjectsMessage { get; private set; }
         // END SECTION
 
-        public class UpcomingEventVM
-        {
-            public Guid? Id { get; set; }
-            public string Title { get; set; } = string.Empty;
-            public string When { get; set; } = string.Empty;
-            public bool IsHoliday { get; set; }
-        }
-
         // SECTION: Testable dashboard clock
         internal virtual DateTimeOffset GetNowIst()
         {
@@ -196,176 +184,6 @@ namespace ProjectManagement.Pages.Dashboard
                 }
             }
             // END SECTION
-
-            var nowUtc = DateTime.UtcNow;
-            var rangeEnd = nowUtc.AddDays(30);
-
-            var upcoming = new List<(Guid? Id, string Title, DateTime StartUtc, DateTime EndUtc, bool IsAllDay, bool IsHoliday, bool IsInformationalHoliday)>();
-
-            // SECTION: Upcoming events and holidays load
-            try
-            {
-                var events = await _db.Events.AsNoTracking()
-                    .Where(e => !e.IsDeleted && e.StartUtc >= nowUtc && e.StartUtc < rangeEnd)
-                    .OrderBy(e => e.StartUtc)
-                    .Take(15)
-                    .Select(e => new { e.Id, e.Title, e.StartUtc, e.EndUtc, e.IsAllDay })
-                    .ToListAsync();
-                foreach (var ev in events)
-                {
-                    upcoming.Add((ev.Id, ev.Title, ev.StartUtc.UtcDateTime, ev.EndUtc.UtcDateTime, ev.IsAllDay, false, false));
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Dashboard widget failed: Upcoming events (Events)");
-            }
-
-            var todayIst = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(nowUtc, IST));
-            var windowEndIst = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(rangeEnd, IST));
-            try
-            {
-                var celebrations = await _db.Celebrations.AsNoTracking()
-                    .Where(c => c.DeletedUtc == null)
-                    .ToListAsync();
-                var accountNames = await ProjectManagement.Services.Celebrations.CelebrationAccountNames.LoadAsync(_db, cancellationToken);
-
-                foreach (var celebration in celebrations)
-                {
-                    try
-                    {
-                        var nextOccurrence = CelebrationHelpers.NextOccurrenceLocal(celebration, todayIst);
-
-                        var startLocal = CelebrationHelpers.ToLocalDateTime(nextOccurrence);
-                        var startUtc = startLocal.UtcDateTime;
-                        if (startUtc >= nowUtc && startUtc < rangeEnd)
-                        {
-                            var titlePrefix = celebration.EventType switch
-                            {
-                                CelebrationType.Birthday => "Birthday",
-                                CelebrationType.Anniversary => "Anniversary",
-                                _ => celebration.EventType.ToString()
-                            };
-                            var title = $"{titlePrefix}: {CelebrationHelpers.DisplayName(celebration, accountNames)}";
-                            var endUtc = CelebrationHelpers.ToLocalDateTime(nextOccurrence.AddDays(1)).UtcDateTime;
-                            upcoming.Add((celebration.Id, title, startUtc, endUtc, true, false, false));
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Dashboard widget failed: Celebration {CelebrationId}", celebration.Id);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Dashboard widget failed: Celebrations block");
-            }
-
-            try
-            {
-                var holidays = await _db.Holidays.AsNoTracking()
-                    .Where(h => h.Date >= todayIst && h.Date <= windowEndIst)
-                    .ToListAsync();
-
-                foreach (var holiday in holidays)
-                {
-                    var startLocal = DateTime.SpecifyKind(holiday.Date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Unspecified);
-                    var endLocal = DateTime.SpecifyKind(holiday.Date.AddDays(1).ToDateTime(TimeOnly.MinValue), DateTimeKind.Unspecified);
-                    var startUtc = TimeZoneInfo.ConvertTimeToUtc(startLocal, IST);
-                    var endUtc = TimeZoneInfo.ConvertTimeToUtc(endLocal, IST);
-                    var title = holiday.Type == HolidayType.Gazetted
-                        ? $"Gazetted holiday: {holiday.Name}"
-                        : holiday.IsObservedAsOfficeHoliday
-                            ? $"RH office holiday: {holiday.Name}"
-                            : $"Restricted Holiday: {holiday.Name} · Office open";
-                    upcoming.Add((
-                        null,
-                        title,
-                        startUtc,
-                        endUtc,
-                        true,
-                        true,
-                        holiday.Type == HolidayType.Restricted && !holiday.IsObservedAsOfficeHoliday));
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Dashboard widget failed: Holidays block");
-            }
-            // END SECTION
-
-            // Informational RH entries remain available on the full calendar but do not
-            // displace operational events or office closures from the compact dashboard list.
-            var dashboardItems = upcoming
-                .Where(item => !item.IsInformationalHoliday)
-                .OrderBy(item => item.StartUtc)
-                .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
-                .Take(10)
-                .ToList();
-
-            if (dashboardItems.Count < 10)
-            {
-                dashboardItems.AddRange(upcoming
-                    .Where(item => item.IsInformationalHoliday)
-                    .OrderBy(item => item.StartUtc)
-                    .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
-                    .Take(10 - dashboardItems.Count));
-                dashboardItems = dashboardItems
-                    .OrderBy(item => item.StartUtc)
-                    .ThenBy(item => item.IsInformationalHoliday)
-                    .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-            }
-
-            foreach (var item in dashboardItems)
-            {
-                var startLocal = TimeZoneInfo.ConvertTimeFromUtc(item.StartUtc, IST);
-                var endLocal = TimeZoneInfo.ConvertTimeFromUtc(item.EndUtc, IST);
-                string when;
-                if (item.IsAllDay)
-                {
-                    var startDate = DateOnly.FromDateTime(startLocal);
-                    var inclusiveEndCandidate = endLocal.AddDays(-1);
-                    if (inclusiveEndCandidate < startLocal)
-                    {
-                        inclusiveEndCandidate = startLocal;
-                    }
-                    var endDate = DateOnly.FromDateTime(inclusiveEndCandidate);
-                    when = startDate == endDate
-                        ? startDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)
-                        : string.Format(
-                            CultureInfo.InvariantCulture,
-                            "{0:dd MMM yyyy} – {1:dd MMM yyyy}",
-                            startDate,
-                            endDate);
-                }
-                else
-                {
-                    var startStr = startLocal.ToString("dd MMM yyyy, HH:mm", CultureInfo.InvariantCulture);
-                    if (startLocal == endLocal)
-                    {
-                        when = startStr;
-                    }
-                    else if (startLocal.Date == endLocal.Date)
-                    {
-                        when = string.Format(
-                            CultureInfo.InvariantCulture,
-                            "{0} – {1:HH:mm}",
-                            startStr,
-                            endLocal);
-                    }
-                    else
-                    {
-                        when = string.Format(
-                            CultureInfo.InvariantCulture,
-                            "{0} – {1:dd MMM yyyy, HH:mm}",
-                            startStr,
-                            endLocal);
-                    }
-                }
-                UpcomingEvents.Add(new UpcomingEventVM { Id = item.Id, Title = item.Title, When = when, IsHoliday = item.IsHoliday });
-            }
 
             var isProjectOfficer = User.IsInRole(RoleNames.ProjectOfficer);
             var isHod = User.IsInRole(RoleNames.HoD);

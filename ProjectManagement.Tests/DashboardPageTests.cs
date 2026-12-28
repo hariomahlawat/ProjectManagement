@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
@@ -27,7 +26,6 @@ using ProjectManagement.Services.Dashboard;
 using ProjectManagement.Services.ItProjects;
 using ProjectManagement.Services.Notebook;
 using ProjectManagement.Services.Projects;
-using ProjectManagement.Models.Scheduling;
 using ProjectManagement.ViewModels.Dashboard;
 using ProjectManagement.ViewModels.Notebook;
 using Xunit;
@@ -55,141 +53,6 @@ namespace ProjectManagement.Tests
 
             Assert.Equal("Good morning, arao", IndexModel.GreetingFor(nowIst, null, "  ", "arao"));
             Assert.Equal("Good morning", IndexModel.GreetingFor(nowIst, null, null, null));
-        }
-
-        [Fact]
-        public async Task OnGetAsync_FormatsAllDayMultiDayEventWithRange()
-        {
-            var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-                .UseInMemoryDatabase(Guid.NewGuid().ToString())
-                .Options;
-
-            await using var context = new ApplicationDbContext(options);
-
-            var tz = IstClock.TimeZone;
-            var nowLocal = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz);
-            var startDateLocal = nowLocal.Date.AddDays(5);
-            var startLocal = new DateTimeOffset(startDateLocal, tz.GetUtcOffset(startDateLocal));
-            var endLocalExclusive = startLocal.AddDays(2);
-
-            var startUtc = TimeZoneInfo.ConvertTime(startLocal, TimeZoneInfo.Utc);
-            var endUtc = TimeZoneInfo.ConvertTime(endLocalExclusive, TimeZoneInfo.Utc);
-
-            var createdAt = DateTime.UtcNow;
-
-            context.Events.Add(new Event
-            {
-                Id = Guid.NewGuid(),
-                Title = "All Hands",
-                Category = EventCategory.Conference,
-                StartUtc = startUtc,
-                EndUtc = endUtc,
-                IsAllDay = true,
-                CreatedAt = createdAt,
-                UpdatedAt = createdAt
-            });
-            await context.SaveChangesAsync();
-
-            using var serviceProvider = new ServiceCollection().BuildServiceProvider();
-
-            var userManager = new UserManager<ApplicationUser>(
-                new UserStore<ApplicationUser>(context),
-                Options.Create(new IdentityOptions()),
-                new PasswordHasher<ApplicationUser>(),
-                Array.Empty<IUserValidator<ApplicationUser>>(),
-                Array.Empty<IPasswordValidator<ApplicationUser>>(),
-                new UpperInvariantLookupNormalizer(),
-                new IdentityErrorDescriber(),
-                serviceProvider,
-                NullLogger<UserManager<ApplicationUser>>.Instance);
-
-            var notebook = new StubNotebookService();
-            var projectPulse = new StubProjectPulseService();
-            var opsSignals = new StubOpsSignalsService();
-            var searchHealth = new StubSearchHealthService();
-            var logger = NullLogger<IndexModel>.Instance;
-            var page = new IndexModel(notebook, userManager, context, projectPulse, opsSignals, searchHealth, logger)
-            {
-                PageContext = new PageContext(new ActionContext(
-                    new DefaultHttpContext
-                    {
-                        User = new ClaimsPrincipal(new ClaimsIdentity())
-                    },
-                    new RouteData(),
-                    new ActionDescriptor()))
-            };
-
-            await page.OnGetAsync(CancellationToken.None);
-
-            var ev = Assert.Single(page.UpcomingEvents);
-            Assert.Equal("All Hands", ev.Title);
-
-            var expected = string.Format(
-                CultureInfo.InvariantCulture,
-                "{0:dd MMM yyyy} – {1:dd MMM yyyy}",
-                DateOnly.FromDateTime(startLocal.DateTime),
-                DateOnly.FromDateTime(endLocalExclusive.AddDays(-1).DateTime));
-
-            Assert.Equal(expected, ev.When);
-        }
-
-        [Fact]
-        public async Task OnGetAsync_IncludesUpcomingHolidays()
-        {
-            var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-                .UseInMemoryDatabase(Guid.NewGuid().ToString())
-                .Options;
-
-            await using var context = new ApplicationDbContext(options);
-
-            var tz = IstClock.TimeZone;
-            var nowLocal = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz);
-            var holidayDate = DateOnly.FromDateTime(nowLocal.Date.AddDays(3));
-
-            context.Holidays.Add(new Holiday
-            {
-                Name = "Republic Day",
-                Date = holidayDate
-            });
-            await context.SaveChangesAsync();
-
-            using var serviceProvider = new ServiceCollection().BuildServiceProvider();
-
-            var userManager = new UserManager<ApplicationUser>(
-                new UserStore<ApplicationUser>(context),
-                Options.Create(new IdentityOptions()),
-                new PasswordHasher<ApplicationUser>(),
-                Array.Empty<IUserValidator<ApplicationUser>>(),
-                Array.Empty<IPasswordValidator<ApplicationUser>>(),
-                new UpperInvariantLookupNormalizer(),
-                new IdentityErrorDescriber(),
-                serviceProvider,
-                NullLogger<UserManager<ApplicationUser>>.Instance);
-
-            var notebook = new StubNotebookService();
-            var projectPulse = new StubProjectPulseService();
-            var opsSignals = new StubOpsSignalsService();
-            var searchHealth = new StubSearchHealthService();
-            var logger = NullLogger<IndexModel>.Instance;
-            var page = new IndexModel(notebook, userManager, context, projectPulse, opsSignals, searchHealth, logger)
-            {
-                PageContext = new PageContext(new ActionContext(
-                    new DefaultHttpContext
-                    {
-                        User = new ClaimsPrincipal(new ClaimsIdentity())
-                    },
-                    new RouteData(),
-                    new ActionDescriptor()))
-            };
-
-            await page.OnGetAsync(CancellationToken.None);
-
-            var ev = Assert.Single(page.UpcomingEvents);
-            Assert.Equal("Gazetted holiday: Republic Day", ev.Title);
-            Assert.True(ev.IsHoliday);
-
-            var expected = holidayDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
-            Assert.Equal(expected, ev.When);
         }
 
         [Fact]
