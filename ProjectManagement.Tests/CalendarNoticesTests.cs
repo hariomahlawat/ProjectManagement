@@ -606,6 +606,20 @@ public sealed class CalendarNoticesTests : IDisposable
         Assert.Equal("Tue 29 Dec, 19:00–20:00. It repeats every week.", (await WaitingAsync()).Item2);
     }
 
+    [Theory]
+    [InlineData("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU", "It repeats every 2 weeks.")]
+    [InlineData("FREQ=MONTHLY;BYMONTHDAY=29", "It repeats every month.")]
+    [InlineData("FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=29", "It repeats every 3 months.")]
+    [InlineData("FREQ=DAILY", "It repeats.")]
+    public async Task ANewRepeatingEvent_SaysHowOften(string rule, string expected)
+    {
+        var ev = AddEvent("Review", Ist(29, 19), EventCategory.Conference);
+        ev.RecurrenceRule = rule;
+        await Notices().QueueChangeAsync(null, ev, "a");
+
+        Assert.Equal("Tue 29 Dec, 19:00–20:00. " + expected, (await WaitingAsync()).Item2);
+    }
+
     private async Task<string?> MorningAsync() =>
         (await _db.NotificationDispatches.FirstAsync(row => row.Kind == NotificationKind.CalendarEventsComing)).Summary;
 

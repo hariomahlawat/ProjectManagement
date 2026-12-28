@@ -281,7 +281,7 @@ public sealed class CalendarNotices(
             if (next is null || (cancelled ? next.End <= now : !TooLateForTheMorning(after, next, now))) return null;
             return new Notice(cancelled ? "EventRestored" : "EventAdded", $"{(cancelled ? "Back on" : "New")}: {after.Title}",
                 When(next.Start, next.End, after.IsAllDay) + (Place(after) is { Length: > 0 } place ? $", {place}." : ".")
-                + (coming.Count > 1 ? $" It repeats every {(after.RecurrenceRule!.Contains("MONTHLY", StringComparison.OrdinalIgnoreCase) ? "month" : "week")}." : ""),
+                + (coming.Count > 1 ? $" It repeats{HowOften(after.RecurrenceRule!)}." : ""),
                 Link(next), Known(next, after));
         }
 
@@ -354,6 +354,14 @@ public sealed class CalendarNotices(
     }
 
     private static Told Known(RecurrenceExpander.Occ occurrence, Event ev) => new(occurrence.Start, occurrence.End, ev.IsAllDay, Place(ev), ev.Title);
+
+    /// <summary>" every week", " every 2 months"; nothing for a rule the Calendar's editor does not make.</summary>
+    private static string HowOften(string rule)
+    {
+        var pattern = new Ical.Net.DataTypes.RecurrencePattern(rule);
+        var unit = pattern.Frequency switch { Ical.Net.FrequencyType.Weekly => "week", Ical.Net.FrequencyType.Monthly => "month", _ => null };
+        return unit is null ? "" : pattern.Interval > 1 ? $" every {pattern.Interval} {unit}s" : $" every {unit}";
+    }
 
     private static string Place(Event ev) => ev.Location?.Trim() ?? string.Empty;
 
