@@ -83,8 +83,17 @@ photos. Everyone signed in can read it; Admin, HoD and Project Office record and
   (`visits-editor.css`), so the two forms look alike: one card of fields, "Photos and files"
   beside it, a quiet Cancel link and the main button on the right. On Edit it shows small
   copies of up to four photos already attached and a link to the activity page, where files
-  are removed. Its main button is first in the page, so Enter in a field saves, not "Save and
-  add another".
+  are removed (only photos that already have a small copy in the photo library are shown).
+- On both Record a visit and the Activities form the main button is first in the page, so Enter
+  in a field saves, not "… and add another"; it is shown on the right, so Tab reaches it before
+  the button to its left.
+- Saving an activity opens its page, as recording a visit does; **Save and add another** returns
+  to an empty form. A delete request made from the activity page stays on that page.
+- Both Activities forms (the edit form and **Add photos or files** on the activity page) use one
+  file chooser, `Pages/Activities/_ActivityFilePicker.cshtml`: the drop zone is the only Tab
+  stop, files of a kind that cannot be added are left out and named, and the zone turns red only
+  when nothing could be kept. While a save or upload is on its way the pressed button reads
+  "Saving…" or "Adding…" and the buttons are locked (`data-activity-busy-form`).
 
 ## The activity page shares the record page's shape
 
@@ -102,9 +111,13 @@ old "Admin details" card was.
 `/Activities` keeps its own card list (`wwwroot/css/activities/index.css`) and follows the same
 habits as this register: one name ("Activities", also in the Decision Centre), the main button
 on the right, **Open** and **Edit** with their words, and a whole card that opens the activity
-(the title link covers the card; the buttons and file previews sit above it). On phones the
-date is one line above the title, Open and Edit are two full buttons at the foot of the card,
-and the filters are not pinned. A visit without a photo shows a quiet grey tile in the register.
+(the title link covers the card and only the buttons sit above it; the small previews are
+pictures, not links to the files). On phones the date is one line above the title, Open and
+Edit are two full buttons at the foot of the card, and the filters are not pinned. **More
+filters** stays shut after a search and shows how many of its filters are set; between phone
+and desktop widths its panel hangs from the left of the button so it stays on screen. The
+wording is "photos and files" throughout. A visit without a photo shows a quiet grey tile in
+the register.
 
 ## Visit types (`/VisitTypes`, Admin)
 
