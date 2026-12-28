@@ -1797,8 +1797,12 @@
       return !!range && time >= range.from && time < range.to;
     };
     if (!shown(phoneSelectedDay)) {
+      // Today is chosen for the reader only in its own month, not as a grey day of the next.
       const today = isoDay(nowWall());
-      phoneSelectedDay = shown(today) ? today : null;
+      const view = calendar.view || {};
+      const inMonth = view.currentStart && view.currentEnd
+        && today >= isoDay(view.currentStart) && Date.parse(today) < view.currentEnd.getTime();
+      phoneSelectedDay = inMonth ? today : null;
     }
 
     const byDay = phoneEventsByDay();
