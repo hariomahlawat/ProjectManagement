@@ -899,10 +899,15 @@
     if (saveText) saveText.textContent = isEditing ? 'Save changes' : 'Create event';
   }
 
+  // The field's own message ("Select a valid end time.") is for a field left empty. Under an end
+  // that is only before the start it is wrong, and a second message besides.
+  const ownFeedback = (input) => input?.parentElement?.querySelector('.invalid-feedback');
+
   function clearDateRangeError() {
     endTimeTimedBox?.setCustomValidity('');
     endDateTimedBox?.setCustomValidity('');
     endDateAllDayBox?.setCustomValidity('');
+    [endTimeTimedBox, endDateAllDayBox].forEach(input => ownFeedback(input)?.classList.remove('d-none'));
     if (dateRangeError) {
       dateRangeError.textContent = '';
       dateRangeError.classList.add('d-none');
@@ -913,6 +918,7 @@
     clearDateRangeError();
     input?.setCustomValidity(message);
     if (dateRangeError) {
+      ownFeedback(input)?.classList.add('d-none');
       dateRangeError.textContent = message;
       dateRangeError.classList.remove('d-none');
     }
@@ -2529,6 +2535,14 @@
   if (canEdit) {
     let editingOriginal = null;
 
+    // What the editor held when it opened. Closing it with anything different asks first; null
+    // means there is nothing to lose (closed, saved or deleted).
+    let openedWith = null;
+    const editorState = () => JSON.stringify([...form.elements]
+      .filter(field => field.name || field.id)
+      .map(field => (field.type === 'checkbox' || field.type === 'radio' ? field.checked : field.value)));
+    const editorOpened = () => { openedWith = editorState(); };
+
     calendar.setOption('eventClick', async (arg) => {
       if (arg.event.extendedProps?.isHoliday) return;
       if (!form) return;
@@ -2624,6 +2638,7 @@
       updateDurationHint();
       resetEditorScroll();
       btnDelete?.classList.remove('d-none');
+      editorOpened();
       bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('eventFormCanvas')).show();
     }
 
@@ -2690,6 +2705,7 @@
       validateRepeatEnd();
       updateDurationHint();
       resetEditorScroll();
+      editorOpened();
       bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('eventFormCanvas')).show();
     }
 
@@ -2829,6 +2845,7 @@
         const createdId = id ? null : saved?.id || null;
         const savedVersion = saved?.updatedAt || null;
 
+        openedWith = null;
         form.reset();
         setAllDayUI(false);
         hydrateRepeatUI(null);
@@ -2863,9 +2880,37 @@
     });
 
     let confirmingDelete = false;
-    document.getElementById('eventFormCanvas')?.addEventListener('hide.bs.offcanvas', (event) => {
-      if (confirmingDelete) event.preventDefault();
+    let confirmingDiscard = false;
+    formCanvas?.addEventListener('hide.bs.offcanvas', async (event) => {
+      if (confirmingDelete || confirmingDiscard) {
+        event.preventDefault();
+        return;
+      }
+      if (openedWith === null || editorState() === openedWith) return;
+      // The close button, Cancel, Escape and a click beside the panel all come through here.
+      event.preventDefault();
+      const editing = !!idBox.value;
+      confirmingDiscard = true;
+      let discard = false;
+      try {
+        // After this key press or click is over: the Escape that closes the editor would
+        // otherwise also close the question it opened.
+        await new Promise(resolve => setTimeout(resolve, 0));
+        discard = await askConfirm({
+          tone: 'warning',
+          title: editing ? 'Discard your changes?' : 'Discard this new event?',
+          message: editing ? 'The event stays as it was.' : 'What you entered is not saved.',
+          confirmText: 'Discard',
+          cancelText: 'Keep editing'
+        });
+      } finally {
+        confirmingDiscard = false;
+      }
+      if (!discard) return;
+      openedWith = null;
+      bootstrap.Offcanvas.getOrCreateInstance(formCanvas).hide();
     });
+    formCanvas?.addEventListener('hidden.bs.offcanvas', () => { openedWith = null; });
 
     btnDelete?.addEventListener('click', async () => {
       const id = idBox.value;
@@ -2899,6 +2944,7 @@
           return;
         }
 
+        openedWith = null;
         bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('eventFormCanvas')).hide();
         form.reset();
         setAllDayUI(false);
