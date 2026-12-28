@@ -61,8 +61,10 @@
   box-shadow: 0 5px 14px rgba(53, 92, 222, .16);
 }
 
+/* When the two halves do not fit on one row, the second drops below; labels never fold. */
 .calendar-workbench {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -164,6 +166,11 @@
   border-left: 1px solid var(--pm-border, #dbe3ef);
 }
 
+.calendar-preferences .form-check-label,
+.calendar-holiday-help__label {
+  white-space: nowrap;
+}
+
 .calendar-preferences .form-check-label {
   color: #46546a;
   font-size: .86rem;
@@ -196,11 +203,6 @@
   border-color: #cbd5e1;
   background: var(--pm-surface-subtle, #f8fafc);
   color: #244ed7;
-}
-
-.calendar-holiday-help__button:focus-visible {
-  outline: 3px solid rgba(49, 94, 232, .2);
-  outline-offset: 1px;
 }
 
 .calendar-holiday-help__menu {
@@ -397,11 +399,29 @@
   min-height: 24px;
 }
 
-.fc .fc-event:hover,
-.fc .fc-event:focus {
-  outline: none;
+.fc .fc-event:hover {
   box-shadow: 0 0 0 2px var(--pm-br, #64748b);
   transform: translateY(-1px);
+}
+
+/* One focus ring for the whole page: the blue outline the top bar uses. */
+.fc .fc-event:focus {
+  outline: none;
+}
+
+.fc .fc-event:focus-visible,
+.fc .fc-daygrid-more-link:focus-visible,
+.fc .fc-timegrid-more-link:focus-visible,
+.calendar-icon-button:focus-visible,
+.calendar-today-button:focus-visible,
+.calendar-view-switch button:focus-visible,
+.calendar-holiday-help__button:focus-visible,
+.calendar-new-event:focus-visible,
+.calendar-manage-celebrations:focus-visible,
+.calendar-preferences .form-check-input:focus-visible {
+  outline: 2px solid var(--pm-primary);
+  outline-offset: 2px;
+  box-shadow: none;
 }
 
 .fc .fc-event-main,
@@ -1924,7 +1944,11 @@
     flex-direction: column;
   }
 
-  .calendar-period-nav,
+  /* Previous, Today and Next stay together at the left with the period beside them. */
+  .calendar-period-nav {
+    justify-content: flex-start;
+  }
+
   .calendar-toolbar-actions {
     justify-content: space-between;
   }
@@ -1987,12 +2011,15 @@
     padding-inline: 6px;
   }
 
+  /* The switch and the holiday guide share one row; the guide is not left alone on its own. */
   .calendar-preferences {
-    width: 100%;
+    flex: 1 1 0;
+    min-width: 0;
     padding-left: 2px;
   }
 
   .calendar-holiday-help {
+    order: 3;
     padding-left: 0;
   }
 

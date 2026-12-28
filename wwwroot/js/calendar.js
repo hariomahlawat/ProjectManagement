@@ -1117,6 +1117,9 @@
     syncRepeatUI();
 
     const eventFormCanvasEl = document.getElementById('eventFormCanvas');
+    // Typing starts in Title. Bootstrap puts focus on the panel itself once it has slid in,
+    // so this waits for that moment.
+    eventFormCanvasEl?.addEventListener('shown.bs.offcanvas', () => titleBox?.focus());
     eventFormCanvasEl?.addEventListener('hidden.bs.offcanvas', () => {
       form.reset();
       setAllDayUI(false);
@@ -1318,6 +1321,11 @@
       return names;
     },
     eventDidMount(info) {
+      // So keyboard focus can find this event again after the calendar redraws it.
+      if (info.event.id) {
+        info.el.setAttribute('data-pm-event-id', info.event.id);
+        info.el.setAttribute('data-pm-event-key', `${info.event.id}|${info.event.startStr}`);
+      }
       if (info.event.extendedProps.isHoliday) {
         const tooltip = info.event.extendedProps.tooltip || info.event.title;
         info.el.setAttribute('title', tooltip);
@@ -2030,11 +2038,22 @@
     });
   }
 
+  // The legend counts what the view shows: this month, this week or this day. (The calendar
+  // keeps a wider stretch of events loaded than the one on screen.)
+  function isInShownPeriod(ev) {
+    const from = calendar.view?.currentStart?.getTime?.();
+    const to = calendar.view?.currentEnd?.getTime?.();
+    if (!Number.isFinite(from) || !Number.isFinite(to) || !ev.start) return true;
+    const start = ev.start.getTime();
+    const end = Math.max((ev.end || ev.start).getTime(), start + 1);
+    return start < to && end > from;
+  }
+
   function updateCounts() {
     const baseCategories = ['Visit', 'Insp', 'Conference', 'Other', 'Birthday', 'Anniversary'];
     const counts = Object.fromEntries(baseCategories.map(cat => [cat, 0]));
     calendar.getEvents().forEach(ev => {
-      if (ev.extendedProps.isHoliday) return;
+      if (ev.extendedProps.isHoliday || !isInShownPeriod(ev)) return;
       const key = canon(ev.extendedProps.category);
       counts[key] = (counts[key] || 0) + 1;
     });
@@ -2061,6 +2080,54 @@
   calendar.on('datesSet', () => setTimeout(updateCounts, 0));
 
   const viewCanvas = document.getElementById('eventDetailsCanvas');
+
+  // Keyboard focus goes back where it came from when a panel closes: to the event that was
+  // opened, or to New event when that event is gone. Without this it fell to the page top.
+  const formCanvas = document.getElementById('eventFormCanvas');
+  let focusOrigin = null;
+  let panelHandOver = false;
+  let refocusUntil = 0;
+  function rememberFocusOrigin() {
+    if (focusOrigin) return;
+    const active = document.activeElement;
+    const eventEl = active?.closest?.('[data-pm-event-key]');
+    focusOrigin = {
+      el: active && active !== document.body ? active : null,
+      key: eventEl?.getAttribute('data-pm-event-key') || '',
+      id: eventEl?.getAttribute('data-pm-event-id') || ''
+    };
+  }
+  function focusOriginTarget(origin) {
+    if (origin.el?.isConnected && !origin.el.hidden) return origin.el;
+    const find = (name, value) => value
+      ? [...calendarEl.querySelectorAll(`[${name}]`)].find(node => node.getAttribute(name) === value)
+      : null;
+    return find('data-pm-event-key', origin.key)
+      || find('data-pm-event-id', origin.id)
+      || document.getElementById('btnNewEvent')
+      || document.getElementById('btnToday');
+  }
+  let lastOrigin = null;
+  function returnFocus() {
+    // Edit event closes the details and opens the editor: focus waits for the editor to close.
+    if (panelHandOver) { panelHandOver = false; return; }
+    if (!focusOrigin) return;
+    lastOrigin = focusOrigin;
+    focusOrigin = null;
+    focusOriginTarget(lastOrigin)?.focus();
+    // A save or delete redraws the events a moment later and takes the focused one away.
+    refocusUntil = Date.now() + 3000;
+  }
+  [viewCanvas, formCanvas].forEach(canvas => {
+    canvas?.addEventListener('show.bs.offcanvas', rememberFocusOrigin);
+    canvas?.addEventListener('hidden.bs.offcanvas', () => setTimeout(returnFocus, 0));
+  });
+  calendar.on('eventsSet', () => setTimeout(() => {
+    if (!lastOrigin || Date.now() > refocusUntil) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    focusOriginTarget(lastOrigin)?.focus();
+  }, 0));
   const viewTitle = document.getElementById('eventDetailsLabel');
   const viewEyebrow = document.getElementById('eventDetailsEyebrow');
   const viewIcon = document.getElementById('eventDetailsIcon');
@@ -2203,6 +2270,7 @@
     if (!handler) return;
     // Open the editor once the details panel has closed, so only one panel is ever open.
     if (viewCanvas?.classList.contains('show')) {
+      panelHandOver = true;
       viewCanvas.addEventListener('hidden.bs.offcanvas', () => handler(), { once: true });
       bootstrap.Offcanvas.getOrCreateInstance(viewCanvas).hide();
     } else {
@@ -2320,7 +2388,6 @@
       resetEditorScroll();
       btnDelete?.classList.remove('d-none');
       bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('eventFormCanvas')).show();
-      window.setTimeout(() => titleBox?.focus(), 250);
     }
 
     const btnNew = document.getElementById('btnNewEvent');
@@ -2363,7 +2430,6 @@
       updateDurationHint();
       resetEditorScroll();
       bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('eventFormCanvas')).show();
-      window.setTimeout(() => titleBox?.focus(), 250);
     }
 
     btnNew?.addEventListener('click', () => {
