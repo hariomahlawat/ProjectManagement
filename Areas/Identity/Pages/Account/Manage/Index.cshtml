@@ -313,18 +313,18 @@
       </div>
     </div>
 
-    <div class="account__row">
+    <div class="account__row account__row--switch">
       <div class="account__row-copy">
-        <h3 id="eventNotices">Event notices</h3>
-        <p id="eventNoticesHelp">A notice in the bell two days before and the day before a visit, inspection or conference.</p>
+        <h3 id="eventNoticesName">Event notices</h3>
+        <p id="eventNoticesHelp">A notice in the bell two days before and the day before a visit, inspection or conference, and when one is moved or cancelled.</p>
       </div>
-      <form method="post" asp-page-handler="EventNotices" class="account__row-action">
+      <form method="post" asp-page-handler="EventNotices" class="account__row-action" data-event-notices>
         <input type="hidden" name="on" value="@(Model.EventNoticesOn ? "false" : "true")" />
-        <button type="submit" class="account__switch" role="switch" aria-checked="@(Model.EventNoticesOn ? "true" : "false")" aria-labelledby="eventNotices" aria-describedby="eventNoticesHelp"></button>
+        <button type="submit" id="eventNotices" class="account__switch" role="switch" aria-checked="@(Model.EventNoticesOn ? "true" : "false")" aria-labelledby="eventNoticesName" aria-describedby="eventNoticesHelp"></button>
       </form>
     </div>
 
-    <div class="account__row" data-event-popup-row hidden>
+    <div class="account__row account__row--switch" data-event-popup-row data-event-notices-on="@(Model.EventNoticesOn ? "true" : "false")" hidden>
       <div class="account__row-copy">
         <h3 id="eventPopup">Windows pop-up for event notices</h3>
         <p id="eventPopupHelp" data-event-popup-help role="status">On this computer, while PRISM is open. It says how many events there are, not what they are.</p>
@@ -385,3 +385,7 @@
     </button>
   </form>
 </div>
+
+@section Scripts {
+    <script src="~/js/pages/account-notices.js" asp-append-version="true" defer></script>
+}

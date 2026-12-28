@@ -274,6 +274,25 @@ public sealed class CalendarNoticesTests : IDisposable
     }
 
     [Fact]
+    public async Task SeveralDaysAndSeries_AreSaidInFull()
+    {
+        var ev = AddEvent("Exhibition", Ist(29, 0), EventCategory.Visit, allDay: true);
+        ev.EndUtc = Ist(31, 0).AddDays(1);
+        await _db.SaveChangesAsync();
+        await Notices().QueueChangeAsync(null, ev, "a");
+        Assert.Equal(("New: Exhibition", "Tue 29 Dec to Thu 31 Dec."), await WaitingAsync());
+        await DeliverAsync();
+        await Notices().QueueChangeAsync(CalendarNotices.Copy(ev), null, "a");
+        Assert.Equal(("Cancelled: Exhibition", "It was from Tue 29 Dec to Thu 31 Dec."), await WaitingAsync());
+        await DeliverAsync();
+
+        var weekly = AddEvent("Review", Ist(1, 19), EventCategory.Conference);
+        weekly.RecurrenceRule = "FREQ=WEEKLY;BYDAY=TU";
+        await Notices().QueueChangeAsync(CalendarNotices.Copy(weekly), null, "a");
+        Assert.Equal(("Cancelled: Review", "Every date is cancelled. The next was Tue 29 Dec, 19:00."), await WaitingAsync());
+    }
+
+    [Fact]
     public async Task PutBackAfterItShouldHaveBegun_IsAMove()
     {
         var ev = AddEvent("Visit", Ist(28, 10), EventCategory.Visit);

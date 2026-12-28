@@ -22,6 +22,7 @@ const explicitTests = [
   path.join('wwwroot', 'js', 'pages', 'project-portfolio-latest-update.test.js'),
   path.join('wwwroot', 'js', 'pages', 'officer-conference.test.js'),
   path.join('wwwroot', 'js', 'pages', 'it-projects-details.test.js'),
+  path.join('wwwroot', 'js', 'pages', 'account-notices.test.js'),
   path.join('wwwroot', 'js', 'pages', 'it-projects-create.test.js'),
   path.join('wwwroot', 'js', 'pages', 'photos-people-directory.test.js'),
   path.join('wwwroot', 'js', 'pages', 'photos-curation-contract.test.js'),

@@ -203,7 +203,7 @@ public sealed class CalendarNotices(
         {
             if (next is null || (cancelled ? next.End <= now : NextTold(after, now) is null)) return null;
             return new Notice(cancelled ? "EventRestored" : "EventAdded", $"{(cancelled ? "Back on" : "New")}: {after.Title}",
-                When(next, after.IsAllDay) + (string.IsNullOrWhiteSpace(after.Location) ? "." : $", {after.Location.Trim()}."),
+                When(next.Start, next.End, after.IsAllDay) + (string.IsNullOrWhiteSpace(after.Location) ? "." : $", {after.Location.Trim()}."),
                 Link(next), Known(next, after));
         }
 
@@ -214,11 +214,14 @@ public sealed class CalendarNotices(
         var sameDay = Day(next.Start) == Day(told.Start);
         var was = told.AllDay ? (sameDay ? "all day" : $"{DayText(Day(told.Start))}, all day")
             : sameDay ? Clock(told.Start) : $"{DayText(Day(told.Start))}, {Clock(told.Start)}";
-        return new Notice("EventMoved", $"Moved: {after.Title}", $"Now {When(next, after.IsAllDay)} (was {was}).", Link(next), Known(next, after));
+        return new Notice("EventMoved", $"Moved: {after.Title}", $"Now {When(next.Start, next.End, after.IsAllDay)} (was {was}).", Link(next), Known(next, after));
 
         Notice Cancelled(Told was) => new(
             "EventCancelled", $"Cancelled: {(after ?? either).Title}",
-            $"It was on {DayText(Day(was.Start))}, {(was.AllDay ? "all day" : Clock(was.Start))}.",
+            !string.IsNullOrWhiteSpace((after ?? either).RecurrenceRule)
+                ? $"Every date is cancelled. The next was {DayText(Day(was.Start))}, {(was.AllDay ? "all day" : Clock(was.Start))}."
+                : LastDay(was.Start, was.End) > Day(was.Start) ? $"It was from {When(was.Start, was.End, was.AllDay)}."
+                : $"It was on {DayText(Day(was.Start))}, {(was.AllDay ? "all day" : Clock(was.Start))}.",
             $"/Calendar?date={Day(was.Start):yyyy-MM-dd}", null);
     }
 
@@ -260,14 +263,15 @@ public sealed class CalendarNotices(
 
     private static string DayText(DateOnly day) => day.ToString("ddd d MMM", CultureInfo.InvariantCulture);
 
-    private static string When(RecurrenceExpander.Occ occurrence, bool allDay)
+    private static string When(DateTimeOffset start, DateTimeOffset end, bool allDay)
     {
-        var day = DayText(Day(occurrence.Start));
-        if (allDay) return $"{day}, all day";
-        return Day(occurrence.End) == Day(occurrence.Start)
-            ? $"{day}, {Clock(occurrence.Start)}–{Clock(occurrence.End)}"
-            : $"{day}, {Clock(occurrence.Start)}";
+        var (from, to) = (DayText(Day(start)), DayText(LastDay(start, end)));
+        if (from == to) return allDay ? $"{from}, all day" : $"{from}, {Clock(start)}–{Clock(end)}";
+        return allDay ? $"{from} to {to}" : $"{from}, {Clock(start)} to {to}, {Clock(end)}";
     }
+
+    // An end at midnight belongs to the day before.
+    private static DateOnly LastDay(DateTimeOffset start, DateTimeOffset end) => Day(end > start ? end.AddTicks(-1) : start);
 
     private static string Link(RecurrenceExpander.Occ occurrence) =>
         $"/Calendar?date={Day(occurrence.Start):yyyy-MM-dd}&event={Uri.EscapeDataString(occurrence.InstanceId)}";

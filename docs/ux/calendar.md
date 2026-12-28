@@ -137,10 +137,14 @@ nothing. An event does not say who attends, so everyone with a person's account 
   change replaces the waiting notice and is measured from what people knew, so a drag that is
   undone sends nothing. Once some people have the notice, everyone gets the next one.
 - **Windows pop-up** (`wwwroot/js/event-popup.js`): off until switched on, on My account, for that
-  browser. It is the browser's own notification and shows only while PRISM is open. It gives the
-  counts, or "An event has moved", never a name. It needs https, and its row is hidden without it.
+  browser. It is the browser's own notification and shows only while PRISM is open. Someone who
+  opens PRISM after 08:00 gets that morning's pop-up then, once, unless they have looked in the
+  bell. It gives the counts, or "An event has moved", never a name. A click opens a new tab, so
+  nothing being typed is lost. It needs https, and its row is hidden without it.
 - **Off for one person:** Event notices on My account (`UserNotificationPreferences`, both kinds).
   **Off for all:** `Calendar:Notices:Enabled`.
+- **In the bell** each keeps its own row and up to three lines of its text; other updates of a day
+  are folded together.
 - No migration: the kinds are stored by name in existing tables. A morning notice is one per person
   and date by its fingerprint, so two processes at once are harmless.
 

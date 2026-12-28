@@ -10,13 +10,17 @@
 
   const document = window.document;
   const KEY = 'prism.calendar.popup';
+  const SHOWN = 'prism.calendar.popped'; // the last notice a pop-up was shown for, in any tab
+  const FRESH_MS = 16 * 60 * 60 * 1000; // a morning notice is for that day
   const TITLE = 'PRISM Calendar';
   const CHANGES = {
     EventMoved: 'An event has moved',
     EventCancelled: 'An event is cancelled',
-    EventAdded: 'A new event at short notice'
+    EventAdded: 'A new event at short notice',
+    EventRestored: 'A cancelled event is back on'
   };
   const HELP = {
+    off: 'Turn on Event notices first.',
     denied: 'Blocked by this browser. Allow notifications for PRISM (the padlock beside the address), then turn this on.',
     cannot: 'This browser cannot show pop-ups from PRISM. The bell still tells you.'
   };
@@ -40,8 +44,8 @@
       const note = new window.Notification(TITLE, { body, tag, icon: image ? image.href : undefined });
       note.onclick = () => {
         note.close();
-        window.focus();
-        if (route) window.location.assign(route);
+        // A new tab: this one may hold something half typed.
+        if (!route || !window.open(route, '_blank')) window.focus();
       };
       return true;
     } catch (_) {
@@ -49,14 +53,31 @@
     }
   }
 
-  // Sent by notifications.js for a notice that has just arrived, not for ones already in the bell.
-  document.addEventListener('prism:notification', (event) => {
-    const notice = event.detail;
+  function announce(notice) {
     if (!notice || notice.module !== 'Calendar' || !isOn()) return;
     const body = notice.eventType === 'EventsComing' ? notice.title : CHANGES[notice.eventType];
     const route = /^\/Calendar(\?|$)/.test(notice.route || '') ? notice.route : '/Calendar';
-    if (body) show(body, `prism-calendar-${notice.id}`, route);
-  });
+    if (!body) return;
+    show(body, `prism-calendar-${notice.id}`, route);
+    try { window.localStorage.setItem(SHOWN, String(notice.id)); } catch (_) { /* may show again */ }
+  }
+
+  // Sent by notifications.js for a notice that has just arrived.
+  document.addEventListener('prism:notification', (event) => announce(event.detail));
+
+  /** PRISM opened after the morning notice went out: its pop-up now, once, unless already seen. */
+  function catchUp() {
+    if (!isOn()) return;
+    let notices = [];
+    let last = 0;
+    try {
+      notices = JSON.parse(document.querySelector('[data-notification-bootstrap]').textContent);
+      last = Number(window.localStorage.getItem(SHOWN)) || 0;
+    } catch (_) { /* no bell on this page */ }
+    const morning = notices.find((notice) => notice.module === 'Calendar' && notice.eventType === 'EventsComing');
+    if (morning && !morning.seenUtc && !morning.readUtc && morning.id > last
+      && Date.now() - Date.parse(morning.createdUtc) < FRESH_MS) announce(morning);
+  }
 
   /** The browser's question, as a promise in old and new browsers alike. */
   function ask() {
@@ -76,10 +97,12 @@
     const button = row.querySelector('[role="switch"]');
     const help = row.querySelector('[data-event-popup-help]');
     const usual = help.textContent;
+    let noticesOn = row.dataset.eventNoticesOn !== 'false';
 
     const render = (problem) => {
-      button.setAttribute('aria-checked', String(isOn()));
-      const text = HELP[problem] || (window.Notification.permission === 'denied' ? HELP.denied : usual);
+      button.setAttribute('aria-checked', String(noticesOn && isOn()));
+      button.disabled = !noticesOn;
+      const text = !noticesOn ? HELP.off : HELP[problem] || (window.Notification.permission === 'denied' ? HELP.denied : usual);
       if (help.textContent !== text) help.textContent = text;
     };
 
@@ -99,11 +122,17 @@
       }
       render(problem);
     });
+    document.addEventListener('prism:event-notices', (event) => { noticesOn = event.detail.on; render(); });
     window.addEventListener('storage', (event) => { if (event.key === KEY) render(); });
     render();
     row.hidden = false;
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindSwitch, { once: true });
-  else bindSwitch();
+  function start() {
+    bindSwitch();
+    catchUp();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
 })(window);
