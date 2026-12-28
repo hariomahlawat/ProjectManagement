@@ -38,11 +38,12 @@
   let noticesOn = true; // Event notices, the person's own switch
   let known = 0; // the newest notice this page has heard of
 
-  function shownIds() {
+  /** Notice id to when its pop-up was shown, for as long as the notice could pop up again. */
+  function shownBefore() {
     try {
-      const ids = JSON.parse(window.localStorage.getItem(SHOWN));
-      return Array.isArray(ids) ? ids : [];
-    } catch (_) { return []; }
+      const shown = Object.entries(JSON.parse(window.localStorage.getItem(SHOWN)) || {});
+      return Object.fromEntries(shown.filter(([, at]) => Date.now() - at < FRESH_MS));
+    } catch (_) { return {}; }
   }
 
   const isOn = () => supported() && chosen() && window.Notification.permission === 'granted';
@@ -69,10 +70,10 @@
     if (notice.module !== 'Calendar' || !noticesOn || !isOn()) return;
     const body = notice.eventType === 'EventsComing' ? notice.title : CHANGES[notice.eventType];
     const route = /^\/Calendar(\?|$)/.test(notice.route || '') ? notice.route : '/Calendar';
-    const before = shownIds();
-    if (!body || before.includes(notice.id)) return;
+    const before = shownBefore();
+    if (!body || before[notice.id]) return;
     show(body, `prism-calendar-${notice.id}`, route);
-    try { window.localStorage.setItem(SHOWN, JSON.stringify([...before, notice.id].slice(-20))); } catch (_) { /* may show again */ }
+    try { window.localStorage.setItem(SHOWN, JSON.stringify({ ...before, [notice.id]: Date.now() })); } catch (_) { /* may show again */ }
   }
 
   // Sent by notifications.js for a notice that has just arrived.

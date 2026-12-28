@@ -90,10 +90,15 @@ test('opening PRISM later in the day shows the morning once, unless it was seen'
   const waiting = { ...morning, createdUtc: new Date(Date.now() - 3600e3).toISOString(), seenUtc: null, readUtc: null };
   const late = await page({ ...on, bell: [{ id: 9, module: 'Projects' }, waiting] });
   assert.equal(late.shown.length, 1);
-  assert.equal(late.window.localStorage.getItem('prism.calendar.popped'), '[7]');
+  // However many came after it, it is remembered; what is too old to pop up again is dropped.
+  for (let id = 100; id < 130; id += 1) late.arrive({ ...morning, id, eventType: 'EventMoved' });
+  const popped = late.window.localStorage.getItem('prism.calendar.popped');
+  assert.equal(Object.keys(JSON.parse(popped)).length, 31);
+  assert.equal((await page({ ...on, bell: [waiting], popped })).shown.length, 0);
+  const old = await page({ ...on, bell: [waiting], popped: JSON.stringify({ 3: Date.now() - 24 * 3600e3 }) });
+  assert.deepEqual(Object.keys(JSON.parse(old.window.localStorage.getItem('prism.calendar.popped'))), ['7']);
 
   for (const quiet of [
-    { ...on, bell: [waiting], popped: '[7]' },
     { ...on, bell: [waiting], bellSays: false },
     { ...on, bell: [{ ...waiting, seenUtc: waiting.createdUtc }] },
     { ...on, bell: [{ ...waiting, createdUtc: new Date(Date.now() - 24 * 3600e3).toISOString() }] },
