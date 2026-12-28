@@ -23,11 +23,20 @@ back); someone reading List on a desktop stays in it.
   place when there is room. Nothing may spill into the next day's column. A half-hour event is
   one line (`eventShortHeight: 44`); in a narrow column the title wins and the time is left to
   the tooltip.
+- **Whole lines only.** A title is cut after the last line that fits, never through the middle
+  of one, and a place that does not fit is left out. This uses `round()`, `lh` and container
+  units inside `@supports`; an older browser keeps the plain cut at the box edge.
+- **Crowded hours.** Events in the same hour sit side by side (`slotEventOverlap: false`). When
+  a column cannot give each about 70px, the rest go behind a "+2" link that lists them
+  (`eventMaxStack`, set from the column's width).
+- **Month shading** (weekends, holidays) is drawn on the day's frame, so the frame is as tall
+  as its row: `min-height: max(112px, 100%)`.
 - **Category classes come from `eventClassNames`.** FullCalendar rewrites an event's class list
   when it finds the event is short, so classes added only in `eventDidMount` are lost and the
   event shows in the default blue.
 - **Hours:** Week and Day show 08:00 to 18:00. Events outside that are not hidden: a line above
-  or below the grid says how many there are and opens the grid as far as they need.
+  the grid says how many there are and opens the grid as far as they need. Both lines (before
+  08:00, after 18:00) sit above the grid so the evening one is seen without scrolling.
 - **List:** day headings are plain text with the weekday first and today marked. The dot and the
   tag take the category's colour; the place sits under the title. An empty period says so and
   offers New event to people who may add one. The message does not name the month, because
