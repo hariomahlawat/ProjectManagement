@@ -4,152 +4,6 @@
   --activities-surface: #ffffff;
   --activities-soft: #f8fafc;
   --activities-accent: #2f65d9;
-  display: flex;
-  flex-direction: column;
-  gap: 1.1rem;
-  padding: 1.35rem clamp(1rem, 2vw, 2rem) 2rem;
-}
-
-.activities-page-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1.25rem;
-  padding: 0.15rem 0 0.35rem;
-}
-
-.activities-page-header h1 {
-  margin: 0;
-  color: #0f2344;
-  font-size: clamp(1.75rem, 2.2vw, 2.35rem);
-  font-weight: 750;
-  letter-spacing: -0.035em;
-}
-
-.activities-page-header p {
-  margin: 0.3rem 0 0;
-  color: var(--activities-muted);
-  font-size: 0.95rem;
-}
-
-.activities-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.6rem;
-}
-
-.activities-actions .btn {
-  min-height: 2.55rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-
-.activities-workbench {
-  position: sticky;
-  /* The top bar, with its colour strip and border, is 53px high. */
-  top: 53px;
-  z-index: 20;
-  overflow: visible;
-  border: 1px solid var(--activities-border);
-  border-radius: 0.9rem;
-  background: rgba(255, 255, 255, 0.97);
-  box-shadow: 0 0.25rem 1rem rgba(15, 35, 68, 0.05);
-  backdrop-filter: blur(12px);
-}
-
-.activities-toolbar {
-  display: grid;
-  grid-template-columns: minmax(17rem, 1.6fr) minmax(11rem, 0.65fr) minmax(10rem, 0.6fr) auto auto;
-  gap: 0.65rem;
-  align-items: center;
-  padding: 0.78rem;
-}
-
-.activities-search {
-  position: relative;
-}
-
-.activities-search > i {
-  position: absolute;
-  top: 50%;
-  left: 0.88rem;
-  z-index: 2;
-  color: #8a99ae;
-  transform: translateY(-50%);
-}
-
-.activities-search .form-control {
-  padding-left: 2.45rem;
-}
-
-.activities-toolbar .form-control,
-.activities-toolbar .form-select {
-  min-height: 2.55rem;
-  border-color: var(--activities-border);
-  background-color: var(--pm-card, #fff);
-  font-size: 0.9rem;
-}
-
-.activities-more-filters {
-  position: relative;
-}
-
-.activities-more-filters > summary {
-  display: inline-flex;
-  min-height: 2.55rem;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0 0.85rem;
-  border: 1px solid var(--activities-border);
-  border-radius: 0.55rem;
-  color: #334155;
-  background: var(--pm-card, #fff);
-  cursor: pointer;
-  font-size: 0.88rem;
-  font-weight: 650;
-  list-style: none;
-  white-space: nowrap;
-}
-
-.activities-more-filters > summary::marker {
-  content: "";
-}
-
-.activities-more-filters[open] > summary,
-.activities-more-filters > summary:hover {
-  border-color: rgba(47, 101, 217, 0.45);
-  color: var(--activities-accent);
-}
-
-.activities-more-filters__panel {
-  position: absolute;
-  top: calc(100% + 0.55rem);
-  right: 0;
-  z-index: 50;
-  display: grid;
-  width: min(42rem, calc(100vw - 3rem));
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
-  padding: 0.9rem;
-  border: 1px solid var(--activities-border);
-  border-radius: 0.8rem;
-  background: var(--pm-card, #fff);
-  box-shadow: 0 1rem 2.6rem rgba(15, 35, 68, 0.14);
-}
-
-.activities-more-filters__panel label {
-  display: grid;
-  gap: 0.3rem;
-  color: #52627a;
-  font-size: 0.76rem;
-  font-weight: 700;
-}
-
-.activities-more-filters__panel .btn {
-  align-self: end;
-  min-height: 2.55rem;
 }
 
 .activities-view-toggle {
@@ -179,44 +33,6 @@
   box-shadow: 0 1px 4px rgba(15, 35, 68, 0.1);
 }
 
-.activities-resultbar {
-  display: flex;
-  min-height: 2.65rem;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.55rem 0.85rem;
-  border-top: 1px solid var(--activities-border);
-  color: var(--activities-muted);
-  font-size: 0.85rem;
-}
-
-.activities-resultbar > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-  align-items: center;
-}
-
-.activities-resultbar strong {
-  color: #1e293b;
-}
-
-.activities-resultbar span::before {
-  margin-right: 0.65rem;
-  color: #c0cad8;
-  content: "•";
-}
-
-.activities-clear {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  color: var(--activities-accent);
-  font-weight: 650;
-  text-decoration: none;
-}
-
 .activities-timeline {
   display: grid;
   gap: 1.15rem;
@@ -231,7 +47,7 @@
 
 .activities-month-group > h2 {
   position: sticky;
-  top: calc(53px + 7.3rem);
+  top: calc(53px + 0.75rem);
   margin: 0;
   padding-top: 0.7rem;
   color: #52627a;
@@ -533,83 +349,7 @@
   font-size: 0.78rem;
 }
 
-.activities-empty {
-  display: grid;
-  min-height: 18rem;
-  place-items: center;
-  align-content: center;
-  padding: 2rem;
-  border: 1px dashed #cbd5e1;
-  border-radius: 0.9rem;
-  text-align: center;
-  background: rgba(255,255,255,0.7);
-}
-
-.activities-empty__icon {
-  display: grid;
-  width: 3.2rem;
-  height: 3.2rem;
-  place-items: center;
-  border-radius: 0.8rem;
-  color: var(--activities-accent);
-  background: #eef4ff;
-  font-size: 1.35rem;
-}
-
-.activities-empty h2 {
-  margin: 0.8rem 0 0.25rem;
-  color: #20314d;
-  font-size: 1.05rem;
-}
-
-.activities-empty p {
-  margin: 0;
-  color: var(--activities-muted);
-}
-
-.activities-pagination {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding-top: 0.2rem;
-  color: var(--activities-muted);
-  font-size: 0.82rem;
-}
-
-@media (max-width: 1199.98px) {
-  .activities-toolbar {
-    grid-template-columns: minmax(15rem, 1fr) minmax(10rem, 0.65fr) minmax(10rem, 0.65fr) auto;
-  }
-
-  .activities-view-toggle {
-    grid-column: 4;
-  }
-}
-
 @media (max-width: 900px) {
-  .activities-page-header {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .activities-actions {
-    justify-content: flex-start;
-  }
-
-  .activities-toolbar {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .activities-search {
-    grid-column: 1 / -1;
-  }
-
-  .activities-view-toggle {
-    grid-column: auto;
-    justify-self: end;
-  }
 
   .activities-month-group {
     grid-template-columns: 1fr;
@@ -623,32 +363,8 @@
 
 @media (max-width: 640px) {
 
-  .activities-toolbar {
-    grid-template-columns: 1fr;
-  }
-
-  .activities-search,
-  .activities-view-toggle {
-    grid-column: auto;
-  }
-
-  .activities-more-filters__panel {
-    position: fixed;
-    top: auto;
-    right: 0.75rem;
-    bottom: 0.75rem;
-    left: 0.75rem;
-    width: auto;
-    grid-template-columns: 1fr;
-  }
-
   .activity-card__evidence-summary {
     width: 100%;
-  }
-
-  .activities-resultbar {
-    align-items: flex-start;
-    flex-direction: column;
   }
 }
 
@@ -659,24 +375,14 @@
 }
 
 /* Full-width application-shell alignment and media resilience */
-.activities-page {
-  width: 100%;
-  max-width: none;
-  padding-inline: clamp(1.25rem, 1.8vw, 2rem);
-}
-
-.activities-page-header,
-.activities-workbench,
 .activities-timeline,
-.activities-table-card,
-.activities-pagination,
-.activities-empty {
+.activities-table-card {
   width: 100%;
   max-width: none;
 }
 
 .activity-card__brief {
-  max-width: min(100%, 82rem);
+  max-width: min(100%, 60rem);
 }
 
 .activity-card__evidence {
@@ -734,10 +440,6 @@
     grid-template-columns: 4.5rem minmax(0, 1fr);
     padding-inline: 1rem 1.15rem;
   }
-
-  .activities-toolbar {
-    grid-template-columns: minmax(28rem, 1.8fr) minmax(12rem, 0.55fr) minmax(11rem, 0.5fr) auto auto;
-  }
 }
 
 @media (max-width: 760px) {
@@ -791,29 +493,6 @@
   z-index: 2;
 }
 
-.activities-more-filters.has-filters > summary {
-  border-color: var(--pm-primary);
-}
-
-/* SECTION: Mid widths. The panel hangs from the left of its button here, where the button
-   sits in the first column; hung from the right it ran off the screen. */
-@media (max-width: 900px) and (min-width: 640.02px) {
-  .activities-more-filters__panel {
-    right: auto;
-    left: 0;
-  }
-}
-
-@media (max-width: 1199.98px) and (min-width: 900.02px) {
-  .activities-toolbar {
-    grid-template-columns: minmax(12rem, 1fr) minmax(9rem, 0.6fr) minmax(9rem, 0.6fr) auto auto;
-  }
-
-  .activities-toolbar .activities-view-toggle {
-    grid-column: auto;
-  }
-}
-
 .activities-table__actions {
   display: inline-flex;
   flex-wrap: nowrap;
@@ -830,14 +509,6 @@
   .activity-card {
     display: block;
     padding: 0.85rem;
-  }
-
-  /* The filters would otherwise stay pinned over half of a phone screen. */
-  /* Not blurred either: a blurred bar would hold the filter sheet inside itself, over its
-     own button, and not at the foot of the screen. */
-  .activities-workbench {
-    position: static;
-    backdrop-filter: none;
   }
 
   .activity-card .activity-card__date {
@@ -895,37 +566,6 @@
     --activities-accent: #6ea8fe;
 }
 
-:where([data-bs-theme="dark"]) .activities-page-header h1 {
-    color: #e6e8eb;
-}
-
-:where([data-bs-theme="dark"]) .activities-workbench {
-    background: rgba(22, 24, 27, 0.97);
-    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.23);
-}
-
-:where([data-bs-theme="dark"]) .activities-search > i {
-    color: #9aa0a6;
-}
-
-:where([data-bs-theme="dark"]) .activities-more-filters > summary {
-    color: #e6e8eb;
-}
-
-:where([data-bs-theme="dark"]) .activities-more-filters[open] > summary,
-:where([data-bs-theme="dark"]) .activities-more-filters > summary:hover {
-    border-color: rgba(110, 168, 254, 0.45);
-    color: var(--activities-accent);
-}
-
-:where([data-bs-theme="dark"]) .activities-more-filters__panel {
-    box-shadow: 0 1rem 2.6rem rgba(0, 0, 0, 0.45);
-}
-
-:where([data-bs-theme="dark"]) .activities-more-filters__panel label {
-    color: #b4b9bf;
-}
-
 :where([data-bs-theme="dark"]) .activities-view-toggle__button {
     color: #9aa0a6;
 }
@@ -935,14 +575,6 @@
 :where([data-bs-theme="dark"]) .activities-view-toggle__button.is-active {
     color: var(--activities-accent);
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
-}
-
-:where([data-bs-theme="dark"]) .activities-resultbar strong {
-    color: #e6e8eb;
-}
-
-:where([data-bs-theme="dark"]) .activities-resultbar span::before {
-    color: #c0cad8;
 }
 
 :where([data-bs-theme="dark"]) .activities-month-group > h2 {
@@ -1038,19 +670,6 @@
     color: #8a9097;
 }
 
-:where([data-bs-theme="dark"]) .activities-empty {
-    border: 1px dashed #3a3f45;
-    background: rgba(22, 24, 27, 0.7);
-}
-
-:where([data-bs-theme="dark"]) .activities-empty__icon {
-    background: color-mix(in srgb, #6ea8fe 8%, #16181b);
-}
-
-:where([data-bs-theme="dark"]) .activities-empty h2 {
-    color: #e6e8eb;
-}
-
 :where([data-bs-theme="dark"]) .activity-card__evidence-summary {
     border-left: 1px solid #2c3035;
 }
@@ -1068,6 +687,92 @@
     }
 }
 
+/* SECTION: The list in the shape of the Visits register.
+   The header, filter row, chips, result line, empty states and pager come from
+   visits-register.css; only what Activities adds is here. Rules: docs/ux/visits.md */
+.visit-filter--activities {
+  grid-template-columns: minmax(13rem, 2fr) minmax(10rem, 1.2fr) minmax(9rem, 1fr) minmax(9rem, 1fr) minmax(10rem, 1.2fr) auto;
+}
+
+.activities-resultline {
+  margin-bottom: 0;
+}
+
+.activities-resultline__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.activities-month-group__count {
+  display: block;
+  font-weight: 400;
+  color: var(--pm-text-muted);
+}
+
+/* The table view on a phone shows the cards: a five-column table would scroll sideways. */
+.activities-only-phone {
+  display: none;
+}
+
+@media (max-width: 1199.98px) {
+  .visit-filter--activities {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .visit-filter--activities .visit-filter__field--search,
+  .visit-filter--activities .visit-filter__actions {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 900px) {
+  .activities-month-group__count {
+    display: inline;
+  }
+
+  .activities-month-group__count::before {
+    content: "· ";
+  }
+}
+
+@media (max-width: 767.98px) {
+  .visit-filter--activities {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Search, type and the photos-or-files choice on their own rows; From and To side by side. */
+  .visit-filter--activities .visit-filter__field:nth-child(n) {
+    grid-column: 1 / -1;
+  }
+
+  .visit-filter--activities .visit-filter__field.activities-filter__date {
+    grid-column: auto;
+  }
+
+  .visit-filter--activities .visit-filter__actions {
+    grid-column: 1 / -1;
+  }
+
+  .activities-resultline__controls {
+    width: 100%;
+  }
+
+  .activities-resultline__controls .visit-toolbar__controls {
+    flex: 1;
+    width: auto;
+  }
+
+  .activities-only-wide {
+    display: none;
+  }
+
+  .activities-only-phone {
+    display: grid;
+  }
+}
+
 /* BEGIN GENERATED: color-mix() fallbacks for older browsers. Do not edit by hand; run node tools/color-mix-fallbacks.js --write */
 /* Browsers without color-mix() (Chromium/Edge before 111) would draw these colours blank.
    Each value here is what the color-mix() in the rule above it produces, worked out for Light
@@ -1080,10 +785,6 @@
     }
 
     :where([data-bs-theme="dark"]) .activity-card__date {
-        background: var(--cm-activities-index-1);
-    }
-
-    :where([data-bs-theme="dark"]) .activities-empty__icon {
         background: var(--cm-activities-index-1);
     }
 }

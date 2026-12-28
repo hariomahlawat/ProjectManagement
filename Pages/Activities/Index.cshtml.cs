@@ -56,8 +56,12 @@ public sealed class IndexModel : PageModel
         _mediaLibraryDb = mediaLibraryDb;
     }
 
-    [BindProperty(SupportsGet = true)]
+    // Sent as "PageNumber", as on Visits. Under its own name the value never arrived: "page" is
+    // the route value that names the Razor page itself, so links dropped it and it never bound.
+    [BindProperty(SupportsGet = true, Name = PageNumberKey)]
     public new int Page { get; set; } = 1;
+
+    public const string PageNumberKey = "PageNumber";
 
     [BindProperty(SupportsGet = true)]
     public int PageSize { get; set; } = 25;
@@ -314,7 +318,7 @@ public sealed class IndexModel : PageModel
     {
         var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
-            ["Page"] = (page ?? Page).ToString(CultureInfo.InvariantCulture),
+            [PageNumberKey] = (page ?? Page).ToString(CultureInfo.InvariantCulture),
             ["PageSize"] = (pageSize ?? PageSize).ToString(CultureInfo.InvariantCulture),
             ["SortBy"] = (sort ?? SortBy).ToString(),
             ["SortDir"] = sortDir ?? SortDirection,

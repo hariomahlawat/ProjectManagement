@@ -4,8 +4,6 @@
 @using ProjectManagement.Infrastructure
 @{
     ViewData["Title"] = "Activities";
-    ViewData["UseFullWidth"] = true;
-    ViewData["PageShell"] = "wide";
     var vm = Model.ViewModel;
     var hasRows = vm is not null && vm.Rows.Count > 0;
     var currentPage = vm?.Page ?? Model.Page;
@@ -15,22 +13,51 @@
         || Model.UpToNow
         || Model.ActivityTypeId.HasValue
         || Model.MediaFilter != ActivityMediaFilter.Any;
-    var moreFiltersSet = (Model.FromDate.HasValue ? 1 : 0) + (Model.ToDate.HasValue ? 1 : 0) + (Model.MediaFilter != ActivityMediaFilter.Any ? 1 : 0);
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    var totalCount = vm?.TotalCount ?? 0;
+    var totalPages = vm?.TotalPages ?? 1;
+    var showingFrom = vm is null ? 0 : ((currentPage - 1) * vm.PageSize) + 1;
+    var showingTo = vm is null ? 0 : Math.Min(currentPage * vm.PageSize, vm.TotalCount);
+    var typeLabel = Model.ActivityTypeId.HasValue
+        ? Model.ActivityTypeOptions.FirstOrDefault(option => option.Value == Model.ActivityTypeId.Value.ToString(inv))?.Text
+        : null;
+    string? mediaLabel = Model.MediaFilter switch
+    {
+        ActivityMediaFilter.WithMedia => "With photos or files",
+        ActivityMediaFilter.WithoutMedia => "Without photos or files",
+        ActivityMediaFilter.Photos => "With photos",
+        ActivityMediaFilter.Videos => "With videos",
+        ActivityMediaFilter.Documents => "With documents",
+        _ => null
+    };
+    // The list as it is now, from its first page, without one of its filters: what a chip's link opens.
+    Dictionary<string, string?> Without(string key)
+    {
+        var route = Model.BuildRoute(page: 1);
+        route.Remove(key);
+        return route;
+    }
+    string Plural(int count, string one, string many) => count == 1 ? one : many;
     string FormatEventDate(DateTimeOffset? value) => value.HasValue
         ? IstClock.ToIst(value.Value).ToString("dd MMM yyyy", System.Globalization.CultureInfo.CurrentCulture)
         : "Date pending";
 }
 
-@section Styles { <link rel="stylesheet" href="~/css/activities/index.css" asp-append-version="true" /> }
+@* The list shares the Visits register's header, filter row, chips, result line, empty states
+   and pager (visits-register.css); the cards and the table are its own (activities/index.css). *@
+@section Styles {
+    <link rel="stylesheet" href="~/css/project-office-reports/visits-register.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/activities/index.css" asp-append-version="true" />
+}
 @section Scripts { <script src="~/js/pages/activities-index.js" asp-append-version="true"></script> }
 
-<div class="container-fluid activities-page" data-module="activities-index">
-    <header class="activities-page-header">
-        <div class="activities-page-header__copy">
+<div class="visit-register activities-page" data-module="activities-index">
+    <header class="visit-register__head">
+        <div class="visit-register__title">
             <h1>Activities</h1>
             <p>Lectures, interactions, demonstrations and other events, with their photos and files.</p>
         </div>
-        <div class="activities-actions">
+        <div class="visit-register__actions">
             <form method="post" asp-page-handler="Export" class="d-inline" data-activities-export-form>
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="Search" value="@Model.Search" />
@@ -57,87 +84,157 @@
         </div>
     </header>
 
-    <section class="activities-workbench" aria-label="Activity register controls">
-        <form method="get" id="activitiesFilterForm" class="activities-toolbar" aria-label="Activity filters">
-            <input type="hidden" name="Page" value="1" />
-            <input type="hidden" asp-for="SortDir" />
+    @* SECTION: Filters. One labelled row and one Apply, as on Visits. *@
+    <section class="visit-register__filters" aria-label="Filter activities">
+        <form method="get" id="activitiesFilterForm" class="visit-filter visit-filter--activities" role="search">
+            <input type="hidden" name="SortBy" value="@Model.SortBy" />
+            <input type="hidden" name="SortDir" value="@Model.SortDirection" />
             @if (Model.UpToNow) { <input type="hidden" name="UpToNow" value="true" /> }
-            <input type="hidden" asp-for="View" />
+            <input type="hidden" name="View" value="@Model.View" />
+            <input type="hidden" name="PageSize" value="@Model.PageSize" />
 
-            <div class="activities-search">
-                <i class="bi bi-search" aria-hidden="true"></i>
-                <input asp-for="Search" class="form-control" placeholder="Search title, brief or location" aria-label="Search activities" autocomplete="off" />
-            </div>
-
-            <select asp-for="ActivityTypeId" class="form-select" asp-items="Model.ActivityTypeOptions" aria-label="Activity type" data-activities-autosubmit></select>
-
-            <select asp-for="SortBy" class="form-select" aria-label="Sort activities" data-activities-autosubmit>
-                <option value="ScheduledStart">Event date</option>
-                <option value="CreatedAt">Recently added</option>
-                <option value="Title">Title</option>
-                <option value="ActivityType">Activity type</option>
-            </select>
-
-            @* The panel stays shut after a search, so it does not cover the results; the button says how many of its filters are set. *@
-            <details class="activities-more-filters@(moreFiltersSet > 0 ? " has-filters" : null)">
-                <summary><i class="bi bi-sliders" aria-hidden="true"></i> More filters@(moreFiltersSet > 0 ? $" ({moreFiltersSet})" : null)</summary>
-                <div class="activities-more-filters__panel">
-                    <label>
-                        <span>From date</span>
-                        <input asp-for="FromDate" class="form-control" type="date" />
-                    </label>
-                    <label>
-                        <span>To date</span>
-                        <input asp-for="ToDate" class="form-control" type="date" />
-                    </label>
-                    <label>
-                        <span>Photos or files</span>
-                        <select asp-for="MediaFilter" class="form-select">
-                            <option value="Any">Any</option>
-                            <option value="WithMedia">With photos or files</option>
-                            <option value="WithoutMedia">Without photos or files</option>
-                            <option value="Photos">With photos</option>
-                            <option value="Videos">With videos</option>
-                            <option value="Documents">With documents</option>
-                        </select>
-                    </label>
-                    <button type="submit" class="btn btn-primary">Apply filters</button>
+            <div class="visit-filter__field visit-filter__field--search">
+                <label asp-for="Search">Search</label>
+                <div class="visit-filter__search">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input asp-for="Search" class="form-control" placeholder="Title, brief or location" autocomplete="off" />
                 </div>
-            </details>
-
-            <div class="activities-view-toggle" role="group" aria-label="Activity view">
-                <a asp-page="./Index" asp-all-route-data="Model.BuildRoute(page: 1)" asp-route-View="cards" class="activities-view-toggle__button @(Model.View == "cards" ? "is-active" : null)" aria-label="Timeline view" title="Timeline view"><i class="bi bi-layout-text-window-reverse" aria-hidden="true"></i></a>
-                <a asp-page="./Index" asp-all-route-data="Model.BuildRoute(page: 1)" asp-route-View="table" class="activities-view-toggle__button @(Model.View == "table" ? "is-active" : null)" aria-label="Table view" title="Table view"><i class="bi bi-table" aria-hidden="true"></i></a>
+            </div>
+            <div class="visit-filter__field">
+                <label asp-for="ActivityTypeId">Activity type</label>
+                <select asp-for="ActivityTypeId" class="form-select" asp-items="Model.ActivityTypeOptions"></select>
+            </div>
+            <div class="visit-filter__field activities-filter__date">
+                <label asp-for="FromDate">From</label>
+                <input asp-for="FromDate" class="form-control" type="date" />
+            </div>
+            <div class="visit-filter__field activities-filter__date">
+                <label asp-for="ToDate">To</label>
+                <input asp-for="ToDate" class="form-control" type="date" />
+            </div>
+            <div class="visit-filter__field">
+                <label asp-for="MediaFilter">Photos or files</label>
+                <select asp-for="MediaFilter" class="form-select">
+                    <option value="Any">Any</option>
+                    <option value="WithMedia">With photos or files</option>
+                    <option value="WithoutMedia">Without photos or files</option>
+                    <option value="Photos">With photos</option>
+                    <option value="Videos">With videos</option>
+                    <option value="Documents">With documents</option>
+                </select>
+            </div>
+            <div class="visit-filter__actions">
+                <button type="submit" class="btn btn-primary">Apply</button>
             </div>
         </form>
 
-        <div class="activities-resultbar">
-            <div>
-                <strong>@(vm?.TotalCount ?? 0) activities</strong>
-                <span>@(vm?.Summary.WithMedia ?? 0) with photos or files</span>
+        @if (hasActiveFilters)
+        {
+            <div class="visit-chips" aria-label="Active filters">
+                @if (!string.IsNullOrWhiteSpace(typeLabel))
+                {
+                    <a class="visit-chip" asp-page="./Index" asp-all-route-data='Without("ActivityTypeId")' aria-label="Remove filter: type @typeLabel">
+                        <span>Type: @typeLabel</span><i class="bi bi-x" aria-hidden="true"></i>
+                    </a>
+                }
+                @if (Model.FromDate is { } fromDate)
+                {
+                    <a class="visit-chip" asp-page="./Index" asp-all-route-data='Without("FromDate")' aria-label="Remove filter: from @fromDate.ToString("dd MMM yyyy", inv)">
+                        <span>From @fromDate.ToString("dd MMM yyyy", inv)</span><i class="bi bi-x" aria-hidden="true"></i>
+                    </a>
+                }
+                @if (Model.ToDate is { } toDate)
+                {
+                    <a class="visit-chip" asp-page="./Index" asp-all-route-data='Without("ToDate")' aria-label="Remove filter: to @toDate.ToString("dd MMM yyyy", inv)">
+                        <span>To @toDate.ToString("dd MMM yyyy", inv)</span><i class="bi bi-x" aria-hidden="true"></i>
+                    </a>
+                }
+                @if (mediaLabel is not null)
+                {
+                    <a class="visit-chip" asp-page="./Index" asp-all-route-data='Without("MediaFilter")' aria-label="Remove filter: @mediaLabel">
+                        <span>@mediaLabel</span><i class="bi bi-x" aria-hidden="true"></i>
+                    </a>
+                }
                 @if (Model.UpToNow)
                 {
-                    <span title="Activities scheduled later today are left out, as on the Command desk">up to now</span>
+                    <a class="visit-chip" asp-page="./Index" asp-all-route-data='Without("UpToNow")' aria-label="Remove filter: up to now" title="Activities scheduled later today are left out, as on the Command desk">
+                        <span>Up to now</span><i class="bi bi-x" aria-hidden="true"></i>
+                    </a>
                 }
+                @if (!string.IsNullOrWhiteSpace(Model.Search))
+                {
+                    <a class="visit-chip" asp-page="./Index" asp-all-route-data='Without("Search")' aria-label="Remove search @Model.Search">
+                        <span>&ldquo;@Model.Search.Trim()&rdquo;</span><i class="bi bi-x" aria-hidden="true"></i>
+                    </a>
+                }
+                <a class="visit-chips__clear" asp-page="./Index" asp-route-View="@Model.View">Clear all</a>
             </div>
-            @if (hasActiveFilters)
-            {
-                <a asp-page="./Index" class="activities-clear"><i class="bi bi-x-circle" aria-hidden="true"></i> Clear filters</a>
-            }
-        </div>
+        }
     </section>
+
+    @* SECTION: Result line, with the sort and the card or table switch *@
+    <div class="visit-toolbar activities-resultline">
+        <h2 class="visit-toolbar__count">
+            @if (totalCount == 0)
+            {
+                <span>No activities</span>
+            }
+            else
+            {
+                <span>@totalCount.ToString("N0", inv) @Plural(totalCount, "activity", "activities")</span>
+                <span class="visit-toolbar__meta">@((vm?.Summary.WithMedia ?? 0).ToString("N0", inv)) with photos or files@(totalPages > 1 ? $" · showing {showingFrom.ToString("N0", inv)}–{showingTo.ToString("N0", inv)}" : string.Empty)</span>
+            }
+        </h2>
+        @if (totalCount > 0)
+        {
+            <div class="activities-resultline__controls">
+                <form method="get" class="visit-toolbar__controls">
+                    @foreach (var pair in Model.BuildRoute(page: 1).Where(pair => pair.Key is not "SortBy"))
+                    {
+                        <input type="hidden" name="@pair.Key" value="@pair.Value" />
+                    }
+                    <label asp-for="SortBy">Sort</label>
+                    <select asp-for="SortBy" class="form-select form-select-sm" data-activities-autosubmit>
+                        <option value="ScheduledStart">Event date</option>
+                        <option value="CreatedAt">Recently added</option>
+                        <option value="Title">Title</option>
+                        <option value="ActivityType">Activity type</option>
+                    </select>
+                    <noscript><button type="submit" class="btn btn-sm btn-outline-secondary">Apply</button></noscript>
+                </form>
+                <div class="activities-view-toggle" role="group" aria-label="Show activities as">
+                    <a asp-page="./Index" asp-all-route-data="Model.BuildRoute(page: 1)" asp-route-View="cards" class="activities-view-toggle__button @(Model.View == "cards" ? "is-active" : null)" aria-label="Cards" title="Cards" aria-current="@(Model.View == "cards" ? "true" : null)"><i class="bi bi-layout-text-window-reverse" aria-hidden="true"></i></a>
+                    <a asp-page="./Index" asp-all-route-data="Model.BuildRoute(page: 1)" asp-route-View="table" class="activities-view-toggle__button @(Model.View == "table" ? "is-active" : null)" aria-label="Table" title="Table" aria-current="@(Model.View == "table" ? "true" : null)"><i class="bi bi-table" aria-hidden="true"></i></a>
+                </div>
+            </div>
+        }
+    </div>
 
     @if (!hasRows)
     {
-        <div class="activities-empty">
-            <div class="activities-empty__icon"><i class="bi bi-calendar2-event" aria-hidden="true"></i></div>
-            <h2>No activities found</h2>
-            <p>Adjust the filters or add a new activity.</p>
+        <div class="visit-empty-state activities-empty">
+            <i class="bi @(hasActiveFilters ? "bi-search" : "bi-calendar2-event") visit-empty-state__icon" aria-hidden="true"></i>
+            @if (hasActiveFilters)
+            {
+                <h3>No activities match these filters</h3>
+                <p>Try a wider date range, another type or a shorter search.</p>
+                <a asp-page="./Index" asp-route-View="@Model.View" class="btn btn-outline-secondary">Clear filters</a>
+            }
+            else
+            {
+                <h3>No activities recorded yet</h3>
+                <p>Each activity you add appears here with its photos and files.</p>
+                @if (Model.CanCreateActivities)
+                {
+                    <a asp-page="./Edit" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add the first activity</a>
+                }
+            }
         </div>
     }
     else if (Model.View == "table")
     {
-        <section class="activities-table-card" aria-label="Activity table">
+        @* On a phone the table would scroll sideways, so the same cards are shown in its place. *@
+        <section class="activities-table-card activities-only-wide" aria-label="Activity table">
             <div class="table-responsive">
                 <table class="table align-middle activities-table">
                     <thead>
@@ -196,6 +293,21 @@
                 </table>
             </div>
         </section>
+        <div class="activities-timeline activities-only-phone">
+            @foreach (var group in vm!.Groups)
+            {
+                var groupId = $"month-{group.Label.Replace(" ", "-")}";
+                <section class="activities-month-group" aria-labelledby="@groupId">
+                    <h2 id="@groupId">@group.Label <span class="activities-month-group__count">@group.Items.Count @Plural(group.Items.Count, "activity", "activities")</span></h2>
+                    <div class="activities-month-group__items">
+                        @foreach (var row in group.Items)
+                        {
+                            <partial name="_ActivityCard" model="row" />
+                        }
+                    </div>
+                </section>
+            }
+        </div>
     }
     else
     {
@@ -204,7 +316,7 @@
             {
                 var groupId = $"month-{group.Label.Replace(" ", "-")}";
                 <section class="activities-month-group" aria-labelledby="@groupId">
-                    <h2 id="@groupId">@group.Label</h2>
+                    <h2 id="@groupId">@group.Label <span class="activities-month-group__count">@group.Items.Count @Plural(group.Items.Count, "activity", "activities")</span></h2>
                     <div class="activities-month-group__items">
                         @foreach (var row in group.Items)
                         {
@@ -216,15 +328,45 @@
         </div>
     }
 
-    @if (vm is not null && vm.TotalPages > 1)
+    @* SECTION: Pages *@
+    @if (totalPages > 1)
     {
-        <nav aria-label="Activity pagination" class="activities-pagination">
-            <span>Showing @(((currentPage - 1) * vm.PageSize) + 1)–@(Math.Min(currentPage * vm.PageSize, vm.TotalCount)) of @vm.TotalCount</span>
-            <ul class="pagination mb-0">
-                <li class="page-item @(currentPage <= 1 ? "disabled" : null)"><a class="page-link" asp-page="./Index" asp-all-route-data="Model.BuildRoute(page: Math.Max(1, currentPage - 1))">Previous</a></li>
-                <li class="page-item disabled"><span class="page-link">@currentPage / @vm.TotalPages</span></li>
-                <li class="page-item @(currentPage >= vm.TotalPages ? "disabled" : null)"><a class="page-link" asp-page="./Index" asp-all-route-data="Model.BuildRoute(page: Math.Min(vm.TotalPages, currentPage + 1))">Next</a></li>
-            </ul>
+        var first = Math.Max(1, currentPage - 2);
+        var last = Math.Min(totalPages, first + 4);
+        first = Math.Max(1, last - 4);
+        <nav class="visit-pagination" aria-label="Activities pages">
+            @if (currentPage > 1)
+            {
+                <a class="visit-pagination__step" asp-page="./Index" asp-all-route-data="Model.BuildRoute(page: currentPage - 1)"><i class="bi bi-chevron-left" aria-hidden="true"></i> Previous</a>
+            }
+            else
+            {
+                <span class="visit-pagination__step is-disabled" aria-hidden="true"><i class="bi bi-chevron-left"></i> Previous</span>
+            }
+            <ol class="visit-pagination__pages">
+                @for (var number = first; number <= last; number++)
+                {
+                    <li>
+                        @if (number == currentPage)
+                        {
+                            <span class="visit-pagination__page is-current" aria-current="page">@number</span>
+                        }
+                        else
+                        {
+                            <a class="visit-pagination__page" asp-page="./Index" asp-all-route-data="Model.BuildRoute(page: number)" aria-label="Page @number">@number</a>
+                        }
+                    </li>
+                }
+            </ol>
+            <span class="visit-pagination__status">Page @currentPage of @totalPages</span>
+            @if (currentPage < totalPages)
+            {
+                <a class="visit-pagination__step" asp-page="./Index" asp-all-route-data="Model.BuildRoute(page: currentPage + 1)">Next <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+            }
+            else
+            {
+                <span class="visit-pagination__step is-disabled" aria-hidden="true">Next <i class="bi bi-chevron-right"></i></span>
+            }
         </nav>
     }
 </div>

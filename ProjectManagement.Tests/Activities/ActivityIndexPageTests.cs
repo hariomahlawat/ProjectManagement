@@ -348,7 +348,7 @@ public sealed class ActivityIndexPageTests
 
 
     [Fact]
-    public void FilterMarkup_DoesNotAutoSubmitDateFields()
+    public void FilterMarkup_AppliesFiltersTogether_AndOnlyTheSortOnChange()
     {
         // SECTION: Arrange
         var pageMarkup = ReadRepoFile("Pages", "Activities", "Index.cshtml");
@@ -357,24 +357,39 @@ public sealed class ActivityIndexPageTests
         string Element(string field) => Regex.Match(pageMarkup,
             $"<(?:input|select)\\b[^>]*asp-for=\"{field}\"[^>]*>").Value;
 
-        foreach (var field in new[] { "ActivityTypeId", "SortBy" })
-        {
-            var element = Element(field);
-            Assert.NotEmpty(element);
-            Assert.Contains("data-activities-autosubmit", element, StringComparison.Ordinal);
-        }
+        // The sort sits on the result line, outside the filter row, and applies at once.
+        var sort = Regex.Match(pageMarkup, "<select\\b[^>]*asp-for=\"SortBy\"[^>]*>").Value;
+        Assert.NotEmpty(sort);
+        Assert.Contains("data-activities-autosubmit", sort, StringComparison.Ordinal);
 
-        foreach (var field in new[] { "FromDate", "ToDate", "MediaFilter" })
+        // The filters wait for Apply, as on Visits.
+        foreach (var field in new[] { "Search", "ActivityTypeId", "FromDate", "ToDate", "MediaFilter" })
         {
             var element = Element(field);
             Assert.NotEmpty(element);
             Assert.DoesNotContain("data-activities-autosubmit", element, StringComparison.Ordinal);
-            if (field != "MediaFilter")
+            if (field is "FromDate" or "ToDate")
             {
                 Assert.Contains("type=\"date\"", element, StringComparison.Ordinal);
             }
         }
-        Assert.Contains("Apply filters", pageMarkup, StringComparison.Ordinal);
+        Assert.Contains("<button type=\"submit\" class=\"btn btn-primary\">Apply</button>", pageMarkup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PageNumber_IsNotSentUnderTheRazorPageRouteKey()
+    {
+        // "page" names the Razor page in route values, so a page number sent as "Page" is
+        // dropped from every link and never binds. It travels as "PageNumber", as on Visits.
+        var property = typeof(IndexModel).GetProperty(nameof(IndexModel.Page), System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly)!;
+        var bind = (BindPropertyAttribute)Attribute.GetCustomAttribute(property, typeof(BindPropertyAttribute))!;
+        Assert.Equal("PageNumber", bind.Name);
+        Assert.True(bind.SupportsGet);
+
+        var source = ReadRepoFile("Pages", "Activities", "Index.cshtml.cs");
+        Assert.Contains("[PageNumberKey] = (page ?? Page)", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("[\"Page\"]", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("name=\"Page\"", ReadRepoFile("Pages", "Activities", "Index.cshtml"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -385,7 +400,7 @@ public sealed class ActivityIndexPageTests
 
         // SECTION: Assert
         Assert.Contains("querySelectorAll('[data-activities-autosubmit]')", script, StringComparison.Ordinal);
-        Assert.Contains("input.addEventListener('change', submitFromFirstPage)", script, StringComparison.Ordinal);
+        Assert.Contains("control.addEventListener('change'", script, StringComparison.Ordinal);
         Assert.DoesNotContain("input[name=\"FromDate\"]", script, StringComparison.Ordinal);
         Assert.DoesNotContain("input[name=\"ToDate\"]", script, StringComparison.Ordinal);
     }

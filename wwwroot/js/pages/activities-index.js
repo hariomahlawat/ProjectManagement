@@ -14,36 +14,12 @@
     if (image.complete && image.naturalWidth === 0) markBroken();
   });
 
-  const filterForm = document.getElementById('activitiesFilterForm');
-  if (filterForm) {
-    const submitFromFirstPage = () => {
-      const pageInput = filterForm.querySelector('input[name="Page"]');
-      if (pageInput) pageInput.value = '1';
-      if (typeof filterForm.requestSubmit === 'function') filterForm.requestSubmit();
-      else filterForm.submit();
-    };
-
-    const searchInput = filterForm.querySelector('input[name="Search"]');
-    if (searchInput) {
-      searchInput.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          submitFromFirstPage();
-        }
-      });
-    }
-
-    filterForm.querySelectorAll('[data-activities-autosubmit]').forEach((input) => {
-      input.addEventListener('change', submitFromFirstPage);
+  // The sort on the result line applies as soon as it is changed; its form always opens page one.
+  moduleRoot.querySelectorAll('[data-activities-autosubmit]').forEach((control) => {
+    control.addEventListener('change', () => {
+      if (control.form) control.form.submit();
     });
-
-    document.addEventListener('click', (event) => {
-      const openDetails = filterForm.querySelector('.activities-more-filters[open]');
-      if (openDetails && !openDetails.contains(event.target)) {
-        openDetails.removeAttribute('open');
-      }
-    });
-  }
+  });
 
   const modalElement = document.getElementById('activitiesDeleteConfirmModal');
   const modalMessage = modalElement?.querySelector('[data-delete-confirm-message]');
