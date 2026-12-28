@@ -728,6 +728,15 @@
   flex: 0 1 auto;
 }
 
+/* One long word or a web link must break, or it makes the whole list wider than its card
+   and every row is cut at the edge. */
+.fc .fc-list-event .pm-calendar-event__title,
+.fc .fc-list-event .pm-calendar-event__place,
+.fc .fc-list-event .pm-list-holiday__name,
+.fc .fc-list-event .pm-celebration-event__name {
+  overflow-wrap: anywhere;
+}
+
 .fc .fc-list-event .pm-list-holiday__label {
   font-size: .75rem;
 }
@@ -935,8 +944,13 @@
     overflow-wrap: anywhere;
   }
 
+  .calendar-day-agenda__text {
+    min-width: 0;
+  }
+
   .calendar-day-agenda__place {
     display: block;
+    overflow-wrap: anywhere;
     color: var(--pm-text-secondary);
     font-size: .8125rem;
   }
