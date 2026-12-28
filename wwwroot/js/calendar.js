@@ -74,6 +74,42 @@
 
   const isTimeGridView = (view) => (view?.type || '').toString().startsWith('timeGrid');
 
+  // Turns web addresses written as plain text into links, inside an element whose content is
+  // already safe to show. Only http and https addresses; text already inside a link is left.
+  // The address becomes the link's text and href as typed, never as HTML.
+  const URL_IN_TEXT = /https?:\/\/[^\s<>"']+/g;
+  function linkifyText(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const texts = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.parentElement?.closest('a') && /https?:\/\//.test(node.nodeValue)) texts.push(node);
+    }
+    texts.forEach(node => {
+      const text = node.nodeValue;
+      const parts = document.createDocumentFragment();
+      let last = 0;
+      for (const match of text.matchAll(URL_IN_TEXT)) {
+        // A full stop or bracket that ends the sentence is not part of the address.
+        const address = match[0].replace(/[.,;:!?)\]]+$/, '');
+        let url;
+        try { url = new URL(address); } catch { continue; }
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') continue;
+        parts.append(text.slice(last, match.index));
+        const link = document.createElement('a');
+        link.className = 'calendar-details-link';
+        link.href = url.href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = address;
+        parts.append(link);
+        last = match.index + address.length;
+      }
+      if (!last) return;
+      parts.append(text.slice(last));
+      node.replaceWith(parts);
+    });
+  }
+
   const createEventTextElement = (tagName, className, text) => {
     const element = document.createElement(tagName);
     element.className = className;
@@ -2255,7 +2291,10 @@
     viewCategoryRow?.classList.toggle('d-none', isCelebration);
 
     const location = (payload.location || '').trim();
-    if (viewLocation) viewLocation.textContent = location;
+    if (viewLocation) {
+      viewLocation.textContent = location;
+      linkifyText(viewLocation);
+    }
     viewLocationRow?.classList.toggle('d-none', !location);
 
     const hasDescription = !!(payload.descriptionHtml || (payload.description || '').trim());
@@ -2266,6 +2305,7 @@
         viewDescription.textContent = payload.description || '';
       }
     }
+    if (viewDescription) linkifyText(viewDescription);
     viewDescriptionRow?.classList.toggle('d-none', !hasDescription);
 
     if (viewTime) {

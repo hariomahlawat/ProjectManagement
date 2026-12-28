@@ -329,6 +329,7 @@
   letter-spacing: .055em;
   text-decoration: none !important;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .fc .fc-daygrid-day-number {
@@ -340,6 +341,12 @@
   font-weight: 700;
   line-height: 1;
   text-decoration: none !important;
+}
+
+/* Days of the neighbouring month carry real events, so their numbers stay readable: quieter
+   than this month's, but not faded out as FullCalendar does by default. */
+.fc .fc-daygrid-day.fc-day-other .fc-daygrid-day-top {
+  opacity: 1;
 }
 
 .fc .fc-day-other .fc-daygrid-day-number {
@@ -1493,6 +1500,19 @@
 .calendar-details-body {
   padding: 20px 22px 28px;
   background: var(--pm-card, #fff);
+}
+
+/* A long link or one unbroken word breaks inside the panel; it never makes the panel scroll
+   sideways. Links typed into Location or Details can be followed. */
+#eventDetailsLocation,
+#eventDetailsDescription {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.calendar-details-body a.calendar-details-link {
+  color: var(--pm-link, var(--pm-primary));
+  text-decoration: underline;
 }
 
 .calendar-details-meta {
@@ -2928,6 +2948,15 @@
 
 :where([data-bs-theme="dark"]) .calendar-all-day-switch .form-check-input:checked + .form-check-label {
     color: #6ea8fe !important;
+}
+
+/* Tablet widths: a day name ("WED 13 JAN") stays on one line in a narrow Week column. */
+@media (max-width: 991.98px) {
+  .fc .fc-timeGridWeek-view .fc-col-header-cell-cushion {
+    padding-inline: 2px;
+    font-size: .75rem;
+    letter-spacing: 0;
+  }
 }
 
 /* BEGIN GENERATED: color-mix() fallbacks for older browsers. Do not edit by hand; run node tools/color-mix-fallbacks.js --write */

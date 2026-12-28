@@ -47,6 +47,11 @@ back); someone reading List on a desktop stays in it.
 - **Phones:** every control on the page and in its two panels is at least 44px to tap.
 - **Text** is never under 12px. The one exception is the "RH" mark in the holiday guide, which
   is a small badge with its meaning written beside it.
+- **Days of the neighbouring month** keep a readable number (the muted text colour at full
+  strength), because they carry real events. FullCalendar's own 30% fade is switched off.
+- **Details panel:** a long link or unbroken word breaks inside the panel. Web addresses typed
+  into Location or Details become links (`linkifyText`: http and https only, opened in a new
+  tab, built from text nodes so typed markup stays text).
 - **Focus:** one ring everywhere, the 2px blue outline of the top bar. When the details or the
   editor panel closes, focus goes back to the event it was opened from (found again by
   `data-pm-event-key` after a redraw), or to New event when that event is gone. A panel
