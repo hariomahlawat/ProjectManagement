@@ -6,6 +6,9 @@ public sealed record NotificationBellViewModel
 {
     public bool IsAuthenticated { get; init; }
 
+    /// <summary>False when the person has switched off Event notices: none pops up (event-popup.js).</summary>
+    public bool EventNoticesOn { get; init; } = true;
+
     public int UnreadCount { get; init; }
 
     /// <summary>Drives the bell badge; clears once the recipient opens the bell.</summary>

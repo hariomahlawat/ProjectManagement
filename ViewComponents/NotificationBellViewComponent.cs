@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using ProjectManagement.Services.Calendar;
 using ProjectManagement.Services.Notifications;
 using ProjectManagement.ViewModels.Notifications;
 
@@ -14,11 +15,13 @@ public sealed class NotificationBellViewComponent : ViewComponent
 {
     private readonly UserNotificationService _notifications;
     private readonly LinkGenerator _linkGenerator;
+    private readonly CalendarNoticePreference _eventNotices;
 
-    public NotificationBellViewComponent(UserNotificationService notifications, LinkGenerator linkGenerator)
+    public NotificationBellViewComponent(UserNotificationService notifications, LinkGenerator linkGenerator, CalendarNoticePreference eventNotices)
     {
         _notifications = notifications ?? throw new ArgumentNullException(nameof(notifications));
         _linkGenerator = linkGenerator ?? throw new ArgumentNullException(nameof(linkGenerator));
+        _eventNotices = eventNotices ?? throw new ArgumentNullException(nameof(eventNotices));
     }
 
     public async Task<IViewComponentResult> InvokeAsync(CancellationToken cancellationToken = default)
@@ -68,9 +71,14 @@ public sealed class NotificationBellViewComponent : ViewComponent
             .Select(NotificationDisplayModel.FromContract)
             .ToList();
 
+        // Switched off, a notice already in the bell must not pop up. Asked only when there is one.
+        var eventNoticesOn = !displayItems.Any(item => item.Module == "Calendar" && item.SeenUtc is null)
+            || await _eventNotices.IsOnAsync(userId, cancellationToken);
+
         return new NotificationBellViewModel
         {
             IsAuthenticated = true,
+            EventNoticesOn = eventNoticesOn,
             Notifications = displayItems,
             UnreadCount = page.UnreadCount,
             UnseenCount = page.UnseenCount,
