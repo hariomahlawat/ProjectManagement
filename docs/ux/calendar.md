@@ -129,16 +129,21 @@ nothing. An event does not say who attends, so everyone with a person's account 
 - **Morning notice**, 08:00 IST (`Hosted/CalendarNoticeWorker.cs`): one notice naming what starts
   tomorrow and the day after, so each event is named two days before and the day before. A morning
   with nothing to name sends nothing. A server that was off at 08:00 sends it when it is back.
-- **Moved, Changed, Cancelled, New, Back on**: a short notice when an event people have been told about gets
-  another start or is deleted, when one is added too late for the morning notice, or when one they
-  heard was cancelled is restored (also from Admin > Recovery). Not to the person who made the
-  change. "Changed" is a new place or end time; a change
-  of words alone sends nothing. What people know is the morning notice
-  or, after a change, the last notice about it, which is kept in that notice's payload. An event
-  counts as coming until it ends. A repeating event is compared on the day people know.
+- **Moved, Changed, Cancelled, New, Back on**: a short notice when an event people have been told
+  about gets another start or is deleted, when one is added too late for the morning notice, or when
+  one they heard was cancelled is restored (also from Admin > Recovery). Not to the person who made
+  the change. "Changed" is a new place or end time, or a day taken out of a series or put into it; a
+  change of words alone sends nothing. An event counts as coming until it ends.
+- **What people know** is the last notice about the event, kept in that notice's payload, or else the
+  morning notices that have gone out; each keeps the events as it named them. An event with a notice
+  of its own that day is not named in the same morning's notice. An event made an "Other" event is
+  still one people were told of. When a notice goes out under a new name, it gives the old one too.
+- **A repeating event** is compared on the day people know; the other days they were told of are
+  looked at as well. The notice says that it repeats, or that later dates change too.
 - **Two minutes' wait** before a change is delivered (`LockedUntilUtc` on the outbox row). A second
   change replaces the waiting notice and is measured from what people knew, so a drag that is
-  undone sends nothing. Once some people have the notice, everyone gets the next one.
+  undone sends nothing. Once some people have the notice, everyone gets the next one; if there is
+  nothing new to say, the others still get the one that is waiting.
 - **Windows pop-up** (`wwwroot/js/event-popup.js`): off until switched on, on My account, for that
   browser. It is the browser's own notification and shows only while PRISM is open. Someone who
   opens PRISM after 08:00 gets that morning's pop-up then, once, unless they have looked in the

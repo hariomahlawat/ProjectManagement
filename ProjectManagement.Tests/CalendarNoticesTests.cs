@@ -180,9 +180,10 @@ public sealed class CalendarNoticesTests : IDisposable
         _clock.UtcNow = Ist(28, hour, minute);
         var ev = AddEvent("Study group", Ist(day, 10), EventCategory.Visit);
         await _db.SaveChangesAsync();
+        await Notices().QueueMorningAsync();
         await Notices().QueueChangeAsync(CalendarNotices.Copy(ev), null, "a");
 
-        Assert.Equal(expected, await _db.NotificationDispatches.AnyAsync());
+        Assert.Equal(expected, await _db.NotificationDispatches.AnyAsync(row => row.Kind == NotificationKind.CalendarEventChanged));
     }
 
     [Fact]
@@ -250,7 +251,7 @@ public sealed class CalendarNoticesTests : IDisposable
 
         await ChangeAsync(weekly, "a", item => { item.StartUtc = Ist(1, 20); item.EndUtc = Ist(1, 21); });
         var moved = await _db.NotificationDispatches.SingleAsync(row => row.Kind == NotificationKind.CalendarEventChanged);
-        Assert.Equal("Now Tue 29 Dec, 20:00–21:00 (was 19:00).", moved.Summary);
+        Assert.Equal("Now Tue 29 Dec, 20:00–21:00 (was 19:00). Later dates change too.", moved.Summary);
         Assert.StartsWith("/Calendar?date=2026-12-29&event=", moved.Route);
     }
 
@@ -364,7 +365,7 @@ public sealed class CalendarNoticesTests : IDisposable
         await ChangeAsync(ev, "a", item => item.Title = "Study visit");
         Assert.Equal(sent, await _db.NotificationDispatches.CountAsync());
         await ChangeAsync(ev, "a", item => item.Location = null);
-        Assert.Equal(("Changed: Study visit", "Tue 29 Dec. No place is given now (was Bay 1)."), await WaitingAsync());
+        Assert.Equal(("Changed: Study visit", "Tue 29 Dec. No place is given now (was Bay 1). It was called “Visit”."), await WaitingAsync());
     }
 
     [Fact]
@@ -455,8 +456,158 @@ public sealed class CalendarNoticesTests : IDisposable
         _clock.UtcNow = Ist(28, 10, 30);
         await ChangeAsync(ev, "a", item => { item.StartUtc = Ist(1, 11); item.EndUtc = Ist(1, 12); });
 
-        Assert.Equal(("Moved: Drill", "Now Tue 29 Dec, 11:00–12:00 (was 09:00)."), await WaitingAsync());
+        Assert.Equal(("Moved: Drill", "Now Tue 29 Dec, 11:00–12:00 (was 09:00). Later dates change too."), await WaitingAsync());
     }
+
+    [Fact]
+    public async Task MovedJustBeforeTheMorningNotice_AndUndoneJustAfter_LeavesNobodyWithAWrongTime()
+    {
+        var tomorrow = AddEvent("Tomorrow", Ist(29, 10), EventCategory.Visit);
+        var dayAfter = AddEvent("Day after", Ist(30, 10), EventCategory.Visit);
+        await _db.SaveChangesAsync();
+        _clock.UtcNow = Ist(28, 7, 59);
+        await ChangeAsync(tomorrow, "a", item => item.StartUtc = Ist(29, 9));
+        await ChangeAsync(dayAfter, "a", item => item.StartUtc = Ist(30, 9));
+        _clock.UtcNow = Ist(28, 8);
+        await Notices().QueueMorningAsync();
+        // Tomorrow's has its own notice, which was taken back; the other was named as it then was.
+        Assert.Equal("09:00 Day after", await MorningAsync());
+        await ChangeAsync(tomorrow, "a", item => item.StartUtc = Ist(29, 10));
+        Assert.False(await _db.NotificationDispatches.AnyAsync(row => row.Kind == NotificationKind.CalendarEventChanged));
+        await ChangeAsync(dayAfter, "a", item => item.StartUtc = Ist(30, 10));
+        Assert.Equal("Now Wed 30 Dec, 10:00–11:00 (was 09:00).",
+            (await _db.NotificationDispatches.SingleAsync(row => row.Kind == NotificationKind.CalendarEventChanged)).Summary);
+    }
+
+    [Fact]
+    public async Task MovedAfterTheHourButBeforeTheMorningNotice_AndUndone_IsStillAnnounced()
+    {
+        var ev = AddEvent("Visit", Ist(30, 10), EventCategory.Visit);
+        await _db.SaveChangesAsync();
+        _clock.UtcNow = Ist(28, 8);
+        await ChangeAsync(ev, "a", item => { item.StartUtc = Ist(30, 14); item.EndUtc = Ist(30, 15); });
+        Assert.Equal((true, 0), await Notices().QueueMorningAsync());
+        await ChangeAsync(ev, "a", item => { item.StartUtc = Ist(30, 10); item.EndUtc = Ist(30, 11); });
+
+        Assert.Equal(("New: Visit", "Wed 30 Dec, 10:00–11:00."), await WaitingAsync());
+    }
+
+    [Fact]
+    public async Task AddedShortlyBeforeTheMorningNotice_IsToldOnce()
+    {
+        _clock.UtcNow = Ist(28, 7);
+        var ev = AddEvent("Visit", Ist(29, 10), EventCategory.Visit);
+        await Notices().QueueChangeAsync(null, ev, "a");
+        await DeliverAsync();
+        _clock.UtcNow = Ist(28, 8);
+
+        Assert.Equal((true, 0), await Notices().QueueMorningAsync());
+        Assert.Equal("New: Visit", (await _db.NotificationDispatches.SingleAsync()).Title);
+    }
+
+    [Fact]
+    public async Task WordsEditedWhileANoticeIsGoingOut_DoNotTakeItFromTheRest()
+    {
+        AddUser("c");
+        var ev = AddEvent("Visit", Ist(29, 10), EventCategory.Visit);
+        await _db.SaveChangesAsync();
+        await ChangeAsync(ev, "a", item => { item.StartUtc = Ist(29, 14); item.EndUtc = Ist(29, 15); });
+        (await _db.NotificationDispatches.SingleAsync(row => row.RecipientUserId == "b")).DispatchedUtc = _clock.UtcNow.UtcDateTime;
+        await _db.SaveChangesAsync();
+        await ChangeAsync(ev, "a", item => item.Description = "Bring the file.");
+
+        Assert.Equal("c", (await _db.NotificationDispatches.SingleAsync(row => row.DispatchedUtc == null)).RecipientUserId);
+    }
+
+    [Fact]
+    public async Task ANameCorrectedByAnother_DoesNotTellTheMoverOfTheirOwnMove()
+    {
+        var ev = AddEvent("Vist", Ist(29, 10), EventCategory.Visit);
+        await _db.SaveChangesAsync();
+        await ChangeAsync(ev, "a", item => { item.StartUtc = Ist(29, 14); item.EndUtc = Ist(29, 15); });
+        await ChangeAsync(ev, "b", item => item.Title = "Visit");
+
+        var row = await _db.NotificationDispatches.SingleAsync();
+        Assert.Equal(("b", "Moved: Visit", "Now Tue 29 Dec, 14:00–15:00 (was 10:00). It was called “Vist”."), (row.RecipientUserId, row.Title, row.Summary));
+
+        // Moved again by the other: now it is theirs, and the first is told.
+        await ChangeAsync(ev, "b", item => { item.StartUtc = Ist(29, 16); item.EndUtc = Ist(29, 17); });
+        Assert.Equal("a", (await _db.NotificationDispatches.SingleAsync()).RecipientUserId);
+    }
+
+    [Theory]
+    [InlineData("FREQ=WEEKLY;BYDAY=TU,TH", "Not on Wed 30 Dec any more.")]
+    [InlineData("FREQ=WEEKLY;BYDAY=TU,WE,TH", null)]
+    [InlineData("FREQ=WEEKLY;BYDAY=WE", "Now Wed 30 Dec, 09:00–10:00 (was Tue 29 Dec, 09:00). Later dates change too.")]
+    public async Task ADayTakenOutOfASeries_IsTold(string rule, string? expected)
+    {
+        var ev = AddEvent("Drill", Ist(1, 9), EventCategory.Conference);
+        ev.RecurrenceRule = "FREQ=WEEKLY;BYDAY=TU,WE";
+        await _db.SaveChangesAsync();
+        await Notices().QueueMorningAsync();
+        await DeliverAsync();
+        await ChangeAsync(ev, "a", item => item.RecurrenceRule = rule);
+        if (expected is null)
+        {
+            Assert.False(await _db.NotificationDispatches.AnyAsync(row => row.DispatchedUtc == null));
+            return;
+        }
+
+        Assert.Equal(expected, (await WaitingAsync()).Item2);
+        // Another edit before it goes out does not lose it; putting the day back does away with it.
+        await ChangeAsync(ev, "a", item => item.Description = "x");
+        Assert.Equal(expected, (await WaitingAsync()).Item2);
+        await ChangeAsync(ev, "a", item => item.RecurrenceRule = "FREQ=WEEKLY;BYDAY=TU,WE");
+        Assert.False(await _db.NotificationDispatches.AnyAsync(row => row.DispatchedUtc == null));
+    }
+
+    [Fact]
+    public async Task ADayAddedToASeriesTooLateForTheMorning_IsTold()
+    {
+        var ev = AddEvent("Drill", Ist(2, 9), EventCategory.Conference);
+        ev.RecurrenceRule = "FREQ=WEEKLY;BYDAY=WE";
+        await _db.SaveChangesAsync();
+        await Notices().QueueMorningAsync();
+        await DeliverAsync();
+        await ChangeAsync(ev, "a", item => { item.StartUtc = Ist(1, 9); item.EndUtc = Ist(1, 10); item.RecurrenceRule = "FREQ=WEEKLY;BYDAY=TU,WE"; });
+
+        Assert.Equal(("Changed: Drill", "Also on Tue 29 Dec."), await WaitingAsync());
+    }
+
+    [Fact]
+    public async Task MadeAnOtherEvent_ThenCancelled_IsToldToThoseWhoHeardOfIt()
+    {
+        var ev = AddEvent("Visit", Ist(30, 10), EventCategory.Visit);
+        await _db.SaveChangesAsync();
+        await Notices().QueueMorningAsync();
+        await DeliverAsync();
+        await ChangeAsync(ev, "a", item => { item.Category = EventCategory.Other; item.Title = "Open day"; });
+        Assert.False(await _db.NotificationDispatches.AnyAsync(row => row.DispatchedUtc == null));
+        await Notices().QueueChangeAsync(CalendarNotices.Copy(ev), null, "a");
+
+        Assert.Equal(("Cancelled: Open day", "It was on Wed 30 Dec, 10:00. It was called “Visit”."), await WaitingAsync());
+    }
+
+    [Fact]
+    public async Task SeveralDaysMoved_GiveTheOldDatesInFull_AndASeriesSaysItRepeats()
+    {
+        var ev = AddEvent("Exhibition", Ist(30, 0), EventCategory.Visit, allDay: true);
+        ev.EndUtc = Ist(31, 0).AddDays(1);
+        await _db.SaveChangesAsync();
+        await Notices().QueueMorningAsync();
+        await DeliverAsync();
+        await ChangeAsync(ev, "a", item => item.StartUtc = Ist(29, 0));
+        Assert.Equal("Now Tue 29 Dec to Thu 31 Dec (was Wed 30 Dec to Thu 31 Dec).", (await WaitingAsync()).Item2);
+        await DeliverAsync();
+
+        var weekly = AddEvent("Review", Ist(1, 19), EventCategory.Conference);
+        weekly.RecurrenceRule = "FREQ=WEEKLY;BYDAY=TU";
+        await Notices().QueueChangeAsync(null, weekly, "a");
+        Assert.Equal("Tue 29 Dec, 19:00–20:00. It repeats every week.", (await WaitingAsync()).Item2);
+    }
+
+    private async Task<string?> MorningAsync() =>
+        (await _db.NotificationDispatches.FirstAsync(row => row.Kind == NotificationKind.CalendarEventsComing)).Summary;
 
     private async Task<(string?, string?)> WaitingAsync()
     {
