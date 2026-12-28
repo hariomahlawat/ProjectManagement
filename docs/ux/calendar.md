@@ -52,6 +52,9 @@ back); someone reading List on a desktop stays in it.
 - **Details panel:** a long link or unbroken word breaks inside the panel. Web addresses typed
   into Location or Details become links (`linkifyText`: http and https only, opened in a new
   tab, built from text nodes so typed markup stays text).
+- **Editor:** helper text uses the muted text colour (5.3:1 in Light), not a fainter grey. On
+  phones every field and button is at least 44px and typed text is 16px, below which an iPhone
+  zooms the page in on focus. The "Ends" radios sit inside their pills.
 - **Focus:** one ring everywhere, the 2px blue outline of the top bar. When the details or the
   editor panel closes, focus goes back to the event it was opened from (found again by
   `data-pm-event-key` after a redraw), or to New event when that event is gone. A panel
