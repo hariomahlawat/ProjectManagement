@@ -10,7 +10,8 @@
 }
 
 @* The title link covers the whole card, so a click anywhere on it opens the activity; the
-   buttons sit above it. The small previews are pictures of what is attached, not links: the
+   buttons sit above it. Open goes where the title goes, so it is there for the eye and the
+   pointer only: the keyboard and a screen reader meet the title link once, as on Visits. The small previews are pictures of what is attached, not links: the
    files themselves are on the activity page. *@
 <article class="activity-card">
     <div class="activity-card__date">
@@ -42,7 +43,7 @@
             </div>
 
             <div class="activity-card__actions">
-                <a class="btn btn-sm btn-outline-primary" asp-page="./Details" asp-route-id="@Model.Id" aria-label="Open @Model.Title">Open</a>
+                <a class="btn btn-sm btn-outline-primary" asp-page="./Details" asp-route-id="@Model.Id" tabindex="-1" aria-hidden="true">Open</a>
                 @if (Model.CanEdit)
                 {
                     <a class="btn btn-sm btn-outline-secondary" asp-page="./Edit" asp-route-id="@Model.Id" aria-label="Edit @Model.Title">

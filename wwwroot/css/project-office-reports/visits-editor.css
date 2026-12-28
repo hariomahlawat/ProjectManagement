@@ -369,6 +369,13 @@
 }
 
 @media (max-width: 767.98px) {
+    /* Controls a thumb can hit (44px). */
+    .visit-editor-page .btn,
+    .visit-editor-page .form-control,
+    .visit-editor-page .form-select {
+        min-height: 2.75rem;
+    }
+
     .visit-editor__section {
         padding: 1.1rem 1rem 1.25rem;
     }

@@ -569,7 +569,9 @@
 .visit-pagination__page.is-current {
     border-color: var(--pm-primary);
     background: var(--pm-primary);
-    color: var(--pm-text-inverted);
+    /* The card colour is white in Light and near-black in Dark, where the accent is a light blue
+       that white text could not be read on (2.4:1). */
+    color: var(--pm-card);
     font-weight: 600;
 }
 
@@ -808,6 +810,23 @@
 
     .visit-filter__actions .btn {
         width: 100%;
+    }
+
+    /* Controls a thumb can hit (44px). */
+    .visit-register .btn,
+    .visit-register .form-control,
+    .visit-register .form-select,
+    .visit-chip,
+    .visit-pagination__page,
+    .visit-pagination__step {
+        min-height: 2.75rem;
+    }
+
+    .visit-chips__clear {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
+        padding-inline: 0.25rem;
     }
 
     .visit-toolbar__controls {

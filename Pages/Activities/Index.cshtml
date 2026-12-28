@@ -113,7 +113,7 @@
                 <input asp-for="ToDate" class="form-control" type="date" />
             </div>
             <div class="visit-filter__field">
-                <label asp-for="MediaFilter">Photos or files</label>
+                <label asp-for="MediaFilter">Photos and files</label>
                 <select asp-for="MediaFilter" class="form-select">
                     <option value="Any">Any</option>
                     <option value="WithMedia">With photos or files</option>
@@ -280,7 +280,7 @@
                             </td>
                             <td class="text-end">
                                 <div class="activities-table__actions">
-                                    <a class="btn btn-sm btn-outline-primary" asp-page="./Details" asp-route-id="@row.Id" aria-label="Open @row.Title">Open</a>
+                                    <a class="btn btn-sm btn-outline-primary" asp-page="./Details" asp-route-id="@row.Id" tabindex="-1" aria-hidden="true">Open</a>
                                     @if (row.CanEdit)
                                     {
                                         <a class="btn btn-sm btn-outline-secondary" asp-page="./Edit" asp-route-id="@row.Id" aria-label="Edit @row.Title"><i class="bi bi-pencil" aria-hidden="true"></i> Edit</a>
