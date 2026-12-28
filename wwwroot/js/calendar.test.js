@@ -904,8 +904,8 @@ test('phone: opens on List, Week is a list by day, and Month lists the tapped da
             <button type="button" data-view="timeGridWeek">Week</button>
           </div>
           <div id="calendar" data-show-celebrations="false">
-            <div class="fc-daygrid-day" data-date="2024-12-10"><div class="fc-daygrid-day-frame"></div></div>
-            <div class="fc-daygrid-day" data-date="2024-12-11"><div class="fc-daygrid-day-frame"></div></div>
+            <div class="fc-daygrid-day" data-date="2024-12-10"><div class="fc-daygrid-day-frame"><a class="fc-daygrid-day-number">10</a></div></div>
+            <div class="fc-daygrid-day" data-date="2024-12-11"><div class="fc-daygrid-day-frame"><a class="fc-daygrid-day-number">11</a></div></div>
           </div>
         </div>
     </body></html>`, { url: 'https://example.test/Calendar', runScripts: 'dangerously' });
@@ -968,6 +968,16 @@ test('phone: opens on List, Week is a list by day, and Month lists the tapped da
     assert.equal(tenth.querySelectorAll('.pm-day-dots .legend-dot').length, 2);
     assert.equal(eleventh.querySelectorAll('.pm-day-dots .legend-dot').length, 1, 'the two-day visit reaches the 11th');
 
+    // By keyboard: the day number is a button; Enter or Space chooses the day.
+    const eleventhNumber = eleventh.querySelector('.fc-daygrid-day-number');
+    assert.equal(eleventhNumber.getAttribute('tabindex'), '0');
+    assert.equal(eleventhNumber.getAttribute('role'), 'button');
+    assert.equal(eleventhNumber.getAttribute('aria-pressed'), 'false');
+    eleventhNumber.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    assert.match(agenda.querySelector('.calendar-day-agenda__heading').textContent, /Wednesday,? 11 December · 1 event/);
+    assert.equal(eleventhNumber.getAttribute('aria-pressed'), 'true');
+    assert.equal(tenth.querySelector('.fc-daygrid-day-number').getAttribute('aria-pressed'), 'false');
+
     // An event that began months ago still marks this month's days (it is cut to the grid,
     // not to a number of days from its start).
     calendar._events = [
@@ -994,4 +1004,5 @@ test('phone: opens on List, Week is a list by day, and Month lists the tapped da
     await new Promise(resolve => setTimeout(resolve, 5));
     assert.equal(agenda.hidden, true);
     assert.equal(document.querySelectorAll('.pm-day-dots').length, 0);
+    assert.equal(eleventhNumber.hasAttribute('tabindex'), false, 'outside the phone month a day number is plain again');
 });

@@ -765,6 +765,11 @@
     justify-content: center;
   }
 
+  [data-calendar-view="dayGridMonth"] .fc .fc-daygrid-day-number:focus-visible {
+    outline: 2px solid var(--pm-primary);
+    outline-offset: 2px;
+  }
+
   /* The grid is short here, so the day's events follow it at once. */
   [data-calendar-view="dayGridMonth"] #calendar {
     min-height: 0;

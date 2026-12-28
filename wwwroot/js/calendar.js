@@ -1784,6 +1784,9 @@
     calendarEl.querySelectorAll('.pm-day-selected').forEach(node => node.classList.remove('pm-day-selected'));
     agendaEl.hidden = !active;
     if (!active) {
+      calendarEl.querySelectorAll('.fc-daygrid-day-number[data-pm-day-button]').forEach(node => {
+        ['data-pm-day-button', 'tabindex', 'role', 'aria-pressed'].forEach(name => node.removeAttribute(name));
+      });
       agendaEl.replaceChildren();
       return;
     }
@@ -1809,6 +1812,14 @@
       const key = cell.getAttribute('data-date');
       const events = byDay.get(key) || [];
       cell.classList.toggle('pm-day-selected', key === phoneSelectedDay);
+      // The day number is the keyboard's way in: Tab reaches it, Enter or Space chooses it.
+      const number = cell.querySelector('.fc-daygrid-day-number');
+      if (number) {
+        number.setAttribute('data-pm-day-button', '');
+        number.setAttribute('tabindex', '0');
+        number.setAttribute('role', 'button');
+        number.setAttribute('aria-pressed', key === phoneSelectedDay ? 'true' : 'false');
+      }
       const frame = cell.querySelector('.fc-daygrid-day-frame');
       if (!frame || !events.length) return;
       const dots = document.createElement('div');
@@ -1864,6 +1875,15 @@
     }
     agendaEl.replaceChildren(...nodes);
   }
+
+  calendarEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const number = e.target?.closest?.('.fc-daygrid-day-number[data-pm-day-button]');
+    const key = number?.closest('.fc-daygrid-day[data-date]')?.getAttribute('data-date');
+    if (!key || !isPhoneMonth()) return;
+    e.preventDefault();
+    selectPhoneDay(new Date(`${key}T00:00:00Z`));
+  });
 
   // A reader has no other use for a tap on a day; an editor's own handler asks here first.
   calendar.setOption?.('dateClick', (info) => { selectPhoneDay(info.date); });
