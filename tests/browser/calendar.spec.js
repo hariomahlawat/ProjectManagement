@@ -341,7 +341,12 @@ async function drag(page, from, to) {
   await page.mouse.move(to.x, to.y, { steps: 12 });
   await page.mouse.up();
 }
-const middle = async (locator) => { const b = await locator.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+// The calendar redraws an event after a drop, so for a moment there may be no box to measure.
+async function middle(locator) {
+  let b = null;
+  await expect.poll(async () => { b = await locator.boundingBox({ timeout: 1000 }).catch(() => null); return !!b; }).toBe(true);
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+}
 const istTimes = (e) => [e.start, e.end].map((t) => new Date(Date.parse(t) + 5.5 * 3600000).toISOString().slice(0, 16));
 const slot = (page, date, time) => page.evaluate(([d, t]) => {
   const col = document.querySelector(`.fc-timegrid-col[data-date="${d}"]`).getBoundingClientRect();
@@ -389,8 +394,11 @@ test('two drags of the same event, one after the other, are both kept; Undo leav
   const calls = await openCalendar(page, [event(1, 'Demo visit', '2026-12-28T11:00:00', '2026-12-28T12:00:00')]);
   await view(page, 'timeGridWeek');
   await expect(eventBox(page, 1)).toBeVisible();
+  // The first move is still being saved when the second is made.
+  calls.saveTakes = 1500;
   await drag(page, await middle(eventBox(page, 1)), await slot(page, '2026-12-29', '14:00:00'));
   await drag(page, await middle(eventBox(page, 1)), await slot(page, '2026-12-31', '14:00:00'));
+  expect(istTimes(calls.stored(1))[0].slice(0, 10), 'the first move was already saved').toBe('2026-12-28');
   await expect.poll(() => istTimes(calls.stored(1))[0].slice(0, 10)).toBe('2026-12-31');
   await expect(toast(page, 'Someone else')).toHaveCount(0);
 
