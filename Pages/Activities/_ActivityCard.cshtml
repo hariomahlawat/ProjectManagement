@@ -9,6 +9,8 @@
     var remainingMedia = Math.Max(0, Model.AttachmentCount - Model.MediaPreviews.Count);
 }
 
+@* The title link covers the whole card, so a click anywhere on it opens the activity; the
+   buttons and the file previews sit above it and keep their own targets. *@
 <article class="activity-card">
     <div class="activity-card__date" aria-label="Activity date">
         <span class="activity-card__date-day">@day</span>
@@ -39,13 +41,11 @@
             </div>
 
             <div class="activity-card__actions">
-                <a class="btn btn-sm btn-outline-primary" asp-page="./Details" asp-route-id="@Model.Id">
-                    Open <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
-                </a>
+                <a class="btn btn-sm btn-outline-primary" asp-page="./Details" asp-route-id="@Model.Id" aria-label="Open @Model.Title">Open</a>
                 @if (Model.CanEdit)
                 {
-                    <a class="btn btn-sm btn-light activity-card__edit" asp-page="./Edit" asp-route-id="@Model.Id" aria-label="Edit @Model.Title" title="Edit activity">
-                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                    <a class="btn btn-sm btn-outline-secondary" asp-page="./Edit" asp-route-id="@Model.Id" aria-label="Edit @Model.Title">
+                        <i class="bi bi-pencil" aria-hidden="true"></i> Edit
                     </a>
                 }
             </div>
@@ -99,13 +99,6 @@
                     }
                     </div>
                 </div>
-            </div>
-        }
-        else
-        {
-            <div class="activity-card__no-evidence">
-                <i class="bi bi-paperclip" aria-hidden="true"></i>
-                No supporting records
             </div>
         }
     </div>

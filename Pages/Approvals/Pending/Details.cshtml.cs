@@ -112,7 +112,7 @@ public sealed class DetailsModel : PageModel
     {
         ApprovalQueueModule.Projects => "Projects",
         ApprovalQueueModule.ProjectOfficeReports => "Project Office Reports",
-        ApprovalQueueModule.Activities => "Institutional Activities",
+        ApprovalQueueModule.Activities => "Activities",
         ApprovalQueueModule.DocumentRepository => "Document Repository",
         _ => module.ToString()
     };

@@ -3,7 +3,7 @@
 @using ProjectManagement.Contracts.Activities
 @using ProjectManagement.Infrastructure
 @{
-    ViewData["Title"] = "Institutional Activities";
+    ViewData["Title"] = "Activities";
     ViewData["UseFullWidth"] = true;
     ViewData["PageShell"] = "wide";
     var vm = Model.ViewModel;
@@ -26,15 +26,10 @@
 <div class="container-fluid activities-page" data-module="activities-index">
     <header class="activities-page-header">
         <div class="activities-page-header__copy">
-            <span class="activities-page-header__eyebrow">PROJECT OFFICE</span>
-            <h1>Institutional Activities</h1>
+            <h1>Activities</h1>
             <p>Review engagements, visits, demonstrations and their supporting records.</p>
         </div>
         <div class="activities-actions">
-            @if (Model.CanCreateActivities)
-            {
-                <a class="btn btn-primary" asp-page="./Edit"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add activity</a>
-            }
             <form method="post" asp-page-handler="Export" class="d-inline" data-activities-export-form>
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="Search" value="@Model.Search" />
@@ -52,6 +47,11 @@
             @if (Model.IsDeleteApprover)
             {
                 <a class="btn btn-outline-secondary" asp-page="./Approvals"><i class="bi bi-trash3" aria-hidden="true"></i> Deletion requests</a>
+            }
+            @* The main button is last, on the right, as on Visits. *@
+            @if (Model.CanCreateActivities)
+            {
+                <a class="btn btn-primary" asp-page="./Edit"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add activity</a>
             }
         </div>
     </header>
@@ -130,7 +130,7 @@
         <div class="activities-empty">
             <div class="activities-empty__icon"><i class="bi bi-calendar2-event" aria-hidden="true"></i></div>
             <h2>No activities found</h2>
-            <p>Adjust the filters or add a new institutional activity.</p>
+            <p>Adjust the filters or add a new activity.</p>
         </div>
     }
     else if (Model.View == "table")
@@ -180,11 +180,13 @@
                                 }
                             </td>
                             <td class="text-end">
-                                <a class="btn btn-sm btn-outline-primary" asp-page="./Details" asp-route-id="@row.Id">Open</a>
-                                @if (row.CanEdit)
-                                {
-                                    <a class="btn btn-sm btn-light" asp-page="./Edit" asp-route-id="@row.Id" title="Edit"><i class="bi bi-pencil" aria-hidden="true"></i></a>
-                                }
+                                <div class="activities-table__actions">
+                                    <a class="btn btn-sm btn-outline-primary" asp-page="./Details" asp-route-id="@row.Id" aria-label="Open @row.Title">Open</a>
+                                    @if (row.CanEdit)
+                                    {
+                                        <a class="btn btn-sm btn-outline-secondary" asp-page="./Edit" asp-route-id="@row.Id" aria-label="Edit @row.Title"><i class="bi bi-pencil" aria-hidden="true"></i> Edit</a>
+                                    }
+                                </div>
                             </td>
                         </tr>
                     }

@@ -135,3 +135,18 @@ test('activity form shares the visit form look and saves on Enter', () => {
   assert.ok(edit.indexOf('value="save"') < edit.indexOf('value="save-add-another"'));
   assert.match(editModel, /ActivityPhotoAssetLookup\.LoadAsync/);
 });
+
+test('activities list has one name, labelled buttons and a card that opens as a whole', () => {
+  const index = read('Pages/Activities/Index.cshtml');
+  const card = read('Pages/Activities/_ActivityCard.cshtml');
+  const css = read('wwwroot/css/activities/index.css');
+  assert.match(index, /<h1>Activities<\/h1>/);
+  assert.doesNotMatch(index + card, /Institutional Activities|PROJECT OFFICE|No supporting records/);
+  assert.match(card, />Open<\/a>/);
+  assert.match(card, /<i class="bi bi-pencil" aria-hidden="true"><\/i> Edit/);
+  // The title link covers the card; the buttons and previews stay above it.
+  assert.match(css, /\.activity-card__title a::after\s*\{[^}]*inset: 0/);
+  assert.match(css, /\.activity-card__actions,\s*\.activity-card__evidence\s*\{[^}]*z-index: 1/);
+  // The phone rule that hid the word "Open" and left an empty box is gone.
+  assert.doesNotMatch(css, /color: transparent/);
+});
