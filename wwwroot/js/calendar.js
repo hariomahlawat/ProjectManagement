@@ -1745,6 +1745,9 @@
     today.scrollIntoView?.({ block: 'start' });
   }
   calendar.on('eventsSet', () => setTimeout(bringTodayIntoView, 0));
+  // Only as the page opens: once someone has touched or typed, the page is theirs to scroll.
+  ['pointerdown', 'keydown', 'wheel'].forEach(type =>
+    window.addEventListener(type, () => { listOpenedAtToday = true; }, { once: true, capture: true, passive: true }));
 
   function setResponsiveView(e, initial = false) {
     const t = calendar.view?.type;
@@ -2766,7 +2769,10 @@
         editingOriginal = null;
         calendar.refetchEvents();
         showUndo('Event deleted.', async () => {
-          await fetch(`/calendar/events/${id}/restore`, { method: 'POST' });
+          const restored = await fetch(`/calendar/events/${id}/restore`, { method: 'POST' }).catch(() => null);
+          if (!restored?.ok) {
+            window.PrismToast?.show({ tone: 'danger', text: 'The event could not be brought back. An administrator can restore it from Recovery.' });
+          }
         });
       } catch (error) {
         console.error(error);
