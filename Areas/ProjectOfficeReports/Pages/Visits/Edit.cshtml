@@ -8,7 +8,7 @@
     var totalPhotos = Model.Photos.Count;
 }
 
-<div class="visit-editor-page">
+<div class="visit-editor-page visit-editor-page--split">
     <nav aria-label="Breadcrumb" class="visit-record__crumbs">
         <ol class="breadcrumb mb-0">
             <li class="breadcrumb-item"><a asp-page="Index">Visits to SDD</a></li>
@@ -22,6 +22,8 @@
         <p>@visitorName</p>
     </header>
 
+    @* The details on the left and the photo manager beside them on wide screens. *@
+    <div class="visit-editor-split visit-editor-split--manager">
     <form method="post" class="visit-editor" data-visits-disable-on-submit>
         <input type="hidden" asp-for="RowVersion" />
         <div asp-validation-summary="ModelOnly" class="alert alert-danger visit-editor__summary" role="alert"></div>
@@ -75,6 +77,7 @@
             }
         </div>
     </section>
+    </div>
 
     @if (totalPhotos > 0 && Model.SavedVisit is { } savedVisit)
     {

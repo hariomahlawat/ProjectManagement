@@ -5,7 +5,7 @@
     ViewData["VisitTypeOptions"] = Model.VisitTypeOptions;
 }
 
-<div class="visit-editor-page">
+<div class="visit-editor-page visit-editor-page--split">
     <nav aria-label="Breadcrumb" class="visit-record__crumbs">
         <ol class="breadcrumb mb-0">
             <li class="breadcrumb-item"><a asp-page="Index">Visits to SDD</a></li>
@@ -18,20 +18,24 @@
         <p>A dignitary, course or delegation hosted by SDD. Photos can be added now or later.</p>
     </header>
 
-    <form method="post" enctype="multipart/form-data" class="visit-editor" data-visits-disable-on-submit>
-        <div asp-validation-summary="ModelOnly" class="alert alert-danger visit-editor__summary" role="alert"></div>
-
-        <section class="visit-editor__section" aria-labelledby="visit-editor-details">
-            <h2 id="visit-editor-details" class="visit-editor__heading">The visit</h2>
-            <partial name="_VisitFields" for="Input" />
+    @* Two cards side by side on wide screens, with the save bar under both. *@
+    <form method="post" enctype="multipart/form-data" class="visit-editor-split" data-visits-disable-on-submit>
+        <section class="visit-editor" aria-labelledby="visit-editor-details">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger visit-editor__summary" role="alert"></div>
+            <div class="visit-editor__section">
+                <h2 id="visit-editor-details" class="visit-editor__heading">The visit</h2>
+                <partial name="_VisitFields" for="Input" />
+            </div>
         </section>
 
-        <section class="visit-editor__section" aria-labelledby="visit-editor-photos">
-            <h2 id="visit-editor-photos" class="visit-editor__heading">Photos <span class="visit-editor__optional">optional</span></h2>
-            <partial name="_PhotoPicker" model="Model.PhotoPicker" />
+        <section class="visit-editor" aria-labelledby="visit-editor-photos">
+            <div class="visit-editor__section">
+                <h2 id="visit-editor-photos" class="visit-editor__heading">Photos <span class="visit-editor__optional">optional</span></h2>
+                <partial name="_PhotoPicker" model="Model.PhotoPicker" />
+            </div>
         </section>
 
-        <footer class="visit-editor__footer">
+        <footer class="visit-editor__footer visit-editor__footer--bar">
             <a asp-page="Index" class="btn btn-link visit-editor__cancel">Cancel</a>
             <div class="visit-editor__submit">
                 <button type="submit" name="SaveMode" value="save-add-another" class="btn btn-outline-primary" data-visits-busy-label="Saving…">Record and add another</button>

@@ -270,6 +270,81 @@
     max-width: 36rem;
 }
 
+/* Two columns on wide screens: the fields on the left, photos or files beside them, so the
+   save bar never covers them. Used by Record a visit, Edit visit and the Activities form. */
+.visit-editor-page--split {
+    max-width: 90rem;
+}
+
+.visit-editor-split {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+}
+
+/* Edit visit: the photo manager needs room for two photos side by side. */
+.visit-editor-split--manager {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.visit-editor-split--manager .visit-form-card--gallery .visit-gallery {
+    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+}
+
+/* The save bar as its own strip under both columns. */
+.visit-editor__footer--bar {
+    grid-column: 1 / -1;
+    border: 1px solid var(--pm-border-muted);
+    border-radius: 0.875rem;
+}
+
+/* The main button is first in the page, so Enter saves, and is shown last. */
+.visit-editor__submit--main-first {
+    flex-direction: row-reverse;
+}
+
+/* Activities form: event date, end date and type on one row. */
+.visit-editor__grid--activity {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr);
+}
+
+.activity-editor__existing {
+    margin-bottom: 1rem;
+}
+
+.activity-editor__thumbs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.activity-editor__thumbs img {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: 0.5rem;
+    border: 1px solid var(--pm-border-muted);
+    background: var(--pm-surface-muted);
+}
+
+.activity-editor__existing-note {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15rem 0.4rem;
+    margin: 0;
+    font-size: var(--pm-font-size-sm);
+    color: var(--pm-text-muted);
+}
+
+@media (max-width: 991.98px) {
+    .visit-editor-split,
+    .visit-editor-split--manager {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 /* Edit: the photo manager */
 .visit-editor--photos {
     scroll-margin-top: 5.5rem;
@@ -304,6 +379,10 @@
     .visit-editor__field--type {
         grid-column: 1 / -1;
         order: -1;
+    }
+
+    .visit-editor__field--wide-sm {
+        grid-column: 1 / -1;
     }
 
     .visit-editor__footer {

@@ -76,6 +76,15 @@ photos. Everyone signed in can read it; Admin, HoD and Project Office record and
   deletes a photo; each returns to the photo manager. Photos save on upload, separately from the
   details form. Captions are set per upload batch; there is no per-photo caption editor yet.
 - The footer with the buttons stays in view on long forms, except on phones.
+- From 992px wide the forms use two columns (`.visit-editor-split`): the fields on the left and
+  the photos beside them, so the save bar never covers the photo area. On Record the save bar
+  is its own strip under both columns. Narrower screens stack the two cards.
+- The Activities add and edit form (`Pages/Activities/Edit.cshtml`) uses the same styles
+  (`visits-editor.css`), so the two forms look alike: one card of fields, "Photos and files"
+  beside it, a quiet Cancel link and the main button on the right. On Edit it shows small
+  copies of up to four photos already attached and a link to the activity page, where files
+  are removed. Its main button is first in the page, so Enter in a field saves, not "Save and
+  add another".
 
 ## Visit types (`/VisitTypes`, Admin)
 
