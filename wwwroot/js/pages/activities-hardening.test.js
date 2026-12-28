@@ -146,7 +146,7 @@ test('activities list has one name, labelled buttons and a card that opens as a 
   assert.match(card, /<i class="bi bi-pencil" aria-hidden="true"><\/i> Edit/);
   // The title link covers the card; the buttons stay above it.
   assert.match(css, /\.activity-card__title a::after\s*\{[^}]*inset: 0/);
-  assert.match(css, /\.activity-card__actions \{\s*position: relative;\s*z-index: 1;/);
+  assert.match(css, /\.activity-card__actions \{\s*position: relative;\s*z-index: 2;/);
   // The phone rule that hid the word "Open" and left an empty box is gone.
   assert.doesNotMatch(css, /color: transparent/);
 });
