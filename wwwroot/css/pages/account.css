@@ -163,6 +163,11 @@
   flex-wrap: nowrap;
 }
 
+.account__row--switch .account__row-action {
+  flex: none;
+  width: auto;
+}
+
 .account__row-copy {
   flex: 1 1 15rem;
   min-width: 0;
