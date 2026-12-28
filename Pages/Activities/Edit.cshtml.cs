@@ -410,7 +410,7 @@ public sealed class EditModel : PageModel
 
         // One entry, because the page shows only the first error of a field.
         ModelState.AddModelError(FilesFieldKey, string.Join(" ", problems));
-        ModelState.AddModelError(string.Empty, "The files were not accepted. See the reason under Media / Documents, then choose the files again.");
+        ModelState.AddModelError(string.Empty, "The files were not accepted. See the reason under Photos and files, then choose the files again.");
     }
 
     private void CollectFileProblems(IList<IFormFile> files, Activity? existingActivity, List<string> problems)
@@ -420,15 +420,15 @@ public sealed class EditModel : PageModel
 
         if (remainingSlots <= 0)
         {
-            problems.Add("This activity already has the maximum number of attachments.");
+            problems.Add("This activity already has the most files it can hold.");
             return;
         }
 
         if (files.Count > remainingSlots)
         {
             var message = remainingSlots == 1
-                ? "Only one additional attachment can be uploaded."
-                : $"Only {remainingSlots} additional attachments can be uploaded.";
+                ? "Only one more file can be added."
+                : $"Only {remainingSlots} more files can be added.";
             problems.Add(message);
         }
 
@@ -591,7 +591,7 @@ public sealed class EditModel : PageModel
         [Display(Name = "End date (optional)")]
         public DateTime? ScheduledEnd { get; set; }
 
-        [Display(Name = "Media / Documents")]
+        [Display(Name = "Photos and files")]
         public IList<IFormFile>? Files { get; set; }
 
         public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)

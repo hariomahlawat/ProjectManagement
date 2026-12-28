@@ -69,7 +69,7 @@ public sealed class ActivityEditUploadErrorTests
 
         Assert.Equal(new[] { "a.pdf", "b.pdf" }, service.Added);
         Assert.Equal("Not added. refused1.pdf: Not this one. refused2.pdf: Not this one.", page.TempData["ToastError"]);
-        Assert.Equal("2 attachments uploaded.", page.TempData["ToastMessage"]);
+        Assert.Equal("2 files added.", page.TempData["ToastMessage"]);
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public sealed class ActivityEditUploadErrorTests
 
         Assert.Equal(new[] { "a.pdf" }, service.Added);
         Assert.Equal("Not added. Could not read diskfull.pdf. Files after it were not added.", page.TempData["ToastError"]);
-        Assert.Equal("Attachment uploaded.", page.TempData["ToastMessage"]);
+        Assert.Equal("File added.", page.TempData["ToastMessage"]);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class ActivityEditUploadErrorTests
     {
         var files = Enumerable.Range(1, ActivityAttachmentManager.MaxAttachmentsPerActivity + 1).Select(n => File($"{n}.pdf", 1)).ToArray();
 
-        Assert.Equal("Only 50 additional attachments can be uploaded.", OnlyFileError(await PostAsync(files)));
+        Assert.Equal("Only 50 more files can be added.", OnlyFileError(await PostAsync(files)));
     }
 
     private static string OnlyFileError(EditModel page)

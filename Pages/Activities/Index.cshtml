@@ -15,6 +15,7 @@
         || Model.UpToNow
         || Model.ActivityTypeId.HasValue
         || Model.MediaFilter != ActivityMediaFilter.Any;
+    var moreFiltersSet = (Model.FromDate.HasValue ? 1 : 0) + (Model.ToDate.HasValue ? 1 : 0) + (Model.MediaFilter != ActivityMediaFilter.Any ? 1 : 0);
     string FormatEventDate(DateTimeOffset? value) => value.HasValue
         ? IstClock.ToIst(value.Value).ToString("dd MMM yyyy", System.Globalization.CultureInfo.CurrentCulture)
         : "Date pending";
@@ -27,7 +28,7 @@
     <header class="activities-page-header">
         <div class="activities-page-header__copy">
             <h1>Activities</h1>
-            <p>Review engagements, visits, demonstrations and their supporting records.</p>
+            <p>Lectures, interactions, demonstrations and other events, with their photos and files.</p>
         </div>
         <div class="activities-actions">
             <form method="post" asp-page-handler="Export" class="d-inline" data-activities-export-form>
@@ -65,7 +66,7 @@
 
             <div class="activities-search">
                 <i class="bi bi-search" aria-hidden="true"></i>
-                <input asp-for="Search" class="form-control" placeholder="Search title, brief or location" autocomplete="off" />
+                <input asp-for="Search" class="form-control" placeholder="Search title, brief or location" aria-label="Search activities" autocomplete="off" />
             </div>
 
             <select asp-for="ActivityTypeId" class="form-select" asp-items="Model.ActivityTypeOptions" aria-label="Activity type" data-activities-autosubmit></select>
@@ -77,8 +78,9 @@
                 <option value="ActivityType">Activity type</option>
             </select>
 
-            <details class="activities-more-filters" @(Model.FromDate.HasValue || Model.ToDate.HasValue || Model.MediaFilter != ActivityMediaFilter.Any ? "open" : null)>
-                <summary><i class="bi bi-sliders" aria-hidden="true"></i> More filters</summary>
+            @* The panel stays shut after a search, so it does not cover the results; the button says how many of its filters are set. *@
+            <details class="activities-more-filters@(moreFiltersSet > 0 ? " has-filters" : null)">
+                <summary><i class="bi bi-sliders" aria-hidden="true"></i> More filters@(moreFiltersSet > 0 ? $" ({moreFiltersSet})" : null)</summary>
                 <div class="activities-more-filters__panel">
                     <label>
                         <span>From date</span>
@@ -89,11 +91,11 @@
                         <input asp-for="ToDate" class="form-control" type="date" />
                     </label>
                     <label>
-                        <span>Supporting records</span>
+                        <span>Photos or files</span>
                         <select asp-for="MediaFilter" class="form-select">
                             <option value="Any">Any</option>
-                            <option value="WithMedia">With supporting records</option>
-                            <option value="WithoutMedia">Without supporting records</option>
+                            <option value="WithMedia">With photos or files</option>
+                            <option value="WithoutMedia">Without photos or files</option>
                             <option value="Photos">With photos</option>
                             <option value="Videos">With videos</option>
                             <option value="Documents">With documents</option>
@@ -112,7 +114,7 @@
         <div class="activities-resultbar">
             <div>
                 <strong>@(vm?.TotalCount ?? 0) activities</strong>
-                <span>@(vm?.Summary.WithMedia ?? 0) with supporting records</span>
+                <span>@(vm?.Summary.WithMedia ?? 0) with photos or files</span>
                 @if (Model.UpToNow)
                 {
                     <span title="Activities scheduled later today are left out, as on the Command desk">up to now</span>
@@ -143,7 +145,7 @@
                             <th scope="col">Activity</th>
                             <th scope="col">Type</th>
                             <th scope="col">Event date</th>
-                            <th scope="col">Supporting records</th>
+                            <th scope="col">Photos and files</th>
                             <th scope="col" class="text-end">Action</th>
                         </tr>
                     </thead>

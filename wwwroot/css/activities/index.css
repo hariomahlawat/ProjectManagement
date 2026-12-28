@@ -48,7 +48,8 @@
 
 .activities-workbench {
   position: sticky;
-  top: var(--pm-header-height, 72px);
+  /* The top bar is 48px high. */
+  top: 3rem;
   z-index: 20;
   overflow: visible;
   border: 1px solid var(--activities-border);
@@ -230,7 +231,7 @@
 
 .activities-month-group > h2 {
   position: sticky;
-  top: calc(var(--pm-header-height, 72px) + 7.3rem);
+  top: calc(3rem + 7.3rem);
   margin: 0;
   padding-top: 0.7rem;
   color: #52627a;
@@ -288,7 +289,7 @@
 }
 
 .activity-card__date-year {
-  color: #6b7a90;
+  color: var(--pm-text-muted);
   font-size: 0.68rem;
 }
 
@@ -380,7 +381,7 @@
 }
 
 .activity-card__brief.is-empty {
-  color: #94a3b8;
+  color: var(--pm-text-muted);
   font-style: italic;
 }
 
@@ -453,7 +454,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: 0.75rem;
-  color: #718096;
+  color: var(--pm-text-muted);
   font-size: 0.74rem;
 }
 
@@ -515,7 +516,7 @@
 
 .activities-table__meta {
   margin-top: 0.25rem;
-  color: #7c8ba0;
+  color: var(--pm-text-muted);
   font-size: 0.74rem;
 }
 
@@ -528,7 +529,7 @@
 }
 
 .activities-table__none {
-  color: #94a3b8;
+  color: var(--pm-text-muted);
   font-size: 0.78rem;
 }
 
@@ -783,10 +784,32 @@
   border-radius: inherit;
 }
 
-.activity-card__actions,
-.activity-card__evidence {
+.activity-card__actions {
   position: relative;
   z-index: 1;
+}
+
+.activities-more-filters.has-filters > summary {
+  border-color: var(--pm-primary);
+}
+
+/* SECTION: Mid widths. The panel hangs from the left of its button here, where the button
+   sits in the first column; hung from the right it ran off the screen. */
+@media (max-width: 900px) and (min-width: 640.02px) {
+  .activities-more-filters__panel {
+    right: auto;
+    left: 0;
+  }
+}
+
+@media (max-width: 1199.98px) and (min-width: 900.02px) {
+  .activities-toolbar {
+    grid-template-columns: minmax(12rem, 1fr) minmax(9rem, 0.6fr) minmax(9rem, 0.6fr) auto auto;
+  }
+
+  .activities-toolbar .activities-view-toggle {
+    grid-column: auto;
+  }
 }
 
 .activities-table__actions {
@@ -808,8 +831,11 @@
   }
 
   /* The filters would otherwise stay pinned over half of a phone screen. */
+  /* Not blurred either: a blurred bar would hold the filter sheet inside itself, over its
+     own button, and not at the foot of the screen. */
   .activities-workbench {
     position: static;
+    backdrop-filter: none;
   }
 
   .activity-card .activity-card__date {

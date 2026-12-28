@@ -10,9 +10,10 @@
 }
 
 @* The title link covers the whole card, so a click anywhere on it opens the activity; the
-   buttons and the file previews sit above it and keep their own targets. *@
+   buttons sit above it. The small previews are pictures of what is attached, not links: the
+   files themselves are on the activity page. *@
 <article class="activity-card">
-    <div class="activity-card__date" aria-label="Activity date">
+    <div class="activity-card__date">
         <span class="activity-card__date-day">@day</span>
         <span class="activity-card__date-month">@month</span>
         <span class="activity-card__date-year">@year</span>
@@ -52,36 +53,36 @@
         </header>
 
         <p class="activity-card__brief @(string.IsNullOrWhiteSpace(Model.RemarksPreview) ? "is-empty" : null)">
-            @(string.IsNullOrWhiteSpace(Model.RemarksPreview) ? "No brief has been recorded for this activity." : Model.RemarksPreview)
+            @(string.IsNullOrWhiteSpace(Model.RemarksPreview) ? "No brief recorded." : Model.RemarksPreview)
         </p>
 
         @if (Model.HasMedia)
         {
-            <div class="activity-card__evidence" aria-label="Supporting records">
+            <div class="activity-card__evidence">
                 <div class="activity-card__previews">
                     @foreach (var media in Model.MediaPreviews)
                     {
                         if (!string.IsNullOrWhiteSpace(media.ThumbnailUrl))
                         {
-                            <a class="activity-card__preview" href="@media.DownloadUrl" title="Open @media.FileName">
+                            <div class="activity-card__preview">
                                 <img src="@media.ThumbnailUrl" alt="@media.FileName" loading="lazy" data-activity-preview-image data-file-name="@media.FileName" />
                                 <span class="activity-card__preview-fallback" aria-hidden="true">
                                     <i class="bi bi-image"></i>
                                     <span>@media.FileName</span>
                                 </span>
-                            </a>
+                            </div>
                         }
                         else
                         {
-                            <a class="activity-card__preview activity-card__preview--file" href="@media.DownloadUrl" title="Open @media.FileName">
+                            <div class="activity-card__preview activity-card__preview--file">
                                 <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
                                 <span>@media.FileName</span>
-                            </a>
+                            </div>
                         }
                     }
                     @if (remainingMedia > 0)
                     {
-                        <a class="activity-card__more" asp-page="./Details" asp-route-id="@Model.Id">+@remainingMedia more</a>
+                        <span class="activity-card__more">+@remainingMedia more</span>
                     }
 
                     <div class="activity-card__evidence-summary">

@@ -144,9 +144,26 @@ test('activities list has one name, labelled buttons and a card that opens as a 
   assert.doesNotMatch(index + card, /Institutional Activities|PROJECT OFFICE|No supporting records/);
   assert.match(card, />Open<\/a>/);
   assert.match(card, /<i class="bi bi-pencil" aria-hidden="true"><\/i> Edit/);
-  // The title link covers the card; the buttons and previews stay above it.
+  // The title link covers the card; the buttons stay above it.
   assert.match(css, /\.activity-card__title a::after\s*\{[^}]*inset: 0/);
-  assert.match(css, /\.activity-card__actions,\s*\.activity-card__evidence\s*\{[^}]*z-index: 1/);
+  assert.match(css, /\.activity-card__actions \{\s*position: relative;\s*z-index: 1;/);
   // The phone rule that hid the word "Open" and left an empty box is gone.
   assert.doesNotMatch(css, /color: transparent/);
+});
+
+test('activities list filters stay on screen and say what the office says', () => {
+  const index = read('Pages/Activities/Index.cshtml');
+  const card = read('Pages/Activities/_ActivityCard.cshtml');
+  const css = read('wwwroot/css/activities/index.css');
+  assert.doesNotMatch(index + card, /supporting records/i);
+  // The panel no longer reopens over the results after a search.
+  assert.doesNotMatch(index, /\? "open" : null/);
+  assert.match(index, /More filters@\(moreFiltersSet > 0/);
+  // Between phone and desktop widths the panel hangs from the left, inside the screen.
+  assert.match(css, /@media \(max-width: 900px\) and \(min-width: 640\.02px\) \{\s*\.activities-more-filters__panel \{\s*right: auto;\s*left: 0;/);
+  // On phones the bar is not blurred, so the fixed sheet is placed against the screen.
+  assert.match(css, /\.activities-workbench \{\s*position: static;\s*backdrop-filter: none;/);
+  assert.doesNotMatch(css, /--pm-header-height/);
+  // Previews on a card are pictures, not links to the file.
+  assert.doesNotMatch(card, /DownloadUrl/);
 });
