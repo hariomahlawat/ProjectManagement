@@ -2480,17 +2480,26 @@
       });
     });
 
-    // A one-off event saved for a date outside the period on screen would vanish from view
-    // with only a toast to say it exists: the calendar moves to its date. A repeating one is
-    // left alone, since its first date may be long past.
-    function showSavedDate(startUtc, repeats) {
-      if (repeats || !startUtc) return;
+    // A one-off event saved for dates that are not on screen would vanish from view with only
+    // a toast to say it exists: the calendar moves to its start. An event any part of which is
+    // on screen (a grey day of the neighbouring month counts) leaves the calendar where it is,
+    // and so does a repeating one, since its first date may be long past. Returns a function
+    // that goes back, for Undo, or null when the calendar did not move.
+    function showSavedDate(startUtc, endUtc, repeats) {
+      if (repeats || !startUtc) return null;
       const start = fromUtc(startUtc);
-      const from = calendar.view?.currentStart;
-      const to = calendar.view?.currentEnd;
-      if (!isValidDate(start) || !from || !to) return;
-      if (start >= from && start < to) return;
+      const end = endUtc ? fromUtc(endUtc) : start;
+      const view = calendar.view || {};
+      const from = view.activeStart || view.currentStart;
+      const to = view.activeEnd || view.currentEnd;
+      if (!isValidDate(start) || !from || !to) return null;
+      const lastMoment = isValidDate(end) && end > start ? end : new Date(start.getTime() + 1);
+      if (start < to && lastMoment > from) return null;
+      const cameFrom = calendar.getDate?.();
       calendar.gotoDate?.(start);
+      // Phone month: the saved day is chosen, so its list shows the event, not only a dot.
+      selectPhoneDay(start);
+      return cameFrom ? () => calendar.gotoDate?.(cameFrom) : null;
     }
 
     function openEventEditor(data) {
@@ -2714,7 +2723,7 @@
         const canvas = canvasEl ? bootstrap.Offcanvas.getOrCreateInstance(canvasEl) : null;
         canvas?.hide();
         editingOriginal = null;
-        showSavedDate(startUtc, !!rrule);
+        const goBack = showSavedDate(startUtc, endUtc, !!rrule);
         calendar.refetchEvents();
 
         if (id && undoPayload) {
@@ -2724,10 +2733,13 @@
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(undoPayload)
             });
+            // Undo also undoes the move: the event is back where the calendar was.
+            goBack?.();
           });
         } else if (createdId) {
           showUndo('Event created.', async () => {
             await fetch(`/calendar/events/${createdId}`, { method: 'DELETE' });
+            goBack?.();
           });
         }
       } catch (error) {

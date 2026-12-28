@@ -67,8 +67,10 @@ back); someone reading List on a desktop stays in it.
 
 ## What the page does after an action
 
-- **Saving a one-off event for a date outside the period on screen** moves the calendar to that
-  date, so the event is seen and not only announced. A repeating event is left where it is.
+- **Saving a one-off event none of which is on screen** moves the calendar to its start, so
+  the event is seen and not only announced (on the phone month its day is chosen too). An event
+  any part of which is on screen, a grey day of the neighbouring month included, leaves the
+  calendar where it is; so does a repeating event. Undo of that save goes back as well.
 - **Deleting** shows "Event deleted." with Undo, as creating, editing and moving do. Undo calls
   `POST /calendar/events/{id}/restore`, which lets the person who deleted an event put it back;
   anyone else's deleted event is restored from Admin > Recovery.
