@@ -18,7 +18,7 @@
     padding: 0.2rem 0.7rem;
     border-radius: 999px;
     background: var(--pm-primary-soft);
-    color: var(--pm-link);
+    color: var(--pm-link, var(--pm-primary));
     font-size: var(--pm-font-size-sm);
     font-weight: 600;
 }

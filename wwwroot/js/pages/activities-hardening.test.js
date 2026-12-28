@@ -164,7 +164,7 @@ test('activities list is in the shape of the Visits register', () => {
   assert.match(index, /class="visit-filter visit-filter--activities"/);
   assert.match(index, /class="visit-pagination"/);
   // Every filter is on show with its own label and one Apply; nothing hides in a panel or pins.
-  for (const label of ['Search', 'Activity type', 'From', 'To', 'Photos or files']) {
+  for (const label of ['Search', 'Activity type', 'From', 'To', 'Photos and files']) {
     assert.match(index, new RegExp(`<label asp-for="\\w+">${label}</label>`));
   }
   assert.doesNotMatch(index + css + script, /more-filters|activities-workbench/);
@@ -183,6 +183,29 @@ test('activities list is in the shape of the Visits register', () => {
   assert.match(css, /@media \(max-width: 767\.98px\) \{[\s\S]*\.activities-only-wide \{\s*display: none;/);
   // Previews on a card are pictures, not links to the file.
   assert.doesNotMatch(card, /DownloadUrl/);
+});
+
+test('activities cards read at 12px or more, carry one type tag and one stop per activity', () => {
+  const index = read('Pages/Activities/Index.cshtml');
+  const card = read('Pages/Activities/_ActivityCard.cshtml');
+  const css = read('wwwroot/css/activities/index.css').split('/* BEGIN GENERATED')[0];
+  const register = read('wwwroot/css/project-office-reports/visits-register.css');
+  // Nothing on the list is set smaller than 12px (0.75rem).
+  const small = [...css.matchAll(/font-size:\s*(0?\.\d+)rem/g)].map((m) => Number(m[1])).filter((size) => size < 0.75);
+  assert.deepEqual(small, []);
+  // The type tag is the activity page's, on one line.
+  assert.match(css, /\.activity-card__type,\s*\.activities-type-badge \{[^}]*background: var\(--pm-primary-soft\);[^}]*white-space: nowrap;/);
+  // A type name may be 120 characters: the tag is cut with an ellipsis, not left to push the card wide.
+  assert.match(css, /\.activity-card__type,\s*\.activities-type-badge \{[^}]*max-width: 100%;[^}]*text-overflow: ellipsis;/);
+  // Open repeats the title link, so it is not a second stop for the keyboard or a screen reader.
+  for (const source of [card, index]) {
+    assert.match(source, /tabindex="-1" aria-hidden="true">Open<\/a>/);
+  }
+  // The current page number is readable in Dark as well as Light.
+  assert.match(register, /\.visit-pagination__page\.is-current \{[^}]*color: var\(--pm-card\);/);
+  // Phones: 44px controls on the list and the forms.
+  assert.match(register, /\.visit-register \.btn,[\s\S]*?min-height: 2\.75rem;/);
+  assert.match(read('wwwroot/css/project-office-reports/visits-editor.css'), /\.visit-editor-page \.btn,[\s\S]*?min-height: 2\.75rem;/);
 });
 
 test('activity form and page share one file chooser, show a busy state and return to the activity', () => {

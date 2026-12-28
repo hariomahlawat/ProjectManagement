@@ -89,7 +89,7 @@ photos. Everyone signed in can read it; Admin, HoD and Project Office record and
   the button to its left.
 - Saving an activity opens its page, as recording a visit does; **Save and add another** returns
   to an empty form. A delete request made from the activity page stays on that page.
-- Both Activities forms (the edit form and **Add photos or files** on the activity page) use one
+- Both Activities forms (the edit form and **Add photos and files** on the activity page) use one
   file chooser, `Pages/Activities/_ActivityFilePicker.cshtml`: the drop zone is the only Tab
   stop, files of a kind that cannot be added are left out and named, and the zone turns red only
   when nothing could be kept. While a save or upload is on its way the pressed button reads
@@ -100,7 +100,7 @@ photos. Everyone signed in can read it; Admin, HoD and Project Office record and
 `Pages/Activities/Details.cshtml` uses the record page's styles (`visits-details.css`): the same
 header (type, title, full date, location, counts, **Edit activity**), panels on the left and
 **The activity** and **Record** on the right. What an activity adds is in
-`wwwroot/css/activities/details.css`: the upload panel behind **Add photos or files**, photo
+`wwwroot/css/activities/details.css`: the upload panel behind **Add photos and files**, photo
 tiles with download and remove on the photo (no file names), videos, and documents listed with
 their names. Photos open in the shared viewer (`_MediaViewer`, group `activity-photos`), the
 same one a visit uses. **Record** is shown only to those who can manage the activity, as the
@@ -115,7 +115,7 @@ everything the two share; only the cards and the table are its own
 - **Same frame.** The usual page width (not edge to edge), the same title size, and the buttons
   in the same order with the main one, **Add activity**, on the right. One name, "Activities",
   also in the Decision Centre.
-- **Filters.** One row, each with its label: Search, Activity type, From, To, Photos or files,
+- **Filters.** One row, each with its label: Search, Activity type, From, To, Photos and files,
   and one **Apply**. Nothing hides behind "More filters" and nothing is pinned. Each filter that
   is set shows below as a chip that removes only itself, with **Clear all**. A link from the
   Command desk that leaves out activities later today shows as an "Up to now" chip.
@@ -137,6 +137,17 @@ everything the two share; only the cards and the table are its own
   the cards. It does so below 992 px, the width the five-column table needs; narrower than that
   the table scrolled sideways and hid Open and Edit.
 - The wording is "photos and files" throughout.
+- **Reading size and tags.** Nothing on a card or in the table is smaller than 12 px. The type
+  tag is the one the activity page shows (soft blue, one line).
+- **One stop per activity.** **Open** goes where the title goes, so it is for the eye and the
+  pointer only (`tabindex="-1"`, hidden from screen readers); the keyboard meets the title link
+  and **Edit**, as on Visits.
+- **Shared with Visits.** The current page number takes the card colour for its text, so it
+  reads in Dark as well as Light. On phones the buttons, fields, chips and page numbers of both
+  registers and both forms are 44 px high.
+
+On the activity page a photo whose file cannot be served shows the same quiet "Photo unavailable"
+tile as a visit's gallery.
 
 On the activity page a photo whose file cannot be served shows the same quiet "Photo unavailable"
 tile as a visit's gallery.
