@@ -481,6 +481,129 @@
   height: 2.8em;
 }
 
+/* SECTION: Week and Day event boxes: the time on top, then the title wrapped inside the box,
+   then the place when there is room. Nothing may spill into the next day's column. */
+.fc .fc-timegrid-event .fc-event-main {
+  overflow: hidden;
+}
+
+.fc .fc-timegrid-event.pm-standard-event .pm-calendar-event__content {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  height: 100%;
+  overflow: hidden;
+}
+
+.fc .fc-timegrid-event.pm-standard-event .pm-calendar-event__time,
+.fc .fc-timegrid-event.pm-standard-event .pm-calendar-event__title-container {
+  flex: 0 0 auto;
+}
+
+.fc .fc-timegrid-event.pm-standard-event .pm-calendar-event__title {
+  position: static;
+  font-size: .8125rem;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.fc .fc-timegrid-event.pm-standard-event .pm-calendar-event__time {
+  text-overflow: ellipsis;
+}
+
+.fc .fc-timegrid-event.pm-recurring .pm-calendar-event__time {
+  margin-right: 16px;
+}
+
+.fc .fc-timegrid-event .pm-calendar-event__recurrence {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.fc .pm-calendar-event__place {
+  flex: 0 0 auto;
+  overflow: hidden;
+  opacity: .82;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A short event (half an hour) has one line: time and title side by side, no place. */
+.fc .fc-timegrid-event-short.pm-standard-event .fc-event-time::after {
+  content: none;
+}
+
+.fc .fc-timegrid-event.fc-timegrid-event-short.pm-standard-event .pm-calendar-event__content {
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+}
+
+.fc .fc-timegrid-event.fc-timegrid-event-short.pm-standard-event .pm-calendar-event__title-container {
+  flex: 1 1 auto;
+}
+
+.fc .fc-timegrid-event.fc-timegrid-event-short.pm-standard-event .pm-calendar-event__title {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fc .fc-timegrid-event.fc-timegrid-event-short .pm-calendar-event__place {
+  display: none;
+}
+
+/* In a narrow column the one line cannot hold both: the title stays, and the time is in the
+   tooltip and on the hour axis. Browsers without container queries keep both. */
+.fc .fc-timegrid-event-short.pm-standard-event .fc-event-main {
+  container-type: inline-size;
+}
+
+@container (max-width: 150px) {
+  .fc .fc-timegrid-event-short.pm-standard-event .pm-calendar-event__time {
+    display: none;
+  }
+}
+
+.fc .fc-timegrid-event.fc-timegrid-event-short .pm-calendar-event__recurrence {
+  position: static;
+}
+
+.fc .fc-timegrid-event.fc-timegrid-event-short.pm-recurring .pm-calendar-event__time {
+  margin-right: 0;
+}
+
+/* The all-day row of Week and Day is as tall as its events, not as tall as a month cell. */
+.fc .fc-timegrid .fc-daygrid-day-frame {
+  min-height: 36px;
+}
+
+/* SECTION: Month chips for timed events: the time above, then up to two lines of title. */
+.fc .fc-daygrid-dot-event.pm-standard-event .pm-calendar-event__content {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+
+.fc .fc-daygrid-dot-event.pm-standard-event .pm-calendar-event__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.fc .fc-daygrid-dot-event.pm-recurring .pm-calendar-event__time {
+  margin-right: 16px;
+}
+
+.fc .fc-daygrid-dot-event .pm-calendar-event__recurrence {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+}
+
 .fc .fc-timegrid-axis-cushion,
 .fc .fc-timegrid-slot-label-cushion {
   color: #7a8799;
