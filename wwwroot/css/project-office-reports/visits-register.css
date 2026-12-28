@@ -390,9 +390,8 @@
     object-fit: cover;
 }
 
+/* No photo: a quiet tile, not a dashed box, so a run of them does not look unfinished. */
 .visit-entry__thumb--none {
-    background: var(--pm-surface-soft);
-    border: 1px dashed var(--pm-border);
     color: var(--pm-text-muted);
     font-size: 1.1rem;
 }

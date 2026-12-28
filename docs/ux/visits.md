@@ -97,6 +97,15 @@ their names. Photos open in the shared viewer (`_MediaViewer`, group `activity-p
 same one a visit uses. **Record** is shown only to those who can manage the activity, as the
 old "Admin details" card was.
 
+## The Activities list
+
+`/Activities` keeps its own card list (`wwwroot/css/activities/index.css`) and follows the same
+habits as this register: one name ("Activities", also in the Decision Centre), the main button
+on the right, **Open** and **Edit** with their words, and a whole card that opens the activity
+(the title link covers the card; the buttons and file previews sit above it). On phones the
+date is one line above the title, Open and Edit are two full buttons at the foot of the card,
+and the filters are not pinned. A visit without a photo shows a quiet grey tile in the register.
+
 ## Visit types (`/VisitTypes`, Admin)
 
 - Reached from the register header (**Visit types**, Admin only) and the menu.
