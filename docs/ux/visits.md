@@ -128,7 +128,9 @@ everything the two share; only the cards and the table are its own
 - **Empty states.** "No activities match these filters" with **Clear filters**, or, when nothing
   has been recorded at all, "No activities recorded yet" with **Add the first activity** for
   those who may add one.
-- **Pages.** The register's pager: Previous, page numbers, "Page 2 of 7", Next.
+- **Pages.** The register's pager: Previous, page numbers, "Page 2 of 7", Next. The page number
+  travels as `PageNumber`, as on Visits (as `Page` it clashed with the name Razor gives the
+  page itself, and the links stayed on page one).
 - **Phones.** The filters stack (From and To side by side), the date is one line above the
   title, and Open and Edit are two full buttons at the foot of the card. The table view shows
   the cards, since a five-column table would scroll sideways.
