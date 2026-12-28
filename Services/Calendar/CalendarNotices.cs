@@ -93,16 +93,17 @@ public sealed class CalendarNotices(
             .OrderBy(item => item.Start).ThenBy(item => item.Event.Title, StringComparer.OrdinalIgnoreCase)
             .ToLookup(item => Day(item.Start));
 
-        var first = Enumerable.Range(1, DaysAhead).Select(today.AddDays).FirstOrDefault(day => coming[day].Any());
-        if (first == default) return (true, 0);
+        if (coming.Count == 0) return (true, 0);
 
         // The date is named as well as "tomorrow": a notice is often read a day or more later.
-        var count = coming[first].Count();
-        var title = $"{(first == today.AddDays(1) ? "Tomorrow, " : "")}{DayText(first)}: {count} {(count == 1 ? "event" : "events")}";
+        // The title only counts, so it can also be shown where others may see the screen.
+        string Count(DateOnly day) => $"{(day == today.AddDays(1) ? "Tomorrow, " : "")}{DayText(day)}: {coming[day].Count()} {(coming[day].Count() == 1 ? "event" : "events")}";
+        var days = Enumerable.Range(1, DaysAhead).Select(today.AddDays).Where(day => coming[day].Any()).ToArray();
+        var first = days[0];
+        var title = string.Join(". ", days.Select(Count));
         string Names(DateOnly day) => string.Join("; ", coming[day].Select(item =>
             item.Event.IsAllDay ? item.Event.Title : $"{Clock(item.Start)} {item.Event.Title}"));
-        var summary = string.Join(". ", Enumerable.Range(1, DaysAhead).Select(today.AddDays).Where(day => coming[day].Any())
-            .Select(day => day == first ? Names(day) : $"{DayText(day)}: {Names(day)}"));
+        var summary = string.Join(". ", days.Select(day => day == first ? Names(day) : $"{DayText(day)}: {Names(day)}"));
 
         var recipients = await RecipientsAsync(NotificationKind.CalendarEventsComing, except: null, cancellationToken);
         var queued = await outbox.QueueAsync(

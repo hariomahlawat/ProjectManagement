@@ -51,7 +51,7 @@ public sealed class CalendarNoticesTests : IDisposable
         Assert.All(rows, row =>
         {
             Assert.Equal(NotificationKind.CalendarEventsComing, row.Kind);
-            Assert.Equal("Tomorrow, Tue 29 Dec: 2 events", row.Title);
+            Assert.Equal("Tomorrow, Tue 29 Dec: 2 events. Wed 30 Dec: 1 event", row.Title);
             Assert.Equal("14:00 Study group; 17:00 Rehearsal. Wed 30 Dec: Annual inspection", row.Summary);
             Assert.Equal("/Calendar?date=2026-12-29", row.Route);
             Assert.Null(row.LockedUntilUtc);
