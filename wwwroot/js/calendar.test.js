@@ -959,6 +959,8 @@ test('phone: opens on List, Week is a list by day, and Month lists the tapped da
     assert.deepEqual(rows.map(row => row.querySelector('.calendar-day-agenda__title').textContent), ['Visit', 'Inspection'],
         'all-day first, holiday rows are not events');
     assert.equal(rows[0].querySelector('.calendar-day-agenda__time').textContent, 'All day');
+    rows.forEach(row => assert.equal(row.hasAttribute('data-pm-event-key'), !!row.getAttribute('data-pm-event-id'),
+        'a row carries the event marks focus looks for, when the event has an id'));
     assert.equal(rows[1].querySelector('.calendar-day-agenda__time').textContent, '09:00 - 11:00');
     assert.equal(rows[1].querySelector('.calendar-day-agenda__place').textContent, 'Workshop');
     assert.ok(rows[1].querySelector('.legend-dot.pm-cat-insp'));
@@ -1193,6 +1195,28 @@ test('keyboard focus returns to the opened event when a panel closes, and to New
     fire(details, 'hidden.bs.offcanvas');
     await settle();
     assert.equal(document.activeElement, newEvent);
+
+    // The phone month's day list sits beside the calendar, not inside it, and is rebuilt after
+    // a save: focus goes to the new row for the same event.
+    const agenda = document.querySelector('.calendar-day-agenda');
+    agenda.hidden = false;
+    const hiddenChip = document.createElement('a');
+    hiddenChip.setAttribute('data-pm-event-key', '9|2024-12-13T09:00:00Z');
+    const hiddenBox = document.createElement('div');
+    hiddenBox.style.display = 'none';
+    hiddenBox.appendChild(hiddenChip);
+    document.getElementById('calendar').appendChild(hiddenBox);
+    const row = document.createElement('button');
+    row.setAttribute('data-pm-event-key', '9|2024-12-13T09:00:00Z');
+    agenda.appendChild(row);
+    row.focus();
+    fire(editor, 'show.bs.offcanvas');
+    const rebuilt = document.createElement('button');
+    rebuilt.setAttribute('data-pm-event-key', '9|2024-12-13T09:00:00Z');
+    row.replaceWith(rebuilt);
+    fire(editor, 'hidden.bs.offcanvas');
+    await settle();
+    assert.equal(document.activeElement, rebuilt);
 
     // Opened with the mouse: a click does not focus an event, so there is nowhere to go back
     // to. Focus is left alone (and the page does not jump to whatever was focused before).

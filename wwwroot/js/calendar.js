@@ -1766,6 +1766,12 @@
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'calendar-day-agenda__row';
+    // The same marks an event in the grid carries, so focus finds this row again after a save
+    // redraws the list.
+    if (event.id) {
+      row.setAttribute('data-pm-event-id', event.id);
+      row.setAttribute('data-pm-event-key', `${event.id}|${event.startStr}`);
+    }
     const dot = document.createElement('span');
     dot.className = `legend-dot pm-cat-${canon(celebration?.type || event.extendedProps?.category).toLowerCase()}`;
     dot.setAttribute('aria-hidden', 'true');
@@ -1884,7 +1890,18 @@
         nodes.push(createEventTextElement('p', 'calendar-day-agenda__hint', 'Nothing on this day.'));
       }
     }
+    // The list is rebuilt whenever events load. A row that had focus keeps it in its new copy,
+    // so a keyboard user is not dropped to the top of the page after a save.
+    const focused = agendaEl.contains(document.activeElement) ? document.activeElement : null;
+    const focusedKey = focused?.getAttribute('data-pm-event-key') || '';
+    const focusedId = focused?.getAttribute('data-pm-event-id') || '';
     agendaEl.replaceChildren(...nodes);
+    if (focused) {
+      const rows = [...agendaEl.querySelectorAll('.calendar-day-agenda__row')];
+      (rows.find(row => focusedKey && row.getAttribute('data-pm-event-key') === focusedKey)
+        || rows.find(row => focusedId && row.getAttribute('data-pm-event-id') === focusedId))
+        ?.focus({ preventScroll: true });
+    }
   }
 
   calendarEl.addEventListener('keydown', (e) => {
@@ -2111,13 +2128,19 @@
       id: eventEl?.getAttribute('data-pm-event-id') || ''
     };
   }
-  // FullCalendar keeps a hidden copy of an event that sits behind "+2 more"; it cannot take focus.
-  const canTakeFocus = (node) => !!node && node.isConnected && !node.hidden
-    && window.getComputedStyle(node).visibility !== 'hidden';
+  // Not every copy of an event can take focus: FullCalendar keeps a hidden one for an event
+  // behind "+2 more", and the phone month hides the grid's chips and lists the day instead.
+  const canTakeFocus = (node) => {
+    if (!node || !node.isConnected || window.getComputedStyle(node).visibility === 'hidden') return false;
+    for (let el = node; el && el !== document.body; el = el.parentElement) {
+      if (el.hidden || window.getComputedStyle(el).display === 'none') return false;
+    }
+    return true;
+  };
   function focusOriginTarget(origin) {
     if (canTakeFocus(origin.el)) return origin.el;
     const find = (name, value) => value
-      ? [...calendarEl.querySelectorAll(`[${name}]`)].find(node => node.getAttribute(name) === value && canTakeFocus(node))
+      ? [calendarEl, agendaEl].flatMap(root => [...root.querySelectorAll(`[${name}]`)]).find(node => node.getAttribute(name) === value && canTakeFocus(node))
       : null;
     return find('data-pm-event-key', origin.key)
       || find('data-pm-event-id', origin.id)
