@@ -119,6 +119,10 @@ test('while the live connection is down, a notice found by reading the list agai
   list(moved, cancelled, old);
   p.arrive(moved); // and by the live connection, once it is back
   assert.equal(p.shown.length, 2);
+  // One missed while the connection was down is found, though a newer one came by it first.
+  p.arrive({ id: 12, module: 'Projects', eventType: 'x', title: 'x' });
+  list({ ...old, id: 11 }, moved);
+  assert.equal(p.shown.length, 3);
 });
 
 test('it cannot be switched on while Event notices is off', async () => {

@@ -36,7 +36,7 @@
   }
 
   let noticesOn = true; // Event notices, the person's own switch
-  let known = 0; // the newest notice this page has heard of
+  let known = 0; // the newest notice in the bell's list when it was last read
 
   /** Notice id to when its pop-up was shown, for as long as the notice could pop up again. */
   function shownBefore() {
@@ -65,9 +65,7 @@
   }
 
   function announce(notice) {
-    if (!notice) return;
-    known = Math.max(known, notice.id);
-    if (notice.module !== 'Calendar' || !noticesOn || !isOn()) return;
+    if (!notice || notice.module !== 'Calendar' || !noticesOn || !isOn()) return;
     const body = notice.eventType === 'EventsComing' ? notice.title : CHANGES[notice.eventType];
     const route = /^\/Calendar(\?|$)/.test(notice.route || '') ? notice.route : '/Calendar';
     const before = shownBefore();
