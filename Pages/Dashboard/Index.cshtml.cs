@@ -91,6 +91,9 @@ namespace ProjectManagement.Pages.Dashboard
         public IReadOnlyList<DashboardModuleProjectsVm> ModuleProjects { get; private set; } = Array.Empty<DashboardModuleProjectsVm>();
         public DateTimeOffset DashboardLoadedAtIst { get; private set; }
 
+        /// <summary>The next seven days, beside the page title; empty shows nothing.</summary>
+        public DashboardComingUpVm ComingUp { get; private set; } = DashboardComingUpVm.Empty;
+
         /// <summary>
         /// "Happy Birthday, Lt Col A Kumar": shown beside the date all day on the viewer's
         /// birthday or anniversary (docs/ux/celebration-wish.md). Null on every other day.
@@ -184,6 +187,19 @@ namespace ProjectManagement.Pages.Dashboard
                 }
             }
             // END SECTION
+
+            if (uid != null)
+            {
+                try
+                {
+                    ComingUp = await DashboardComingUp.LoadAsync(_db, uid, DashboardLoadedAtIst, cancellationToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogError(ex, "Dashboard widget failed: Coming up");
+                    ComingUp = DashboardComingUpVm.Empty;
+                }
+            }
 
             var isProjectOfficer = User.IsInRole(RoleNames.ProjectOfficer);
             var isHod = User.IsInRole(RoleNames.HoD);

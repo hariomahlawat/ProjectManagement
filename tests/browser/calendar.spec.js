@@ -503,6 +503,30 @@ test('a change to the weekdays of a series alone is asked about too', async ({ p
   await expect(question).toBeHidden();
 });
 
+test('a link to one event opens it on its day, once', async ({ page }) => {
+  // The Dashboard's "coming up" line and the event notices link like this. The day is in another month.
+  await openCalendar(page, events(), { query: `?date=2026-11-30&event=${guid(10)}` });
+  await open(details(page));
+  await expect(details(page)).toContainText('Closing brief of November');
+  await expect(eventBox(page, 10)).toBeVisible();
+  // A refresh shows the Calendar, not the event again.
+  expect(new URL(page.url()).search).toBe('');
+  await page.keyboard.press('Escape');
+  await expect(details(page)).toBeHidden();
+  await view(page, 'timeGridDay');
+  await expect(eventBox(page, 10)).toBeVisible();
+  await expect(details(page)).toBeHidden();
+});
+
+test('a link to an event that is gone, or a wrong date, just shows the Calendar', async ({ page }) => {
+  await openCalendar(page, events(), { query: `?date=2026-12-29&event=${guid(77)}` });
+  await expect(eventBox(page, 2)).toBeVisible();
+  await expect(details(page)).toBeHidden();
+  await page.goto('/calendar-test?date=2026-13-99&event=x');
+  await expect(eventBox(page, 1)).toBeVisible();
+  await expect(details(page)).toBeHidden();
+});
+
 test('an end before the start gives one message, the right one', async ({ page }) => {
   await openCalendar(page, events());
   await page.locator('#btnNewEvent').click();

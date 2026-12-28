@@ -90,7 +90,7 @@ async function calendarApi(page, events, { theme = 'light' } = {}) {
   calls.changedElsewhere = (n, change) => Object.assign(store.find((e) => e.id === guid(n)), change, { updatedAt: version() });
   calls.stored = (n) => store.find((e) => e.id === guid(n));
   let next = 900;
-  await page.route('**/calendar-test', (route) => fulfillLikePrism(route, {
+  await page.route(/\/calendar-test(\?|$)/, (route) => fulfillLikePrism(route, {
     contentType: 'text/html; charset=utf-8', body: buildCalendarPage({ theme }), headers: { 'Content-Security-Policy': calendarPolicy }
   }));
   await page.route('**/calendar/events**', async (route) => {
@@ -137,7 +137,7 @@ async function calendarApi(page, events, { theme = 'light' } = {}) {
 async function openCalendar(page, events, options) {
   const calls = await calendarApi(page, events, options);
   await page.clock.setFixedTime(new Date(ist('2026-12-28T10:30:00')));
-  await page.goto('/calendar-test');
+  await page.goto(`/calendar-test${options?.query || ''}`);
   await page.locator('#calendar .fc-view').waitFor();
   return calls;
 }

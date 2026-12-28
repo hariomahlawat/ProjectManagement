@@ -68,6 +68,29 @@
 /* The only place the whole spectrum appears on this page: a short rule under the title. */
 .db-header::after { content: ""; position: absolute; left: 2px; bottom: 0; width: 168px; height: 3px; border-radius: 999px; background: linear-gradient(90deg, var(--db-spec-1), var(--db-spec-2), var(--db-spec-3), var(--db-spec-4), var(--db-spec-5), var(--db-spec-6)); }
 
+/* Coming up: the next seven days, in the free space beside the title. The page starts at the
+   same height with it or without it. The bar has the Calendar's colour for the category. */
+.db-headline { display: flex; align-items: flex-start; gap: 28px; }
+.db-headline > .db-header { flex: 1 0 auto; }
+.db-coming { --db-event: var(--pm-accent-slate); display: flex; align-items: center; gap: 22px; min-width: 0; padding: 3px 2px 0 0; }
+.db-coming ol { display: flex; gap: 22px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.db-coming li { position: relative; flex: 0 1 auto; min-width: 0; max-width: 230px; padding-left: 11px; }
+.db-coming li::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 0; width: 3px; border-radius: 3px; background: var(--db-event); }
+.db-coming .is-visit { --db-event: var(--pm-info); }
+.db-coming .is-inspection { --db-event: var(--pm-warning); }
+.db-coming .is-conference { --db-event: var(--pm-accent-purple); }
+.db-coming .is-birthday { --db-event: var(--pm-accent-pink); }
+.db-coming .is-anniversary { --db-event: var(--pm-accent-teal); }
+.db-coming .is-holiday { --db-event: var(--pm-danger); }
+.db-coming li a { display: block; color: inherit; text-decoration: none; border-radius: 4px; }
+.db-coming li a:focus-visible, .db-coming__more:focus-visible { outline: none; border-radius: 4px; box-shadow: var(--db-focus); }
+.db-coming li a:hover .db-coming__title, .db-coming li a:focus-visible .db-coming__title { text-decoration: underline; text-underline-offset: 3px; }
+.db-coming__when, .db-coming__title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-coming__when { color: var(--db-muted); font-size: .75rem; font-weight: 700; line-height: 1.35; }
+.db-coming__when.is-soon { color: var(--db-link); }
+.db-coming__title { color: var(--db-strong); font-size: .875rem; font-weight: 700; line-height: 1.35; }
+.db-coming__more.is-mid, .db-coming__more.is-narrow { display: none; }
+
 /* ---------- Cards ---------- */
 .db-sections { display: flex; flex-direction: column; gap: 16px; }
 .db-top-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(430px, .95fr); gap: 16px; align-items: stretch; }
@@ -340,6 +363,18 @@ a.db-slim:hover, a.db-slim:focus-visible { color: var(--db-text); transform: tra
     .db-top-grid { grid-template-columns: minmax(0, 1.65fr) minmax(470px, .92fr); }
     .db-output-card { min-height: 196px; }
 }
+@media (max-width: 1499.98px) {
+    .db-coming li:nth-child(4), .db-coming__more.is-wide { display: none; }
+    .db-coming__more.is-mid { display: inline; }
+}
+/* Little room: an even share each, or a long title squeezes a short one. */
+@media (max-width: 1199.98px) {
+    .db-coming li { max-width: 165px; }
+}
+@media (max-width: 1023.98px) {
+    .db-coming li:nth-child(3), .db-coming__more.is-mid { display: none; }
+    .db-coming__more.is-narrow { display: inline; }
+}
 @media (max-width: 1399.98px) {
     .db-top-grid { grid-template-columns: 1fr; }
     /* The card is full width here: ARPP and CoE sit side by side, the foot runs under both. */
@@ -370,6 +405,13 @@ a.db-slim:hover, a.db-slim:focus-visible { color: var(--db-text); transform: tra
     /* Title and date on their own line. */
     .db-header { align-items: flex-start; flex-direction: column; gap: 12px; padding-bottom: 14px; }
     .db-header__title { flex-wrap: wrap; gap: 4px 12px; }
+    /* No room beside the title: the next two below it. */
+    .db-headline { display: block; }
+    .db-headline:has(.db-coming) > .db-header { margin-bottom: 12px; }
+    .db-coming { display: block; margin-bottom: 18px; padding: 0 2px; }
+    .db-coming ol { display: block; }
+    .db-coming li { max-width: none; margin-bottom: 8px; }
+    .db-coming li a { padding: 4px 0; }
     /* Card headers stack the action link under the title instead of squeezing the title beside it. */
     .db-section-head { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 10px; min-height: 0; padding: 14px 16px; }
     .db-section-head > a, .db-ffc-module-actions, .db-head-pills { align-self: flex-start; margin-left: 0; }
