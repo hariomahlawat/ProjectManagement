@@ -121,6 +121,15 @@ jobs:
           --no-build
           --filter FullyQualifiedName~TransactionalNotificationQueuePostgresIntegrationTests
 
+      - name: Check event notices on PostgreSQL
+        # A waiting notice is taken back inside the change's transaction. Creates, migrates and
+        # drops its own prism_test_notices_* database on this server.
+        run: >-
+          dotnet test ProjectManagement.Tests/ProjectManagement.Tests.csproj
+          -c Release
+          --no-build
+          --filter FullyQualifiedName~CalendarNoticesPostgresIntegrationTests
+
       - name: Run Document Repository PostgreSQL tests
         # OCR queue claims, delete-approval decisions and search snippets. Creates, migrates and
         # drops its own prism_test_docrepo_* databases on this server.

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Options;
+using ProjectManagement.Configuration;
 using ProjectManagement.Services.Admin;
 using ProjectManagement.Services.Calendar;
 
@@ -19,6 +21,7 @@ public sealed class CalendarNoticeWorker : BackgroundService
     private readonly ILogger<CalendarNoticeWorker> _logger;
     private readonly IAdminWorkerStatusRegistry? _status;
     private DateOnly? _settled;
+    private bool _waiting;
 
     public CalendarNoticeWorker(
         IServiceScopeFactory scopeFactory,
@@ -70,8 +73,20 @@ public sealed class CalendarNoticeWorker : BackgroundService
         if (_settled == today) return;
 
         using var scope = _scopeFactory.CreateScope();
+        if (!scope.ServiceProvider.GetRequiredService<IOptionsMonitor<CalendarNoticeOptions>>().CurrentValue.Enabled)
+        {
+            _status?.MarkSwitchedOff(WorkerKey, "No event notices are sent until this is switched on");
+            return;
+        }
+
         var (settled, recipients) = await scope.ServiceProvider.GetRequiredService<CalendarNotices>().QueueMorningAsync(cancellationToken);
-        if (!settled) return;
+        if (!settled)
+        {
+            // Once, so a restart in the night does not show as a job that never ran.
+            if (!_waiting) _status?.MarkSucceeded(WorkerKey, "Waiting for the morning");
+            _waiting = true;
+            return;
+        }
 
         _settled = today;
         _status?.MarkStarted(WorkerKey);

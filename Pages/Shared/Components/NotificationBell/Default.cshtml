@@ -91,6 +91,7 @@
                         <li class="notification-menu__item @(item.IsRead ? "is-read" : "is-unread")"
                             data-notification-item
                             data-notification-id="@item.Id"
+                            data-category="@item.Category"
                             data-project-id="@(item.ProjectId?.ToString() ?? string.Empty)"
                             data-read="@(item.IsRead ? "true" : "false")"
                             data-seen="@(item.IsSeen ? "true" : "false")"

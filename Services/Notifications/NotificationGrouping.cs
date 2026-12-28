@@ -48,6 +48,12 @@ public static class NotificationGrouping
     {
         ArgumentNullException.ThrowIfNull(presentation);
 
+        // Each is about its own event: "2 updates" would hide that something is cancelled.
+        if (kind is NotificationKind.CalendarEventsComing or NotificationKind.CalendarEventChanged)
+        {
+            return null;
+        }
+
         if (presentation.IsActionRequired
             || !string.Equals(presentation.Priority, NormalPriority, StringComparison.Ordinal))
         {

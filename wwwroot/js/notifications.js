@@ -1357,6 +1357,7 @@
 
     populateRow(row, notification) {
       row.dataset.notificationId = String(notification.id);
+      row.dataset.category = notification.category;
       row.dataset.projectId = notification.projectId == null ? '' : String(notification.projectId);
       row.dataset.read = String(notification.isRead);
       row.dataset.seen = String(notification.isSeen);
@@ -2195,6 +2196,7 @@
 
     populateRow(row, notification) {
       row.dataset.notificationId = String(notification.id);
+      row.dataset.category = notification.category;
       row.dataset.projectId = notification.projectId == null ? '' : String(notification.projectId);
       row.dataset.read = String(notification.isRead);
       row.dataset.muted = String(notification.isProjectMuted);

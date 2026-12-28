@@ -222,6 +222,7 @@
                         <article class="notification-inbox-row @(item.IsRead ? "is-read" : "is-unread") @(item.IsProjectMuted ? "is-muted" : string.Empty)"
                                  data-notification-row
                                  data-notification-id="@item.Id"
+                                 data-category="@item.Category"
                                  data-project-id="@(item.ProjectId?.ToString() ?? string.Empty)"
                                  data-read="@(item.IsRead ? "true" : "false")"
                                  data-muted="@(item.IsProjectMuted ? "true" : "false")"

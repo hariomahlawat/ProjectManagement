@@ -158,6 +158,11 @@
   border-top: 0;
 }
 
+/* A switch stays beside its words, on a phone too. */
+.account__row--switch {
+  flex-wrap: nowrap;
+}
+
 .account__row-copy {
   flex: 1 1 15rem;
   min-width: 0;
@@ -199,6 +204,7 @@
   height: 2.75rem;
   padding: 0;
   place-items: center;
+  scroll-margin-top: 7rem;
   width: 3rem;
 }
 
