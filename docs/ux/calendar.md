@@ -113,6 +113,8 @@ back); someone reading List on a desktop stays in it.
 - **A link to one event**, `/Calendar?date=yyyy-MM-dd&event=<occurrence id>`, opens the Calendar on that
   day with the event's details. The address goes back to `/Calendar` at once, so a refresh does not
   open it again. An event that is gone, or a wrong date, just shows the Calendar.
+- **`/Calendar?days=7`** ("N more" on the Dashboard): on a phone, a list of the seven days from today,
+  also when they run into the next month. Wider screens open as usual.
 - **Phones:** List opens at the top of the page with today first. In the current month the
   days before today are folded behind one line above the list ("10 earlier events this month ·
   Show"), only when there is something earlier and something still to come. A day chosen in the

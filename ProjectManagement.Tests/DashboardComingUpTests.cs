@@ -76,7 +76,7 @@ public sealed class DashboardComingUpTests
         var result = await DashboardComingUp.LoadAsync(db, "u", Now, default);
 
         Assert.Equal(
-            new[] { "Camp|Today, all day", "Exercise|Today, under way", "Night watch|Today, until 18:00", "Today at eleven|Today, 11:00" },
+            new[] { "Camp|Until tomorrow", "Exercise|Until Wed 30 Dec", "Night watch|Now, until 18:00", "Today at eleven|Today, 11:00" },
             result.Items.Select(item => $"{item.Title}|{item.When}"));
         Assert.All(result.Items, item => Assert.StartsWith("/Calendar?date=2026-12-28&event=", item.Url));
     }

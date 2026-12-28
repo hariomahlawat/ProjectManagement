@@ -143,3 +143,16 @@ test('editor: every field and button is 44px to tap, typed text is 16px, radios 
   expect(measured.outside, 'radios outside their pills').toBe(0);
   expect(measured.sideways, 'the editor scrolls sideways').toBe(false);
 });
+
+test('"N more" on the Dashboard opens the same seven days, across the month end', async ({ page }) => {
+  await openCalendar(page, [...events(), event(4, 'Demo visit on 2 January', '2027-01-02T10:00:00', '2027-01-02T11:00:00')], { query: '?days=7' });
+  await expect(page.locator('#calTitle')).toHaveText(/28 Dec\s*–\s*3 Jan/);
+  await expect(page.locator('.fc-list-event')).toHaveCount(3);
+  await expect(page.locator('.fc-list-event').last()).toContainText('Demo visit on 2 January');
+  await expect(page.locator('.fc-list-day').first()).toHaveClass(/fc-day-today/);
+  await expect(page.locator('[data-view="listMonth"]')).toHaveClass(/active/);
+  expect(new URL(page.url()).search).toBe('');
+  // List itself is the month again.
+  await view(page, 'listMonth');
+  await expect(page.locator('#calTitle')).toContainText('December 2026');
+});
