@@ -59,10 +59,12 @@ Polished 2026-10-25 so the step from the sign-in page into the app is not a drop
   or without it. With nothing coming, nothing is drawn.
   - Events with their repeats, birthdays and anniversaries (unless the viewer hides them in the
     Calendar) and days the office is closed. The events come from the query My Workspace uses.
-  - Each is two lines: when ("Today, 15:00", "Wed 30 Dec, all day"; today and tomorrow in the link
+  - Each is two lines: when ("Today, 15:00", "Wed 30 Dec, all day"; under way, until
+    when: "Now, until 18:00", "Until Wed 30 Dec"; today and tomorrow in the link
     colour) and the title, with the Calendar's colour for the category as a bar. A long title is cut;
     the tooltip has it whole, with the place.
-  - Four from 1500px, three from 1024px, two below that; "N more" opens the Calendar. On phones there
+  - Four from 1500px, three from 1024px, two below that; "N more" opens the Calendar, on a phone
+    as a list of these seven days. On phones there
     is no room beside the title, so the next two go under it.
   - An item opens the Calendar on that event (`/Calendar?date=yyyy-MM-dd&event=<occurrence id>`).
 

@@ -13,7 +13,7 @@ public sealed record DashboardComingUpVm(IReadOnlyList<DashboardComingUpItemVm> 
     public static readonly DashboardComingUpVm Empty = new(Array.Empty<DashboardComingUpItemVm>(), 0);
 }
 
-/// <param name="When">"Today, 15:00", "Tomorrow, all day", "Wed 30 Dec, 10:30".</param>
+/// <param name="When">"Today, 15:00", "Now, until 16:00", "Until Wed 30 Dec", "Tomorrow, all day", "Wed 30 Dec, 10:30".</param>
 /// <param name="IsSoon">Today or tomorrow.</param>
 /// <param name="Tone">The Calendar's colour for it: visit, inspection, conference, event, birthday, anniversary or holiday.</param>
 /// <param name="Url">The Calendar, open on it.</param>
@@ -56,7 +56,7 @@ internal static class DashboardComingUp
             .Concat(upcoming.Items.Select(item =>
             {
                 var day = item.LocalDate < today ? today : item.LocalDate;
-                return (Day: day, Rank: item.IsAllDay ? 1 : 2, Start: item.StartUtc, Item: Describe(item, day, today));
+                return (Day: day, Rank: item.IsAllDay ? 1 : 2, Start: item.StartUtc, Item: Describe(item, day, today, now));
             }))
             .OrderBy(entry => entry.Day).ThenBy(entry => entry.Rank).ThenBy(entry => entry.Start)
             .Select(entry => entry.Item)
@@ -66,11 +66,11 @@ internal static class DashboardComingUp
         return new DashboardComingUpVm(items, upcoming.TotalCount + holidays.Count);
     }
 
-    private static DashboardComingUpItemVm Describe(WorkspaceUpcomingEventVm item, DateOnly day, DateOnly today)
+    private static DashboardComingUpItemVm Describe(WorkspaceUpcomingEventVm item, DateOnly day, DateOnly today, DateTimeOffset now)
     {
         var tone = item.IsCelebration ? item.CategoryLabel.ToLowerInvariant() : item.Tone;
         return new DashboardComingUpItemVm(
-            DayText(day, today) + TimeText(item, day),
+            WhenText(item, day, today, now),
             IsSoon(day, today),
             item.Title,
             string.IsNullOrWhiteSpace(item.Location) ? null : item.Location.Trim(),
@@ -78,16 +78,20 @@ internal static class DashboardComingUp
             CalendarUrl(day, item.InstanceId));
     }
 
-    private static string TimeText(WorkspaceUpcomingEventVm item, DateOnly day)
+    private static string WhenText(WorkspaceUpcomingEventVm item, DateOnly day, DateOnly today, DateTimeOffset now)
     {
         // "Birthday: ..." needs no time.
-        if (item.IsCelebration) return string.Empty;
-        if (item.IsAllDay) return ", all day";
-        if (item.LocalDate == day) return ", " + Clock(item.StartUtc);
+        if (item.IsCelebration) return DayText(day, today);
 
-        // Under way since an earlier day: when it ends, if that is today.
-        var ends = TimeZoneInfo.ConvertTime(item.EndUtc, IstClock.TimeZone);
-        return DateOnly.FromDateTime(ends.Date) == day ? ", until " + Clock(item.EndUtc) : ", under way";
+        // Under way: until when. An event that ends at midnight has the day before as its last.
+        if (item.StartUtc <= now)
+        {
+            var last = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(item.EndUtc, IstClock.TimeZone).AddTicks(-1).Date);
+            if (last > today) return "Until " + DayText(last, today).Replace("Tomorrow", "tomorrow", StringComparison.Ordinal);
+            if (!item.IsAllDay) return "Now, until " + Clock(item.EndUtc);
+        }
+
+        return DayText(day, today) + (item.IsAllDay ? ", all day" : ", " + Clock(item.StartUtc));
     }
 
     private static string Clock(DateTimeOffset value)

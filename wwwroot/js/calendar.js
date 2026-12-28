@@ -227,7 +227,7 @@
     const heading = createEventTextElement(
       'p',
       'calendar-list-empty__title',
-      calendar?.view?.type === 'listWeek' ? 'Nothing this week yet' : 'Nothing this month yet');
+      ({ listWeek: 'Nothing this week yet', listSevenDays: 'Nothing in these seven days yet' })[calendar?.view?.type] || 'Nothing this month yet');
     const text = createEventTextElement(
       'p',
       'calendar-list-empty__text',
@@ -1348,6 +1348,15 @@
         listDayFormat: { weekday: 'long', day: 'numeric', month: 'long' },
         listDaySideFormat: false
       },
+      // "N more" on the Dashboard, on a phone: the same seven days, from today.
+      listSevenDays: {
+        type: 'list',
+        duration: { days: 7 },
+        dateAlignment: 'day',
+        titleFormat: { day: 'numeric', month: 'short' },
+        listDayFormat: { weekday: 'long', day: 'numeric', month: 'long' },
+        listDaySideFormat: false
+      },
       // Week on a phone: seven columns cannot hold a title, so the week is a list by day.
       listWeek: {
         // No year: "28 Dec – 3 Jan" fits beside the arrows on one line.
@@ -1779,7 +1788,7 @@
   function markActiveView() {
     const v = calendar.view?.type || 'dayGridMonth';
     // The phone's week list is still "Week" to the reader.
-    const shown = v === 'listWeek' ? 'timeGridWeek' : v;
+    const shown = { listWeek: 'timeGridWeek', listSevenDays: 'listMonth' }[v] || v;
     viewButtons.forEach(b => {
       const isActive = b.getAttribute('data-view') === shown;
       b.classList.toggle('active', isActive);
@@ -3001,6 +3010,12 @@
   // Calendar as /Calendar?date=2026-12-29&event=<id>: on that day, with the event's details.
   (() => {
     const asked = new URLSearchParams(window.location.search);
+    // "N more" there. The month's list on a phone would miss the days in the next month.
+    if (asked.get('days') === '7') {
+      window.history?.replaceState?.(null, '', window.location.pathname);
+      if (isPhone()) calendar.changeView('listSevenDays', isoDay(nowWall()));
+      return;
+    }
     const date = asked.get('date') || '';
     const eventId = asked.get('event');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return;
