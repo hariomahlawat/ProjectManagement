@@ -968,6 +968,27 @@ test('phone: opens on List, Week is a list by day, and Month lists the tapped da
     assert.equal(tenth.querySelectorAll('.pm-day-dots .legend-dot').length, 2);
     assert.equal(eleventh.querySelectorAll('.pm-day-dots .legend-dot').length, 1, 'the two-day visit reaches the 11th');
 
+    // An event that began months ago still marks this month's days (it is cut to the grid,
+    // not to a number of days from its start).
+    calendar._events = [
+        { title: 'Long course', start: wall('2024-09-01T00:00:00'), end: wall('2025-02-01T00:00:00'), allDay: true,
+          extendedProps: { category: 'Other' } }
+    ];
+    calendar.opts.dateClick({ date: wall('2024-12-11T00:00:00') });
+    assert.equal(eleventh.querySelectorAll('.pm-day-dots .legend-dot').length, 1);
+    assert.deepEqual(
+        [...agenda.querySelectorAll('.calendar-day-agenda__title')].map(node => node.textContent), ['Long course']);
+
+    // A grey day of the next month that the grid shows can be chosen too.
+    calendar.view.activeStart = new Date('2024-11-25T00:00:00Z');
+    calendar.view.activeEnd = new Date('2025-01-06T00:00:00Z');
+    calendar.opts.dateClick({ date: wall('2025-01-02T00:00:00') });
+    assert.match(agenda.querySelector('.calendar-day-agenda__heading').textContent, /Thursday,? 2 January · 1 event/);
+    calendar.opts.dateClick({ date: wall('2025-03-02T00:00:00') });
+    assert.equal(agenda.querySelector('.calendar-day-agenda__heading'), null, 'a day the grid does not show is not kept');
+    delete calendar.view.activeStart;
+    delete calendar.view.activeEnd;
+
     // Leaving Month clears the dots and hides the day list.
     document.querySelector('[data-view="timeGridWeek"]').click();
     await new Promise(resolve => setTimeout(resolve, 5));
