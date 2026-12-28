@@ -43,8 +43,9 @@ class FakeCalendar {
     next() {}
     today() {}
 
-    changeView(view) {
+    changeView(view, date) {
         this.view.type = view;
+        this.lastChangeViewDate = date;
         this._emit('datesSet', {
             startStr: '2024-12-01T00:00:00.000Z',
             endStr: '2024-12-31T23:59:59.999Z',
@@ -734,6 +735,7 @@ const DETAILS_HTML = `
 
 const EDITOR_HTML = `
     <div id="eventFormCanvas">
+        <h5 id="eventFormLabel"></h5><p id="eventFormHint"></p>
         <form id="eventForm">
             <input name="id" /><input name="title" /><input name="category" />
             <input name="location" /><textarea name="description"></textarea>
@@ -832,6 +834,9 @@ test('editors see an event before editing it; Edit opens the editor in IST', asy
     assert.equal(doc.getElementById('eventStartTimeTimed').value, '10:00');
     assert.equal(doc.getElementById('eventEndTimeTimed').value, '11:00');
     assert.equal(doc.querySelector('[name="title"]').value, weeklyMeeting.title);
+    // The editor says it is the whole series, and why the date is not the one that was opened.
+    assert.equal(doc.getElementById('eventFormLabel').textContent, 'Edit series');
+    assert.match(doc.getElementById('eventFormHint').textContent, /every occurrence; the dates shown are the first one/);
 });
 
 test('readers get no Edit button', async () => {
@@ -1002,8 +1007,11 @@ test('phone: opens on List, Week is a list by day, and Month lists the tapped da
     delete calendar.view.activeStart;
     delete calendar.view.activeEnd;
 
-    // Leaving Month clears the dots and hides the day list.
+    // Leaving Month clears the dots and hides the day list. Week opens on the chosen day.
+    calendar.opts.dateClick({ date: wall('2024-12-10T00:00:00') });
     document.querySelector('[data-view="timeGridWeek"]').click();
+    assert.equal(new Date(calendar.lastChangeViewDate).toISOString().slice(0, 10), '2024-12-10',
+        'the day chosen in the phone month is carried to Week');
     await new Promise(resolve => setTimeout(resolve, 5));
     assert.equal(agenda.hidden, true);
     assert.equal(document.querySelectorAll('.pm-day-dots').length, 0);

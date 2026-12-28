@@ -1903,6 +1903,20 @@ eventsApi.MapDelete("/{id:guid}", async (Guid id, ApplicationDbContext db, ICloc
     return Results.Ok();
 }).RequireAuthorization(Policies.Calendar.ManageEvents);
 
+// Undo for a delete made a moment ago on the Calendar page. The same people who may delete an
+// event may put it back; Admin > Recovery restores older ones.
+eventsApi.MapPost("/{id:guid}/restore", async (Guid id, ApplicationDbContext db, IClock clock, UserManager<ApplicationUser> users, ClaimsPrincipal user) =>
+{
+    var ev = await db.Events.IgnoreQueryFilters().FirstOrDefaultAsync(e => e.Id == id);
+    if (ev == null) return Results.NotFound();
+    if (!ev.IsDeleted) return Results.Ok();
+    ev.IsDeleted = false;
+    ev.UpdatedAt = clock.UtcNow;
+    ev.UpdatedById = users.GetUserId(user);
+    await db.SaveChangesAsync();
+    return Results.Ok();
+}).RequireAuthorization(Policies.Calendar.ManageEvents);
+
 eventsApi.MapPost("/preferences/show-celebrations", async (UserManager<ApplicationUser> users,
                                                            ClaimsPrincipal user,
                                                            [FromBody] ShowCelebrationsPreferenceRequest request) =>
