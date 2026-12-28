@@ -97,6 +97,20 @@ public sealed class DashboardComingUpTests
     }
 
     [Fact]
+    public async Task AnAllDayEventToday_ComesBeforeHoweverManyAreUnderWay()
+    {
+        await using var db = CreateContext();
+        db.Events.AddRange(Enumerable.Range(0, 24).Select(i => NewEvent($"Under way {i:00}", Ist(27, 9).AddMinutes(i), Ist(28, 18))));
+        db.Events.Add(NewEvent("Annual day", Ist(28, 0), Ist(29, 0), allDay: true));
+        await db.SaveChangesAsync();
+
+        var result = await DashboardComingUp.LoadAsync(db, "u", Now, default);
+
+        Assert.Equal("Annual day", result.Items[0].Title);
+        Assert.Equal(25, result.Total);
+    }
+
+    [Fact]
     public async Task ClosedDaysShow_ARestrictedHolidayTheOfficeDoesNotKeepDoesNot()
     {
         await using var db = CreateContext();
