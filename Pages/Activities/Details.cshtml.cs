@@ -24,11 +24,6 @@ namespace ProjectManagement.Pages.Activities;
 [Authorize]
 public sealed class DetailsModel : PageModel
 {
-    private static readonly IReadOnlyList<string> AttachmentSummaryLabels = new[]
-    {
-        "PDF", "DOC/DOCX", "XLS/XLSX", "PPT/PPTX", "PNG", "JPG/JPEG", "MP4", "MOV", "WEBM"
-    };
-
     private readonly IActivityService _activityService;
     private readonly ILogger<DetailsModel> _logger;
     private readonly MediaLibraryDbContext? _mediaLibraryDb;
@@ -67,16 +62,6 @@ public sealed class DetailsModel : PageModel
     public int RemainingAttachmentSlots { get; private set; }
 
     public int MaxAttachments => ActivityAttachmentManager.MaxAttachmentsPerActivity;
-
-    public string AllowedAttachmentSummary => string.Join(", ", AttachmentSummaryLabels);
-
-    public long MaxStandardAttachmentSizeBytes => ActivityAttachmentValidator.MaxStandardAttachmentSizeBytes;
-
-    public long MaxVideoAttachmentSizeBytes => ActivityAttachmentValidator.MaxVideoAttachmentSizeBytes;
-
-    public long MaxUploadBatchSizeBytes => ActivityAttachmentValidator.MaxUploadBatchSizeBytes;
-
-    public int MaxUploadBatchSizeMegabytes => (int)(MaxUploadBatchSizeBytes / (1024 * 1024));
 
     public async Task<IActionResult> OnGetAsync(int id, CancellationToken cancellationToken)
     {

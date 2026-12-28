@@ -244,7 +244,7 @@ public sealed class IndexModel : PageModel
         return Page();
     }
 
-    public async Task<IActionResult> OnPostRequestDeleteAsync(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnPostRequestDeleteAsync(int id, CancellationToken cancellationToken, bool fromActivity = false)
     {
         if (id <= 0)
         {
@@ -275,7 +275,11 @@ public sealed class IndexModel : PageModel
             TempData.ToastError("The selected activity could not be found.");
         }
 
-        return Redirect(BuildIndexRedirectUrl());
+        // Asked from the activity's own page: stay there, since the activity is still on record
+        // until the request is approved.
+        return fromActivity
+            ? RedirectToPage("./Details", new { id })
+            : Redirect(BuildIndexRedirectUrl());
     }
 
     public async Task<IActionResult> OnPostExportAsync(CancellationToken cancellationToken)

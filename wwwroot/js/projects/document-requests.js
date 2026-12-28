@@ -69,11 +69,11 @@
             const mimeUnknown = !fileType || fileType === 'application/octet-stream';
 
             if (!extensionAllowed && allowedExtensions.size > 0) {
-                return { valid: false, error: `File extension not allowed: ${file.name}.` };
+                return { valid: false, error: `${file.name}: this kind of file cannot be added.` };
             }
 
             if (!mimeAllowed && !mimeUnknown) {
-                return { valid: false, error: `File type not allowed: ${file.name}.` };
+                return { valid: false, error: `${file.name}: this kind of file cannot be added.` };
             }
 
             if (file.size && file.size > maxSizeBytes) {
@@ -110,7 +110,8 @@
             const summary = kept.length === 1
                 ? describeFile(kept[0])
                 : `${kept.length} files ready: ${kept.map((file) => file.name).join(', ')}`;
-            setFileFeedback(kept.length > 0 ? summary : '', problems.length > 0);
+            // Red only when nothing could be kept; when some were, the page names the ones left out.
+            setFileFeedback(kept.length > 0 ? summary : '', problems.length > 0 && kept.length === 0);
 
             if (triggerChangeEvent) {
                 announcing = true;

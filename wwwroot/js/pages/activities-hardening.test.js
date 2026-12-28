@@ -167,3 +167,27 @@ test('activities list filters stay on screen and say what the office says', () =
   // Previews on a card are pictures, not links to the file.
   assert.doesNotMatch(card, /DownloadUrl/);
 });
+
+test('activity form and page share one file chooser, show a busy state and return to the activity', () => {
+  const edit = read('Pages/Activities/Edit.cshtml');
+  const editCs = read('Pages/Activities/Edit.cshtml.cs');
+  const details = read('Pages/Activities/Details.cshtml');
+  const picker = read('Pages/Activities/_ActivityFilePicker.cshtml');
+  const script = read('wwwroot/js/pages/activity-details.js');
+  const visitNew = read('Areas/ProjectOfficeReports/Pages/Visits/New.cshtml');
+  assert.match(edit, /<partial name="_ActivityFilePicker"/);
+  assert.match(details, /<partial name="_ActivityFilePicker"/);
+  // One Tab stop: the hidden input is out of the Tab order.
+  assert.match(picker, /tabindex="-1"/);
+  assert.match(edit, /data-activity-busy-form/);
+  assert.match(details, /data-activity-busy-form/);
+  assert.match(script, /if \(event\.defaultPrevented\) return;/);
+  // A save returns to the activity, and so does a delete request made from it.
+  assert.match(editCs, /return RedirectToPage\("\.\/Details", new \{ id = activity\.Id \}\);/);
+  assert.match(details, /asp-route-fromActivity="true"/);
+  assert.match(editCs, /Photos and files/);
+  assert.doesNotMatch(editCs, /Media \/ Documents/);
+  // Record a visit: Enter records the visit, as on the activity form.
+  assert.ok(visitNew.indexOf('value="save"') < visitNew.indexOf('value="save-add-another"'));
+  assert.match(visitNew, /visit-editor__submit--main-first/);
+});

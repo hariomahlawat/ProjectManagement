@@ -1,0 +1,32 @@
+@model ProjectManagement.Pages.Activities.ActivityFilePickerModel
+@* The file chooser for an activity, shared by the form and the activity page.
+   document-requests.js ([data-doc-dropzone]) handles choosing and dropping and leaves out
+   files of a kind that cannot be added; activity-details.js checks sizes and the total.
+   The real input is hidden and out of the Tab order: the drop zone is the one control. *@
+<div class="visit-photo-picker" data-doc-dropzone>
+    <div class="visit-photo-picker__drop" data-doc-drop-target tabindex="0" role="button" aria-describedby="@(Model.InputId)-help">
+        <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+        <span class="visit-photo-picker__prompt" data-doc-drop-label><strong>@Model.Prompt</strong> or drop them here</span>
+        <span class="visit-photo-picker__limits" id="@(Model.InputId)-help">
+            Photos, videos, PDF and Office files · @Model.MaxStandardMegabytes MB each (videos @Model.MaxVideoMegabytes MB) · @Model.MaxBatchMegabytes MB in all · up to @Model.RemainingSlots file@(Model.RemainingSlots == 1 ? string.Empty : "s")
+        </span>
+    </div>
+    <div class="visit-photo-picker__summary" data-doc-drop-filename></div>
+    <input id="@Model.InputId"
+           name="@Model.InputName"
+           class="form-control visually-hidden"
+           type="file"
+           multiple
+           tabindex="-1"
+           aria-hidden="true"
+           accept="@Model.Accept"
+           data-doc-file
+           data-activity-upload-input
+           data-standard-max="@Model.MaxStandardBytes"
+           data-video-max="@Model.MaxVideoBytes"
+           data-batch-max="@Model.MaxBatchBytes"
+           data-max-files="@Model.RemainingSlots"
+           data-allowed="@Model.AllowedContentTypes"
+           data-extensions="@Model.AllowedExtensions" />
+    <span class="invalid-feedback d-block" role="alert" data-activity-upload-error @(string.IsNullOrEmpty(Model.Error) ? "hidden" : null)>@Model.Error</span>
+</div>

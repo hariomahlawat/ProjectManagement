@@ -58,12 +58,11 @@
     DateTimeOffset? endIst = activity.ScheduledEndUtc.HasValue ? IstClock.ToIst(activity.ScheduledEndUtc.Value) : null;
     var hasEndDay = startIst.HasValue && endIst.HasValue && endIst.Value.Date != startIst.Value.Date;
 
-    var standardMaxMb = Model.MaxStandardAttachmentSizeBytes / (1024 * 1024);
-    var videoMaxMb = Model.MaxVideoAttachmentSizeBytes / (1024 * 1024);
 }
 
 @section Styles {
     <link rel="stylesheet" href="~/css/project-office-reports/visits-details.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/project-office-reports/visits-editor.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/activities/details.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/widgets/media-viewer.css" asp-append-version="true" />
 }
@@ -135,6 +134,7 @@
                       asp-page="./Index"
                       asp-page-handler="RequestDelete"
                       asp-route-id="@activity.Id"
+                      asp-route-fromActivity="true"
                       data-activities-delete-form
                       data-confirm="Request deletion of this activity?">
                     @Html.AntiForgeryToken()
@@ -177,31 +177,20 @@
                 @if (Model.CanManage)
                 {
                     <div class="collapse activity-upload-panel" id="activityUploadPanel">
-                        <form method="post" asp-page-handler="Upload" asp-route-id="@activity.Id" enctype="multipart/form-data" class="activity-upload-form">
-                            @Html.AntiForgeryToken()
-                            <div class="flex-grow-1">
-                                <label for="activityUploads" class="form-label fw-semibold">Add photos or files</label>
-                                <input id="activityUploads"
-                                       type="file"
-                                       name="Uploads"
-                                       multiple
-                                       class="form-control"
-                                       accept="application/pdf,application/msword,application/vnd.ms-excel,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/png,image/jpeg,video/mp4,video/quicktime,video/webm,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.mp4,.mov,.webm"
-                                       data-activity-upload-input
-                                       data-standard-max="@Model.MaxStandardAttachmentSizeBytes"
-                                       data-video-max="@Model.MaxVideoAttachmentSizeBytes"
-                                       data-batch-max="@Model.MaxUploadBatchSizeBytes"
-                                       data-max-files="@Model.RemainingAttachmentSlots"
-                                       @(Model.RemainingAttachmentSlots <= 0 ? "disabled" : null) />
-                                <div class="form-text">
-                                    Up to @Model.RemainingAttachmentSlots more files. Images/documents: @standardMaxMb MB each; videos: @videoMaxMb MB each; @Model.MaxUploadBatchSizeMegabytes MB in all at a time. Up to @Model.MaxAttachments files on one activity.
-                                </div>
-                                <div class="text-danger small mt-1" role="alert" data-activity-upload-error hidden></div>
-                            </div>
-                            <button type="submit" class="btn btn-primary align-self-lg-end" @(Model.RemainingAttachmentSlots <= 0 ? "disabled" : null)>
-                                <i class="bi bi-upload" aria-hidden="true"></i> Upload
-                            </button>
-                        </form>
+                        @if (Model.RemainingAttachmentSlots > 0)
+                        {
+                            <form method="post" asp-page-handler="Upload" asp-route-id="@activity.Id" enctype="multipart/form-data" class="activity-upload-form" data-activity-busy-form>
+                                @Html.AntiForgeryToken()
+                                <partial name="_ActivityFilePicker" model='new ActivityFilePickerModel("activityUploads", "Uploads", Model.RemainingAttachmentSlots, "Choose files")' />
+                                <button type="submit" class="btn btn-primary" data-busy-label="Adding…">
+                                    <i class="bi bi-upload" aria-hidden="true"></i> Add to this activity
+                                </button>
+                            </form>
+                        }
+                        else
+                        {
+                            <p class="visit-panel__empty mb-0">This activity already has the most files it can hold (@Model.MaxAttachments). Remove some to add new ones.</p>
+                        }
                     </div>
                 }
 
@@ -425,5 +414,6 @@
 @section Scripts {
     <script src="~/js/widgets/media-viewer.js" asp-append-version="true"></script>
     <script src="~/js/pages/activities-index.js" asp-append-version="true"></script>
+    <script src="~/js/projects/document-requests.js" asp-append-version="true" defer></script>
     <script src="~/js/pages/activity-details.js" asp-append-version="true" defer></script>
 }
