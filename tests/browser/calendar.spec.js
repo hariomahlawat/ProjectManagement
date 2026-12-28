@@ -216,6 +216,7 @@ test('delete says so, moves focus to New event, and Undo brings the event back',
   await expect(deleted).toBeVisible();
   await expect(eventBox(page, 1)).toHaveCount(0);
   await expect(editor(page)).toBeHidden();
+  await expect(page.locator('#btnNewEvent')).toBeFocused();
 
   await deleted.getByRole('button', { name: 'Undo' }).click();
   await expect(eventBox(page, 1)).toBeVisible();
@@ -233,6 +234,39 @@ test('a new event saved for another month is shown, not only announced', async (
   await expect(toast(page, 'Event created.')).toBeVisible();
   await expect(page.locator('#calTitle')).toHaveText('March 2027');
   await expect(page.locator('#calendar .fc-event', { hasText: 'Range visit in March' })).toBeVisible();
+});
+
+test('an edit to an event that is on screen leaves the calendar where it is', async ({ page }) => {
+  await openCalendar(page, events());
+  // The 30 November event shows as a grey day in December's grid.
+  await eventBox(page, 10).click();
+  await open(details(page));
+  await page.locator('#btnEditEvent').click();
+  await open(editor(page));
+  await page.locator('#eventForm [name="title"]').fill('Closing brief, renamed');
+  await page.locator('#btnSaveEvent').click();
+  await expect(toast(page, 'Event saved.')).toBeVisible();
+  await expect(eventBox(page, 10)).toContainText('Closing brief, renamed');
+  await expect(page.locator('#calTitle')).toHaveText('December 2026');
+});
+
+test('Undo of a save that moved the calendar goes back to where the event is again', async ({ page }) => {
+  await openCalendar(page, events());
+  await eventBox(page, 1).click();
+  await open(details(page));
+  await page.locator('#btnEditEvent').click();
+  await open(editor(page));
+  await page.locator('#eventStartDateTimed').fill('2027-03-18');
+  await page.locator('#eventEndDateTimed').fill('2027-03-18');
+  await page.locator('#btnSaveEvent').click();
+  const saved = toast(page, 'Event saved.');
+  await expect(saved).toBeVisible();
+  await expect(page.locator('#calTitle')).toHaveText('March 2027');
+  await expect(eventBox(page, 1)).toBeVisible();
+
+  await saved.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('#calTitle')).toHaveText('December 2026');
+  await expect(eventBox(page, 1)).toBeVisible();
 });
 
 test('the editor of a repeating event says it changes the whole series', async ({ page }) => {

@@ -88,6 +88,20 @@ test('month: after a save from the keyboard, focus is on the event in the day li
   await expect(row).toBeFocused();
 });
 
+test('month: a new event saved for another month is listed under the grid, not only a dot', async ({ page }) => {
+  await openCalendar(page, events());
+  await view(page, 'dayGridMonth');
+  await page.locator('#btnNewEvent').tap();
+  await open(page.locator('#eventFormCanvas'));
+  await page.locator('#eventForm [name="title"]').fill('Demo range visit in March');
+  await page.locator('#eventStartDateTimed').fill('2027-03-18');
+  await page.locator('#eventEndDateTimed').fill('2027-03-18');
+  await page.locator('#btnSaveEvent').tap();
+  await expect(page.locator('#calTitle')).toContainText('March 2027');
+  await expect(agenda(page).locator('.calendar-day-agenda__heading')).toContainText('18 March');
+  await expect(agenda(page).locator('.calendar-day-agenda__row')).toContainText('Demo range visit in March');
+});
+
 test('editor: every field and button is 44px to tap, typed text is 16px, radios sit inside their pills', async ({ page }) => {
   await openCalendar(page, events());
   await page.locator('#btnNewEvent').tap();
