@@ -72,6 +72,8 @@
 
   const isListView = (view) => (view?.type || '').toString().startsWith('list');
 
+  const isTimeGridView = (view) => (view?.type || '').toString().startsWith('timeGrid');
+
   const createEventTextElement = (tagName, className, text) => {
     const element = document.createElement(tagName);
     element.className = className;
@@ -117,6 +119,18 @@
       recurrenceIcon.className = 'bi bi-arrow-repeat';
       recurrence.appendChild(recurrenceIcon);
       frame.appendChild(recurrence);
+    }
+
+    // Week and Day have room under the title for the place; Month and List do not show it here.
+    const place = (info?.event?.extendedProps?.location || '').toString().trim();
+    if (place && isTimeGridView(info?.view) && !info?.event?.allDay) {
+      const placeElement = document.createElement('div');
+      placeElement.className = 'pm-calendar-event__place';
+      const placeIcon = document.createElement('i');
+      placeIcon.className = 'bi bi-geo-alt';
+      placeIcon.setAttribute('aria-hidden', 'true');
+      placeElement.append(placeIcon, document.createTextNode(' ' + place));
+      frame.appendChild(placeElement);
     }
 
     return { domNodes: [frame] };
@@ -1162,7 +1176,11 @@
     firstDay: 1,
     height: 'auto',
     fixedWeekCount: false,
-    dayMaxEvents: 3,
+    // Two chips a day: each may take two lines for its title, so a third would stretch the row.
+    dayMaxEvents: 2,
+    allDayText: 'All day',
+    // Half an hour is one line of text: time and title side by side.
+    eventShortHeight: 44,
     eventTimeFormat: {
       hour: '2-digit',
       minute: '2-digit',
@@ -1216,6 +1234,23 @@
       return info.event.extendedProps?.isCelebration
         ? buildCelebrationEventContent(info.event)
         : buildStandardEventContent(info);
+    },
+    // FullCalendar owns the element's class list and writes it again when an event turns out
+    // to be short, so the category and kind classes are given here; classes added by hand in
+    // eventDidMount alone were lost on a short event, which then showed in the default blue.
+    eventClassNames(info) {
+      const props = info.event.extendedProps || {};
+      if (props.isHoliday) return [];
+      const celebration = props.isCelebration ? getCelebrationPresentation(info.event) : null;
+      const names = ['pm-cat-' + canon(celebration?.type || props.category).toLowerCase()];
+      if (celebration) {
+        names.push('pm-celebration-event');
+      } else {
+        names.push('pm-standard-event');
+        if (!(info.event.title || '').toString().trim()) names.push('pm-event--untitled');
+        if (props.isRecurring) names.push('pm-recurring');
+      }
+      return names;
     },
     eventDidMount(info) {
       if (info.event.extendedProps.isHoliday) {

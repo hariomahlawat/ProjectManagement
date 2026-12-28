@@ -118,6 +118,9 @@ test('calendar uses compact month rows and official 24-hour time labels', async 
 
     const options = FakeCalendar.lastInstance.opts;
     assert.equal(options.fixedWeekCount, false);
+    assert.equal(options.dayMaxEvents, 2, 'a chip may take two title lines, so two a day');
+    assert.equal(options.allDayText, 'All day');
+    assert.equal(options.eventShortHeight, 44, 'half an hour is a one-line event');
     assert.equal(options.eventTimeFormat.hour, '2-digit');
     assert.equal(options.eventTimeFormat.minute, '2-digit');
     assert.equal(options.eventTimeFormat.hour12, false);
@@ -384,6 +387,33 @@ test('ordinary event renderer preserves time, title and recurrence content', asy
     assert.equal(
         eventEl.getAttribute('aria-label'),
         '09:30 — Project review conference — Conference Hall — Recurring event');
+
+    // Month has no room for the place; Week and Day show it under the title of a timed event.
+    assert.equal(content.querySelector('.pm-calendar-event__place'), null);
+    const inWeek = FakeCalendar.lastInstance.opts.eventContent({
+        event, timeText: '09:30 - 10:30', view: { type: 'timeGridWeek' }
+    }).domNodes[0];
+    assert.equal(inWeek.querySelector('.pm-calendar-event__place').textContent.trim(), 'Conference Hall');
+    const allDayInWeek = FakeCalendar.lastInstance.opts.eventContent({
+        event: { ...event, allDay: true }, timeText: '', view: { type: 'timeGridWeek' }
+    }).domNodes[0];
+    assert.equal(allDayInWeek.querySelector('.pm-calendar-event__place'), null);
+
+    // FullCalendar rewrites the class list of a short event, so it must be told the classes
+    // itself; a half-hour event otherwise lost its category colour.
+    assert.deepEqual(
+        Array.from(FakeCalendar.lastInstance.opts.eventClassNames({ event })),
+        ['pm-cat-conference', 'pm-standard-event', 'pm-recurring']);
+    assert.deepEqual(
+        Array.from(FakeCalendar.lastInstance.opts.eventClassNames({
+            event: { title: ' ', extendedProps: { category: 'Other' } }
+        })),
+        ['pm-cat-other', 'pm-standard-event', 'pm-event--untitled']);
+    assert.deepEqual(
+        Array.from(FakeCalendar.lastInstance.opts.eventClassNames({
+            event: { title: 'Founders Day', extendedProps: { isHoliday: true } }
+        })),
+        []);
 });
 
 test('list renderer avoids duplicate time and gives untitled legacy events a visible fallback', async () => {
