@@ -194,3 +194,60 @@ test('task remarks: what Conference asks for does not hold back a General remark
     assert.equal(submit(form), true);
     window.close();
 });
+
+test('activity forms: a save in flight locks the buttons and names the pressed one; a refused submit stays usable', async () => {
+    const page = `<form data-activity-busy-form>
+        <button type="submit" value="save" data-busy-label="Saving…"><i></i> Save activity</button>
+        <button type="submit" value="save-add-another" data-busy-label="Saving…">Save and add another</button></form>`;
+    const tick = (window) => new Promise((resolve) => window.setTimeout(resolve, 5));
+    const send = (window, form, submitter, refuse) => {
+        const event = new window.Event('submit', { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'submitter', { value: submitter });
+        if (refuse) form.addEventListener('submit', (e) => e.preventDefault(), { once: true });
+        form.dispatchEvent(event);
+    };
+
+    // Refused by validation: nothing locks.
+    let { window, doc } = open(page, script('activity-details.js'));
+    let [save, another] = doc.querySelectorAll('button');
+    send(window, doc.querySelector('form'), save, true);
+    await tick(window);
+    assert.equal(save.disabled, false);
+    assert.match(save.textContent, /Save activity/);
+    window.close();
+
+    // On its way: both lock, only the pressed one changes its words, and Back restores them.
+    ({ window, doc } = open(page, script('activity-details.js')));
+    [save, another] = doc.querySelectorAll('button');
+    send(window, doc.querySelector('form'), save, false);
+    await tick(window);
+    assert.equal(save.disabled, true);
+    assert.equal(another.disabled, true);
+    assert.equal(save.textContent, 'Saving…');
+    assert.equal(another.textContent, 'Save and add another');
+    window.dispatchEvent(new window.Event('pageshow'));
+    assert.equal(save.disabled, false);
+    assert.match(save.innerHTML, /<i><\/i> Save activity/);
+    window.close();
+});
+
+test('activity page: a photo that cannot be served becomes a quiet "Photo unavailable" tile', () => {
+    const { window } = new JSDOM(`<a class="activity-photo-card__image" href="#"><img alt="Photo 1 of 3"></a>
+        <a class="activity-photo-card__image" href="#"><img alt="Photo 2 of 3"></a>
+        <a class="activity-photo-card__image" href="#"><img alt="Photo 3 of 3"></a>`, { url: 'http://localhost/', runScripts: 'outside-only' });
+    const doc = window.document;
+    const [first, second, third] = doc.querySelectorAll('.activity-photo-card__image');
+    // jsdom loads no pictures: the first two are still loading, the third has already failed.
+    for (const frame of [first, second]) Object.defineProperty(frame.querySelector('img'), 'complete', { value: false });
+    window.eval(script('activity-details.js'));
+    doc.dispatchEvent(new window.Event('DOMContentLoaded'));
+    assert.ok(third.classList.contains('is-missing'), 'a photo that failed before the script ran');
+    assert.ok(!first.classList.contains('is-missing'));
+    first.querySelector('img').dispatchEvent(new window.Event('error'));
+    assert.ok(first.classList.contains('is-missing'));
+    assert.equal(first.getAttribute('data-missing-label'), 'Photo unavailable');
+    assert.ok(!second.classList.contains('is-missing'), 'a photo that loads is left alone');
+    const css = fs.readFileSync(path.resolve(__dirname, '../../css/activities/details.css'), 'utf8');
+    assert.match(css, /\.activity-photo-card__image\.is-missing::after \{\s*content: attr\(data-missing-label\);/);
+    window.close();
+});

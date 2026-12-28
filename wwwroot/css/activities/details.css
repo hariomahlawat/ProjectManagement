@@ -113,6 +113,27 @@
     transition: transform .22s ease;
 }
 
+/* A stored photo that cannot be served (set by activity-details.js): the quiet tile a visit
+   shows, not the browser's broken-picture mark and its alt text. */
+.activity-photo-card__image.is-missing {
+    background: var(--pm-surface-muted);
+    cursor: default;
+}
+
+.activity-photo-card__image.is-missing img {
+    visibility: hidden;
+}
+
+.activity-photo-card__image.is-missing::after {
+    content: attr(data-missing-label);
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--pm-text-muted);
+    font-size: var(--pm-font-size-sm);
+}
+
 .activity-photo-card__image:hover img,
 .activity-photo-card__image:focus-visible img {
     transform: scale(1.025);

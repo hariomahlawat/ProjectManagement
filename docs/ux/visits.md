@@ -130,11 +130,16 @@ everything the two share; only the cards and the table are its own
   those who may add one.
 - **Pages.** The register's pager: Previous, page numbers, "Page 2 of 7", Next. The page number
   travels as `PageNumber`, as on Visits (as `Page` it clashed with the name Razor gives the
-  page itself, and the links stayed on page one).
+  page itself, and the links stayed on page one). A page number past the end opens the last
+  page that exists.
 - **Phones.** The filters stack (From and To side by side), the date is one line above the
   title, and Open and Edit are two full buttons at the foot of the card. The table view shows
-  the cards, since a five-column table would scroll sideways.
+  the cards. It does so below 992 px, the width the five-column table needs; narrower than that
+  the table scrolled sideways and hid Open and Edit.
 - The wording is "photos and files" throughout.
+
+On the activity page a photo whose file cannot be served shows the same quiet "Photo unavailable"
+tile as a visit's gallery.
 
 A visit without a photo shows a quiet grey tile in the register.
 

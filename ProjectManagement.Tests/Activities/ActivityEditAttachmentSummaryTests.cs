@@ -88,6 +88,36 @@ public sealed class ActivityEditAttachmentSummaryTests
         Assert.Equal(0, page.ExistingAttachmentCount);
     }
 
+    [Theory]
+    [InlineData(null, "save", "./Details", 77)]
+    [InlineData(5, "save", "./Details", 5)]
+    [InlineData(null, "save-add-another", "./Edit", null)]
+    public async Task Save_OpensTheActivity_AndSaveAndAddAnotherReturnsToAnEmptyForm(int? id, string mode, string expectedPage, int? expectedId)
+    {
+        var page = CreatePage(new OneActivity(), "Admin");
+        page.SaveMode = mode;
+        page.Input = new EditModel.InputModel
+        {
+            Id = id,
+            Title = "Typed title",
+            ActivityTypeId = 1,
+            ScheduledStart = new DateTime(2026, 6, 14)
+        };
+
+        var result = await RunAsync(page, () => page.OnPostAsync(id, CancellationToken.None));
+
+        var redirect = Assert.IsType<RedirectToPageResult>(result);
+        Assert.Equal(expectedPage, redirect.PageName);
+        if (expectedId is null)
+        {
+            Assert.True(redirect.RouteValues is null || !redirect.RouteValues.ContainsKey("id"));
+        }
+        else
+        {
+            Assert.Equal(expectedId, redirect.RouteValues!["id"]);
+        }
+    }
+
     // Runs a handler the way the framework does: through the page's own filter.
     private static async Task<IActionResult?> RunAsync(EditModel page, Func<Task<IActionResult>> handler)
     {
@@ -147,11 +177,13 @@ public sealed class ActivityEditAttachmentSummaryTests
             });
         }
 
-        public Task<Activity> CreateAsync(ActivityInput input, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Activity> CreateAsync(ActivityInput input, CancellationToken cancellationToken = default)
+            => Task.FromResult(new Activity { Id = 77, Title = input.Title, ActivityTypeId = input.ActivityTypeId, CreatedByUserId = "owner" });
 
         public Task<ActivityAttachment> AddAttachmentAsync(int activityId, ActivityAttachmentUpload upload, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public Task<Activity> UpdateAsync(int activityId, ActivityInput input, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Activity> UpdateAsync(int activityId, ActivityInput input, CancellationToken cancellationToken = default)
+            => Task.FromResult(new Activity { Id = activityId, Title = input.Title, ActivityTypeId = input.ActivityTypeId, CreatedByUserId = "owner" });
 
         public Task DeleteAsync(int activityId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 

@@ -60,6 +60,23 @@
     // Shows that a save or upload is on its way and stops a second click from sending it
     // again. The buttons are locked a moment after the submit event, so the pressed button's
     // own value still goes with the form, and only if nothing stopped the form.
+    // A stored photo that cannot be served shows a quiet "Photo unavailable" tile, as on a visit.
+    function initPhotoFallbacks() {
+        document.querySelectorAll('.activity-photo-card__image img').forEach(img => {
+            const mark = () => {
+                const frame = img.closest('.activity-photo-card__image');
+                if (!frame) return;
+                frame.classList.add('is-missing');
+                frame.setAttribute('data-missing-label', 'Photo unavailable');
+            };
+            if (img.complete && img.naturalWidth === 0) {
+                mark();
+                return;
+            }
+            img.addEventListener('error', mark, { once: true });
+        });
+    }
+
     function initBusyForms() {
         document.querySelectorAll('form[data-activity-busy-form]').forEach(form => {
             form.addEventListener('submit', event => {
@@ -92,6 +109,7 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         initBusyForms();
+        initPhotoFallbacks();
         initUploadValidation();
     });
 })();
