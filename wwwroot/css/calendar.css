@@ -3017,6 +3017,11 @@
   }
 }
 
+/* Today's heading stops a little below the top when the phone list opens on it. */
+.fc .fc-list-day.fc-day-today {
+  scroll-margin-top: 72px;
+}
+
 /* BEGIN GENERATED: color-mix() fallbacks for older browsers. Do not edit by hand; run node tools/color-mix-fallbacks.js --write */
 /* Browsers without color-mix() (Chromium/Edge before 111) would draw these colours blank.
    Each value here is what the color-mix() in the rule above it produces, worked out for Light

@@ -65,6 +65,20 @@ back); someone reading List on a desktop stays in it.
 - **Legend counts** are for the period named in the title (this month, week or day), not for
   everything the calendar has loaded. Grey days of the neighbouring months are not counted.
 
+## What the page does after an action
+
+- **Saving a one-off event none of which is on screen** moves the calendar to its start, so
+  the event is seen and not only announced (on the phone month its day is chosen too). An event
+  any part of which is on screen, a grey day of the neighbouring month included, leaves the
+  calendar where it is; so does a repeating event. Undo of that save goes back as well.
+- **Deleting** shows "Event deleted." with Undo, as creating, editing and moving do. Undo calls
+  `POST /calendar/events/{id}/restore`, which lets the person who deleted an event put it back;
+  anyone else's deleted event is restored from Admin > Recovery.
+- **Editing a repeating event** is titled "Edit series" and says that every occurrence changes
+  and that the dates shown are the first one.
+- **Phones:** List opens with today's heading brought up (once, on load). A day chosen in the
+  month is where Week and Day open; the choice does not follow to another month.
+
 ## Not covered here
 
 The editor panel, the details panel, drag and drop, and the recovery page for deleted events

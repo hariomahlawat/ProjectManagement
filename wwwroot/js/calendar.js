@@ -876,13 +876,17 @@
     if (editorFormBody) editorFormBody.scrollTop = 0;
   }
 
-  function setEditorMode(isEditing) {
+  // A repeating event is edited as a whole series, and the editor says so: the dates it shows
+  // are the first occurrence's, whichever one was opened.
+  function setEditorMode(isEditing, repeats = false) {
     const label = document.getElementById('eventFormLabel');
-    if (label) label.textContent = isEditing ? 'Edit event' : 'New event';
+    if (label) label.textContent = !isEditing ? 'New event' : (repeats ? 'Edit series' : 'Edit event');
     if (formHint) {
-      formHint.textContent = isEditing
-        ? 'Review the details and save only the changes that are required.'
-        : 'Add the essential details now; optional fields can be completed later.';
+      formHint.textContent = !isEditing
+        ? 'Add the essential details now; optional fields can be completed later.'
+        : (repeats
+          ? 'This event repeats. Changes apply to every occurrence; the dates shown are the first one.'
+          : 'Review the details and save only the changes that are required.');
     }
     if (saveText) saveText.textContent = isEditing ? 'Save changes' : 'Create event';
   }
@@ -1699,7 +1703,11 @@
   const viewButtons = document.querySelectorAll('[data-view]');
   viewButtons.forEach(b => {
     b.addEventListener('click', () => {
-      calendar.changeView(viewForButton(b.getAttribute('data-view')));
+      const target = viewForButton(b.getAttribute('data-view'));
+      // From the phone month, Week and Day open on the day that was chosen there.
+      const chosen = phoneMonthSelectedDate();
+      if (chosen && target !== 'dayGridMonth' && target !== 'listMonth') calendar.changeView(target, chosen);
+      else calendar.changeView(target);
     }, { passive: true });
   });
   const btnToday = document.getElementById('btnToday');
@@ -1726,6 +1734,21 @@
   function viewForButton(view) {
     return view === 'timeGridWeek' && isPhone() ? 'listWeek' : view;
   }
+  // A phone opens on the month as a list, which starts at the 1st: late in the month today
+  // would be below the screen. Once, after the first events are drawn, today is brought up.
+  let listOpenedAtToday = false;
+  function bringTodayIntoView() {
+    if (listOpenedAtToday || !isPhone() || calendar.view?.type !== 'listMonth') return;
+    const today = calendarEl.querySelector('.fc-list-day.fc-day-today');
+    if (!today) return;
+    listOpenedAtToday = true;
+    today.scrollIntoView?.({ block: 'start' });
+  }
+  calendar.on('eventsSet', () => setTimeout(bringTodayIntoView, 0));
+  // Only as the page opens: once someone has touched or typed, the page is theirs to scroll.
+  ['pointerdown', 'keydown', 'wheel'].forEach(type =>
+    window.addEventListener(type, () => { listOpenedAtToday = true; }, { once: true, capture: true, passive: true }));
+
   function setResponsiveView(e, initial = false) {
     const t = calendar.view?.type;
     if (e.matches) {
@@ -1799,6 +1822,10 @@
   calendarEl.insertAdjacentElement('afterend', agendaEl);
   // (The "later hours" line is added after this and so sits between the grid and this list.)
   let phoneSelectedDay = null;
+  // The month the day was chosen in. A grey day of the next month may be chosen, but the choice
+  // does not follow to another month, where it would sit as a grey day above someone else's list.
+  let phoneSelectedMonth = '';
+  const shownMonthKey = () => (calendar.view?.currentStart ? isoDay(calendar.view.currentStart) : '');
 
   const isPhoneMonth = () => isPhone() && calendar.view?.type === 'dayGridMonth';
   const phoneMonthSelectedDate = () =>
@@ -1807,6 +1834,7 @@
   function selectPhoneDay(date) {
     if (!isPhoneMonth()) return false;
     phoneSelectedDay = isoDay(date);
+    phoneSelectedMonth = shownMonthKey();
     renderPhoneMonth();
     return true;
   }
@@ -1865,6 +1893,7 @@
       const time = key ? Date.parse(key) : NaN;
       return !!range && time >= range.from && time < range.to;
     };
+    if (phoneSelectedDay && phoneSelectedMonth && phoneSelectedMonth !== shownMonthKey()) phoneSelectedDay = null;
     if (!shown(phoneSelectedDay)) {
       // Today is chosen for the reader only in its own month, not as a grey day of the next.
       const today = isoDay(nowWall());
@@ -1872,6 +1901,7 @@
       const inMonth = view.currentStart && view.currentEnd
         && today >= isoDay(view.currentStart) && Date.parse(today) < view.currentEnd.getTime();
       phoneSelectedDay = inMonth ? today : null;
+      phoneSelectedMonth = shownMonthKey();
     }
 
     const byDay = phoneEventsByDay();
@@ -2450,10 +2480,32 @@
       });
     });
 
+    // A one-off event saved for dates that are not on screen would vanish from view with only
+    // a toast to say it exists: the calendar moves to its start. An event any part of which is
+    // on screen (a grey day of the neighbouring month counts) leaves the calendar where it is,
+    // and so does a repeating one, since its first date may be long past. Returns a function
+    // that goes back, for Undo, or null when the calendar did not move.
+    function showSavedDate(startUtc, endUtc, repeats) {
+      if (repeats || !startUtc) return null;
+      const start = fromUtc(startUtc);
+      const end = endUtc ? fromUtc(endUtc) : start;
+      const view = calendar.view || {};
+      const from = view.activeStart || view.currentStart;
+      const to = view.activeEnd || view.currentEnd;
+      if (!isValidDate(start) || !from || !to) return null;
+      const lastMoment = isValidDate(end) && end > start ? end : new Date(start.getTime() + 1);
+      if (start < to && lastMoment > from) return null;
+      const cameFrom = calendar.getDate?.();
+      calendar.gotoDate?.(start);
+      // Phone month: the saved day is chosen, so its list shows the event, not only a dot.
+      selectPhoneDay(start);
+      return cameFrom ? () => calendar.gotoDate?.(cameFrom) : null;
+    }
+
     function openEventEditor(data) {
       form.reset();
       resetEditorValidation();
-      setEditorMode(true);
+      setEditorMode(true, !!data.recurrenceRule);
       editingOriginal = data;
 
       idBox.value = data.id;
@@ -2671,6 +2723,7 @@
         const canvas = canvasEl ? bootstrap.Offcanvas.getOrCreateInstance(canvasEl) : null;
         canvas?.hide();
         editingOriginal = null;
+        const goBack = showSavedDate(startUtc, endUtc, !!rrule);
         calendar.refetchEvents();
 
         if (id && undoPayload) {
@@ -2680,10 +2733,13 @@
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(undoPayload)
             });
+            // Undo also undoes the move: the event is back where the calendar was.
+            goBack?.();
           });
         } else if (createdId) {
           showUndo('Event created.', async () => {
             await fetch(`/calendar/events/${createdId}`, { method: 'DELETE' });
+            goBack?.();
           });
         }
       } catch (error) {
@@ -2724,6 +2780,12 @@
         btnDelete.classList.add('d-none');
         editingOriginal = null;
         calendar.refetchEvents();
+        showUndo('Event deleted.', async () => {
+          const restored = await fetch(`/calendar/events/${id}/restore`, { method: 'POST' }).catch(() => null);
+          if (!restored?.ok) {
+            window.PrismToast?.show({ tone: 'danger', text: 'The event could not be brought back. An administrator can restore it from Recovery.' });
+          }
+        });
       } catch (error) {
         console.error(error);
         showFormAlert('The event could not be deleted because the server could not be reached.');

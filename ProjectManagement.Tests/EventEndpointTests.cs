@@ -183,6 +183,47 @@ namespace ProjectManagement.Tests
         }
 
         [Fact]
+        public async Task DeletedEventCanBeRestoredOnlyByThePersonWhoDeletedIt()
+        {
+            Guid id;
+            using (var scope = _factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var ev = new ProjectManagement.Models.Event
+                {
+                    Id = Guid.NewGuid(),
+                    Title = "Undo me",
+                    Category = ProjectManagement.Models.EventCategory.Visit,
+                    StartUtc = DateTime.UtcNow,
+                    EndUtc = DateTime.UtcNow.AddHours(1),
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                };
+                db.Events.Add(ev);
+                db.SaveChanges();
+                id = ev.Id;
+            }
+
+            var hod = CreateClient("HoD", "user-hod");
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await hod.DeleteAsync($"/calendar/events/{id}")).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, (await hod.GetAsync($"/calendar/events/{id}")).StatusCode);
+
+            // Someone who may not edit events, and an editor who did not delete this one.
+            var reader = CreateClient(RoleNames.Ito, "user-ito");
+            Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await reader.PostAsync($"/calendar/events/{id}/restore", null)).StatusCode);
+            var otherEditor = CreateClient(RoleNames.Ta, "user-ta");
+            Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await otherEditor.PostAsync($"/calendar/events/{id}/restore", null)).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, (await hod.GetAsync($"/calendar/events/{id}")).StatusCode);
+
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await hod.PostAsync($"/calendar/events/{id}/restore", null)).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await hod.GetAsync($"/calendar/events/{id}")).StatusCode);
+
+            // Restoring twice is harmless; an unknown id is not found.
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await hod.PostAsync($"/calendar/events/{id}/restore", null)).StatusCode);
+            Assert.Equal(System.Net.HttpStatusCode.NotFound, (await hod.PostAsync($"/calendar/events/{Guid.NewGuid()}/restore", null)).StatusCode);
+        }
+
+        [Fact]
         public async Task CreateEventAcceptsMinutePrecisionOutsideQuarterHourSlots()
         {
             var client = CreateClient(RoleNames.Admin);
