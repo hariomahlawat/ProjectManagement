@@ -114,15 +114,15 @@ public sealed class DetailsModel : PageModel
         var remainingSlots = ActivityAttachmentManager.MaxAttachmentsPerActivity - existingCount;
         if (remainingSlots <= 0)
         {
-            TempData.ToastError("This activity already has the maximum number of attachments.");
+            TempData.ToastError("This activity already has the most files it can hold.");
             return RedirectToPage(new { id });
         }
 
         if (files.Count > remainingSlots)
         {
             var message = remainingSlots == 1
-                ? "Only one additional attachment can be uploaded."
-                : $"Only {remainingSlots} additional attachments can be uploaded.";
+                ? "Only one more file can be added."
+                : $"Only {remainingSlots} more files can be added.";
             TempData.ToastError(message);
             return RedirectToPage(new { id });
         }
@@ -177,7 +177,7 @@ public sealed class DetailsModel : PageModel
 
         if (uploadedCount > 0)
         {
-            TempData["ToastMessage"] = uploadedCount == 1 ? "Attachment uploaded." : $"{uploadedCount} attachments uploaded.";
+            TempData["ToastMessage"] = uploadedCount == 1 ? "File added." : $"{uploadedCount} files added.";
         }
 
         return RedirectToPage(new { id });
@@ -198,14 +198,14 @@ public sealed class DetailsModel : PageModel
 
         if (activity.Attachments?.All(a => a.Id != attachmentId) != false)
         {
-            TempData.ToastError("Attachment not found.");
+            TempData.ToastError("That file is no longer on this activity.");
             return RedirectToPage(new { id });
         }
 
         try
         {
             await _activityService.RemoveAttachmentAsync(attachmentId, cancellationToken);
-            TempData["ToastMessage"] = "Attachment removed.";
+            TempData["ToastMessage"] = "File removed.";
         }
         catch (ActivityAuthorizationException)
         {
@@ -214,7 +214,7 @@ public sealed class DetailsModel : PageModel
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to remove attachment {AttachmentId} for activity {ActivityId}.", attachmentId, id);
-            TempData.ToastError("Unable to remove the attachment. Please try again.");
+            TempData.ToastError("The file could not be removed. Please try again.");
         }
 
         return RedirectToPage(new { id });

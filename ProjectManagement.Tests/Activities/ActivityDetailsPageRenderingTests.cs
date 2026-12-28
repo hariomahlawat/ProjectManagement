@@ -111,7 +111,7 @@ public sealed class ActivityDetailsPageRenderingTests
     }
 
     [Fact]
-    public async Task ActivityCard_UsesInlineThumbnailUrlsAndDownloadFileLinks()
+    public async Task ActivityCard_ShowsInlineThumbnails_AndDoesNotLinkToTheFiles()
     {
         // SECTION: Arrange card media with distinct thumbnail and download URLs.
         var row = new ActivityListRowViewModel(
@@ -143,7 +143,9 @@ public sealed class ActivityDetailsPageRenderingTests
         var html = await RenderActivityCardAsync(row);
 
         Assert.Contains("<img src=\"/inline/thumb.jpg\"", html, StringComparison.Ordinal);
-        Assert.Contains("href=\"/download/brief.pdf\"", html, StringComparison.Ordinal);
+        // The whole card opens the activity; the files themselves are on the activity page.
+        Assert.DoesNotContain("href=\"/download/", html, StringComparison.Ordinal);
+        Assert.Contains("brief.pdf", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<img src=\"/download/thumb.jpg\"", html, StringComparison.Ordinal);
     }
 
