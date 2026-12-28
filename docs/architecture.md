@@ -56,6 +56,7 @@ Hosted services run alongside the web host:
 - `TodoPurgeWorker` – Deletes completed tasks after `Todo:RetentionDays` and logs warnings when operations fail. (see Services/TodoPurgeWorker.cs lines 14-108)
 - `UserPurgeWorker` – Enforces the user lifecycle (undo window and hard delete). (see Services/UserPurgeWorker.cs lines 18-120)
 - `NotificationDispatcher` – Moves queued notification dispatches into user-facing records and pushes updates to the hub. (see Services/Notifications/NotificationDispatcher.cs lines 21-140)
+- `CalendarNoticeWorker` – Queues the morning notice about coming events once a day. (see Hosted/CalendarNoticeWorker.cs)
 - `NotificationRetentionService` – Periodically trims old notifications according to retention options. (see Services/Notifications/NotificationRetentionService.cs lines 20-147)
 
 All workers honour `CancellationToken`s and write structured logs so operators can monitor progress.

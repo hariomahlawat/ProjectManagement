@@ -60,6 +60,8 @@ This document lists every supported configuration value, its default, and how th
 | `Notifications:Retention:DeadLetterMaxAge` | `90.00:00:00` (90 days) | Age after which dead-lettered outbox dispatch rows are removed. |
 | `Notifications:Retention:AutoReadInformationalAfter` | `7.00:00:00` (7 days) | Unread notifications that are not action-required are marked read once older than this. Rows are kept; only read state changes. Empty or `00:00:00` disables it. |
 | `Notifications:Retention:AutoReadActionRequiredAfter` | `30.00:00:00` (30 days) | Unread action-required notifications (approvals, delete requests, mentions, task and stage assignments, blocked tasks, notebook shares; role and project-officer changes are informational) are marked read once older than this. Until then they are exempt from `MaxAge` and `MaxPerUser` deletion. Empty or `00:00:00` disables both the auto-read and the exemption. |
+| `Calendar:Notices:Enabled` | `true` | Bell notices about coming visits, inspections and conferences (docs/ux/calendar.md). `false` stops them for everyone. |
+| `Calendar:Notices:Hour` | `8` | Hour of the morning notice, Indian Standard Time. |
 
 The `MaxAge` exemption means an unread action-required notification can outlive `MaxAge` until it reaches `AutoReadActionRequiredAfter`. Action-required kinds come from `NotificationPresentationCatalog.ActionRequiredKinds`.
 

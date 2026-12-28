@@ -40,5 +40,9 @@ public enum NotificationKind
     NotebookAccessChanged = 123,
 
     // Chat: an administrator or automatic retention removed some of a person's chat files.
-    ChatFilesRemoved = 124
+    ChatFilesRemoved = 124,
+
+    // Calendar: the morning notice about the next two days, and a change to an event in it.
+    CalendarEventsComing = 130,
+    CalendarEventChanged = 131
 }

@@ -900,6 +900,11 @@ builder.Services.AddScoped<INotificationOutboxWriter>(serviceProvider =>
 builder.Services.AddScoped<INotificationDeliveryService, NotificationDeliveryService>();
 builder.Services.AddScoped<TransactionalNotificationQueue>();
 builder.Services.AddHostedService<NotificationDispatcher>();
+builder.Services.AddOptions<CalendarNoticeOptions>()
+    .Bind(builder.Configuration.GetSection(CalendarNoticeOptions.SectionName));
+builder.Services.AddScoped<CalendarNotices>();
+builder.Services.AddScoped<CalendarNoticePreference>();
+builder.Services.AddHostedService<CalendarNoticeWorker>();
 builder.Services.AddOptions<NotificationRetentionOptions>()
     .Bind(builder.Configuration.GetSection("Notifications:Retention"));
 builder.Services.AddHostedService<NotificationRetentionService>();
@@ -1847,6 +1852,7 @@ eventsApi.MapPost("", async (ApplicationDbContext db,
                            UserManager<ApplicationUser> users,
                            HttpContext ctx,
                            IAuditService audit,
+                           CalendarNotices notices,
                            [FromBody] CalendarEventDto dto) =>
 {
     var validationError = ValidateCalendarEventRequest(dto);
@@ -1875,7 +1881,8 @@ eventsApi.MapPost("", async (ApplicationDbContext db,
     };
 
     db.Events.Add(ev);
-    await CalendarEventAudit.SaveAsync(db, audit, CalendarEventAudit.Created, ev, uid, ctx.User.Identity?.Name);
+    await CalendarEventAudit.SaveAsync(db, audit, CalendarEventAudit.Created, ev, uid, ctx.User.Identity?.Name,
+        alongside: token => notices.QueueChangeAsync(null, ev, uid, token));
     return Results.Created($"/calendar/events/{ev.Id}", new { id = ev.Id });
 }).RequireAuthorization(Policies.Calendar.ManageEvents);
 
@@ -1884,6 +1891,7 @@ eventsApi.MapPut("/{id:guid}", async (ApplicationDbContext db,
                                    HttpContext ctx,
                                    Guid id,
                                    IAuditService audit,
+                                   CalendarNotices notices,
                                    [FromBody] CalendarEventDto dto) =>
 {
     var ev = await db.Events.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted);
@@ -1902,6 +1910,7 @@ eventsApi.MapPut("/{id:guid}", async (ApplicationDbContext db,
     var uid = users.GetUserId(ctx.User) ?? "";
 
     var before = CalendarEventAudit.Snapshot(ev);
+    var was = CalendarNotices.Copy(ev);
     ev.Title = dto.Title.Trim();
     if (dto.Description is not null)
         ev.Description = NormalizeCalendarOptionalText(dto.Description);
@@ -1917,7 +1926,8 @@ eventsApi.MapPut("/{id:guid}", async (ApplicationDbContext db,
 
     try
     {
-        await CalendarEventAudit.SaveAsync(db, audit, CalendarEventAudit.Updated, ev, uid, ctx.User.Identity?.Name, before);
+        await CalendarEventAudit.SaveAsync(db, audit, CalendarEventAudit.Updated, ev, uid, ctx.User.Identity?.Name, before,
+            token => notices.QueueChangeAsync(was, ev, uid, token));
     }
     catch (DbUpdateConcurrencyException)
     {
@@ -1927,7 +1937,7 @@ eventsApi.MapPut("/{id:guid}", async (ApplicationDbContext db,
     return Results.Ok(new { updatedAt = ev.UpdatedAt });
 }).RequireAuthorization(Policies.Calendar.ManageEvents);
 
-eventsApi.MapDelete("/{id:guid}", async (Guid id, ApplicationDbContext db, IClock clock, IAuditService audit, UserManager<ApplicationUser> users, ClaimsPrincipal user) =>
+eventsApi.MapDelete("/{id:guid}", async (Guid id, ApplicationDbContext db, IClock clock, IAuditService audit, CalendarNotices notices, UserManager<ApplicationUser> users, ClaimsPrincipal user) =>
 {
     var ev = await db.Events.FirstOrDefaultAsync(e => e.Id == id && !e.IsDeleted);
     if (ev == null) return Results.NotFound();
@@ -1936,7 +1946,8 @@ eventsApi.MapDelete("/{id:guid}", async (Guid id, ApplicationDbContext db, ICloc
     ev.UpdatedById = users.GetUserId(user);
     try
     {
-        await CalendarEventAudit.SaveAsync(db, audit, CalendarEventAudit.Deleted, ev, ev.UpdatedById, user.Identity?.Name);
+        await CalendarEventAudit.SaveAsync(db, audit, CalendarEventAudit.Deleted, ev, ev.UpdatedById, user.Identity?.Name,
+            alongside: token => notices.QueueChangeAsync(CalendarNotices.Copy(ev), null, ev.UpdatedById, token));
     }
     catch (DbUpdateConcurrencyException)
     {
@@ -1947,7 +1958,7 @@ eventsApi.MapDelete("/{id:guid}", async (Guid id, ApplicationDbContext db, ICloc
 
 // Undo for a delete made a moment ago on the Calendar page: the person who deleted an event
 // may put it back. Anyone else's deleted event is restored from Admin > Recovery.
-eventsApi.MapPost("/{id:guid}/restore", async (Guid id, ApplicationDbContext db, IClock clock, IAuditService audit, UserManager<ApplicationUser> users, ClaimsPrincipal user) =>
+eventsApi.MapPost("/{id:guid}/restore", async (Guid id, ApplicationDbContext db, IClock clock, IAuditService audit, CalendarNotices notices, UserManager<ApplicationUser> users, ClaimsPrincipal user) =>
 {
     var ev = await db.Events.IgnoreQueryFilters().FirstOrDefaultAsync(e => e.Id == id);
     if (ev == null) return Results.NotFound();
@@ -1958,7 +1969,8 @@ eventsApi.MapPost("/{id:guid}/restore", async (Guid id, ApplicationDbContext db,
     ev.IsDeleted = false;
     ev.UpdatedAt = clock.UtcNow;
     ev.UpdatedById = uid;
-    await CalendarEventAudit.SaveAsync(db, audit, CalendarEventAudit.Restored, ev, uid, user.Identity?.Name);
+    await CalendarEventAudit.SaveAsync(db, audit, CalendarEventAudit.Restored, ev, uid, user.Identity?.Name,
+        alongside: token => notices.QueueChangeAsync(null, ev, uid, token));
     return Results.Ok();
 }).RequireAuthorization(Policies.Calendar.ManageEvents);
 

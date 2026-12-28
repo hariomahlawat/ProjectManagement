@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using ProjectManagement.Data;
 using ProjectManagement.Models;
+using ProjectManagement.Services.Calendar;
 using ProjectManagement.Services.Search;
 
 namespace ProjectManagement.Services.Admin.Calendar;
@@ -59,6 +60,7 @@ public sealed class CalendarRecoveryService : ICalendarRecoveryService
     private readonly IAdminAuditService _audit;
     private readonly IAdminTimeService _time;
     private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly CalendarNotices _notices;
     private readonly ILogger<CalendarRecoveryService> _logger;
 
     public CalendarRecoveryService(
@@ -67,6 +69,7 @@ public sealed class CalendarRecoveryService : ICalendarRecoveryService
         IAdminAuditService audit,
         IAdminTimeService time,
         IHttpContextAccessor httpContextAccessor,
+        CalendarNotices notices,
         ILogger<CalendarRecoveryService> logger)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
@@ -74,6 +77,7 @@ public sealed class CalendarRecoveryService : ICalendarRecoveryService
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
         _time = time ?? throw new ArgumentNullException(nameof(time));
         _httpContextAccessor = httpContextAccessor ?? throw new ArgumentNullException(nameof(httpContextAccessor));
+        _notices = notices ?? throw new ArgumentNullException(nameof(notices));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
@@ -229,6 +233,7 @@ public sealed class CalendarRecoveryService : ICalendarRecoveryService
                 Origin: "Admin.Calendar.Deleted",
                 Message: $"Restored calendar event '{calendarEvent.Title}'."), cancellationToken);
 
+            await _notices.QueueChangeAsync(null, CalendarNotices.Copy(calendarEvent), actorUserId, cancellationToken);
             if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return AdminOperationResult.Success("Calendar event restored.");
         }

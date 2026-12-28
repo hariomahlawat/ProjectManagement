@@ -103,6 +103,12 @@ public sealed class NotificationGroupingTests
         Assert.Equal(expected, NotificationGrouping.CombinesRemarksAcrossProjects(principal));
     }
 
+    [Theory]
+    [InlineData(NotificationKind.CalendarEventsComing)]
+    [InlineData(NotificationKind.CalendarEventChanged)]
+    public void EventNotices_EachKeepTheirOwnRow(NotificationKind kind)
+        => Assert.Null(Key(kind, projectId: null, new DateTime(2026, 12, 28, 4, 0, 0, DateTimeKind.Utc), combine: true));
+
     private static string? RemarkKey(int projectId, DateTime createdUtc, bool combine)
         => Key(NotificationKind.RemarkCreated, projectId, createdUtc, combine);
 

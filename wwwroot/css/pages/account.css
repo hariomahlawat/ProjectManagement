@@ -158,6 +158,16 @@
   border-top: 0;
 }
 
+/* A switch stays beside its words, on a phone too. */
+.account__row--switch {
+  flex-wrap: nowrap;
+}
+
+.account__row--switch .account__row-action {
+  flex: none;
+  width: auto;
+}
+
 .account__row-copy {
   flex: 1 1 15rem;
   min-width: 0;
@@ -187,6 +197,46 @@
   display: inline-flex;
   gap: .45rem;
   white-space: nowrap;
+}
+
+/* An on/off switch: a button that posts the other choice, so it works without a script.
+   Drawn 2.5rem by 1.35rem inside a full-size target. */
+.account__switch {
+  background: transparent;
+  border: 0;
+  border-radius: .5rem;
+  display: grid;
+  height: 2.75rem;
+  padding: 0;
+  place-items: center;
+  scroll-margin-top: 7rem;
+  width: 3rem;
+}
+
+.account__switch::before {
+  background: radial-gradient(circle closest-side, var(--pm-card) 96%, transparent) no-repeat left .15rem center / 1.05rem 1.05rem var(--pm-text-muted);
+  border-radius: 999px;
+  content: "";
+  height: 1.35rem;
+  transition: background-position .15s ease, background-color .15s ease;
+  width: 2.5rem;
+}
+
+.account__switch[aria-checked="true"]::before {
+  background-color: var(--pm-primary);
+  background-position: right .15rem center;
+}
+
+.account__switch:focus-visible {
+  box-shadow: var(--pm-focus-ring);
+  outline: none;
+}
+
+@media (forced-colors: active) {
+  .account__switch::before {
+    border: 1px solid ButtonText;
+    forced-color-adjust: none;
+  }
 }
 
 .account__portrait-thumb {

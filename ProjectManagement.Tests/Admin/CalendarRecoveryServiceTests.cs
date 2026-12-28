@@ -73,6 +73,26 @@ public sealed class CalendarRecoveryServiceTests
         Assert.Equal("CalendarEventRestored", Assert.Single(audit.Entries).Action);
     }
 
+    [Fact]
+    public async Task Restore_TellsPeopleTheEventIsOnAgain()
+    {
+        await using var connection = new SqliteConnection("DataSource=:memory:");
+        await connection.OpenAsync();
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite(connection).Options;
+        var visit = NewEvent("Visit", isDeleted: true);
+        visit.Category = EventCategory.Visit;
+        await using var db = new ApplicationDbContext(options);
+        await db.Database.EnsureCreatedAsync();
+        db.Users.Add(new ApplicationUser { Id = "reader", UserName = "reader" });
+        db.Events.Add(visit);
+        await db.SaveChangesAsync();
+
+        var result = await CreateService(db, new RecordingAdminAudit()).RestoreAsync(visit.Id);
+
+        Assert.True(result.Succeeded, result.UserMessage);
+        Assert.Equal("New: Visit", (await db.NotificationDispatches.AsNoTracking().SingleAsync()).Title);
+    }
+
     private static Event NewEvent(string title, bool isDeleted) => new()
     {
         Id = Guid.NewGuid(),
@@ -92,6 +112,7 @@ public sealed class CalendarRecoveryServiceTests
             audit,
             new AdminTimeService(FakeClock.AtUtc(Now)),
             new HttpContextAccessor(),
+            CalendarNoticesTests.Notices(db, FakeClock.AtUtc(Now)),
             NullLogger<CalendarRecoveryService>.Instance);
 
     private static UserManager<ApplicationUser> CreateUserManager(ApplicationDbContext db) =>

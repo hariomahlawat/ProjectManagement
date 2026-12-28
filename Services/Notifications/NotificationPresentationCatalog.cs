@@ -77,6 +77,14 @@ public static class NotificationPresentationCatalog
 
                 NotificationKind.ChatFilesRemoved => new("Chat", "bi bi-paperclip", "Normal", false),
 
+                NotificationKind.CalendarEventsComing => new("Calendar", "bi bi-calendar3", "Normal", false),
+                NotificationKind.CalendarEventChanged => new("Calendar", eventType switch
+                {
+                    "EventCancelled" => "bi bi-calendar-x",
+                    "EventAdded" or "EventRestored" => "bi bi-calendar-plus",
+                    _ => "bi bi-calendar2-week"
+                }, "Normal", false),
+
                 _ => Default(module, eventType),
             };
         }

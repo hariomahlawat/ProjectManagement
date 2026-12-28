@@ -7042,6 +7042,13 @@ main[role="main"].analytics-main > .pm-page-shell {
     white-space: nowrap;
 }
 
+/* An event notice is read here: the summary holds the new time, or the second event. */
+.notification-menu__item[data-category="Calendar"] .notification-menu__summary {
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-line-clamp: 3;
+}
+
 .notification-icon-button:disabled,
 .notification-icon-button[aria-disabled="true"] {
     cursor: not-allowed;
@@ -7674,6 +7681,13 @@ main[role="main"].analytics-main > .pm-page-shell {
     line-height: 1.35;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.notification-inbox-row[data-category="Calendar"] .notification-inbox-row__preview {
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
 }
 
 .notification-inbox-row__preview[hidden],
