@@ -62,9 +62,12 @@ public sealed class ActivityDetailsPageRenderingTests
         var html = await RenderDetailsPageAsync(page, activity.Id);
 
         // SECTION: Assert photographs launch one shared, navigable viewer.
-        Assert.Contains("data-activity-photo-viewer", html, StringComparison.Ordinal);
-        Assert.Contains("data-index=\"0\"", html, StringComparison.Ordinal);
-        Assert.Contains("data-index=\"1\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-media-viewer-items=\"activity-photos\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-media-viewer-key=\"photo-123\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-media-viewer-key=\"photo-456\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-media-viewer", html, StringComparison.Ordinal);
+        // File names are for documents; a photo is shown without one.
+        Assert.DoesNotContain(">opening.jpg<", html, StringComparison.Ordinal);
         Assert.DoesNotContain("photo-modal-123", html, StringComparison.Ordinal);
         Assert.DoesNotContain("photo-modal-456", html, StringComparison.Ordinal);
     }

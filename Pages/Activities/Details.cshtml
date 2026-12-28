@@ -49,42 +49,73 @@
         return $"Pending since {FormatTimestamp(latestDeleteRequest.RequestedAtUtc)} by {FormatUser(latestDeleteRequest.RequestedByUser?.FullName, latestDeleteRequest.RequestedByUserId)}";
     }
 
+    var inv = CultureInfo.InvariantCulture;
+    string Plural(int count, string one, string many) => count == 1 ? one : many;
+    var photoCount = Model.PhotoAttachments.Count;
+    var videoCount = Model.VideoAttachments.Count;
+    var documentCount = Model.DocumentAttachments.Count + Model.OtherAttachments.Count;
+    DateTimeOffset? startIst = activity.ScheduledStartUtc.HasValue ? IstClock.ToIst(activity.ScheduledStartUtc.Value) : null;
+    DateTimeOffset? endIst = activity.ScheduledEndUtc.HasValue ? IstClock.ToIst(activity.ScheduledEndUtc.Value) : null;
+    var hasEndDay = startIst.HasValue && endIst.HasValue && endIst.Value.Date != startIst.Value.Date;
+
     var standardMaxMb = Model.MaxStandardAttachmentSizeBytes / (1024 * 1024);
     var videoMaxMb = Model.MaxVideoAttachmentSizeBytes / (1024 * 1024);
 }
 
 @section Styles {
+    <link rel="stylesheet" href="~/css/project-office-reports/visits-details.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/activities/details.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/widgets/media-viewer.css" asp-append-version="true" />
 }
 
-<div class="container-xxl activities-details-page" data-module="activity-details">
-    <nav aria-label="breadcrumb" class="activity-details-breadcrumb">
+@* The page has the shape of a visit's record page and shares its styles (visits-details.css):
+   a plain header, panels on the left, facts and the record's history on the right. *@
+<div class="visit-record activities-details-page" data-module="activity-details">
+    <nav aria-label="Breadcrumb" class="visit-record__crumbs">
         <ol class="breadcrumb mb-0">
             <li class="breadcrumb-item"><a asp-page="/Activities/Index">Activities</a></li>
-            <li class="breadcrumb-item active" aria-current="page">Details</li>
+            <li class="breadcrumb-item active" aria-current="page">@activity.Title</li>
         </ol>
     </nav>
 
-    <header class="activity-detail-hero">
-        <div class="activity-detail-hero__main">
-            <div class="activity-detail-hero__eyebrow">
-                <span class="activity-detail-hero__type">@(activity.ActivityType?.Name ?? "Activity")</span>
-                <span><i class="bi bi-calendar3" aria-hidden="true"></i>@FormatEventDate(activity.ScheduledStartUtc)</span>
+    @* SECTION: Header *@
+    <header class="visit-record__head">
+        <div class="visit-record__identity">
+            <span class="activity-type-tag">@(activity.ActivityType?.Name ?? "Activity")</span>
+            <h1>@activity.Title</h1>
+            <ul class="visit-record__meta">
+                <li>
+                    <i class="bi bi-calendar3" aria-hidden="true"></i>
+                    @if (startIst is { } start)
+                    {
+                        @start.ToString("dddd, d MMMM yyyy", inv)
+                        @if (hasEndDay)
+                        {
+                            <span>to @endIst!.Value.ToString("d MMMM yyyy", inv)</span>
+                        }
+                    }
+                    else
+                    {
+                        <span>—</span>
+                    }
+                </li>
                 @if (!string.IsNullOrWhiteSpace(activity.Location))
                 {
-                    <span><i class="bi bi-geo-alt" aria-hidden="true"></i>@activity.Location</span>
+                    <li><i class="bi bi-geo-alt" aria-hidden="true"></i> @activity.Location</li>
                 }
-                @if (Model.Attachments.Count > 0)
+                <li><i class="bi bi-images" aria-hidden="true"></i> @(photoCount == 0 ? "No photos" : $"{photoCount} {Plural(photoCount, "photo", "photos")}")</li>
+                @if (videoCount > 0)
                 {
-                    <a href="#activity-media" class="activity-detail-hero__media-link">
-                        <i class="bi bi-paperclip" aria-hidden="true"></i>@Model.Attachments.Count supporting record@(Model.Attachments.Count == 1 ? string.Empty : "s")
-                    </a>
+                    <li><i class="bi bi-camera-video" aria-hidden="true"></i> @videoCount @Plural(videoCount, "video", "videos")</li>
                 }
-            </div>
-            <h1>@activity.Title</h1>
+                @if (documentCount > 0)
+                {
+                    <li><i class="bi bi-paperclip" aria-hidden="true"></i> @documentCount @Plural(documentCount, "document", "documents")</li>
+                }
+            </ul>
         </div>
 
-        <div class="activity-detail-hero__actions">
+        <div class="visit-record__actions activity-record__actions">
             @if (Model.HasPendingDelete)
             {
                 <span class="activity-pending-delete" title="@ResolveDeleteRequestStatus()">
@@ -93,8 +124,9 @@
             }
             @if (Model.CanManage)
             {
-                <a class="btn btn-outline-secondary btn-sm" asp-page="./Edit" asp-route-id="@activity.Id">
-                    <i class="bi bi-pencil" aria-hidden="true"></i>Edit
+                <a class="btn btn-primary" asp-page="./Edit" asp-route-id="@activity.Id">
+                    <i class="bi bi-pencil" aria-hidden="true"></i>
+                    <span>Edit activity</span>
                 </a>
             }
             @if (Model.CanRequestDelete && !Model.HasPendingDelete)
@@ -103,334 +135,295 @@
                       asp-page="./Index"
                       asp-page-handler="RequestDelete"
                       asp-route-id="@activity.Id"
-                      class="d-inline"
                       data-activities-delete-form
                       data-confirm="Request deletion of this activity?">
                     @Html.AntiForgeryToken()
-                    <button type="submit" class="btn btn-outline-danger btn-sm">
-                        <i class="bi bi-trash" aria-hidden="true"></i>Request delete
+                    <button type="submit" class="btn btn-outline-danger">
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                        <span>Request delete</span>
                     </button>
                 </form>
             }
         </div>
     </header>
 
-    <section class="activity-detail-card" aria-labelledby="activity-remarks-heading">
-        <div class="activity-detail-card__header">
-            <div>
-                <span class="activity-detail-card__eyebrow">Activity record</span>
-                <h2 id="activity-remarks-heading">Remarks / Brief</h2>
-            </div>
-        </div>
-        <div class="activity-detail-card__body activity-detail-brief">
-            @if (string.IsNullOrWhiteSpace(activity.Description))
-            {
-                <p class="activity-empty-copy mb-0">No remarks or brief recorded.</p>
-            }
-            else
-            {
-                <div class="pm-text-prewrap">@activity.Description</div>
-            }
-        </div>
-    </section>
+    <div class="visit-record__layout">
+        <div class="visit-record__main">
+            @* SECTION: Remarks *@
+            <section class="visit-panel" aria-labelledby="activity-remarks-heading">
+                <h2 id="activity-remarks-heading" class="visit-panel__title">Remarks / Brief</h2>
+                @if (string.IsNullOrWhiteSpace(activity.Description))
+                {
+                    <p class="visit-panel__empty">No remarks or brief recorded.</p>
+                }
+                else
+                {
+                    <div class="visit-remarks-text">@activity.Description</div>
+                }
+            </section>
 
-    <section class="activity-detail-card" id="activity-media" aria-labelledby="activity-media-heading">
-        <div class="activity-detail-card__header activity-detail-card__header--media">
-            <div>
-                <span class="activity-detail-card__eyebrow">Evidence &amp; attachments</span>
-                <h2 id="activity-media-heading">Media gallery</h2>
-                <p>
-                    @Model.Attachments.Count attachment@(Model.Attachments.Count == 1 ? string.Empty : "s")
-                    @if (Model.Attachments.Count > 0)
+            @* SECTION: Photos, and the place to add photos or files *@
+            <section class="visit-panel" id="activity-media" aria-labelledby="activity-photos-heading">
+                <div class="visit-panel__head">
+                    <h2 id="activity-photos-heading" class="visit-panel__title">Photos <span class="visit-panel__count">@photoCount</span></h2>
+                    @if (Model.CanManage)
                     {
-                        <span>· @Model.PhotoAttachments.Count photo@(Model.PhotoAttachments.Count == 1 ? string.Empty : "s")</span>
-                        @if (Model.VideoAttachments.Count > 0)
-                        {
-                            <span> · @Model.VideoAttachments.Count video@(Model.VideoAttachments.Count == 1 ? string.Empty : "s")</span>
-                        }
-                        @if (Model.DocumentAttachments.Count > 0)
-                        {
-                            <span> · @Model.DocumentAttachments.Count document@(Model.DocumentAttachments.Count == 1 ? string.Empty : "s")</span>
-                        }
-                    }
-                </p>
-            </div>
-            @if (Model.CanManage)
-            {
-                <button class="btn btn-outline-primary btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#activityUploadPanel" aria-expanded="false" aria-controls="activityUploadPanel">
-                    <i class="bi bi-plus-lg" aria-hidden="true"></i>Add media
-                </button>
-            }
-        </div>
-
-        <div class="activity-detail-card__body activity-media-body">
-            @if (Model.CanManage)
-            {
-                <div class="collapse activity-upload-panel" id="activityUploadPanel">
-                    <form method="post" asp-page-handler="Upload" asp-route-id="@activity.Id" enctype="multipart/form-data" class="activity-upload-form">
-                        @Html.AntiForgeryToken()
-                        <div class="flex-grow-1">
-                            <label for="activityUploads" class="form-label fw-semibold">Add supporting files</label>
-                            <input id="activityUploads"
-                                   type="file"
-                                   name="Uploads"
-                                   multiple
-                                   class="form-control"
-                                   accept="application/pdf,application/msword,application/vnd.ms-excel,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/png,image/jpeg,video/mp4,video/quicktime,video/webm,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.mp4,.mov,.webm"
-                                   data-activity-upload-input
-                                   data-standard-max="@Model.MaxStandardAttachmentSizeBytes"
-                                   data-video-max="@Model.MaxVideoAttachmentSizeBytes"
-                               data-batch-max="@Model.MaxUploadBatchSizeBytes"
-                                   data-max-files="@Model.RemainingAttachmentSlots"
-                                   @(Model.RemainingAttachmentSlots <= 0 ? "disabled" : null) />
-                            <div class="form-text">
-                                Up to @Model.RemainingAttachmentSlots more files. Images/documents: @standardMaxMb MB each; videos: @videoMaxMb MB each; @Model.MaxUploadBatchSizeMegabytes MB in all at a time. Maximum @Model.MaxAttachments attachments per activity.
-                            </div>
-                            <div class="text-danger small mt-1" role="alert" data-activity-upload-error hidden></div>
-                        </div>
-                        <button type="submit" class="btn btn-primary align-self-lg-end" @(Model.RemainingAttachmentSlots <= 0 ? "disabled" : null)>
-                            <i class="bi bi-upload" aria-hidden="true"></i>Upload
+                        <button class="btn btn-link visit-panel__link activity-record__add" type="button" data-bs-toggle="collapse" data-bs-target="#activityUploadPanel" aria-expanded="false" aria-controls="activityUploadPanel">
+                            Add photos or files
                         </button>
-                    </form>
+                    }
                 </div>
-            }
 
-            @if (Model.Attachments.Count == 0)
-            {
-                <div class="activity-media-empty">
-                    <i class="bi bi-paperclip" aria-hidden="true"></i>
-                    <div>
-                        <strong>No supporting records yet</strong>
-                        <span>Photos, videos and documents added to this activity will appear here.</span>
+                @if (Model.CanManage)
+                {
+                    <div class="collapse activity-upload-panel" id="activityUploadPanel">
+                        <form method="post" asp-page-handler="Upload" asp-route-id="@activity.Id" enctype="multipart/form-data" class="activity-upload-form">
+                            @Html.AntiForgeryToken()
+                            <div class="flex-grow-1">
+                                <label for="activityUploads" class="form-label fw-semibold">Add photos or files</label>
+                                <input id="activityUploads"
+                                       type="file"
+                                       name="Uploads"
+                                       multiple
+                                       class="form-control"
+                                       accept="application/pdf,application/msword,application/vnd.ms-excel,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,image/png,image/jpeg,video/mp4,video/quicktime,video/webm,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.mp4,.mov,.webm"
+                                       data-activity-upload-input
+                                       data-standard-max="@Model.MaxStandardAttachmentSizeBytes"
+                                       data-video-max="@Model.MaxVideoAttachmentSizeBytes"
+                                       data-batch-max="@Model.MaxUploadBatchSizeBytes"
+                                       data-max-files="@Model.RemainingAttachmentSlots"
+                                       @(Model.RemainingAttachmentSlots <= 0 ? "disabled" : null) />
+                                <div class="form-text">
+                                    Up to @Model.RemainingAttachmentSlots more files. Images/documents: @standardMaxMb MB each; videos: @videoMaxMb MB each; @Model.MaxUploadBatchSizeMegabytes MB in all at a time. Maximum @Model.MaxAttachments attachments per activity.
+                                </div>
+                                <div class="text-danger small mt-1" role="alert" data-activity-upload-error hidden></div>
+                            </div>
+                            <button type="submit" class="btn btn-primary align-self-lg-end" @(Model.RemainingAttachmentSlots <= 0 ? "disabled" : null)>
+                                <i class="bi bi-upload" aria-hidden="true"></i> Upload
+                            </button>
+                        </form>
                     </div>
-                </div>
-            }
-            else
-            {
-                @if (Model.PhotoAttachments.Count > 0)
+                }
+
+                @if (photoCount == 0)
                 {
-                    <section class="activity-media-section" aria-labelledby="activity-photos-heading">
-                        <div class="activity-media-section__heading">
-                            <h3 id="activity-photos-heading">Photos</h3>
-                            <span>@Model.PhotoAttachments.Count</span>
-                        </div>
-                        <div class="activity-photo-grid" data-activity-photo-gallery data-activity-title="@activity.Title">
-                            @for (var index = 0; index < Model.PhotoAttachments.Count; index++)
-                            {
-                                var photo = Model.PhotoAttachments[index];
-                                <article class="activity-photo-card">
-                                    <a class="activity-photo-card__image"
-                                       href="@photo.PreviewUrl"
-                                       data-activity-photo-item
-                                       data-index="@index"
-                                       data-preview-url="@photo.PreviewUrl"
-                                       data-original-url="@photo.OriginalUrl"
-                                       data-file-name="@photo.FileName"
-                                       aria-label="View photo @(index + 1) of @Model.PhotoAttachments.Count: @photo.FileName">
-                                        <img src="@photo.ThumbnailUrl"
-                                             alt="@photo.FileName"
-                                             loading="lazy"
-                                             decoding="async" />
-                                        <span class="activity-photo-card__zoom" aria-hidden="true"><i class="bi bi-arrows-fullscreen"></i></span>
+                    <p class="visit-panel__empty">No photos have been added to this activity.</p>
+                }
+                else
+                {
+                    <div class="activity-photo-grid">
+                        @for (var index = 0; index < photoCount; index++)
+                        {
+                            var photo = Model.PhotoAttachments[index];
+                            var photoLabel = $"Photo {index + 1} of {photoCount}";
+                            <article class="activity-photo-card">
+                                @* Opens the shared full-screen viewer (_MediaViewer); without JavaScript, the photo itself. *@
+                                <a class="activity-photo-card__image"
+                                   href="@photo.PreviewUrl"
+                                   data-media-viewer-open="@ActivityMediaViewerItems.Group"
+                                   data-media-viewer-key="@ActivityMediaViewerItems.KeyFor(photo.Id)"
+                                   aria-label="View @photoLabel.ToLowerInvariant()">
+                                    <img src="@photo.ThumbnailUrl"
+                                         alt="@photoLabel"
+                                         loading="lazy"
+                                         decoding="async" />
+                                </a>
+                                <div class="activity-photo-card__actions">
+                                    <a href="@photo.DownloadUrl" class="activity-photo-action" title="Download @photoLabel.ToLowerInvariant()" aria-label="Download @photoLabel.ToLowerInvariant()">
+                                        <i class="bi bi-download" aria-hidden="true"></i>
                                     </a>
-                                    <div class="activity-photo-card__meta">
-                                        <span class="activity-photo-card__name" title="@photo.FileName">@photo.FileName</span>
-                                        <div class="activity-photo-card__actions">
-                                            <a href="@photo.DownloadUrl" class="activity-icon-action" title="Download @photo.FileName" aria-label="Download @photo.FileName">
-                                                <i class="bi bi-download" aria-hidden="true"></i>
-                                            </a>
-                                            @if (Model.CanManage)
-                                            {
-                                                <form method="post" asp-page-handler="RemoveAttachment" asp-route-id="@activity.Id" asp-route-attachmentId="@photo.Id" data-activities-delete-form data-confirm="Remove this attachment?">
-                                                    @Html.AntiForgeryToken()
-                                                    <button type="submit" class="activity-icon-action activity-icon-action--danger" title="Remove @photo.FileName" aria-label="Remove @photo.FileName">
-                                                        <i class="bi bi-trash" aria-hidden="true"></i>
-                                                    </button>
-                                                </form>
-                                            }
-                                        </div>
-                                    </div>
-                                </article>
-                            }
-                        </div>
-                    </section>
+                                    @if (Model.CanManage)
+                                    {
+                                        <form method="post" asp-page-handler="RemoveAttachment" asp-route-id="@activity.Id" asp-route-attachmentId="@photo.Id" data-activities-delete-form data-confirm="Remove this photo?">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="activity-photo-action" title="Remove @photoLabel.ToLowerInvariant()" aria-label="Remove @photoLabel.ToLowerInvariant()">
+                                                <i class="bi bi-trash" aria-hidden="true"></i>
+                                            </button>
+                                        </form>
+                                    }
+                                </div>
+                            </article>
+                        }
+                    </div>
                 }
+            </section>
 
-                @if (Model.VideoAttachments.Count > 0)
-                {
-                    <section class="activity-media-section" aria-labelledby="activity-videos-heading">
-                        <div class="activity-media-section__heading">
-                            <h3 id="activity-videos-heading">Videos</h3>
-                            <span>@Model.VideoAttachments.Count</span>
-                        </div>
-                        <div class="activity-video-grid">
-                            @foreach (var video in Model.VideoAttachments)
-                            {
-                                <article class="activity-file-card activity-file-card--video">
-                                    <div class="ratio ratio-16x9 activity-video-frame">
-                                        <video controls preload="metadata">
-                                            <source src="@video.InlineUrl" type="@video.ContentType" />
-                                            Your browser does not support the video tag.
-                                        </video>
+            @if (videoCount > 0)
+            {
+                <section class="visit-panel" aria-labelledby="activity-videos-heading">
+                    <h2 id="activity-videos-heading" class="visit-panel__title">Videos <span class="visit-panel__count">@videoCount</span></h2>
+                    <div class="activity-video-grid">
+                        @foreach (var video in Model.VideoAttachments)
+                        {
+                            <article class="activity-file-card activity-file-card--video">
+                                <div class="ratio ratio-16x9 activity-video-frame">
+                                    <video controls preload="metadata">
+                                        <source src="@video.InlineUrl" type="@video.ContentType" />
+                                        Your browser does not support the video tag.
+                                    </video>
+                                </div>
+                                <div class="activity-file-card__body">
+                                    <div class="min-w-0">
+                                        <strong title="@video.FileName">@video.FileName</strong>
+                                        <span>@FormatFileSize(video.FileSize) · added @FormatTimestamp(video.UploadedAtUtc)</span>
                                     </div>
-                                    <div class="activity-file-card__body">
-                                        <div class="min-w-0">
-                                            <strong title="@video.FileName">@video.FileName</strong>
-                                            <span>@FormatFileSize(video.FileSize) · uploaded @FormatTimestamp(video.UploadedAtUtc)</span>
-                                        </div>
-                                        <div class="activity-file-card__actions">
-                                            <a class="btn btn-sm btn-outline-secondary" href="@video.DownloadUrl"><i class="bi bi-download" aria-hidden="true"></i>Download</a>
-                                            @if (Model.CanManage)
-                                            {
-                                                <form method="post" asp-page-handler="RemoveAttachment" asp-route-id="@activity.Id" asp-route-attachmentId="@video.Id" data-activities-delete-form data-confirm="Remove this attachment?">
-                                                    @Html.AntiForgeryToken()
-                                                    <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
-                                                </form>
-                                            }
-                                        </div>
-                                    </div>
-                                </article>
-                            }
-                        </div>
-                    </section>
-                }
-
-                @if (Model.DocumentAttachments.Count > 0)
-                {
-                    <section class="activity-media-section" aria-labelledby="activity-documents-heading">
-                        <div class="activity-media-section__heading">
-                            <h3 id="activity-documents-heading">Documents</h3>
-                            <span>@Model.DocumentAttachments.Count</span>
-                        </div>
-                        <div class="activity-document-list">
-                            @foreach (var document in Model.DocumentAttachments)
-                            {
-                                <article class="activity-document-row">
-                                    <div class="activity-document-row__icon" aria-hidden="true"><i class="bi bi-file-earmark-text"></i></div>
-                                    <div class="activity-document-row__identity">
-                                        <a href="@document.InlineUrl" target="_blank" rel="noopener">@document.FileName</a>
-                                        <span>@FormatFileSize(document.FileSize) · uploaded @FormatTimestamp(document.UploadedAtUtc)</span>
-                                    </div>
-                                    <div class="activity-document-row__actions">
-                                        <a class="btn btn-sm btn-outline-secondary" href="@document.DownloadUrl"><i class="bi bi-download" aria-hidden="true"></i>Download</a>
+                                    <div class="activity-file-card__actions">
+                                        <a class="activity-icon-action" href="@video.DownloadUrl" title="Download @video.FileName" aria-label="Download @video.FileName"><i class="bi bi-download" aria-hidden="true"></i></a>
                                         @if (Model.CanManage)
                                         {
-                                            <form method="post" asp-page-handler="RemoveAttachment" asp-route-id="@activity.Id" asp-route-attachmentId="@document.Id" data-activities-delete-form data-confirm="Remove this attachment?">
+                                            <form method="post" asp-page-handler="RemoveAttachment" asp-route-id="@activity.Id" asp-route-attachmentId="@video.Id" data-activities-delete-form data-confirm="Remove this video?">
                                                 @Html.AntiForgeryToken()
-                                                <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                                                <button type="submit" class="activity-icon-action activity-icon-action--danger" title="Remove @video.FileName" aria-label="Remove @video.FileName"><i class="bi bi-trash" aria-hidden="true"></i></button>
                                             </form>
                                         }
                                     </div>
-                                </article>
-                            }
-                        </div>
-                    </section>
-                }
+                                </div>
+                            </article>
+                        }
+                    </div>
+                </section>
+            }
 
-                @if (Model.OtherAttachments.Count > 0)
-                {
-                    <section class="activity-media-section" aria-labelledby="activity-other-heading">
-                        <div class="activity-media-section__heading">
-                            <h3 id="activity-other-heading">Other files</h3>
-                            <span>@Model.OtherAttachments.Count</span>
-                        </div>
-                        <div class="activity-document-list">
-                            @foreach (var file in Model.OtherAttachments)
-                            {
-                                <article class="activity-document-row">
-                                    <div class="activity-document-row__icon" aria-hidden="true"><i class="bi bi-file-earmark"></i></div>
-                                    <div class="activity-document-row__identity">
-                                        <strong>@file.FileName</strong>
-                                        <span>@FormatFileSize(file.FileSize) · uploaded @FormatTimestamp(file.UploadedAtUtc)</span>
-                                    </div>
-                                    <div class="activity-document-row__actions">
-                                        <a class="btn btn-sm btn-outline-secondary" href="@file.DownloadUrl"><i class="bi bi-download" aria-hidden="true"></i>Download</a>
-                                        @if (Model.CanManage)
-                                        {
-                                            <form method="post" asp-page-handler="RemoveAttachment" asp-route-id="@activity.Id" asp-route-attachmentId="@file.Id" data-activities-delete-form data-confirm="Remove this attachment?">
-                                                @Html.AntiForgeryToken()
-                                                <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
-                                            </form>
-                                        }
-                                    </div>
-                                </article>
-                            }
-                        </div>
-                    </section>
-                }
+            @if (documentCount > 0)
+            {
+                <section class="visit-panel" aria-labelledby="activity-documents-heading">
+                    <h2 id="activity-documents-heading" class="visit-panel__title">Documents <span class="visit-panel__count">@documentCount</span></h2>
+                    <div class="activity-document-list">
+                        @foreach (var document in Model.DocumentAttachments)
+                        {
+                            <article class="activity-document-row">
+                                <div class="activity-document-row__icon" aria-hidden="true"><i class="bi bi-file-earmark-text"></i></div>
+                                <div class="activity-document-row__identity">
+                                    <a href="@document.InlineUrl" target="_blank" rel="noopener">@document.FileName</a>
+                                    <span>@FormatFileSize(document.FileSize) · added @FormatTimestamp(document.UploadedAtUtc)</span>
+                                </div>
+                                <div class="activity-document-row__actions">
+                                    <a class="activity-icon-action" href="@document.DownloadUrl" title="Download @document.FileName" aria-label="Download @document.FileName"><i class="bi bi-download" aria-hidden="true"></i></a>
+                                    @if (Model.CanManage)
+                                    {
+                                        <form method="post" asp-page-handler="RemoveAttachment" asp-route-id="@activity.Id" asp-route-attachmentId="@document.Id" data-activities-delete-form data-confirm="Remove this document?">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="activity-icon-action activity-icon-action--danger" title="Remove @document.FileName" aria-label="Remove @document.FileName"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                        </form>
+                                    }
+                                </div>
+                            </article>
+                        }
+                        @foreach (var file in Model.OtherAttachments)
+                        {
+                            <article class="activity-document-row">
+                                <div class="activity-document-row__icon" aria-hidden="true"><i class="bi bi-file-earmark"></i></div>
+                                <div class="activity-document-row__identity">
+                                    <strong>@file.FileName</strong>
+                                    <span>@FormatFileSize(file.FileSize) · added @FormatTimestamp(file.UploadedAtUtc)</span>
+                                </div>
+                                <div class="activity-document-row__actions">
+                                    <a class="activity-icon-action" href="@file.DownloadUrl" title="Download @file.FileName" aria-label="Download @file.FileName"><i class="bi bi-download" aria-hidden="true"></i></a>
+                                    @if (Model.CanManage)
+                                    {
+                                        <form method="post" asp-page-handler="RemoveAttachment" asp-route-id="@activity.Id" asp-route-attachmentId="@file.Id" data-activities-delete-form data-confirm="Remove this file?">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="activity-icon-action activity-icon-action--danger" title="Remove @file.FileName" aria-label="Remove @file.FileName"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                        </form>
+                                    }
+                                </div>
+                            </article>
+                        }
+                    </div>
+                </section>
             }
         </div>
-    </section>
 
-    @if (Model.CanManage)
-    {
-        <section class="activity-detail-card activity-admin-card" aria-labelledby="activity-admin-heading">
-            <div class="activity-detail-card__header">
-                <div>
-                    <span class="activity-detail-card__eyebrow">Audit trail</span>
-                    <h2 id="activity-admin-heading">Admin details</h2>
-                </div>
-            </div>
-            <div class="activity-detail-card__body">
-                <dl class="activity-admin-grid mb-0">
-                    <div><dt>Created by</dt><dd>@FormatUser(activity.CreatedByUser?.FullName, activity.CreatedByUserId)</dd></div>
-                    <div><dt>Created date</dt><dd>@FormatTimestamp(activity.CreatedAtUtc)</dd></div>
+        <aside class="visit-record__aside">
+            @* SECTION: Facts *@
+            <section class="visit-panel" aria-labelledby="activity-facts-heading">
+                <h2 id="activity-facts-heading" class="visit-panel__title">The activity</h2>
+                <dl class="visit-facts">
                     <div>
-                        <dt>Last updated</dt>
+                        <dt>Date</dt>
                         <dd>
-                            @if (activity.LastModifiedAtUtc is { } updated)
+                            @FormatEventDate(activity.ScheduledStartUtc)
+                            @if (hasEndDay)
                             {
-                                @($"{FormatTimestamp(updated)} by {FormatUser(activity.LastModifiedByUser?.FullName, activity.LastModifiedByUserId)}")
+                                <span>to @FormatEventDate(activity.ScheduledEndUtc)</span>
                             }
-                            else
+                            else if (startIst is { } day)
                             {
-                                <span>—</span>
+                                <span>@day.ToString("dddd", inv)</span>
                             }
                         </dd>
                     </div>
-                    <div><dt>Delete request</dt><dd class="@(Model.HasPendingDelete ? "text-warning-emphasis" : null)">@ResolveDeleteRequestStatus()</dd></div>
+                    <div>
+                        <dt>Type</dt>
+                        <dd>@(activity.ActivityType?.Name ?? "—")</dd>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(activity.Location))
+                    {
+                        <div>
+                            <dt>Location</dt>
+                            <dd>@activity.Location</dd>
+                        </div>
+                    }
+                    <div>
+                        <dt>Photos</dt>
+                        <dd>@photoCount</dd>
+                    </div>
+                    @if (videoCount > 0)
+                    {
+                        <div>
+                            <dt>Videos</dt>
+                            <dd>@videoCount</dd>
+                        </div>
+                    }
+                    @if (documentCount > 0)
+                    {
+                        <div>
+                            <dt>Documents</dt>
+                            <dd>@documentCount</dd>
+                        </div>
+                    }
                 </dl>
-            </div>
-        </section>
+            </section>
+
+            @if (Model.CanManage)
+            {
+                @* SECTION: Record history, for those who can manage the activity *@
+                <section class="visit-panel" aria-labelledby="activity-history-heading">
+                    <h2 id="activity-history-heading" class="visit-panel__title">Record</h2>
+                    <ul class="visit-history">
+                        <li>
+                            <span class="visit-history__what">Recorded by @FormatUser(activity.CreatedByUser?.FullName, activity.CreatedByUserId)</span>
+                            <span class="visit-history__when">@FormatTimestamp(activity.CreatedAtUtc) IST</span>
+                        </li>
+                        @if (activity.LastModifiedAtUtc is { } updated)
+                        {
+                            <li>
+                                <span class="visit-history__what">Last edited by @FormatUser(activity.LastModifiedByUser?.FullName, activity.LastModifiedByUserId)</span>
+                                <span class="visit-history__when">@FormatTimestamp(updated) IST</span>
+                            </li>
+                        }
+                        else
+                        {
+                            <li class="visit-history__quiet">Not edited since it was recorded.</li>
+                        }
+                        <li class="@(Model.HasPendingDelete ? "activity-record__pending" : "visit-history__quiet")">@(latestDeleteRequest is null ? "No delete request" : "Delete request: " + ResolveDeleteRequestStatus())</li>
+                    </ul>
+                </section>
+            }
+        </aside>
+    </div>
+
+    @if (photoCount > 0)
+    {
+        <script type="application/json" data-media-viewer-items="@ActivityMediaViewerItems.Group">@Html.Raw(new ProjectManagement.ViewModels.MediaViewerItemsGroup(ActivityMediaViewerItems.Group, ActivityMediaViewerItems.ForPhotos(activity, Model.PhotoAttachments)).ToJson())</script>
+        <partial name="_MediaViewer" />
     }
 </div>
-
-@if (Model.PhotoAttachments.Count > 0)
-{
-    <div class="modal fade activity-photo-viewer" id="activityPhotoViewer" tabindex="-1" aria-hidden="true" data-activity-photo-viewer>
-        <div class="modal-dialog modal-fullscreen">
-            <div class="modal-content activity-photo-viewer__content">
-                <header class="activity-photo-viewer__header">
-                    <div class="activity-photo-viewer__identity">
-                        <span class="activity-photo-viewer__eyebrow">Activity photo gallery</span>
-                        <strong class="activity-photo-viewer__title" data-activity-viewer-title title="@activity.Title">@activity.Title</strong>
-                    </div>
-                    <div class="activity-photo-viewer__header-actions">
-                        <span class="activity-photo-viewer__counter" data-activity-viewer-counter></span>
-                        <button type="button" class="activity-photo-viewer__close" data-bs-dismiss="modal" aria-label="Close photo viewer"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
-                    </div>
-                </header>
-                <div class="activity-photo-viewer__body">
-                    <button type="button" class="activity-photo-viewer__nav activity-photo-viewer__nav--previous" data-activity-viewer-previous aria-label="Previous photo"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
-                    <div class="activity-photo-viewer__stage" data-activity-viewer-stage>
-                        <div class="activity-photo-viewer__loading" data-activity-viewer-loading>Loading photo…</div>
-                        <div class="activity-photo-viewer__error" data-activity-viewer-error hidden>Unable to load this photo.</div>
-                        <img class="activity-photo-viewer__image" data-activity-viewer-image alt="" />
-                    </div>
-                    <button type="button" class="activity-photo-viewer__nav activity-photo-viewer__nav--next" data-activity-viewer-next aria-label="Next photo"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
-                </div>
-                <footer class="activity-photo-viewer__footer">
-                    <span class="activity-photo-viewer__file" data-activity-viewer-file></span>
-                    <span class="activity-photo-viewer__hint">Use <kbd>←</kbd> <kbd>→</kbd> to browse · <kbd>Esc</kbd> to close</span>
-                </footer>
-            </div>
-        </div>
-    </div>
-}
 
 @await Html.PartialAsync("_DeleteConfirmModal")
 
 @section Scripts {
+    <script src="~/js/widgets/media-viewer.js" asp-append-version="true"></script>
     <script src="~/js/pages/activities-index.js" asp-append-version="true"></script>
     <script src="~/js/pages/activity-details.js" asp-append-version="true" defer></script>
 }
