@@ -1006,3 +1006,85 @@ test('phone: opens on List, Week is a list by day, and Month lists the tapped da
     assert.equal(document.querySelectorAll('.pm-day-dots').length, 0);
     assert.equal(eleventhNumber.hasAttribute('tabindex'), false, 'outside the phone month a day number is plain again');
 });
+
+test('Week and Day tell of events outside 08:00 to 18:00 and open those hours', async () => {
+    const window = loadCalendar('', []);
+    await new Promise(resolve => setTimeout(resolve, 25));
+    const calendar = FakeCalendar.lastInstance;
+    const document = window.document;
+    const earlier = document.querySelector('.calendar-hours-bar--earlier');
+    const later = document.querySelector('.calendar-hours-bar--later');
+    const settle = () => new Promise(resolve => setTimeout(resolve, 5));
+
+    const wall = (text) => new Date(`${text}Z`);
+    calendar._events = [
+        { title: 'Parade', start: wall('2024-12-10T06:30:00'), end: wall('2024-12-10T07:30:00'), allDay: false, extendedProps: {} },
+        { title: 'Review', start: wall('2024-12-10T09:00:00'), end: wall('2024-12-10T10:00:00'), allDay: false, extendedProps: {} },
+        { title: 'Function', start: wall('2024-12-11T19:00:00'), end: wall('2024-12-11T20:30:00'), allDay: false, extendedProps: {} },
+        { title: 'Visit', start: wall('2024-12-10T00:00:00'), end: wall('2024-12-11T00:00:00'), allDay: true, extendedProps: {} },
+        { title: 'Next month', start: wall('2025-01-10T05:00:00'), end: wall('2025-01-10T06:00:00'), allDay: false, extendedProps: {} }
+    ];
+
+    // Month has no hours, so no line.
+    calendar._emit('eventsSet', calendar._events);
+    await settle();
+    assert.equal(earlier.hidden, true);
+    assert.equal(later.hidden, true);
+
+    calendar.changeView('timeGridWeek');
+    await settle();
+    assert.equal(earlier.hidden, false);
+    assert.equal(earlier.textContent, '1 event before 08:00 · Show earlier hours');
+    assert.equal(later.textContent, '1 event after 18:00 · Show later hours');
+    assert.equal(calendar.opts.slotMinTime, '08:00:00');
+    assert.equal(calendar.opts.slotMaxTime, '18:00:00');
+
+    earlier.click();
+    assert.equal(calendar.opts.slotMinTime, '06:00:00', 'opens to the hour the earliest event starts in');
+    assert.equal(calendar.opts.slotMaxTime, '18:00:00');
+    assert.equal(earlier.getAttribute('aria-expanded'), 'true');
+    assert.equal(earlier.textContent, 'Hide the hours before 08:00');
+
+    later.click();
+    assert.equal(calendar.opts.slotMaxTime, '21:00:00', 'and to the hour the latest one ends in');
+
+    earlier.click();
+    later.click();
+    assert.equal(calendar.opts.slotMinTime, '08:00:00');
+    assert.equal(calendar.opts.slotMaxTime, '18:00:00');
+
+    // An evening that ends at midnight is after 18:00 and opens the grid to 24:00.
+    calendar._events = [
+        { title: 'Dinner night', start: wall('2024-12-10T20:00:00'), end: wall('2024-12-11T00:00:00'), allDay: false, extendedProps: {} }
+    ];
+    calendar._emit('eventsSet', calendar._events);
+    await settle();
+    assert.equal(earlier.hidden, true);
+    assert.equal(later.textContent, '1 event after 18:00 · Show later hours');
+    later.click();
+    assert.equal(calendar.opts.slotMaxTime, '24:00:00');
+    later.click();
+
+    // An overnight event is judged by the part on the shown day: on the day it ends, only
+    // the early hours; on the day it starts, only the late ones.
+    calendar._events = [
+        { title: 'Night duty', start: wall('2024-12-10T22:00:00'), end: wall('2024-12-11T02:00:00'), allDay: false, extendedProps: {} }
+    ];
+    calendar.view.activeStart = new Date('2024-12-11T00:00:00Z');
+    calendar.view.activeEnd = new Date('2024-12-12T00:00:00Z');
+    calendar.changeView('timeGridDay');
+    await settle();
+    assert.equal(earlier.hidden, false);
+    assert.equal(later.hidden, true);
+    calendar.view.activeStart = new Date('2024-12-10T00:00:00Z');
+    calendar.view.activeEnd = new Date('2024-12-11T00:00:00Z');
+    calendar._emit('eventsSet', calendar._events);
+    await settle();
+    assert.equal(earlier.hidden, true);
+    assert.equal(later.hidden, false);
+
+    // Back in Month the lines go.
+    calendar.changeView('dayGridMonth');
+    await settle();
+    assert.equal(later.hidden, true);
+});
