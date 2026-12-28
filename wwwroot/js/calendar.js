@@ -1682,22 +1682,33 @@
   const agendaDayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
   const clockText = (date) => new Date(date).toISOString().slice(11, 16);
 
-  // Every day an event touches. Times here are IST wall clock carried in UTC fields.
-  function eventDayKeys(event) {
-    if (!event?.start) return [];
-    const first = Date.parse(isoDay(event.start));
+  // The days the grid shows, leading and trailing days of the neighbouring months included.
+  function phoneGridRange() {
+    const view = calendar.view || {};
+    const from = view.activeStart || view.currentStart;
+    const to = view.activeEnd || view.currentEnd;
+    return (from && to) ? { from: Date.parse(isoDay(from)), to: to.getTime() } : null;
+  }
+
+  // Every shown day an event touches. It is cut to the grid's days, so an event that began
+  // months ago still marks the days of this month. Times are IST wall clock in UTC fields.
+  function eventDayKeys(event, range) {
+    if (!event?.start || !range) return [];
     let last = event.end ? event.end.getTime() - 1 : event.start.getTime();
     if (last < event.start.getTime()) last = event.start.getTime();
+    const first = Math.max(Date.parse(isoDay(event.start)), range.from);
+    last = Math.min(last, range.to - 1);
     const keys = [];
-    for (let t = first; t <= last && keys.length < 62; t += DAY_MS) keys.push(isoDay(t));
+    for (let t = first; t <= last; t += DAY_MS) keys.push(isoDay(t));
     return keys;
   }
 
   function phoneEventsByDay() {
     const byDay = new Map();
+    const range = phoneGridRange();
     calendar.getEvents().forEach(event => {
       if (event.extendedProps?.isHoliday) return;
-      eventDayKeys(event).forEach(key => {
+      eventDayKeys(event, range).forEach(key => {
         if (!byDay.has(key)) byDay.set(key, []);
         byDay.get(key).push(event);
       });
@@ -1777,12 +1788,16 @@
       return;
     }
 
-    const from = calendar.view.currentStart;
-    const to = calendar.view.currentEnd;
-    const inMonth = (key) => !!key && from && to && key >= isoDay(from) && key < isoDay(to);
-    if (!inMonth(phoneSelectedDay)) {
+    // Any day the grid shows may be chosen, the grey days of the next and last month too:
+    // they carry dots, and the list is the only place their events can be read.
+    const range = phoneGridRange();
+    const shown = (key) => {
+      const time = key ? Date.parse(key) : NaN;
+      return !!range && time >= range.from && time < range.to;
+    };
+    if (!shown(phoneSelectedDay)) {
       const today = isoDay(nowWall());
-      phoneSelectedDay = inMonth(today) ? today : null;
+      phoneSelectedDay = shown(today) ? today : null;
     }
 
     const byDay = phoneEventsByDay();
