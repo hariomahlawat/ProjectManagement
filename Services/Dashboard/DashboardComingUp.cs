@@ -28,8 +28,6 @@ internal static class DashboardComingUp
 {
     private const int WindowDays = 7;
     public const int MaximumItems = 4;
-    // More than are shown, because the order within today differs a little from the query's.
-    private const int LoadedItems = 20;
 
     public static async Task<DashboardComingUpVm> LoadAsync(
         ApplicationDbContext db,
@@ -38,7 +36,9 @@ internal static class DashboardComingUp
         CancellationToken cancellationToken)
     {
         var upcoming = await WorkspaceUpcomingEventQuery.LoadResultAsync(
-            db, userId, now.UtcDateTime, cancellationToken, WindowDays, LoadedItems);
+            db, userId, now.UtcDateTime, cancellationToken, WindowDays,
+            // All of them: the order within today differs from the query's, so the cut comes after it.
+            maxItems: int.MaxValue);
 
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, IstClock.TimeZone).Date);
         var end = today.AddDays(WindowDays);
