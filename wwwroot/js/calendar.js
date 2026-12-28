@@ -1905,22 +1905,35 @@
     const from = calendar.view?.activeStart || calendar.view?.currentStart;
     const to = calendar.view?.activeEnd || calendar.view?.currentEnd;
     if (!from || !to) return result;
+    const rangeFrom = Date.parse(isoDay(from));
+    const rangeTo = to.getTime();
     calendar.getEvents().forEach(event => {
       const props = event.extendedProps || {};
       if (event.allDay || props.isHoliday || props.isCelebration || !event.start) return;
-      const end = event.end || event.start;
-      if (end <= from || event.start >= to) return;
-      const overnight = isoDay(event.start) !== isoDay(end.getTime() > event.start.getTime() ? end.getTime() - 1 : end);
-      const startHour = event.start.getUTCHours() + event.start.getUTCMinutes() / 60;
-      const endHour = end.getUTCHours() + end.getUTCMinutes() / 60;
-      if (overnight || startHour < WORK_START_HOUR) {
-        result.early += 1;
-        result.firstHour = Math.min(result.firstHour, overnight ? 0 : Math.floor(startHour));
+      const startTime = event.start.getTime();
+      const endTime = Math.max((event.end || event.start).getTime(), startTime);
+      if (endTime <= rangeFrom || startTime >= rangeTo) return;
+      // Each shown day is judged by the part of the event that falls on it, so an event that
+      // ends at midnight reaches hour 24, and an overnight one opens only the side it is on.
+      let early = false;
+      let late = false;
+      for (let day = Math.max(Date.parse(isoDay(startTime)), rangeFrom); day < rangeTo && day <= endTime; day += DAY_MS) {
+        const partStart = Math.max(startTime, day);
+        const partEnd = Math.min(endTime, day + DAY_MS);
+        if (partEnd < partStart || (partEnd === day && endTime > startTime)) continue;
+        const startHour = (partStart - day) / 3600000;
+        const endHour = (partEnd - day) / 3600000;
+        if (startHour < WORK_START_HOUR) {
+          early = true;
+          result.firstHour = Math.min(result.firstHour, Math.floor(startHour));
+        }
+        if (endHour > WORK_END_HOUR) {
+          late = true;
+          result.lastHour = Math.max(result.lastHour, Math.ceil(endHour));
+        }
       }
-      if (overnight || endHour > WORK_END_HOUR) {
-        result.late += 1;
-        result.lastHour = Math.max(result.lastHour, overnight ? 24 : Math.ceil(endHour));
-      }
+      if (early) result.early += 1;
+      if (late) result.late += 1;
     });
     return result;
   }

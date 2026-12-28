@@ -1041,4 +1041,39 @@ test('Week and Day tell of events outside 08:00 to 18:00 and open those hours', 
     later.click();
     assert.equal(calendar.opts.slotMinTime, '08:00:00');
     assert.equal(calendar.opts.slotMaxTime, '18:00:00');
+
+    // An evening that ends at midnight is after 18:00 and opens the grid to 24:00.
+    calendar._events = [
+        { title: 'Dinner night', start: wall('2024-12-10T20:00:00'), end: wall('2024-12-11T00:00:00'), allDay: false, extendedProps: {} }
+    ];
+    calendar._emit('eventsSet', calendar._events);
+    await settle();
+    assert.equal(earlier.hidden, true);
+    assert.equal(later.textContent, '1 event after 18:00 · Show later hours');
+    later.click();
+    assert.equal(calendar.opts.slotMaxTime, '24:00:00');
+    later.click();
+
+    // An overnight event is judged by the part on the shown day: on the day it ends, only
+    // the early hours; on the day it starts, only the late ones.
+    calendar._events = [
+        { title: 'Night duty', start: wall('2024-12-10T22:00:00'), end: wall('2024-12-11T02:00:00'), allDay: false, extendedProps: {} }
+    ];
+    calendar.view.activeStart = new Date('2024-12-11T00:00:00Z');
+    calendar.view.activeEnd = new Date('2024-12-12T00:00:00Z');
+    calendar.changeView('timeGridDay');
+    await settle();
+    assert.equal(earlier.hidden, false);
+    assert.equal(later.hidden, true);
+    calendar.view.activeStart = new Date('2024-12-10T00:00:00Z');
+    calendar.view.activeEnd = new Date('2024-12-11T00:00:00Z');
+    calendar._emit('eventsSet', calendar._events);
+    await settle();
+    assert.equal(earlier.hidden, true);
+    assert.equal(later.hidden, false);
+
+    // Back in Month the lines go.
+    calendar.changeView('dayGridMonth');
+    await settle();
+    assert.equal(later.hidden, true);
 });
