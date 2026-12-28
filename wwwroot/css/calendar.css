@@ -738,6 +738,151 @@
   }
 }
 
+/* SECTION: Phone month. A day cell shows its number and a dot per event; the chosen day's
+   events are listed under the grid. Built by renderPhoneMonth in calendar.js. */
+.pm-day-dots,
+.calendar-day-agenda {
+  display: none;
+}
+
+@media (max-width: 575.98px) {
+  [data-calendar-view="dayGridMonth"] .fc .fc-daygrid-day-events,
+  [data-calendar-view="dayGridMonth"] .fc .fc-daygrid-day-bottom,
+  [data-calendar-view="dayGridMonth"] .fc .pm-holiday-badge {
+    display: none;
+  }
+
+  [data-calendar-view="dayGridMonth"] .fc .fc-daygrid-day-frame {
+    display: flex;
+    min-height: 56px;
+    flex-direction: column;
+    align-items: center;
+    padding: 5px 0 6px;
+    cursor: pointer;
+  }
+
+  [data-calendar-view="dayGridMonth"] .fc .fc-daygrid-day-top {
+    justify-content: center;
+  }
+
+  [data-calendar-view="dayGridMonth"] .fc .fc-daygrid-day-number {
+    display: inline-grid;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    place-items: center;
+    border-radius: 9px;
+    font-size: .9rem;
+  }
+
+  [data-calendar-view="dayGridMonth"] .fc .pm-day-selected .fc-daygrid-day-number {
+    background: var(--pm-primary);
+    color: var(--pm-card);
+    box-shadow: none;
+  }
+
+  .pm-day-dots {
+    display: flex;
+    height: 7px;
+    margin-top: 3px;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+  }
+
+  .pm-day-dots .legend-dot {
+    width: 7px;
+    height: 7px;
+    margin: 0;
+  }
+
+  .pm-day-dots__more {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--pm-text-secondary);
+  }
+
+  .calendar-day-agenda:not([hidden]) {
+    display: block;
+    border-top: 1px solid var(--pm-border);
+    background: var(--pm-card);
+  }
+
+  .calendar-day-agenda__heading {
+    margin: 0;
+    padding: 12px 14px 6px;
+    color: var(--pm-text);
+    font-size: .95rem;
+    font-weight: 700;
+  }
+
+  .calendar-day-agenda__count {
+    color: var(--pm-text-secondary);
+    font-weight: 400;
+  }
+
+  .calendar-day-agenda__hint,
+  .calendar-day-agenda__holiday {
+    margin: 0;
+    padding: 10px 14px 14px;
+    color: var(--pm-text-secondary);
+    font-size: .875rem;
+  }
+
+  .calendar-day-agenda__holiday {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .2rem .5rem;
+    padding-bottom: 8px;
+  }
+
+  .calendar-day-agenda__row {
+    display: grid;
+    width: 100%;
+    min-height: 48px;
+    grid-template-columns: 92px 9px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border: 0;
+    border-top: 1px solid var(--pm-border);
+    background: transparent;
+    color: var(--pm-text);
+    font: inherit;
+    text-align: left;
+  }
+
+  .calendar-day-agenda__row:focus-visible {
+    outline: 2px solid var(--pm-primary);
+    outline-offset: -2px;
+  }
+
+  .calendar-day-agenda__row .legend-dot {
+    margin: 0;
+  }
+
+  .calendar-day-agenda__time {
+    color: var(--pm-text-secondary);
+    font-size: .8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .calendar-day-agenda__title {
+    display: block;
+    font-size: .9rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .calendar-day-agenda__place {
+    display: block;
+    color: var(--pm-text-secondary);
+    font-size: .8125rem;
+  }
+}
+
 /* A month with nothing in it. */
 .fc .fc-list-empty {
   background: transparent;
