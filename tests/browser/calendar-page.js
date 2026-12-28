@@ -93,7 +93,7 @@ async function calendarApi(page, events, { theme = 'light' } = {}) {
   await page.route('**/calendar-test', (route) => fulfillLikePrism(route, {
     contentType: 'text/html; charset=utf-8', body: buildCalendarPage({ theme }), headers: { 'Content-Security-Policy': calendarPolicy }
   }));
-  await page.route('**/calendar/events**', (route) => {
+  await page.route('**/calendar/events**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();
@@ -119,6 +119,7 @@ async function calendarApi(page, events, { theme = 'light' } = {}) {
     if (found.deleted) return json({}, 404);
     if (method === 'DELETE') { found.deleted = true; return json({}); }
     if (method === 'PUT') {
+      if (calls.saveTakes) await new Promise((resolve) => setTimeout(resolve, calls.saveTakes));
       const dto = request.postDataJSON();
       if (dto.expectedUpdatedAt && dto.expectedUpdatedAt !== found.updatedAt) return json({ message: 'Someone else changed this event after you opened it.' }, 409);
       if (Date.parse(dto.endUtc) <= Date.parse(dto.startUtc)) return json('End date/time must be after the start date/time.', 400);
