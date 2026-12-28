@@ -174,15 +174,17 @@ public sealed class CalendarNotices(
         var notice = Describe(known, either, after, now);
         if (notice is null && known.Named is { } named)
         {
-            // Taken back, but another day of it was named this morning as it then stood.
-            known = known with { Told = named, Cancelled = false };
-            notice = Describe(known, either, after, now);
+            // Taken back, but another day of it was named this morning as it then stood. What they
+            // knew before is still what the next change is measured from.
+            notice = Describe(known with { Told = named, Cancelled = false }, either, after, now);
         }
 
         // Nothing new to say to those who have the last notice: the others are still to get it.
         if (notice is null && sent) return;
 
-        var missed = sent ? waiting.Select(row => row.RecipientUserId).ToArray() : PayloadOf(last?.PayloadJson)?.Missed ?? Array.Empty<string>();
+        var missed = sent ? waiting.Select(row => row.RecipientUserId).ToArray() : (PayloadOf(last?.PayloadJson)?.Missed ?? Array.Empty<string>())
+            // Its delivery had begun when the last change was made, and failed.
+            .Union(waiting.Where(row => row.Fingerprint != last?.Fingerprint).Select(row => row.RecipientUserId)).ToArray();
 
         // Otherwise one that is still waiting is taken back. People are told once, from what they
         // knew to how it now stands.
@@ -195,7 +197,7 @@ public sealed class CalendarNotices(
         if (notice is null)
         {
             // It stands as the notice before that one said, which some have and some were still to get.
-            var stands = rows.Where(row => row.Fingerprint != last?.Fingerprint && !waiting.Contains(row)).MaxBy(row => row.CreatedUtc);
+            var stands = rows.Where(row => row.Fingerprint != last?.Fingerprint && row.DeadLetteredUtc == null && !waiting.Contains(row)).MaxBy(row => row.CreatedUtc);
             if (missed.Length == 0 || stands is null || PayloadOf(stands.PayloadJson) is not { } payload) return;
             var still = (await RecipientsAsync(NotificationKind.CalendarEventChanged, stands.ActorUserId, cancellationToken)).Intersect(missed).ToArray();
             await outbox.QueueAsync(
@@ -262,9 +264,10 @@ public sealed class CalendarNotices(
                 .ToListAsync(cancellationToken))
             .OrderByDescending(item => item.Day, StringComparer.Ordinal)
             .ToList();
-        var named = morning
+        var namedDays = morning
             .Select(item => (item.CreatedUtc, Days: JsonSerializer.Deserialize<MorningEnvelope>(item.PayloadJson!, PayloadJson)?.Payload?.Named?.GetValueOrDefault(scopeId)))
-            .FirstOrDefault(item => item.Days is { Length: > 0 });
+            .Where(item => item.Days is { Length: > 0 }).ToList();
+        var named = namedDays.FirstOrDefault();
 
         // The notice for a day goes out in the morning two days before it, if it has gone out yet.
         // A morning with nothing to name leaves none behind, so well past the hour counts as well.
@@ -294,7 +297,8 @@ public sealed class CalendarNotices(
         // No longer a kind that is announced, but people were told of it while it was.
         if (!Announced.Contains(before.Category))
         {
-            var still = named.Days?.Where(item => item.End > now).ToArray() ?? Array.Empty<Told>();
+            var still = namedDays.SelectMany(item => item.Days!).DistinctBy(item => Day(item.Start))
+                .Where(item => item.End > now).OrderBy(item => item.Start).ToArray();
             return new(still.FirstOrDefault(), false, still.Select(item => Day(item.Start)).Distinct().ToArray(), lastTold);
         }
 

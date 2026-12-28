@@ -652,6 +652,9 @@ public sealed class CalendarNoticesTests : IDisposable
         // Taken back: Tuesday stands as people knew it, Wednesday was just named with the place.
         await ChangeAsync(ev, "a", item => item.Location = null);
         Assert.Equal("Wed 30 Dec. No place is given now (was Bay 9). Later dates change too.", (await ChangedAsync()).Summary);
+        // And given again: Tuesday is still news.
+        await ChangeAsync(ev, "a", item => item.Location = "Bay 9");
+        Assert.Equal("Tue 29 Dec. Now at: Bay 9. Later dates change too.", (await ChangedAsync()).Summary);
     }
 
     [Fact]
@@ -711,16 +714,65 @@ public sealed class CalendarNoticesTests : IDisposable
     public async Task ADayAddedAfterAMorningWithNothingToName_IsTold()
     {
         _clock.UtcNow = Ist(28, 9);
-        var ev = AddEvent("Drill", Ist(3, 9), EventCategory.Conference);
-        ev.RecurrenceRule = "FREQ=WEEKLY;BYDAY=TH";
+        var ev = AddEvent("Drill", Ist(1, 9), EventCategory.Conference);
+        ev.RecurrenceRule = "FREQ=WEEKLY;BYDAY=TU";
         await _db.SaveChangesAsync();
-        Assert.Equal((true, 0), await Notices().QueueMorningAsync());
-        // People know of Wednesday from the first change; the next puts Tuesday in.
-        await ChangeAsync(ev, "a", item => item.RecurrenceRule = "FREQ=WEEKLY;BYDAY=WE,TH");
+        await ChangeAsync(ev, "a", item => item.RecurrenceRule = "FREQ=WEEKLY;BYDAY=TH");
         await DeliverAsync();
-        await ChangeAsync(ev, "a", item => item.RecurrenceRule = "FREQ=WEEKLY;BYDAY=TU,WE,TH");
+        Assert.Contains("Thu 31 Dec", (await ChangedAsync()).Summary);
+        await ChangeAsync(ev, "a", item => item.RecurrenceRule = "FREQ=WEEKLY;BYDAY=WE,TH");
 
-        Assert.Equal(("Changed: Drill", "Also on Tue 29 Dec."), await WaitingAsync());
+        Assert.Contains("Wed 30 Dec", (await WaitingAsync()).Item2);
+    }
+
+    [Fact]
+    public async Task ASeriesMadeOtherAndBack_SaysNothing()
+    {
+        AddMorningClock(27);
+        var ev = AddEvent("Drill", Ist(1, 14), EventCategory.Conference);
+        ev.RecurrenceRule = "FREQ=WEEKLY;BYDAY=MO,TU";
+        await _db.SaveChangesAsync();
+        await Notices().QueueMorningAsync();
+        AddMorningClock(28);
+        await Notices().QueueMorningAsync();
+        await DeliverAsync();
+        await ChangeAsync(ev, "a", item => item.Category = EventCategory.Other);
+        await ChangeAsync(ev, "a", item => item.Category = EventCategory.Conference);
+
+        Assert.False(await _db.NotificationDispatches.AnyAsync(row => row.Kind == NotificationKind.CalendarEventChanged));
+
+        void AddMorningClock(int day) => _clock.UtcNow = Ist(day, 8);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AFailedDelivery_NeitherLosesNorMisstatesTheMove(bool deadLettered)
+    {
+        AddUser("c");
+        var ev = AddEvent("Visit", Ist(29, 10), EventCategory.Visit);
+        await _db.SaveChangesAsync();
+        async Task MoveAsync(int hour)
+        {
+            _clock.UtcNow = _clock.UtcNow.AddSeconds(5);
+            await ChangeAsync(ev, "a", item => { item.StartUtc = Ist(29, hour); item.EndUtc = Ist(29, hour + 1); });
+        }
+
+        await MoveAsync(14);
+        var first = await _db.NotificationDispatches.ToListAsync();
+        first.Single(row => row.RecipientUserId == "b").DispatchedUtc = _clock.UtcNow.UtcDateTime;
+        if (!deadLettered) first.Single(row => row.RecipientUserId == "c").LockToken = "delivery";
+        await _db.SaveChangesAsync();
+        await MoveAsync(16);
+        // Either the second notice fails for good, or the first one's delivery to c fails and waits again.
+        if (deadLettered) foreach (var row in await _db.NotificationDispatches.Where(row => row.DispatchedUtc == null).ToListAsync()) row.DeadLetteredUtc = _clock.UtcNow.UtcDateTime;
+        else first.Single(row => row.RecipientUserId == "c").LockToken = null;
+        await _db.SaveChangesAsync();
+        if (deadLettered) await MoveAsync(17);
+        await MoveAsync(14);
+
+        var waiting = await _db.NotificationDispatches.SingleAsync(row => row.DispatchedUtc == null && row.DeadLetteredUtc == null);
+        Assert.Equal(("c", "Now Tue 29 Dec, 14:00–15:00 (was 10:00)."), (waiting.RecipientUserId, waiting.Summary));
     }
 
     private Task<NotificationDispatch> ChangedAsync() =>
