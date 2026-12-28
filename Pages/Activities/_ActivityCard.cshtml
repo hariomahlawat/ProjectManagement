@@ -24,7 +24,7 @@
         <header class="activity-card__header">
             <div class="activity-card__heading">
                 <div class="activity-card__eyebrow">
-                    <span class="activity-card__type">@Model.ActivityType</span>
+                    <span class="activity-card__type" title="@Model.ActivityType">@Model.ActivityType</span>
                     @if (Model.HasPendingDelete)
                     {
                         <span class="activity-card__pending"><i class="bi bi-hourglass-split" aria-hidden="true"></i> Deletion pending</span>

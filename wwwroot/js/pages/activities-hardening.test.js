@@ -195,6 +195,8 @@ test('activities cards read at 12px or more, carry one type tag and one stop per
   assert.deepEqual(small, []);
   // The type tag is the activity page's, on one line.
   assert.match(css, /\.activity-card__type,\s*\.activities-type-badge \{[^}]*background: var\(--pm-primary-soft\);[^}]*white-space: nowrap;/);
+  // A type name may be 120 characters: the tag is cut with an ellipsis, not left to push the card wide.
+  assert.match(css, /\.activity-card__type,\s*\.activities-type-badge \{[^}]*max-width: 100%;[^}]*text-overflow: ellipsis;/);
   // Open repeats the title link, so it is not a second stop for the keyboard or a screen reader.
   for (const source of [card, index]) {
     assert.match(source, /tabindex="-1" aria-hidden="true">Open<\/a>/);

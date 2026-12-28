@@ -262,7 +262,7 @@
                                     <div class="activities-table__meta"><i class="bi bi-geo-alt" aria-hidden="true"></i> @row.Location</div>
                                 }
                             </td>
-                            <td><span class="activities-type-badge">@row.ActivityType</span></td>
+                            <td><span class="activities-type-badge" title="@row.ActivityType">@row.ActivityType</span></td>
                             <td class="text-nowrap">@FormatEventDate(row.ScheduledStartUtc)</td>
                             <td>
                                 @if (row.HasMedia)

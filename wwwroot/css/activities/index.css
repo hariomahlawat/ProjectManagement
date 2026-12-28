@@ -134,8 +134,7 @@
 
 .activity-card__type,
 .activities-type-badge {
-  display: inline-flex;
-  align-items: center;
+  display: inline-block;
   /* The same tag as on the activity page (.activity-type-tag), and never on two lines. */
   padding: 0.2rem 0.7rem;
   border-radius: 999px;
@@ -143,7 +142,16 @@
   background: var(--pm-primary-soft);
   font-size: var(--pm-font-size-sm);
   font-weight: 600;
+  /* A type name may be 120 characters: one line, cut with "…" where there is no room. */
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  vertical-align: middle;
+}
+
+.activities-type-badge {
+  max-width: 14rem;
 }
 
 .activity-card__location {
