@@ -292,6 +292,22 @@ public sealed class CalendarNoticesTests : IDisposable
         Assert.Equal(("Cancelled: Review", "Every date is cancelled. The next was Tue 29 Dec, 19:00."), await WaitingAsync());
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("FREQ=WEEKLY;BYDAY=SU")]
+    public async Task CancelledWhileUnderWaySinceYesterday_IsTold(string? rule)
+    {
+        var ev = AddEvent("Exhibition", Ist(27, 0), EventCategory.Visit, allDay: true);
+        ev.EndUtc = Ist(30, 0);
+        ev.RecurrenceRule = rule;
+        await _db.SaveChangesAsync();
+        await Notices().QueueChangeAsync(CalendarNotices.Copy(ev), null, "a");
+
+        Assert.Equal(("Cancelled: Exhibition", rule is null
+            ? "It was from Sun 27 Dec to Tue 29 Dec."
+            : "Every date is cancelled. The next was Sun 27 Dec, all day."), await WaitingAsync());
+    }
+
     [Fact]
     public async Task PutBackAfterItShouldHaveBegun_IsAMove()
     {

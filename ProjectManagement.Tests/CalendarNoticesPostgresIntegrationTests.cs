@@ -62,6 +62,23 @@ public sealed class CalendarNoticesPostgresIntegrationTests
             Assert.Equal(3, rows.Count);
             Assert.Equal(2, rows.Count(summary => summary == "Now Tue 29 Dec, 09:30–10:30 (was 11:30)."));
 
+            // Delivery picks up the notice while the event is being moved back: people will read of
+            // the old move, so the correction must follow.
+            await using (var clean = new ApplicationDbContext(options)) await clean.NotificationDispatches.ExecuteDeleteAsync();
+            await MoveAsync(options, id, start.AddHours(2));
+            await using (var delivery = new ApplicationDbContext(options))
+            {
+                await using var claim = await delivery.Database.BeginTransactionAsync();
+                await delivery.NotificationDispatches.ExecuteUpdateAsync(set => set.SetProperty(row => row.LockToken, "claimed"));
+                var movedBack = MoveAsync(options, id, start);
+                await Task.Delay(1500);
+                Assert.False(movedBack.IsCompleted); // It waits for the claim.
+                await claim.CommitAsync();
+                await movedBack;
+            }
+
+            Assert.Equal(2, (await WaitingAsync(options)).Count(summary => summary == "Now Tue 29 Dec, 09:30–10:30 (was 11:30)."));
+
             await using (var db = new ApplicationDbContext(options))
             {
                 var morning = await CalendarNoticesTests.Notices(db, FakeClock.AtUtc(Now)).QueueMorningAsync();
