@@ -149,6 +149,9 @@ everything the two share; only the cards and the table are its own
 On the activity page a photo whose file cannot be served shows the same quiet "Photo unavailable"
 tile as a visit's gallery.
 
+On the activity page a photo whose file cannot be served shows the same quiet "Photo unavailable"
+tile as a visit's gallery.
+
 A visit without a photo shows a quiet grey tile in the register.
 
 ## Visit types (`/VisitTypes`, Admin)
