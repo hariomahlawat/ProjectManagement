@@ -282,6 +282,57 @@ test('delete says so, moves focus to New event, and Undo brings the event back',
   expect(calls).toContain(`POST /calendar/events/${guid(1)}/restore`);
 });
 
+test('Escape on the delete question answers the question only: the editor and what was typed stay', async ({ page }) => {
+  await openCalendar(page, events());
+  await eventBox(page, 1).click();
+  await open(details(page));
+  await page.locator('#btnEditEvent').click();
+  await open(editor(page));
+  await page.locator('#eventForm [name="title"]').fill('Typed and not yet saved');
+  await page.locator('#btnDeleteEvent').click();
+  const question = page.locator('[data-prism-confirm-dialog]');
+  await expect(question).toContainText('Delete this event?');
+  // In PRISM the same Escape also reached the editor and closed it (this small test page has
+  // no layout scripts, so the editor is asked to close directly, as that Escape asked it to).
+  await page.evaluate(() => window.bootstrap.Offcanvas.getInstance(document.getElementById('eventFormCanvas')).hide());
+  await page.keyboard.press('Escape');
+  await expect(question).toBeHidden();
+  // Longer than the editor takes to slide away, had it been told to.
+  await page.waitForTimeout(600);
+  await open(editor(page));
+  await expect(page.locator('#eventForm [name="title"]')).toHaveValue('Typed and not yet saved');
+  // Escape now closes the editor as before.
+  await page.locator('#eventForm [name="title"]').focus();
+  await page.keyboard.press('Escape');
+  await expect(editor(page)).toBeHidden();
+});
+
+test('deleting a repeating event says the whole series goes', async ({ page }) => {
+  await openCalendar(page, events());
+  await page.locator('#calendar .fc-event', { hasText: 'Weekly stand-up' }).first().click();
+  await open(details(page));
+  await page.locator('#btnEditEvent').click();
+  await open(editor(page));
+  await page.locator('#btnDeleteEvent').click();
+  const question = page.locator('[data-prism-confirm-dialog]');
+  await expect(question).toContainText('Delete this series?');
+  await expect(question).toContainText('Every occurrence');
+  await page.getByRole('button', { name: 'Delete series' }).click();
+  await expect(toast(page, 'Series deleted.')).toBeVisible();
+});
+
+test('the Save button shows a focus ring from the keyboard', async ({ page }) => {
+  await openCalendar(page, events());
+  await page.locator('#btnNewEvent').click();
+  await open(editor(page));
+  await page.locator('#btnSaveEvent').focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.locator('#btnSaveEvent')).toBeFocused();
+  const outline = await page.locator('#btnSaveEvent').evaluate((el) => getComputedStyle(el).outlineStyle + ' ' + parseFloat(getComputedStyle(el).outlineWidth));
+  expect(outline).toBe('solid 2');
+});
+
 test('a new event saved for another month is shown, not only announced', async ({ page }) => {
   await openCalendar(page, events());
   await page.locator('#btnNewEvent').click();
