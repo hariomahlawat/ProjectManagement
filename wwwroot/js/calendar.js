@@ -1726,6 +1726,7 @@
   agendaEl.setAttribute('aria-live', 'polite');
   agendaEl.setAttribute('aria-label', 'Events on the chosen day');
   calendarEl.insertAdjacentElement('afterend', agendaEl);
+  // (The "later hours" line is added after this and so sits between the grid and this list.)
   let phoneSelectedDay = null;
 
   const isPhoneMonth = () => isPhone() && calendar.view?.type === 'dayGridMonth';
@@ -1852,6 +1853,89 @@
   calendar.on('datesSet', () => setTimeout(renderPhoneMonth, 0));
   phoneQuery.addEventListener?.('change', (e) => setResponsiveView(e));
   setResponsiveView(phoneQuery, true);
+
+  // SECTION: Hours outside the working day. Week and Day show 08:00 to 18:00. An event
+  // before or after that was simply missing from them, so a line above or below the grid
+  // now says how many there are and opens those hours.
+  const WORK_START_HOUR = 8;
+  const WORK_END_HOUR = 18;
+  const hourText = (hour) => `${String(hour).padStart(2, '0')}:00:00`;
+  let showEarlierHours = false;
+  let showLaterHours = false;
+
+  function buildHoursBar(position) {
+    const bar = document.createElement('button');
+    bar.type = 'button';
+    bar.className = `calendar-hours-bar calendar-hours-bar--${position}`;
+    bar.hidden = true;
+    const icon = document.createElement('i');
+    icon.setAttribute('aria-hidden', 'true');
+    const label = document.createElement('span');
+    bar.append(icon, label);
+    return bar;
+  }
+  const earlierBar = buildHoursBar('earlier');
+  const laterBar = buildHoursBar('later');
+  calendarEl.insertAdjacentElement('beforebegin', earlierBar);
+  calendarEl.insertAdjacentElement('afterend', laterBar);
+
+  // Counts the timed events of the shown days that start before 08:00 or end after 18:00,
+  // and how far the grid must open to show them whole.
+  function outsideWorkingHours() {
+    const result = { early: 0, late: 0, firstHour: WORK_START_HOUR, lastHour: WORK_END_HOUR };
+    const from = calendar.view?.activeStart || calendar.view?.currentStart;
+    const to = calendar.view?.activeEnd || calendar.view?.currentEnd;
+    if (!from || !to) return result;
+    calendar.getEvents().forEach(event => {
+      const props = event.extendedProps || {};
+      if (event.allDay || props.isHoliday || props.isCelebration || !event.start) return;
+      const end = event.end || event.start;
+      if (end <= from || event.start >= to) return;
+      const overnight = isoDay(event.start) !== isoDay(end.getTime() > event.start.getTime() ? end.getTime() - 1 : end);
+      const startHour = event.start.getUTCHours() + event.start.getUTCMinutes() / 60;
+      const endHour = end.getUTCHours() + end.getUTCMinutes() / 60;
+      if (overnight || startHour < WORK_START_HOUR) {
+        result.early += 1;
+        result.firstHour = Math.min(result.firstHour, overnight ? 0 : Math.floor(startHour));
+      }
+      if (overnight || endHour > WORK_END_HOUR) {
+        result.late += 1;
+        result.lastHour = Math.max(result.lastHour, overnight ? 24 : Math.ceil(endHour));
+      }
+    });
+    return result;
+  }
+
+  function setHoursBar(bar, count, open, closedText, openText, closedIcon, openIcon) {
+    bar.hidden = count === 0;
+    if (!count) return;
+    bar.setAttribute('aria-expanded', open ? 'true' : 'false');
+    bar.querySelector('i').className = `bi ${open ? openIcon : closedIcon}`;
+    bar.querySelector('span').textContent = open ? openText : closedText;
+  }
+
+  function refreshWorkingHours() {
+    const inTimeGrid = isTimeGridView(calendar.view);
+    const outside = inTimeGrid ? outsideWorkingHours() : { early: 0, late: 0 };
+    const events = (n) => `${n} ${n === 1 ? 'event' : 'events'}`;
+    setHoursBar(earlierBar, outside.early, showEarlierHours,
+      `${events(outside.early)} before 08:00 \u00b7 Show earlier hours`, 'Hide the hours before 08:00',
+      'bi-chevron-up', 'bi-chevron-down');
+    setHoursBar(laterBar, outside.late, showLaterHours,
+      `${events(outside.late)} after 18:00 \u00b7 Show later hours`, 'Hide the hours after 18:00',
+      'bi-chevron-down', 'bi-chevron-up');
+    if (!inTimeGrid) return;
+    const min = hourText(showEarlierHours && outside.early ? outside.firstHour : WORK_START_HOUR);
+    const max = hourText(showLaterHours && outside.late ? outside.lastHour : WORK_END_HOUR);
+    // Only a real change is written: setting an option draws the grid again.
+    if (calendar.getOption?.('slotMinTime') !== min) calendar.setOption('slotMinTime', min);
+    if (calendar.getOption?.('slotMaxTime') !== max) calendar.setOption('slotMaxTime', max);
+  }
+
+  earlierBar.addEventListener('click', () => { showEarlierHours = !showEarlierHours; refreshWorkingHours(); });
+  laterBar.addEventListener('click', () => { showLaterHours = !showLaterHours; refreshWorkingHours(); });
+  calendar.on('eventsSet', () => setTimeout(refreshWorkingHours, 0));
+  calendar.on('datesSet', () => setTimeout(refreshWorkingHours, 0));
 
   // category filter
   const catFilters = document.getElementById('categoryFilters');

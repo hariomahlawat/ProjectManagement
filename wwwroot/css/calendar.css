@@ -560,7 +560,7 @@
   container-type: inline-size;
 }
 
-@container (max-width: 150px) {
+@container (max-width: 130px) {
   .fc .fc-timegrid-event-short.pm-standard-event .pm-calendar-event__time {
     display: none;
   }
@@ -572,6 +572,48 @@
 
 .fc .fc-timegrid-event.fc-timegrid-event-short.pm-recurring .pm-calendar-event__time {
   margin-right: 0;
+}
+
+/* SECTION: The line above or below Week and Day that tells of events outside 08:00 to 18:00
+   and opens those hours. */
+.calendar-hours-bar {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--pm-border);
+  background: var(--pm-surface-contrast, var(--pm-card));
+  color: var(--pm-link, var(--pm-primary));
+  font-size: .8125rem;
+  font-weight: 600;
+}
+
+.calendar-hours-bar[hidden] {
+  display: none;
+}
+
+.calendar-hours-bar--later {
+  border-top: 1px solid var(--pm-border);
+  border-bottom: 0;
+}
+
+.calendar-hours-bar:hover {
+  text-decoration: underline;
+}
+
+.calendar-hours-bar:focus-visible {
+  outline: 2px solid var(--pm-primary);
+  outline-offset: -2px;
+}
+
+@media (max-width: 575.98px) {
+  .calendar-hours-bar {
+    min-height: 44px;
+  }
 }
 
 /* The all-day row of Week and Day is as tall as its events, not as tall as a month cell. */
