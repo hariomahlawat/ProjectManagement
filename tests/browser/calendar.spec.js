@@ -1,0 +1,276 @@
+'use strict';
+
+// The Calendar in a real browser (docs/ux/calendar.md): what the JSDOM tests in
+// wwwroot/js/calendar.test.js cannot vouch for, because they have no layout, no real focus and a
+// stand-in for FullCalendar. Two review rounds found faults only a browser shows (a "+2" list
+// with blank boxes; focus thrown to the top after a mouse click); each has a test here.
+// The page is the real Razor page's markup with the real scripts and stylesheets
+// (calendar-page.js); the event API is answered by the test. It is Monday 28 December 2026.
+
+const { test, expect } = require('./test');
+const { openCalendar, event, guid } = require('./calendar-page');
+
+const LINK = `https://meet.example.test/${'a'.repeat(90)}`;
+const WORD = `Averyverylongunbrokenword${'x'.repeat(80)}`;
+
+const events = () => [
+  event(1, 'Demo visit by the review team', '2026-12-28T11:00:00', '2026-12-28T12:00:00', {
+    location: 'Hall 2 or https://meet.example.test/room/42.',
+    description: `<p>Join at ${LINK} and read the note. ${WORD}</p>`
+  }),
+  // Five events in one hour: more than a column holds side by side.
+  event(2, 'Quarterly review of all ongoing projects with the directorate', '2026-12-29T10:00:00', '2026-12-29T12:00:00'),
+  event(3, 'Vendor presentation on thermal imaging', '2026-12-29T10:00:00', '2026-12-29T11:30:00', { category: 'Conference' }),
+  event(4, 'Inspection of the workshop', '2026-12-29T10:30:00', '2026-12-29T12:00:00'),
+  event(5, 'Budget meeting', '2026-12-29T10:00:00', '2026-12-29T11:00:00', { category: 'Other' }),
+  event(6, 'Fifth event of the same hour', '2026-12-29T10:15:00', '2026-12-29T11:45:00'),
+  event(7, 'A long title that needs several lines to show in the narrow box of a week column', '2026-12-30T14:00:00', '2026-12-30T15:10:00'),
+  event(8, 'Early parade', '2026-12-30T06:00:00', '2026-12-30T07:00:00'),
+  event(9, 'Evening dinner', '2026-12-30T19:00:00', '2026-12-30T21:00:00'),
+  event(10, 'Closing brief of November', '2026-11-30T10:00:00', '2026-11-30T11:00:00'),
+  event(11, 'Weekly stand-up', '2026-12-31T09:00:00', '2026-12-31T10:00:00', {
+    isRecurring: true, recurrenceRule: 'FREQ=WEEKLY;BYDAY=TH', start: new Date('2026-12-03T03:30:00Z').toISOString(), end: new Date('2026-12-03T04:30:00Z').toISOString()
+  })
+];
+
+const view = (page, name) => page.locator(`[data-view="${name}"]`).click();
+const eventBox = (page, n) => page.locator(`#calendar .fc-event[data-pm-event-id="${guid(n)}"]`).first();
+const toast = (page, text) => page.locator('[data-prism-toast]', { hasText: text });
+const details = (page) => page.locator('#eventDetailsCanvas');
+const editor = (page) => page.locator('#eventFormCanvas');
+// A panel is open once it has finished sliding in: only then does Bootstrap put focus inside
+// it and listen for Escape.
+async function open(panel) {
+  await expect(panel).toHaveClass(/(^|\s)show(\s|$)/);
+  await expect(panel).not.toHaveClass(/showing/);
+}
+const focused = (page) => page.evaluate(() => {
+  const el = document.activeElement;
+  return el === document.body ? 'body' : (el.getAttribute('data-pm-event-id') || el.id || el.tagName);
+});
+
+test.beforeEach(async ({ page }) => {
+  page.pageErrors = [];
+  page.on('pageerror', (error) => page.pageErrors.push(error.message));
+});
+test.afterEach(async ({ page }) => {
+  expect(page.pageErrors, 'the page raised a script error').toEqual([]);
+});
+
+test('Week: a crowded hour keeps whole lines, and "+N" opens a list that can be read', async ({ page }) => {
+  await openCalendar(page, events());
+  await view(page, 'timeGridWeek');
+  const more = page.locator('.fc-timegrid-more-link').first();
+  await expect(more).toBeVisible();
+
+  const layout = await page.evaluate(() => {
+    const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+    const link = document.querySelector('.fc-timegrid-more-link');
+    const column = link.closest('.fc-timegrid-col');
+    const l = box(link);
+    const covered = [...column.querySelectorAll('.fc-timegrid-event')].filter((el) => {
+      const e = box(el);
+      return e.left < l.right - 1 && e.right > l.left + 1 && e.top < l.bottom - 1 && e.bottom > l.top + 1;
+    }).length;
+    const lines = [...document.querySelectorAll('.fc-timegrid-event-harness > .fc-timegrid-event:not(.fc-timegrid-event-short) .pm-calendar-event__title')]
+      .map((title) => title.clientHeight / parseFloat(getComputedStyle(title).lineHeight));
+    return { covered, lines };
+  });
+  expect(layout.covered, 'the "+N" link sits beside the events, not on one').toBe(0);
+  expect(layout.lines.length).toBeGreaterThan(3);
+  for (const count of layout.lines) expect(Math.abs(count - Math.round(count)), 'a title is cut through a line').toBeLessThan(0.08);
+
+  // The list behind "+N": every event in it shows its time and title.
+  await more.click();
+  const listed = page.locator('.fc-popover .fc-timegrid-event');
+  await expect(listed.first()).toBeVisible();
+  for (const item of await listed.all()) {
+    await expect(item.locator('.pm-calendar-event__title')).toBeVisible();
+    expect((await item.boundingBox()).height).toBeGreaterThan(30);
+    expect((await item.innerText()).trim().length).toBeGreaterThan(8);
+  }
+});
+
+test('Week: the "earlier hours" and "later hours" lines sit above the grid', async ({ page }) => {
+  await openCalendar(page, events());
+  await view(page, 'timeGridWeek');
+  const bars = page.locator('.calendar-hours-row .calendar-hours-bar:not([hidden])');
+  await expect(bars).toHaveCount(2);
+  const rowBottom = await page.locator('.calendar-hours-row').evaluate((el) => el.getBoundingClientRect().bottom);
+  const gridTop = await page.locator('#calendar').evaluate((el) => el.getBoundingClientRect().top);
+  expect(rowBottom).toBeLessThanOrEqual(gridTop + 1);
+});
+
+test('Month: shading reaches the foot of every row, and neighbouring-month days can be read', async ({ page }) => {
+  await openCalendar(page, events());
+  const gaps = await page.locator('.fc-daygrid-day').evaluateAll((cells) => cells.map((cell) =>
+    Math.round(cell.getBoundingClientRect().height - cell.querySelector('.fc-daygrid-day-frame').getBoundingClientRect().height)));
+  expect(Math.max(...gaps)).toBeLessThanOrEqual(2);
+  const top = page.locator('.fc-daygrid-day.fc-day-other .fc-daygrid-day-top').first();
+  await expect(top).toHaveCSS('opacity', '1');
+  // The 30 November event is on screen in December's grid.
+  await expect(eventBox(page, 10)).toBeVisible();
+});
+
+test('no text under 12px in Month, Week, Day or List', async ({ page }) => {
+  await openCalendar(page, events());
+  for (const name of ['dayGridMonth', 'timeGridWeek', 'timeGridDay', 'listMonth']) {
+    await view(page, name);
+    await expect(page.locator('.calendar-page-shell')).toHaveAttribute('data-calendar-view', name);
+    const small = await page.locator('.calendar-page-shell').evaluate((shell) => {
+      const found = [];
+      const walker = document.createTreeWalker(shell, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const el = node.parentElement;
+        if (!node.nodeValue.trim() || !el.checkVisibility?.({ visibilityProperty: true })) continue;
+        // The one exception (docs/ux/calendar.md): the "RH" mark in the holiday guide, a symbol.
+        if (el.classList.contains('calendar-holiday-guide__mark')) continue;
+        const size = parseFloat(getComputedStyle(el).fontSize);
+        if (size < 12) found.push(`${node.nodeValue.trim().slice(0, 24)} (${size}px)`);
+      }
+      return found;
+    });
+    expect(small, `small text in ${name}`).toEqual([]);
+  }
+});
+
+test('details: a long link stays inside the panel, and web addresses can be followed', async ({ page }) => {
+  await openCalendar(page, events());
+  await eventBox(page, 1).click();
+  await open(details(page));
+  const body = details(page).locator('.calendar-details-body');
+  await expect(body.locator('a.calendar-details-link')).toHaveCount(2);
+  const widths = await body.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+  expect(widths.scroll, 'the panel scrolls sideways').toBeLessThanOrEqual(widths.client);
+  const place = page.locator('#eventDetailsLocation a');
+  await expect(place).toHaveAttribute('href', 'https://meet.example.test/room/42');
+  await expect(place).toHaveAttribute('target', '_blank');
+  await expect(place).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.locator('#eventDetailsDescription a')).toHaveAttribute('href', LINK);
+});
+
+test('a panel opened with the mouse leaves focus and the scroll position alone', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await openCalendar(page, events());
+  // A toolbar button was used a moment ago and still has focus, as it would for anyone who
+  // had just changed the view: closing the panel must not jump back up to it.
+  await view(page, 'dayGridMonth');
+  expect(await focused(page)).not.toBe('body');
+  // The page is scrolled down; the click itself may nudge it to bring the event fully into
+  // view, so the position is read once the panel is open.
+  await page.evaluate(() => window.scrollTo(0, 200));
+  await eventBox(page, 1).click();
+  await open(details(page));
+  const before = await page.evaluate(() => Math.round(window.scrollY));
+  expect(before).toBeGreaterThan(100);
+  await page.keyboard.press('Escape');
+  await expect(details(page)).toBeHidden();
+  expect(await page.evaluate(() => Math.round(window.scrollY))).toBe(before);
+  expect(await focused(page)).toBe('body');
+});
+
+test('a panel opened from the keyboard hands focus back to the event, through Edit and Save too', async ({ page }) => {
+  await openCalendar(page, events());
+  await eventBox(page, 1).focus();
+  await page.keyboard.press('Enter');
+  await open(details(page));
+  await page.keyboard.press('Escape');
+  await expect(details(page)).toBeHidden();
+  expect(await focused(page)).toBe(guid(1));
+
+  // Details, then Edit, then Escape: still back on the event.
+  await page.keyboard.press('Enter');
+  await open(details(page));
+  await page.locator('#btnEditEvent').focus();
+  await page.keyboard.press('Enter');
+  await open(editor(page));
+  await expect(page.locator('#eventFormLabel')).toHaveText('Edit event');
+  await expect(page.locator('#eventForm [name="title"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(editor(page)).toBeHidden();
+  expect(await focused(page)).toBe(guid(1));
+
+  // Edit and save: the event is drawn again, and the new drawing has focus.
+  await page.keyboard.press('Enter');
+  await open(details(page));
+  await page.locator('#btnEditEvent').focus();
+  await page.keyboard.press('Enter');
+  await open(editor(page));
+  await page.locator('#eventForm [name="title"]').fill('Demo visit, renamed');
+  await page.keyboard.press('Enter');
+  await expect(toast(page, 'Event saved.')).toBeVisible();
+  await expect(eventBox(page, 1)).toContainText('Demo visit, renamed');
+  await expect.poll(() => focused(page)).toBe(guid(1));
+});
+
+test('delete says so, moves focus to New event, and Undo brings the event back', async ({ page }) => {
+  const calls = await openCalendar(page, events());
+  await eventBox(page, 1).focus();
+  await page.keyboard.press('Enter');
+  await page.locator('#btnEditEvent').click();
+  await open(editor(page));
+  await page.locator('#btnDeleteEvent').click();
+  await page.getByRole('button', { name: 'Delete event' }).click();
+
+  const deleted = toast(page, 'Event deleted.');
+  await expect(deleted).toBeVisible();
+  await expect(eventBox(page, 1)).toHaveCount(0);
+  await expect(editor(page)).toBeHidden();
+
+  await deleted.getByRole('button', { name: 'Undo' }).click();
+  await expect(eventBox(page, 1)).toBeVisible();
+  expect(calls).toContain(`POST /calendar/events/${guid(1)}/restore`);
+});
+
+test('a new event saved for another month is shown, not only announced', async ({ page }) => {
+  await openCalendar(page, events());
+  await page.locator('#btnNewEvent').click();
+  await open(editor(page));
+  await page.locator('#eventForm [name="title"]').fill('Range visit in March');
+  await page.locator('#eventStartDateTimed').fill('2027-03-18');
+  await page.locator('#eventEndDateTimed').fill('2027-03-18');
+  await page.locator('#btnSaveEvent').click();
+  await expect(toast(page, 'Event created.')).toBeVisible();
+  await expect(page.locator('#calTitle')).toHaveText('March 2027');
+  await expect(page.locator('#calendar .fc-event', { hasText: 'Range visit in March' })).toBeVisible();
+});
+
+test('the editor of a repeating event says it changes the whole series', async ({ page }) => {
+  await openCalendar(page, events());
+  await page.locator('#calendar .fc-event', { hasText: 'Weekly stand-up' }).first().click();
+  await open(details(page));
+  await expect(page.locator('#btnEditEvent')).toHaveText(/Edit series/);
+  await page.locator('#btnEditEvent').click();
+  await open(editor(page));
+  await expect(page.locator('#eventFormLabel')).toHaveText('Edit series');
+  await expect(page.locator('#eventFormHint')).toContainText('every occurrence');
+});
+
+for (const theme of ['light', 'dark']) {
+  test(`editor helper text can be read in ${theme}`, async ({ page }) => {
+    await openCalendar(page, events(), { theme });
+    await page.locator('#btnNewEvent').click();
+    await open(editor(page));
+    const ratios = await editor(page).evaluate((panel) => {
+      const lum = (rgb) => {
+        const [r, g, b] = rgb.match(/[\d.]+/g).slice(0, 3).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const background = (el) => {
+        for (let node = el; node; node = node.parentElement) {
+          const colour = getComputedStyle(node).backgroundColor;
+          const alpha = colour.match(/[\d.]+/g)[3];
+          if (alpha === undefined || Number(alpha) === 1) return colour;
+        }
+        return 'rgb(255, 255, 255)';
+      };
+      return ['.calendar-optional', '.calendar-editor-hint', '.calendar-editor-eyebrow', '.calendar-form-section-header p'].map((selector) => {
+        const el = [...panel.querySelectorAll(selector)].find((node) => node.checkVisibility());
+        const text = lum(getComputedStyle(el).color);
+        const back = lum(background(el));
+        return { selector, ratio: (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05) };
+      });
+    });
+    for (const { selector, ratio } of ratios) expect(ratio, `${selector} is too faint`).toBeGreaterThanOrEqual(4.5);
+  });
+}

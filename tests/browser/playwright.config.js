@@ -1,6 +1,7 @@
 'use strict';
 
-// Browser tests for Collage Studio (docs/ux/collage-review-fixes.md, PR 10). Development and CI
+// Browser tests: Collage Studio (docs/ux/collage-review-fixes.md, PR 10), and since then Chat, the
+// Document Repository and the Calendar (docs/build-and-test.md). Development and CI
 // only: Playwright and its browser are never part of the PRISM deployment.
 
 const { defineConfig, devices } = require('@playwright/test');

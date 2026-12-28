@@ -77,6 +77,14 @@ back); someone reading List on a desktop stays in it.
 - **Phones:** List opens with today's heading brought up (once, on load). A day chosen in the
   month is where Week and Day open; the choice does not follow to another month.
 
+## Tests
+
+- `wwwroot/js/calendar.test.js` (in `npm test`): the page's own logic, with a stand-in for
+  FullCalendar and no layout.
+- `tests/browser/calendar.spec.js` and `calendar.phone.spec.js` (in `npm run test:browser`): the
+  real page, scripts and stylesheets in a browser. A rule above that is about layout, focus or
+  what a tap does belongs here; see `docs/build-and-test.md`.
+
 ## Not covered here
 
 The editor panel, the details panel, drag and drop, and the recovery page for deleted events

@@ -90,6 +90,45 @@ public sealed class CollageBrowserFixtureTests : IClassFixture<WebApplicationFac
         AssertFixture(HeadersFile, JsonSerializer.Serialize(headers, Web));
     }
 
+    /// <summary>
+    /// The Calendar browser tests (tests/browser/calendar-page.js) send the same headers with
+    /// inline style blocks allowed, which FullCalendar needs and PRISM allows on /Calendar only.
+    /// This keeps that one difference equal to PRISM.
+    /// </summary>
+    [Fact]
+    public async Task The_calendar_test_page_differs_only_by_allowing_inline_style_blocks()
+    {
+        using var production = _factory.WithWebHostBuilder(builder => builder
+            .UseCollageTestHost("collage-fixture-calendar-headers")
+            .UseEnvironment("Production")
+            .ConfigureTestServices(services => services
+                .AddAuthentication(options =>
+                {
+                    options.DefaultScheme = SignedIn.Scheme;
+                    options.DefaultAuthenticateScheme = SignedIn.Scheme;
+                    options.DefaultChallengeScheme = SignedIn.Scheme;
+                })
+                .AddScheme<AuthenticationSchemeOptions, SignedIn>(SignedIn.Scheme, _ => { })));
+        // Over https, as in production: the page writes a form token, which PRISM sends only then.
+        var client = production.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
+
+        var page = await client.GetAsync("/Calendar");
+
+        // The page itself: an error page would carry the general policy, not the Calendar's.
+        var html = await page.Content.ReadAsStringAsync();
+        Assert.True(page.StatusCode == HttpStatusCode.OK, $"/Calendar answered {(int)page.StatusCode}");
+        Assert.Contains("id=\"calendar\"", html, StringComparison.Ordinal);
+
+        var path = Path.Combine(FindProjectRoot(), "tests", "browser", "fixtures", HeadersFile);
+        var general = JsonSerializer.Deserialize<Dictionary<string, string>>(await File.ReadAllTextAsync(path))!["Content-Security-Policy"];
+        Assert.Contains("style-src 'self';", general, StringComparison.Ordinal);
+        Assert.Contains("style-src-elem 'self';", general, StringComparison.Ordinal);
+        var expected = general
+            .Replace("style-src 'self';", "style-src 'self' 'unsafe-inline';", StringComparison.Ordinal)
+            .Replace("style-src-elem 'self';", "style-src-elem 'self' 'unsafe-inline';", StringComparison.Ordinal);
+        Assert.Equal(expected, string.Join(", ", page.Headers.GetValues("Content-Security-Policy")));
+    }
+
     [Fact]
     public async Task The_test_page_answers_like_the_collage_api()
     {
