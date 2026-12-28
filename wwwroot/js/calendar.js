@@ -1259,6 +1259,8 @@
     slotMinTime: '08:00:00',
     slotMaxTime: '18:00:00',
     scrollTime: '08:00:00',
+    // Events in the same hour sit side by side; one never covers another's title.
+    slotEventOverlap: false,
     editable: canEdit,
     selectable: canEdit,
     businessHours: {
@@ -1915,8 +1917,10 @@
   }
   const earlierBar = buildHoursBar('earlier');
   const laterBar = buildHoursBar('later');
-  calendarEl.insertAdjacentElement('beforebegin', earlierBar);
-  calendarEl.insertAdjacentElement('afterend', laterBar);
+  const hoursRow = document.createElement('div');
+  hoursRow.className = 'calendar-hours-row';
+  hoursRow.append(earlierBar, laterBar);
+  calendarEl.insertAdjacentElement('beforebegin', hoursRow);
 
   // Counts the timed events of the shown days that start before 08:00 or end after 18:00,
   // and how far the grid must open to show them whole.
@@ -1988,6 +1992,24 @@
   laterBar.addEventListener('click', () => { showLaterHours = !showLaterHours; refreshWorkingHours(); });
   calendar.on('eventsSet', () => setTimeout(refreshWorkingHours, 0));
   calendar.on('datesSet', () => setTimeout(refreshWorkingHours, 0));
+
+  // Week and Day: how many events may sit side by side in one hour depends on how wide a
+  // day's column is. Beyond that the rest go behind a "+2" link, so no box is squeezed to a
+  // few letters. About 70px is the least a box needs to show a word of its title.
+  const MIN_EVENT_BOX_WIDTH = 70;
+  function refreshEventStack() {
+    if (!isTimeGridView(calendar.view)) return;
+    const width = calendarEl.querySelector('.fc-timegrid-col[data-date]')?.getBoundingClientRect().width || 0;
+    if (!width) return;
+    const stack = Math.max(1, Math.floor(width / MIN_EVENT_BOX_WIDTH));
+    if (calendar.getOption?.('eventMaxStack') !== stack) calendar.setOption('eventMaxStack', stack);
+  }
+  calendar.on('datesSet', () => setTimeout(refreshEventStack, 0));
+  let stackTimer = 0;
+  window.addEventListener('resize', () => {
+    window.clearTimeout(stackTimer);
+    stackTimer = window.setTimeout(refreshEventStack, 150);
+  });
 
   // category filter
   const catFilters = document.getElementById('categoryFilters');
