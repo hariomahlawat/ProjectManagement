@@ -1637,7 +1637,7 @@
 
 .calendar-editor-eyebrow {
   margin-bottom: 1px;
-  color: #6b7a91;
+  color: var(--pm-text-muted, #5f6673);
   font-size: .75rem;
   font-weight: 750;
   letter-spacing: .08em;
@@ -1656,7 +1656,7 @@
 .calendar-editor-hint {
   max-width: 370px;
   margin: 3px 0 0;
-  color: #6b778b;
+  color: var(--pm-text-muted, #5f6673);
   font-size: .76rem;
   line-height: 1.4;
 }
@@ -1712,7 +1712,7 @@
 
 .calendar-form-section-header p {
   margin: 3px 0 0;
-  color: #748197;
+  color: var(--pm-text-muted, #5f6673);
   font-size: .75rem;
   line-height: 1.35;
 }
@@ -1736,7 +1736,7 @@
 }
 
 .calendar-optional {
-  color: #8995a7;
+  color: var(--pm-text-muted, #5f6673);
 }
 
 .calendar-event-editor .form-control,
@@ -1895,8 +1895,14 @@
   background: var(--pm-card, #fff);
 }
 
+/* The pill has its own padding, so Bootstrap's pull to the left would hang the radio
+   outside it. */
 .calendar-radio-option .form-check-input {
+  float: none;
+  flex: 0 0 auto;
   margin-top: 0;
+  margin-right: 6px;
+  margin-left: 0;
 }
 
 .calendar-radio-option .form-check-label {
@@ -2190,7 +2196,7 @@
   align-items: center;
   gap: 6px;
   margin-bottom: 12px;
-  color: #66758a;
+  color: var(--pm-text-muted, #5f6673);
   font-size: .75rem;
   font-weight: 600;
 }
@@ -2242,7 +2248,7 @@
 .calendar-advanced-copy {
   display: block;
   margin-top: 3px;
-  color: #748197;
+  color: var(--pm-text-muted, #5f6673);
   font-size: .75rem;
   line-height: 1.35;
 }
@@ -2956,6 +2962,58 @@
     padding-inline: 2px;
     font-size: .75rem;
     letter-spacing: 0;
+  }
+}
+
+/* Phones, the editor: every field and button is at least 44px to tap, and typed text is
+   16px, the size below which an iPhone zooms the page in on focus. */
+@media (max-width: 575.98px) {
+  .calendar-event-editor .form-control,
+  .calendar-event-editor .form-select {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .calendar-event-editor .calendar-editor-footer .btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .calendar-event-editor .calendar-weekday-picker span,
+  .calendar-event-editor .calendar-radio-option {
+    min-height: 44px;
+  }
+
+  .calendar-event-editor .calendar-radio-option .form-check-input {
+    width: 20px;
+    height: 20px;
+  }
+
+  .calendar-event-editor .calendar-radio-option .form-check-label {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    font-size: .875rem;
+  }
+
+  .calendar-event-editor .calendar-all-day-switch {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .calendar-event-editor .calendar-all-day-switch .form-check-input {
+    width: 44px;
+    height: 24px;
+    margin: 0;
+    flex: 0 0 auto;
+  }
+
+  .calendar-event-editor .calendar-all-day-switch .form-check-label {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
   }
 }
 
