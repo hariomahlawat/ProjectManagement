@@ -61,6 +61,11 @@ back); someone reading List on a desktop stays in it.
   breaks with a hyphen.
 - **The list behind "+N more" in Month** is never clipped by the card (the card does not hide
   overflow) and scrolls inside itself beyond 420px or 70% of the window.
+- **One page width in every view.** The header and toolbar never change width, so the view
+  buttons stay under the pointer. Only the card is narrower in Day (1472px) and List (1332px),
+  and `calendar.js` asks FullCalendar to measure again after the view changes.
+- **A short desktop window** (under 820px high, such as a 1366 x 768 laptop): Month rows are
+  96px and a timed event is one line, so a five-week month fits without scrolling.
 - **Focus:** one ring everywhere, the 2px blue outline of the top bar. When the details or the
   editor panel closes, focus goes back to the event it was opened from (found again by
   `data-pm-event-key` after a redraw), or to New event when that event is gone. A panel

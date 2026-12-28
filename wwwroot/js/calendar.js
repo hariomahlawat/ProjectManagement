@@ -1729,7 +1729,12 @@
       b.classList.toggle('active', isActive);
       b.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
-    if (pageShell) pageShell.dataset.calendarView = v;
+    if (pageShell && pageShell.dataset.calendarView !== v) {
+      pageShell.dataset.calendarView = v;
+      // Day and List are narrower than Month and Week (calendar.css). FullCalendar measured
+      // the old width while drawing the view, so it measures again once the new one applies.
+      window.requestAnimationFrame?.(() => calendar.updateSize?.());
+    }
   }
   calendar.on('datesSet', markActiveView);
   markActiveView();
