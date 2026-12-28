@@ -123,3 +123,14 @@ test('concurrency conflict does not silently advance the stale edit token', () =
   assert.doesNotMatch(editModel, /catch \(ActivityConcurrencyException[\s\S]*?Input\.RowVersion\s*=\s*Convert\.ToBase64String\(latest\.RowVersion/);
   assert.match(editModel, /Reload the latest version before saving|Reload the page and try again/);
 });
+
+test('activity form shares the visit form look and saves on Enter', () => {
+  const edit = read('Pages/Activities/Edit.cshtml');
+  const editModel = read('Pages/Activities/Edit.cshtml.cs');
+  assert.match(edit, /visits-editor\.css/);
+  assert.match(edit, /class="visit-editor-split/);
+  assert.doesNotMatch(edit, /card-header/);
+  // The first submit button in the page is the one Enter presses.
+  assert.ok(edit.indexOf('value="save"') < edit.indexOf('value="save-add-another"'));
+  assert.match(editModel, /ActivityPhotoAssetLookup\.LoadAsync/);
+});

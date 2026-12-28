@@ -6,87 +6,147 @@
     ViewData["Title"] = isEdit ? "Edit Activity" : "Add Activity";
     var remainingSlots = Model.RemainingAttachmentSlots;
     var canUpload = remainingSlots > 0;
-    var attachmentSummary = Model.AllowedAttachmentSummary;
     var standardMaxMb = Model.MaxStandardAttachmentSizeMegabytes;
     var videoMaxMb = Model.MaxVideoAttachmentSizeMegabytes;
+    var savedTitle = string.IsNullOrWhiteSpace(Model.SavedTitle) ? Model.Input.Title : Model.SavedTitle;
+    var existingCount = Model.ExistingAttachmentCount;
+    var existingPhotos = Model.ExistingPhotoCount;
+    var existingOthers = Math.Max(0, existingCount - existingPhotos);
 }
 
-<div class="container-xxl">
-    <!-- SECTION: Page header -->
-    <nav aria-label="breadcrumb" class="mb-3">
-        <ol class="breadcrumb">
+@* The form shares its look with Record a visit: wwwroot/css/project-office-reports/visits-editor.css. *@
+<div class="visit-editor-page visit-editor-page--split">
+    <nav aria-label="Breadcrumb" class="visit-record__crumbs">
+        <ol class="breadcrumb mb-0">
             <li class="breadcrumb-item"><a asp-page="/Activities/Index">Activities</a></li>
-            <li class="breadcrumb-item active" aria-current="page">@(isEdit ? "Edit" : "Add")</li>
+            @if (isEdit)
+            {
+                <li class="breadcrumb-item"><a asp-page="./Details" asp-route-id="@Model.Input.Id">@savedTitle</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Edit</li>
+            }
+            else
+            {
+                <li class="breadcrumb-item active" aria-current="page">Add activity</li>
+            }
         </ol>
     </nav>
 
-    <h1 class="h3 mb-3">@(isEdit ? "Edit activity" : "Add activity")</h1>
+    <header class="visit-editor-page__head">
+        <h1>@(isEdit ? "Edit activity" : "Add activity")</h1>
+        @if (isEdit)
+        {
+            <p>@savedTitle</p>
+        }
+        else
+        {
+            <p>A seminar, interaction, demonstration or other event. Photos and files can be added now or later.</p>
+        }
+    </header>
 
-    <form method="post" class="needs-validation" novalidate enctype="multipart/form-data">
-        <!-- SECTION: Activity identity and validation -->
+    <form method="post" class="visit-editor-split needs-validation" novalidate enctype="multipart/form-data">
         <input type="hidden" asp-for="Input.Id" />
         <input type="hidden" asp-for="Input.RowVersion" />
-        <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
 
-        <!-- SECTION: Basic details -->
-        <div class="card mb-3">
-            <div class="card-header">Basic details</div>
-            <div class="card-body">
-                <div class="mb-3">
-                    <label asp-for="Input.Title" class="form-label"></label>
-                    <input asp-for="Input.Title" class="form-control" autocomplete="off" />
-                    <span asp-validation-for="Input.Title" class="text-danger"></span>
-                </div>
-                <div class="row g-3">
-                    <div class="col-md-6">
+        <!-- SECTION: The activity -->
+        <section class="visit-editor" aria-labelledby="activity-editor-details">
+            <div asp-validation-summary="ModelOnly" class="alert alert-danger visit-editor__summary" role="alert"></div>
+            <div class="visit-editor__section">
+                <h2 id="activity-editor-details" class="visit-editor__heading">The activity</h2>
+                <div class="visit-editor__grid visit-editor__grid--activity">
+                    <div class="visit-editor__field visit-editor__field--full">
+                        <label asp-for="Input.Title" class="form-label"></label>
+                        <input asp-for="Input.Title" class="form-control" autocomplete="off" placeholder="e.g. Workshop on simulation and VR" />
+                        <span asp-validation-for="Input.Title" class="invalid-feedback d-block"></span>
+                    </div>
+                    <div class="visit-editor__field">
                         <label asp-for="Input.ScheduledStart" class="form-label"></label>
                         <input asp-for="Input.ScheduledStart" type="date" class="form-control" />
-                        <span asp-validation-for="Input.ScheduledStart" class="text-danger"></span>
+                        <span asp-validation-for="Input.ScheduledStart" class="invalid-feedback d-block"></span>
                     </div>
-                    <div class="col-md-6">
+                    <div class="visit-editor__field">
+                        <label asp-for="Input.ScheduledEnd" class="form-label">End date <span class="visit-editor__optional">optional</span></label>
+                        <input asp-for="Input.ScheduledEnd" type="date" class="form-control" />
+                        <span asp-validation-for="Input.ScheduledEnd" class="invalid-feedback d-block"></span>
+                    </div>
+                    <div class="visit-editor__field visit-editor__field--wide-sm">
                         <label asp-for="Input.ActivityTypeId" class="form-label"></label>
                         <select asp-for="Input.ActivityTypeId" class="form-select" asp-items="Model.ActivityTypeOptions"></select>
-                        <span asp-validation-for="Input.ActivityTypeId" class="text-danger"></span>
+                        <span asp-validation-for="Input.ActivityTypeId" class="invalid-feedback d-block"></span>
+                    </div>
+                    <div class="visit-editor__field visit-editor__field--full">
+                        <label asp-for="Input.Location" class="form-label">Location <span class="visit-editor__optional">optional</span></label>
+                        <input asp-for="Input.Location" class="form-control" placeholder="Where it was held" />
+                        <span asp-validation-for="Input.Location" class="invalid-feedback d-block"></span>
+                    </div>
+                    <div class="visit-editor__field visit-editor__field--full">
+                        <div class="visit-editor__label-row">
+                            <label asp-for="Input.Description" class="form-label"></label>
+                            <span class="visit-editor__counter" data-char-count-for="Input_Description" aria-live="polite"></span>
+                        </div>
+                        <textarea asp-for="Input.Description" class="form-control" rows="7" maxlength="2000" placeholder="Record key points, outcome, decisions, follow-up or brief summary of the activity."></textarea>
+                        <span asp-validation-for="Input.Description" class="invalid-feedback d-block"></span>
                     </div>
                 </div>
             </div>
-        </div>
+        </section>
 
-        <!-- SECTION: Remarks / Brief -->
-        <div class="card mb-3 border-primary-subtle">
-            <div class="card-header bg-primary-subtle text-primary-emphasis">Remarks / Brief</div>
-            <div class="card-body">
-                <label asp-for="Input.Description" class="form-label"></label>
-                <textarea asp-for="Input.Description" class="form-control form-control-lg" rows="10" maxlength="2000" placeholder="Record key points, outcome, decisions, follow-up or brief summary of the activity."></textarea>
-                <div class="form-text" data-char-count-for="Input_Description">0/2000</div>
-                <span asp-validation-for="Input.Description" class="text-danger"></span>
-            </div>
-        </div>
+        <!-- SECTION: Photos and files -->
+        <section class="visit-editor" aria-labelledby="activity-editor-files">
+            <div class="visit-editor__section">
+                <h2 id="activity-editor-files" class="visit-editor__heading">
+                    Photos and files
+                    @if (isEdit && existingCount > 0)
+                    {
+                        <span class="visit-panel__count">@existingCount</span>
+                    }
+                    else
+                    {
+                        <span class="visit-editor__optional">optional</span>
+                    }
+                </h2>
 
-        @if (isEdit && Model.ExistingAttachmentCount > 0)
-        {
-            <!-- SECTION: Existing media summary -->
-            <div class="alert alert-light border d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-2">
-                <div>
-                    <strong>Existing media</strong>
-                    <div class="small text-muted">@Model.ExistingAttachmentCount attachment@(Model.ExistingAttachmentCount == 1 ? string.Empty : "s") already uploaded.</div>
-                </div>
-                <a asp-page="./Details" asp-route-id="@Model.Input.Id" class="btn btn-sm btn-outline-primary">View media gallery</a>
-            </div>
-        }
+                @if (isEdit && existingCount > 0)
+                {
+                    <div class="activity-editor__existing">
+                        @if (Model.ExistingPhotoThumbnails.Count > 0)
+                        {
+                            <div class="activity-editor__thumbs" aria-hidden="true">
+                                @foreach (var thumbnail in Model.ExistingPhotoThumbnails)
+                                {
+                                    <img src="@thumbnail" alt="" loading="lazy" decoding="async" />
+                                }
+                            </div>
+                        }
+                        <p class="activity-editor__existing-note">
+                            @if (existingPhotos > 0)
+                            {
+                                <span>@existingPhotos photo@(existingPhotos == 1 ? string.Empty : "s")</span>
+                            }
+                            @if (existingPhotos > 0 && existingOthers > 0)
+                            {
+                                <span aria-hidden="true">·</span>
+                            }
+                            @if (existingOthers > 0)
+                            {
+                                <span>@existingOthers other file@(existingOthers == 1 ? string.Empty : "s")</span>
+                            }
+                            <a asp-page="./Details" asp-route-id="@Model.Input.Id">View or remove on the activity page</a>
+                        </p>
+                    </div>
+                }
 
-        <!-- SECTION: Media / Documents -->
-        <div class="card mb-3">
-            <div class="card-header">Media / Documents</div>
-            <div class="card-body">
                 @if (canUpload)
                 {
-                    <div class="mb-3" data-doc-dropzone>
-                        <label class="form-label" asp-for="Input.Files">Attach photos, videos or documents related to the activity</label>
-                        <div class="doc-request-drop border border-2 border-secondary-subtle rounded-3 p-4 text-center" data-doc-drop-target tabindex="0" role="button" aria-describedby="activity-upload-help">
-                            <div class="fw-semibold" data-doc-drop-label>Drag &amp; drop files or browse</div>
-                            <div class="text-muted small" data-doc-drop-filename></div>
+                    <div class="visit-photo-picker" data-doc-dropzone>
+                        <label class="visually-hidden" asp-for="Input.Files">Attach photos, videos or documents related to the activity</label>
+                        <div class="visit-photo-picker__drop" data-doc-drop-target tabindex="0" role="button" aria-describedby="activity-upload-help">
+                            <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+                            <span class="visit-photo-picker__prompt" data-doc-drop-label><strong>@(isEdit && existingCount > 0 ? "Add more files" : "Choose files")</strong> or drop them here</span>
+                            <span class="visit-photo-picker__limits" id="activity-upload-help">
+                                Photos, videos, PDF and Office files · @standardMaxMb MB each (videos @videoMaxMb MB) · @Model.MaxUploadBatchSizeMegabytes MB in all · up to @remainingSlots file@(remainingSlots == 1 ? string.Empty : "s")
+                            </span>
                         </div>
+                        <div class="visit-photo-picker__summary" data-doc-drop-filename></div>
                         <input asp-for="Input.Files"
                                class="form-control visually-hidden"
                                type="file"
@@ -100,10 +160,7 @@
                                data-max-files="@remainingSlots"
                                data-allowed="@string.Join(',', Model.AllowedAttachmentContentTypes)"
                                data-extensions="@string.Join(',', Model.AllowedAttachmentExtensions)" />
-                        <span asp-validation-for="Input.Files" class="text-danger" role="alert" data-activity-upload-error></span>
-                        <div id="activity-upload-help" class="form-text">
-                            You can upload up to @remainingSlots attachment@(remainingSlots == 1 ? string.Empty : "s") this session. Allowed types: @attachmentSummary. Images/documents: @standardMaxMb MB each; videos: @videoMaxMb MB each; @Model.MaxUploadBatchSizeMegabytes MB in all at a time.
-                        </div>
+                        <span asp-validation-for="Input.Files" class="invalid-feedback d-block" role="alert" data-activity-upload-error></span>
                     </div>
                 }
                 else
@@ -113,40 +170,36 @@
                     </div>
                 }
             </div>
-        </div>
-
-        <!-- SECTION: Optional details -->
-        <div class="card mb-4">
-            <div class="card-header">Optional details</div>
-            <div class="card-body">
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <label asp-for="Input.Location" class="form-label"></label>
-                        <input asp-for="Input.Location" class="form-control" />
-                        <span asp-validation-for="Input.Location" class="text-danger"></span>
-                    </div>
-                    <div class="col-md-6">
-                        <label asp-for="Input.ScheduledEnd" class="form-label"></label>
-                        <input asp-for="Input.ScheduledEnd" type="date" class="form-control" />
-                        <span asp-validation-for="Input.ScheduledEnd" class="text-danger"></span>
-                    </div>
-                </div>
-            </div>
-        </div>
+        </section>
 
         <!-- SECTION: Actions -->
-        <div class="d-flex flex-wrap justify-content-between gap-2">
-            <a asp-page="/Activities/Index" class="btn btn-outline-secondary">Cancel</a>
-            <div class="d-flex flex-wrap gap-2">
-                <button type="submit" name="SaveMode" value="save" class="btn btn-primary">Save activity</button>
+        <footer class="visit-editor__footer visit-editor__footer--bar">
+            @if (isEdit)
+            {
+                <a asp-page="./Details" asp-route-id="@Model.Input.Id" class="btn btn-link visit-editor__cancel">Cancel</a>
+            }
+            else
+            {
+                <a asp-page="/Activities/Index" class="btn btn-link visit-editor__cancel">Cancel</a>
+            }
+            @* The main button comes first so that Enter in a field saves; it is shown on the right. *@
+            <div class="visit-editor__submit visit-editor__submit--main-first">
+                <button type="submit" name="SaveMode" value="save" class="btn btn-primary">
+                    <i class="bi bi-check2" aria-hidden="true"></i> @(isEdit ? "Save changes" : "Save activity")
+                </button>
                 @if (!isEdit)
                 {
                     <button type="submit" name="SaveMode" value="save-add-another" class="btn btn-outline-primary">Save and add another</button>
                 }
             </div>
-        </div>
+        </footer>
     </form>
 </div>
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/project-office-reports/visits-details.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/project-office-reports/visits-editor.css" asp-append-version="true" />
+}
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />

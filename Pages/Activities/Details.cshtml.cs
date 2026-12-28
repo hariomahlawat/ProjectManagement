@@ -262,7 +262,7 @@ public sealed class DetailsModel : PageModel
             return Array.Empty<ActivityPhotoViewModel>();
         }
 
-        var assets = await LoadPhotoAssetsAsync(photos.Select(photo => photo.Id), cancellationToken);
+        var assets = await ActivityPhotoAssetLookup.LoadAsync(_mediaLibraryDb, photos.Select(photo => photo.Id), _logger, cancellationToken);
         return photos.Select(photo =>
         {
             if (assets.TryGetValue(photo.Id, out var asset))
@@ -275,57 +275,6 @@ public sealed class DetailsModel : PageModel
 
             return new ActivityPhotoViewModel(photo, photo.InlineUrl, photo.InlineUrl);
         }).ToList();
-    }
-
-    private async Task<IReadOnlyDictionary<int, ActivityMediaAssetReference>> LoadPhotoAssetsAsync(
-        IEnumerable<int> attachmentIds,
-        CancellationToken cancellationToken)
-    {
-        if (_mediaLibraryDb is null)
-        {
-            return new Dictionary<int, ActivityMediaAssetReference>();
-        }
-
-        var sourceEntityIds = attachmentIds
-            .Distinct()
-            .Select(id => $"activity-photo:{id.ToString(CultureInfo.InvariantCulture)}")
-            .ToList();
-
-        try
-        {
-            var rows = await _mediaLibraryDb.Assets
-                .AsNoTracking()
-                .Where(asset => asset.Origin == MediaAssetOrigin.ActivityPhoto
-                                && !asset.IsDeleted
-                                && asset.IsAvailable
-                                && sourceEntityIds.Contains(asset.SourceEntityId))
-                .Select(asset => new { asset.Id, asset.SourceEntityId, asset.CacheVersion })
-                .ToListAsync(cancellationToken);
-
-            var result = new Dictionary<int, ActivityMediaAssetReference>();
-            foreach (var row in rows)
-            {
-                const string prefix = "activity-photo:";
-                if (row.SourceEntityId.StartsWith(prefix, StringComparison.Ordinal)
-                    && int.TryParse(row.SourceEntityId[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var attachmentId))
-                {
-                    result[attachmentId] = new ActivityMediaAssetReference(row.Id, row.CacheVersion);
-                }
-            }
-
-            return result;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            // Media derivatives are an optimisation only. Activity details must remain
-            // available even if the optional media catalogue is temporarily unavailable.
-            _logger.LogDebug(ex, "Media catalogue unavailable while resolving Activity photo thumbnails.");
-            return new Dictionary<int, ActivityMediaAssetReference>();
-        }
     }
 
     private string? BuildMediaUrl(long assetId, string variant, int cacheVersion)
@@ -345,5 +294,4 @@ public sealed class DetailsModel : PageModel
         public DateTimeOffset UploadedAtUtc => Attachment.UploadedAtUtc;
     }
 
-    private sealed record ActivityMediaAssetReference(long Id, int CacheVersion);
 }

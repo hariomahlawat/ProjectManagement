@@ -10,10 +10,12 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.Extensions.Logging;
 using ProjectManagement.Contracts.Activities;
+using ProjectManagement.Features.MediaLibrary.Data;
 using ProjectManagement.Infrastructure;
 using ProjectManagement.Infrastructure.Ui;
 using ProjectManagement.Models.Activities;
@@ -57,12 +59,15 @@ public sealed class EditModel : PageModel
     private readonly IActivityTypeService _activityTypeService;
     private readonly IActivityAttachmentValidator _attachmentValidator;
     private readonly ILogger<EditModel> _logger;
+    private readonly MediaLibraryDbContext? _mediaLibraryDb;
 
     public EditModel(IActivityService activityService,
                      IActivityTypeService activityTypeService,
                      IActivityAttachmentValidator attachmentValidator,
-                     ILogger<EditModel> logger)
+                     ILogger<EditModel> logger,
+                     MediaLibraryDbContext? mediaLibraryDb = null)
     {
+        _mediaLibraryDb = mediaLibraryDb;
         _activityService = activityService;
         _activityTypeService = activityTypeService;
         _attachmentValidator = attachmentValidator;
@@ -80,6 +85,14 @@ public sealed class EditModel : PageModel
     public bool IsEdit => Input?.Id is int id && id > 0;
 
     public int ExistingAttachmentCount { get; private set; }
+
+    /// <summary>The activity's title as saved, for the breadcrumb; what is typed may differ.</summary>
+    public string? SavedTitle { get; private set; }
+
+    public int ExistingPhotoCount { get; private set; }
+
+    /// <summary>Small copies of the first few photos already attached, shown beside the form.</summary>
+    public IReadOnlyList<string> ExistingPhotoThumbnails { get; private set; } = Array.Empty<string>();
 
     public int RemainingAttachmentSlots => Math.Max(0, ActivityAttachmentManager.MaxAttachmentsPerActivity - ExistingAttachmentCount);
 
@@ -129,6 +142,44 @@ public sealed class EditModel : PageModel
         ".mov",
         ".webm"
     });
+
+    // Whenever the form is shown for a saved activity, on first load or after a refused save,
+    // say what is already attached.
+    public override async Task OnPageHandlerExecutionAsync(PageHandlerExecutingContext context, PageHandlerExecutionDelegate next)
+    {
+        var executed = await next();
+        if (executed.Result is PageResult && Input?.Id is int id && id > 0)
+        {
+            await LoadExistingAttachmentSummaryAsync(id, context.HttpContext.RequestAborted);
+        }
+    }
+
+    private async Task LoadExistingAttachmentSummaryAsync(int activityId, CancellationToken cancellationToken)
+    {
+        const int thumbnailLimit = 4;
+
+        var activity = await _activityService.GetAsync(activityId, cancellationToken);
+        if (activity is null)
+        {
+            return;
+        }
+
+        SavedTitle = activity.Title;
+        var attachments = await _activityService.GetAttachmentMetadataAsync(activityId, cancellationToken);
+        ExistingAttachmentCount = attachments.Count;
+        var photos = attachments
+            .Where(a => ActivityAttachmentClassifier.Classify(a.FileName, a.ContentType) == ActivityAttachmentKind.Photo)
+            .ToList();
+        ExistingPhotoCount = photos.Count;
+
+        var shown = photos.Take(thumbnailLimit).ToList();
+        var assets = await ActivityPhotoAssetLookup.LoadAsync(_mediaLibraryDb, shown.Select(photo => photo.Id), _logger, cancellationToken);
+        ExistingPhotoThumbnails = shown
+            .Select(photo => assets.TryGetValue(photo.Id, out var asset)
+                ? Url.Page("/Photos/Media", new { id = asset.Id, variant = "thumb", v = asset.CacheVersion }) ?? photo.InlineUrl
+                : photo.InlineUrl)
+            .ToList();
+    }
 
     public async Task<IActionResult> OnGetAsync(int? id, CancellationToken cancellationToken)
     {
