@@ -371,7 +371,14 @@ a.db-slim:hover, a.db-slim:focus-visible { color: var(--db-text); transform: tra
 @media (max-width: 1199.98px) {
     .db-coming li { max-width: 165px; }
 }
+/* Beside the title the dates would be cut: a line of its own below it. */
 @media (max-width: 1023.98px) {
+    .db-headline { display: block; }
+    .db-headline:has(.db-coming) > .db-header { margin-bottom: 12px; }
+    .db-coming { margin-bottom: 18px; padding: 0 2px; }
+    .db-coming li { max-width: 220px; }
+}
+@media (max-width: 767.98px) {
     .db-coming li:nth-child(3), .db-coming__more.is-mid { display: none; }
     .db-coming__more.is-narrow { display: inline; }
 }
@@ -405,10 +412,8 @@ a.db-slim:hover, a.db-slim:focus-visible { color: var(--db-text); transform: tra
     /* Title and date on their own line. */
     .db-header { align-items: flex-start; flex-direction: column; gap: 12px; padding-bottom: 14px; }
     .db-header__title { flex-wrap: wrap; gap: 4px 12px; }
-    /* No room beside the title: the next two below it. */
-    .db-headline { display: block; }
-    .db-headline:has(.db-coming) > .db-header { margin-bottom: 12px; }
-    .db-coming { display: block; margin-bottom: 18px; padding: 0 2px; }
+    /* The next two, one below the other. */
+    .db-coming { display: block; }
     .db-coming ol { display: block; }
     .db-coming li { max-width: none; margin-bottom: 8px; }
     .db-coming li a { padding: 4px 0; }

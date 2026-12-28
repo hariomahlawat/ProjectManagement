@@ -7683,11 +7683,28 @@ main[role="main"].analytics-main > .pm-page-shell {
     white-space: nowrap;
 }
 
-.notification-inbox-row[data-category="Calendar"] .notification-inbox-row__preview {
-    display: -webkit-box;
+/* An event notice is read here: its name and, on a line of its own, when, where and what changed. */
+.notification-inbox-row[data-category="Calendar"] .notification-inbox-row__message {
+    display: block;
     white-space: normal;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 3;
+}
+
+.notification-inbox-row[data-category="Calendar"] .notification-inbox-row__title,
+.notification-inbox-row[data-category="Calendar"] .notification-inbox-row__preview {
+    display: block;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.notification-inbox-row[data-category="Calendar"] .notification-inbox-row__separator {
+    display: none;
+}
+
+@media (min-width: 768px) {
+    .notification-inbox-row[data-category="Calendar"] .notification-inbox-row__message {
+        grid-column: message-start / flags-end;
+    }
 }
 
 .notification-inbox-row__preview[hidden],

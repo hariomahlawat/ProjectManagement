@@ -88,7 +88,7 @@ internal static class DashboardComingUp
         {
             var last = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(item.EndUtc, IstClock.TimeZone).AddTicks(-1).Date);
             if (last > today) return "Until " + DayText(last, today).Replace("Tomorrow", "tomorrow", StringComparison.Ordinal);
-            if (!item.IsAllDay) return "Now, until " + Clock(item.EndUtc);
+            if (!item.IsAllDay) return "Now, until " + Clock(item.EndUtc).Replace("00:00", "midnight", StringComparison.Ordinal);
         }
 
         return DayText(day, today) + (item.IsAllDay ? ", all day" : ", " + Clock(item.StartUtc));
