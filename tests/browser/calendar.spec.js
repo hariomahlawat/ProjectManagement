@@ -24,6 +24,8 @@ const events = () => [
   event(4, 'Inspection of the workshop', '2026-12-29T10:30:00', '2026-12-29T12:00:00'),
   event(5, 'Budget meeting', '2026-12-29T10:00:00', '2026-12-29T11:00:00', { category: 'Other' }),
   event(6, 'Fifth event of the same hour', '2026-12-29T10:15:00', '2026-12-29T11:45:00'),
+  // And four more that day: nine in all, for the list behind "+7 more" in Month.
+  ...[14, 15, 16, 17].map((hour, i) => event(30 + i, `Afternoon item ${i + 1}`, `2026-12-29T${hour}:00:00`, `2026-12-29T${hour}:45:00`)),
   event(7, 'A long title that needs several lines to show in the narrow box of a week column', '2026-12-30T14:00:00', '2026-12-30T15:10:00'),
   event(8, 'Early parade', '2026-12-30T06:00:00', '2026-12-30T07:00:00'),
   event(9, 'Evening dinner', '2026-12-30T19:00:00', '2026-12-30T21:00:00'),
@@ -72,12 +74,18 @@ test('Week: a crowded hour keeps whole lines, and "+N" opens a list that can be 
       const e = box(el);
       return e.left < l.right - 1 && e.right > l.left + 1 && e.top < l.bottom - 1 && e.bottom > l.top + 1;
     }).length;
+    const boxes = [...column.querySelectorAll('.fc-timegrid-event')].map((el) => Math.round(el.getBoundingClientRect().width));
+    const cutTimes = [...document.querySelectorAll('.fc-timegrid-event .pm-calendar-event__time')].filter((el) => el.scrollWidth > el.clientWidth).length;
     const lines = [...document.querySelectorAll('.fc-timegrid-event-harness > .fc-timegrid-event:not(.fc-timegrid-event-short) .pm-calendar-event__title')]
       .map((title) => title.clientHeight / parseFloat(getComputedStyle(title).lineHeight));
-    return { covered, lines };
+    return { covered, lines, boxes, cutTimes, link: Math.round(l.right - l.left) };
   });
+  // No box is squeezed to a sliver, no time is cut to "10:00 - …", and the link can be hit.
+  expect(Math.min(...layout.boxes), 'a box in the crowded hour is too narrow to read').toBeGreaterThanOrEqual(88);
+  expect(layout.cutTimes, 'a time is cut short').toBe(0);
+  expect(layout.link).toBeGreaterThanOrEqual(28);
   expect(layout.covered, 'the "+N" link sits beside the events, not on one').toBe(0);
-  expect(layout.lines.length).toBeGreaterThan(3);
+  expect(layout.lines.length).toBeGreaterThanOrEqual(2);
   for (const count of layout.lines) expect(Math.abs(count - Math.round(count)), 'a title is cut through a line').toBeLessThan(0.08);
 
   // The list behind "+N": every event in it shows its time and title.
@@ -110,6 +118,27 @@ test('Month: shading reaches the foot of every row, and neighbouring-month days 
   await expect(top).toHaveCSS('opacity', '1');
   // The 30 November event is on screen in December's grid.
   await expect(eventBox(page, 10)).toBeVisible();
+});
+
+test('Month: the list behind "+N more" in the last week can be read to its end', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await openCalendar(page, events());
+  // 29 December, in the last row of the grid, has nine events and shows two.
+  await page.locator('.fc-daygrid-day[data-date="2026-12-29"] .fc-daygrid-more-link').click();
+  const listed = page.locator('.fc-more-popover .fc-event');
+  await expect(listed).toHaveCount(9);
+  const last = listed.last();
+  // Scroll as a person can: the page to its foot and the list to its foot. (A script could also
+  // scroll the card itself, which a mouse cannot, and so would hide the fault.) Then the event
+  // must really be on screen, not clipped by the card: the point at its middle is the event.
+  const reached = () => last.evaluate((el) => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const body = document.querySelector('.fc-more-popover .fc-popover-body');
+    body.scrollTop = body.scrollHeight;
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  });
+  await expect.poll(reached, { message: 'the last event in the list is cut off', timeout: 3000 }).toBe(true);
 });
 
 test('no text under 12px in Month, Week, Day or List', async ({ page }) => {
