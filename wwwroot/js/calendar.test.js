@@ -895,3 +895,82 @@ test('times are IST whatever the browser zone: feed in, range out, moves saved a
     assert.equal(body.startUtc, '2026-10-05T08:30:00.000Z');
     assert.equal(body.endUtc, '2026-10-05T09:30:00.000Z');
 });
+
+test('phone: opens on List, Week is a list by day, and Month lists the tapped day', async () => {
+    const dom = new JSDOM(`<!DOCTYPE html><html><body>
+        <div class="calendar-page-shell">
+          <div class="calendar-view-switch">
+            <button type="button" data-view="dayGridMonth">Month</button>
+            <button type="button" data-view="timeGridWeek">Week</button>
+          </div>
+          <div id="calendar" data-show-celebrations="false">
+            <div class="fc-daygrid-day" data-date="2024-12-10"><div class="fc-daygrid-day-frame"></div></div>
+            <div class="fc-daygrid-day" data-date="2024-12-11"><div class="fc-daygrid-day-frame"></div></div>
+          </div>
+        </div>
+    </body></html>`, { url: 'https://example.test/Calendar', runScripts: 'dangerously' });
+
+    const { window } = dom;
+    window.alert = () => {};
+    window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+    window.fetch = async () => ({ ok: true, status: 200, json: async () => [] });
+    window.FullCalendar = {
+        Calendar: FakeCalendar,
+        dayGrid: () => ({}),
+        timeGrid: () => ({}),
+        list: () => ({}),
+        interaction: () => ({})
+    };
+
+    const scriptEl = window.document.createElement('script');
+    scriptEl.textContent = scriptContent;
+    window.document.body.appendChild(scriptEl);
+    await new Promise(resolve => setTimeout(resolve, 25));
+
+    const calendar = FakeCalendar.lastInstance;
+    const document = window.document;
+    assert.equal(calendar.view.type, 'listMonth', 'a phone opens on List');
+
+    document.querySelector('[data-view="timeGridWeek"]').click();
+    assert.equal(calendar.view.type, 'listWeek', 'seven columns cannot hold a title on a phone');
+    assert.equal(document.querySelector('[data-view="timeGridWeek"]').getAttribute('aria-pressed'), 'true',
+        'the week list is still Week to the reader');
+    assert.equal(calendar.opts.views.listWeek.listDaySideFormat, false);
+
+    // Times are IST wall clock carried in UTC fields, as FullCalendar hands them over here.
+    const wall = (text) => new Date(`${text}Z`);
+    calendar._events = [
+        { title: 'Inspection', start: wall('2024-12-10T09:00:00'), end: wall('2024-12-10T11:00:00'), allDay: false,
+          extendedProps: { category: 'Insp', location: 'Workshop' } },
+        { title: 'Visit', start: wall('2024-12-10T00:00:00'), end: wall('2024-12-12T00:00:00'), allDay: true,
+          extendedProps: { category: 'Visit' } },
+        { title: 'Founders Day', start: wall('2024-12-10T00:00:00'), allDay: true, extendedProps: { isHoliday: true } }
+    ];
+    calendar.view.currentStart = new Date('2024-12-01T00:00:00Z');
+    calendar.view.currentEnd = new Date('2025-01-01T00:00:00Z');
+    document.querySelector('[data-view="dayGridMonth"]').click();
+    calendar.opts.dateClick({ date: wall('2024-12-10T00:00:00') });
+
+    const agenda = document.querySelector('.calendar-day-agenda');
+    assert.equal(agenda.hidden, false);
+    assert.match(agenda.querySelector('.calendar-day-agenda__heading').textContent, /Tuesday,? 10 December · 2 events/);
+    const rows = [...agenda.querySelectorAll('.calendar-day-agenda__row')];
+    assert.deepEqual(rows.map(row => row.querySelector('.calendar-day-agenda__title').textContent), ['Visit', 'Inspection'],
+        'all-day first, holiday rows are not events');
+    assert.equal(rows[0].querySelector('.calendar-day-agenda__time').textContent, 'All day');
+    assert.equal(rows[1].querySelector('.calendar-day-agenda__time').textContent, '09:00 - 11:00');
+    assert.equal(rows[1].querySelector('.calendar-day-agenda__place').textContent, 'Workshop');
+    assert.ok(rows[1].querySelector('.legend-dot.pm-cat-insp'));
+
+    const tenth = document.querySelector('[data-date="2024-12-10"]');
+    const eleventh = document.querySelector('[data-date="2024-12-11"]');
+    assert.ok(tenth.classList.contains('pm-day-selected'));
+    assert.equal(tenth.querySelectorAll('.pm-day-dots .legend-dot').length, 2);
+    assert.equal(eleventh.querySelectorAll('.pm-day-dots .legend-dot').length, 1, 'the two-day visit reaches the 11th');
+
+    // Leaving Month clears the dots and hides the day list.
+    document.querySelector('[data-view="timeGridWeek"]').click();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(agenda.hidden, true);
+    assert.equal(document.querySelectorAll('.pm-day-dots').length, 0);
+});

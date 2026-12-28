@@ -765,6 +765,18 @@
     justify-content: center;
   }
 
+  /* The grid is short here, so the day's events follow it at once. */
+  [data-calendar-view="dayGridMonth"] #calendar {
+    min-height: 0;
+  }
+
+  /* Today is ringed; the filled square is the chosen day. */
+  [data-calendar-view="dayGridMonth"] .fc .fc-daygrid-day.fc-day-today:not(.pm-day-selected) .fc-daygrid-day-number {
+    background: transparent;
+    color: var(--pm-link, var(--pm-primary));
+    box-shadow: inset 0 0 0 2px var(--pm-primary);
+  }
+
   [data-calendar-view="dayGridMonth"] .fc .fc-daygrid-day-number {
     display: inline-grid;
     width: 30px;
@@ -880,6 +892,56 @@
     display: block;
     color: var(--pm-text-secondary);
     font-size: .8125rem;
+  }
+}
+
+/* Phones: every control on the page and in its two panels is at least 44px to tap. */
+@media (max-width: 575.98px) {
+  .calendar-page-shell .calendar-new-event,
+  .calendar-page-shell .calendar-manage-celebrations,
+  .calendar-page-shell .calendar-icon-button,
+  .calendar-page-shell .calendar-holiday-help__button {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+  }
+
+  .calendar-page-shell .calendar-today-button,
+  .calendar-page-shell .calendar-view-switch button {
+    min-height: 44px;
+  }
+
+  .calendar-page-shell .calendar-preferences .form-check {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 10px;
+    padding-left: 0;
+  }
+
+  .calendar-page-shell .calendar-preferences .form-check-input {
+    width: 44px;
+    height: 24px;
+    margin: 0;
+    flex: 0 0 auto;
+  }
+
+  .calendar-page-shell .calendar-preferences .form-check-label {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+  }
+
+  .calendar-offcanvas .btn-close {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  .calendar-offcanvas .btn {
+    min-height: 44px;
   }
 }
 

@@ -1229,7 +1229,8 @@
       },
       // Week on a phone: seven columns cannot hold a title, so the week is a list by day.
       listWeek: {
-        titleFormat: { day: 'numeric', month: 'short', year: 'numeric' },
+        // No year: "28 Dec – 3 Jan" fits beside the arrows on one line.
+        titleFormat: { day: 'numeric', month: 'short' },
         listDayFormat: { weekday: 'long', day: 'numeric', month: 'long' },
         listDaySideFormat: false
       }
