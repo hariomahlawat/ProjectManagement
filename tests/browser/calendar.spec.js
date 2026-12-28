@@ -481,6 +481,28 @@ test('closing the editor asks before typed text is lost, and only then', async (
   await expect(question).toBeHidden();
 });
 
+test('a change to the weekdays of a series alone is asked about too', async ({ page }) => {
+  await openCalendar(page, events());
+  await page.locator('#calendar .fc-event', { hasText: 'Weekly stand-up' }).first().click();
+  await open(details(page));
+  await page.locator('#btnEditEvent').click();
+  await open(editor(page));
+  const monday = editor(page).locator('input[type="checkbox"][value="MO"]');
+  await expect(monday).not.toBeChecked();
+  await editor(page).locator('.calendar-weekday-picker').getByText('Mon', { exact: true }).click();
+  await editor(page).getByRole('button', { name: 'Cancel' }).click();
+  const question = page.locator('[data-prism-confirm-dialog]');
+  await expect(question).toBeVisible();
+  await expect(question).toContainText('Discard your changes?');
+  await page.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(monday).toBeChecked();
+  // Put back, there is nothing to ask about.
+  await editor(page).locator('.calendar-weekday-picker').getByText('Mon', { exact: true }).click();
+  await editor(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(editor(page)).toBeHidden();
+  await expect(question).toBeHidden();
+});
+
 test('an end before the start gives one message, the right one', async ({ page }) => {
   await openCalendar(page, events());
   await page.locator('#btnNewEvent').click();

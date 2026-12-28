@@ -2538,8 +2538,8 @@
     // What the editor held when it opened. Closing it with anything different asks first; null
     // means there is nothing to lose (closed, saved or deleted).
     let openedWith = null;
+    // Every control counts: the weekday boxes of a weekly event have neither a name nor an id.
     const editorState = () => JSON.stringify([...form.elements]
-      .filter(field => field.name || field.id)
       .map(field => (field.type === 'checkbox' || field.type === 'radio' ? field.checked : field.value)));
     const editorOpened = () => { openedWith = editorState(); };
 
