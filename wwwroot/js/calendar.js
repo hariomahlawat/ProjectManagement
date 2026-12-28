@@ -1230,44 +1230,94 @@
     undoToast.show();
   }
 
-  async function saveMoveResize(info) {
-    const id = info.event.extendedProps.seriesId || info.event.id;
-    const payload = {
-      title: info.event.title,
-      category: info.event.extendedProps.category,
-      location: info.event.extendedProps.location || null,
-      isAllDay: info.event.allDay,
-      startUtc: toUtc(info.event.start).toISOString(),
-      endUtc: toUtc(info.event.end).toISOString()
-      // do not send description here to avoid wiping it
-    };
-    const prev = info.oldEvent;
-    const undoPayload = {
-      title: prev.title,
-      category: prev.extendedProps.category,
-      location: prev.extendedProps.location || null,
-      isAllDay: prev.allDay,
-      startUtc: toUtc(prev.start).toISOString(),
-      endUtc: toUtc(prev.end).toISOString()
-    };
-    const res = await fetch(`/calendar/events/${id}`, {
+  const CHANGED_ELSEWHERE = 'Someone else changed this event in the meantime. Nothing was saved; the calendar now shows their version.';
+
+  function reportFailure(message) {
+    if (window.PrismToast) window.PrismToast.show({ tone: 'danger', text: message });
+    else alert(message);
+  }
+
+  // Every change sends the version of the event it was made from (updatedAt, as the server
+  // wrote it), and the server refuses it when someone else saved in between.
+  // Moves of one event are sent one after the other, and a move made before the calendar has
+  // read the event again counts as made from the version this page's own last move left.
+  const ownMoves = new Map(); // `${id}|${version}` -> the version this page's move made of it
+  const moveQueue = new Map(); // id -> the move still being sent
+  function latestOwnVersion(id, version) {
+    let current = version || null;
+    while (current && ownMoves.has(`${id}|${current}`)) current = ownMoves.get(`${id}|${current}`);
+    return current;
+  }
+  async function putEvent(id, payload, version) {
+    const response = await fetch(`/calendar/events/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ ...payload, expectedUpdatedAt: version || null })
     });
-    if (!res.ok) {
-      const message = await readErrorMessage(res);
+    const saved = response.ok ? await response.json().catch(() => null) : null;
+    return { response, version: saved?.updatedAt || null };
+  }
+  // Undo writes the old values back over this page's own change, and over nobody else's.
+  async function undoChange(id, payload, version) {
+    const undone = await putEvent(id, payload, version).catch(() => null);
+    if (undone?.response.ok) return undone;
+    reportFailure(undone?.response.status === 409
+      ? 'Not undone: someone else changed this event in the meantime. The calendar now shows their version.'
+      : 'The change could not be undone. Please try again.');
+    return null;
+  }
+
+  // FullCalendar gives no end to an event dropped from the all-day row on a time, or the other
+  // way round, and draws it one hour or one day long; that is what is saved.
+  function endOf(event) {
+    if (event.end) return event.end;
+    return new Date(event.start.getTime() + (event.allDay ? 24 : 1) * 60 * 60 * 1000);
+  }
+
+  function saveMoveResize(info) {
+    const id = info.event.extendedProps.seriesId || info.event.id;
+    const turn = (moveQueue.get(id) || Promise.resolve()).then(() => sendMove(id, info));
+    moveQueue.set(id, turn);
+    return turn.finally(() => { if (moveQueue.get(id) === turn) moveQueue.delete(id); });
+  }
+
+  async function sendMove(id, info) {
+    // do not send description here to avoid wiping it
+    const payloadOf = (event) => ({
+      title: event.title,
+      category: event.extendedProps.category,
+      location: event.extendedProps.location || null,
+      isAllDay: event.allDay,
+      startUtc: toUtc(event.start).toISOString(),
+      endUtc: toUtc(endOf(event)).toISOString()
+    });
+    const madeFrom = latestOwnVersion(id, info.event.extendedProps.updatedAt);
+    let moved;
+    try {
+      moved = await putEvent(id, payloadOf(info.event), madeFrom);
+    } catch (error) {
+      console.error(error);
       info.revert();
-      alert(`Update failed: ${message}`);
-    } else {
-      showUndo('Event updated.', async () => {
-        await fetch(`/calendar/events/${id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(undoPayload)
-        });
-      });
+      reportFailure('The event could not be moved because the server could not be reached.');
+      return;
     }
+    if (!moved.response.ok) {
+      info.revert();
+      if (moved.response.status === 409 || moved.response.status === 404) {
+        reportFailure(moved.response.status === 409
+          ? CHANGED_ELSEWHERE
+          : 'This event has been deleted by someone else.');
+        calendar.refetchEvents();
+        return;
+      }
+      reportFailure(`Update failed: ${await readErrorMessage(moved.response)}`);
+      return;
+    }
+    if (madeFrom && moved.version) ownMoves.set(`${id}|${madeFrom}`, moved.version);
+    showUndo('Event updated.', async () => {
+      const undone = await undoChange(id, payloadOf(info.oldEvent), moved.version);
+      if (moved.version && undone?.version) ownMoves.set(`${id}|${moved.version}`, undone.version);
+    });
   }
 
   const opts = {
@@ -2577,6 +2627,30 @@
       bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('eventFormCanvas')).show();
     }
 
+    // Someone else saved this event while it was open here. What was typed stays until the
+    // person asks for the other version.
+    function offerLatestVersion(id) {
+      showFormAlert('Someone else changed this event while you had it open. Nothing was saved, and your changes are still here.');
+      if (!formAlert) return;
+      const load = document.createElement('button');
+      load.type = 'button';
+      load.className = 'btn btn-sm btn-outline-danger calendar-latest-version';
+      load.textContent = 'Discard mine and show their version';
+      load.addEventListener('click', async () => {
+        load.disabled = true;
+        const response = await fetch(`/calendar/events/${id}`).catch(() => null);
+        if (idBox.value !== id) return;
+        if (!response?.ok) {
+          load.disabled = false;
+          reportFailure('The event could not be loaded. Please try again.');
+          return;
+        }
+        openEventEditor(await response.json());
+        titleBox.focus();
+      });
+      formAlert.append(load);
+    }
+
     const btnNew = document.getElementById('btnNewEvent');
 
     function openNewEvent(start = null, end = null, allDay = false) {
@@ -2713,7 +2787,8 @@
       if (id && editingOriginal) {
         undoPayload = {
           title: editingOriginal.title,
-          description: editingOriginal.rawDescription,
+          // An empty text clears it; null would leave the new description in place.
+          description: editingOriginal.rawDescription || '',
           category: editingOriginal.category,
           location: editingOriginal.location,
           isAllDay: editingOriginal.allDay,
@@ -2731,20 +2806,28 @@
         const response = await fetch(url, {
           method,
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(dto)
+          body: JSON.stringify(id ? { ...dto, expectedUpdatedAt: editingOriginal?.updatedAt || null } : dto)
         });
 
+        if (id && response.status === 409) {
+          offerLatestVersion(id);
+          calendar.refetchEvents();
+          return;
+        }
+        if (id && response.status === 404) {
+          showFormAlert('This event has been deleted by someone else, so it cannot be saved.');
+          calendar.refetchEvents();
+          return;
+        }
         if (!response.ok) {
           const message = await readErrorMessage(response);
           showFormAlert(`The event could not be saved. ${message}`);
           return;
         }
 
-        let createdId = null;
-        if (!id) {
-          const payload = await response.json();
-          createdId = payload.id;
-        }
+        const saved = await response.json().catch(() => null);
+        const createdId = id ? null : saved?.id || null;
+        const savedVersion = saved?.updatedAt || null;
 
         form.reset();
         setAllDayUI(false);
@@ -2762,13 +2845,8 @@
 
         if (id && undoPayload) {
           showUndo('Event saved.', async () => {
-            await fetch(`/calendar/events/${id}`, {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(undoPayload)
-            });
             // Undo also undoes the move: the event is back where the calendar was.
-            goBack?.();
+            if (await undoChange(id, undoPayload, savedVersion)) goBack?.();
           });
         } else if (createdId) {
           showUndo('Event created.', async () => {

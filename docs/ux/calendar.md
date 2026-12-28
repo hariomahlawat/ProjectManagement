@@ -90,6 +90,15 @@ back); someone reading List on a desktop stays in it.
 - **Deleting a repeating event** asks "Delete this series?" and says every occurrence goes.
   Escape on that question answers the question only; the editor behind it stays open with
   what was typed.
+- **Nobody's change is written over.** An edit or a drag names the version it was made from
+  (`expectedUpdatedAt`, the event's `UpdatedAt` as the page read it). If someone else saved
+  since, `PUT /calendar/events/{id}` answers 409: a dragged event goes back and the calendar
+  shows their version; the editor keeps what was typed and offers "Discard mine and show their
+  version". Undo is refused the same way. `UpdatedAt` is also the concurrency token in the
+  database, so two saves at the same moment cannot both win; every write must set it. A
+  request without a version (a page loaded before this existed) is accepted as before.
+- **Dragging between the all-day row and a time** works both ways: FullCalendar gives such an
+  event no end, so it is saved as it is drawn, one day or one hour long.
 - **Phones:** List opens at the top of the page with today first. In the current month the
   days before today are folded behind one line above the list ("10 earlier events this month ·
   Show"), only when there is something earlier and something still to come. A day chosen in the
@@ -105,5 +114,5 @@ back); someone reading List on a desktop stays in it.
 
 ## Not covered here
 
-The editor panel, the details panel, drag and drop, and the recovery page for deleted events
-were not part of this pass.
+The look of the editor and details panels beyond the rules above, and the recovery page for
+deleted events.

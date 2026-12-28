@@ -10,7 +10,8 @@ public record CalendarEventVm(
     bool IsRecurring,
     bool IsCelebration,
     Guid? CelebrationId,
-    string? TaskUrl);
+    string? TaskUrl,
+    DateTimeOffset? UpdatedAt = null);
 
 public record CalendarHolidayEntryVm(
     int Id,

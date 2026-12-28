@@ -333,6 +333,105 @@ test('the Save button shows a focus ring from the keyboard', async ({ page }) =>
   expect(outline).toBe('solid 2');
 });
 
+// Drags as a person does: press, move in steps, release.
+async function drag(page, from, to) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 8, from.y + 8, { steps: 3 });
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.mouse.up();
+}
+// The calendar redraws an event after a drop, so for a moment there may be no box to measure.
+async function middle(locator) {
+  let b = null;
+  await expect.poll(async () => { b = await locator.boundingBox({ timeout: 1000 }).catch(() => null); return !!b; }).toBe(true);
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+}
+const istTimes = (e) => [e.start, e.end].map((t) => new Date(Date.parse(t) + 5.5 * 3600000).toISOString().slice(0, 16));
+const slot = (page, date, time) => page.evaluate(([d, t]) => {
+  const col = document.querySelector(`.fc-timegrid-col[data-date="${d}"]`).getBoundingClientRect();
+  const row = document.querySelector(`.fc-timegrid-slot-lane[data-time="${t}"]`).getBoundingClientRect();
+  return { x: col.left + col.width / 2, y: row.top + 4 };
+}, [date, time]);
+
+test('an event can be dragged to the all-day row and back to a time', async ({ page }) => {
+  const calls = await openCalendar(page, [event(1, 'Demo visit', '2026-12-28T11:00:00', '2026-12-28T13:00:00')]);
+  await view(page, 'timeGridWeek');
+  await expect(eventBox(page, 1)).toBeVisible();
+  const allDay = await middle(page.locator('.fc-daygrid-day[data-date="2026-12-30"]'));
+  const box = await eventBox(page, 1).boundingBox();
+  await drag(page, { x: box.x + box.width / 2, y: box.y + 10 }, allDay);
+  await expect(toast(page, 'Event updated.')).toBeVisible();
+  expect(calls.stored(1).allDay).toBe(true);
+  expect(istTimes(calls.stored(1))).toEqual(['2026-12-30T00:00', '2026-12-31T00:00']);
+
+  await drag(page, await middle(eventBox(page, 1)), await slot(page, '2026-12-31', '09:00:00'));
+  await expect.poll(() => calls.stored(1).allDay).toBe(false);
+  expect(istTimes(calls.stored(1))).toEqual(['2026-12-31T09:00', '2026-12-31T10:00']);
+  // Undo takes back the last move: the event is an all-day one again.
+  await page.getByRole('button', { name: 'Undo' }).last().click();
+  await expect.poll(() => calls.stored(1).allDay).toBe(true);
+  expect(istTimes(calls.stored(1))).toEqual(['2026-12-30T00:00', '2026-12-31T00:00']);
+});
+
+test('a drag does not write over a change someone else made', async ({ page }) => {
+  const calls = await openCalendar(page, [event(1, 'Demo visit', '2026-12-28T11:00:00', '2026-12-28T12:00:00')]);
+  await view(page, 'timeGridWeek');
+  await expect(eventBox(page, 1)).toBeVisible();
+  calls.changedElsewhere(1, { title: 'Renamed by a colleague' });
+  await drag(page, await middle(eventBox(page, 1)), await slot(page, '2026-12-30', '14:00:00'));
+  await expect(toast(page, 'Someone else changed this event')).toBeVisible();
+  expect(calls.stored(1).title).toBe('Renamed by a colleague');
+  expect(istTimes(calls.stored(1))[0]).toBe('2026-12-28T11:00');
+  // Their version is on screen, and it can now be moved (dropped clear of the message).
+  await expect(eventBox(page, 1)).toContainText('Renamed by a');
+  await drag(page, await middle(eventBox(page, 1)), await slot(page, '2026-12-30', '09:00:00'));
+  await expect.poll(() => istTimes(calls.stored(1))[0].slice(0, 10)).toBe('2026-12-30');
+  expect(calls.stored(1).title).toBe('Renamed by a colleague');
+});
+
+test('two drags of the same event, one after the other, are both kept; Undo leaves a later change alone', async ({ page }) => {
+  const calls = await openCalendar(page, [event(1, 'Demo visit', '2026-12-28T11:00:00', '2026-12-28T12:00:00')]);
+  await view(page, 'timeGridWeek');
+  await expect(eventBox(page, 1)).toBeVisible();
+  // The first move is still being saved when the second is made.
+  calls.saveTakes = 1500;
+  await drag(page, await middle(eventBox(page, 1)), await slot(page, '2026-12-29', '14:00:00'));
+  await drag(page, await middle(eventBox(page, 1)), await slot(page, '2026-12-31', '14:00:00'));
+  expect(istTimes(calls.stored(1))[0].slice(0, 10), 'the first move was already saved').toBe('2026-12-28');
+  await expect.poll(() => istTimes(calls.stored(1))[0].slice(0, 10)).toBe('2026-12-31');
+  await expect(toast(page, 'Someone else')).toHaveCount(0);
+
+  calls.changedElsewhere(1, { title: 'Renamed by a colleague' });
+  await page.getByRole('button', { name: 'Undo' }).last().click();
+  await expect(toast(page, 'Not undone')).toBeVisible();
+  expect(calls.stored(1).title).toBe('Renamed by a colleague');
+  expect(istTimes(calls.stored(1))[0].slice(0, 10)).toBe('2026-12-31');
+});
+
+test('the editor does not save over a change someone else made, and can show their version', async ({ page }) => {
+  const calls = await openCalendar(page, events());
+  await eventBox(page, 1).click();
+  await open(details(page));
+  await page.locator('#btnEditEvent').click();
+  await open(editor(page));
+  const title = page.locator('#eventForm [name="title"]');
+  await title.fill('Mine');
+  calls.changedElsewhere(1, { title: 'Theirs' });
+  await page.locator('#btnSaveEvent').click();
+  await expect(page.locator('#eventFormAlert')).toContainText('Someone else changed this event');
+  expect(calls.stored(1).title).toBe('Theirs');
+  await expect(title).toHaveValue('Mine');
+
+  await page.getByRole('button', { name: 'Discard mine and show their version' }).click();
+  await expect(title).toHaveValue('Theirs');
+  await expect(page.locator('#eventFormAlert')).toBeHidden();
+  await title.fill('Agreed title');
+  await page.locator('#btnSaveEvent').click();
+  await expect(toast(page, 'Event saved.')).toBeVisible();
+  expect(calls.stored(1).title).toBe('Agreed title');
+});
+
 test('a new event saved for another month is shown, not only announced', async ({ page }) => {
   await openCalendar(page, events());
   await page.locator('#btnNewEvent').click();

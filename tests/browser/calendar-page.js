@@ -81,13 +81,19 @@ function event(n, title, start, end, extra = {}) {
  * change as PRISM's own API would (create, edit, delete, restore). Returns the list of calls.
  */
 async function calendarApi(page, events, { theme = 'light' } = {}) {
-  const store = events.map((e) => ({ ...e, deleted: false }));
+  // PRISM stamps every write; the stamp is the version a later edit must name.
+  let stamp = 0;
+  const version = () => `2026-12-28T05:00:00.${String(stamp += 1).padStart(6, '0')}+00:00`;
+  const store = events.map((e) => ({ ...e, updatedAt: version(), deleted: false }));
   const calls = [];
+  // A save by someone else, from another computer.
+  calls.changedElsewhere = (n, change) => Object.assign(store.find((e) => e.id === guid(n)), change, { updatedAt: version() });
+  calls.stored = (n) => store.find((e) => e.id === guid(n));
   let next = 900;
   await page.route('**/calendar-test', (route) => fulfillLikePrism(route, {
     contentType: 'text/html; charset=utf-8', body: buildCalendarPage({ theme }), headers: { 'Content-Security-Policy': calendarPolicy }
   }));
-  await page.route('**/calendar/events**', (route) => {
+  await page.route('**/calendar/events**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();
@@ -98,7 +104,7 @@ async function calendarApi(page, events, { theme = 'light' } = {}) {
       if (method === 'POST') {
         const dto = request.postDataJSON();
         const id = guid(next += 1);
-        store.push({ ...event(0, dto.title, '2000-01-01T00:00:00', '2000-01-01T00:00:00'), id, seriesId: id, start: dto.startUtc, end: dto.endUtc, allDay: !!dto.isAllDay, category: dto.category, location: dto.location, description: dto.description, deleted: false });
+        store.push({ ...event(0, dto.title, '2000-01-01T00:00:00', '2000-01-01T00:00:00'), id, seriesId: id, start: dto.startUtc, end: dto.endUtc, allDay: !!dto.isAllDay, category: dto.category, location: dto.location, description: dto.description, updatedAt: version(), deleted: false });
         return json({ id });
       }
       if (url.searchParams.get('includeCelebrations') === 'true') return json([]);
@@ -113,12 +119,16 @@ async function calendarApi(page, events, { theme = 'light' } = {}) {
     if (found.deleted) return json({}, 404);
     if (method === 'DELETE') { found.deleted = true; return json({}); }
     if (method === 'PUT') {
+      if (calls.saveTakes) await new Promise((resolve) => setTimeout(resolve, calls.saveTakes));
       const dto = request.postDataJSON();
-      Object.assign(found, { title: dto.title, start: dto.startUtc, end: dto.endUtc, allDay: !!dto.isAllDay, category: dto.category, location: dto.location, description: dto.description });
-      return json({});
+      if (dto.expectedUpdatedAt && dto.expectedUpdatedAt !== found.updatedAt) return json({ message: 'Someone else changed this event after you opened it.' }, 409);
+      if (Date.parse(dto.endUtc) <= Date.parse(dto.startUtc)) return json('End date/time must be after the start date/time.', 400);
+      Object.assign(found, { title: dto.title, start: dto.startUtc, end: dto.endUtc, allDay: !!dto.isAllDay, category: dto.category, location: dto.location, updatedAt: version() });
+      if (dto.description != null) found.description = dto.description;
+      return json({ updatedAt: found.updatedAt });
     }
     // One event, as the details panel and the editor read it.
-    return json({ id: found.id, title: found.title, start: found.start, end: found.end, allDay: found.allDay, category: found.category, location: found.location, description: found.description, rawDescription: found.description, recurrenceRule: found.recurrenceRule, recurrenceUntilUtc: found.recurrenceUntilUtc });
+    return json({ id: found.id, title: found.title, start: found.start, end: found.end, allDay: found.allDay, category: found.category, location: found.location, description: found.description, rawDescription: found.description, recurrenceRule: found.recurrenceRule, recurrenceUntilUtc: found.recurrenceUntilUtc, updatedAt: found.updatedAt });
   });
   return calls;
 }

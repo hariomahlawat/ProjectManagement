@@ -3197,6 +3197,9 @@ namespace ProjectManagement.Data
             {
                 e.HasQueryFilter(x => !x.IsDeleted);
                 e.Property(x => x.Category).HasConversion<byte>();
+                // Two people saving the same event at the same moment: the second is refused, not
+                // written over the first. Every write to an event sets UpdatedAt.
+                e.Property(x => x.UpdatedAt).IsConcurrencyToken();
                 e.HasIndex(x => x.StartUtc);
                 e.HasIndex(x => x.EndUtc);
                 e.Property(x => x.Title).IsRequired().HasMaxLength(160);

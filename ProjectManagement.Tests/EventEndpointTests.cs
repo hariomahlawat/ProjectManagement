@@ -224,6 +224,56 @@ namespace ProjectManagement.Tests
         }
 
         [Fact]
+        public async Task AnEditMadeFromAnOlderVersionIsRefused()
+        {
+            var hod = CreateClient("HoD", "user-hod");
+            var start = DateTimeOffset.UtcNow.AddDays(3);
+            object Body(string title, string? expected) => new
+            {
+                title,
+                description = (string?)null,
+                category = "Visit",
+                location = (string?)null,
+                startUtc = start,
+                endUtc = start.AddHours(1),
+                isAllDay = false,
+                recurrenceRule = (string?)null,
+                recurrenceUntilUtc = (DateTimeOffset?)null,
+                expectedUpdatedAt = expected
+            };
+            async Task<JsonElement> Json(HttpResponseMessage response)
+            {
+                response.EnsureSuccessStatusCode();
+                return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone();
+            }
+
+            var id = (await Json(await hod.PostAsJsonAsync("/calendar/events", Body("First", null)))).GetProperty("id").GetGuid();
+            var url = $"/calendar/events/{id}";
+            // The version is passed on as the text the page received, as the page does.
+            var opened = (await Json(await hod.GetAsync(url))).GetProperty("updatedAt").GetString()!;
+
+            var other = CreateClient(RoleNames.Ta, "user-ta");
+            var saved = (await Json(await other.PutAsJsonAsync(url, Body("Theirs", opened)))).GetProperty("updatedAt").GetString()!;
+            Assert.Equal(0, DateTimeOffset.Parse(saved).Ticks % TimeSpan.TicksPerMicrosecond);
+
+            var refused = await hod.PutAsJsonAsync(url, Body("Mine", opened));
+            Assert.Equal(System.Net.HttpStatusCode.Conflict, refused.StatusCode);
+            Assert.Contains("Someone else changed this event", await refused.Content.ReadAsStringAsync());
+            Assert.Equal("Theirs", (await Json(await hod.GetAsync(url))).GetProperty("title").GetString());
+
+            // From the current version it is accepted, and the list carries the same version.
+            var latest = (await Json(await hod.PutAsJsonAsync(url, Body("Agreed", saved)))).GetProperty("updatedAt").GetString();
+            var from = Uri.EscapeDataString(start.AddHours(-1).ToString("O"));
+            var to = Uri.EscapeDataString(start.AddHours(2).ToString("O"));
+            var listed = (await Json(await hod.GetAsync($"/calendar/events?start={from}&end={to}&includeCelebrations=false")))
+                .EnumerateArray().Single(item => item.GetProperty("seriesId").GetGuid() == id);
+            Assert.Equal(latest, listed.GetProperty("updatedAt").GetString());
+
+            // A page loaded before the check existed sends no version and is not refused.
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await hod.PutAsJsonAsync(url, Body("Old page", null))).StatusCode);
+        }
+
+        [Fact]
         public async Task CreateEventAcceptsMinutePrecisionOutsideQuarterHourSlots()
         {
             var client = CreateClient(RoleNames.Admin);
