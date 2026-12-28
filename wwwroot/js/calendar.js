@@ -169,11 +169,11 @@
     const heading = createEventTextElement(
       'p',
       'calendar-list-empty__title',
-      'Nothing this month yet');
+      calendar?.view?.type === 'listWeek' ? 'Nothing this week yet' : 'Nothing this month yet');
     const text = createEventTextElement(
       'p',
       'calendar-list-empty__text',
-      'Events, holidays and celebrations for the month appear here.');
+      'Events, holidays and celebrations appear here.');
     wrap.append(icon, heading, text);
     const newEventButton = document.getElementById('btnNewEvent');
     if (canEdit && newEventButton) {
@@ -1226,6 +1226,13 @@
         // "Monday 28 December": the weekday first, and the year is in the title above.
         listDayFormat: { weekday: 'long', day: 'numeric', month: 'long' },
         listDaySideFormat: false
+      },
+      // Week on a phone: seven columns cannot hold a title, so the week is a list by day.
+      listWeek: {
+        // No year: "28 Dec – 3 Jan" fits beside the arrows on one line.
+        titleFormat: { day: 'numeric', month: 'short' },
+        listDayFormat: { weekday: 'long', day: 'numeric', month: 'long' },
+        listDaySideFormat: false
       }
     },
     noEventsContent: () => ({ domNodes: [buildEmptyListContent()] }),
@@ -1467,6 +1474,8 @@
       });
       holidayRangeKey = key;
       refreshHolidayHighlights();
+      // The phone month's day list names the holiday too.
+      setTimeout(() => renderPhoneMonth(), 0);
       updateCounts();
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -1630,15 +1639,17 @@
   const viewButtons = document.querySelectorAll('[data-view]');
   viewButtons.forEach(b => {
     b.addEventListener('click', () => {
-      calendar.changeView(b.getAttribute('data-view'));
+      calendar.changeView(viewForButton(b.getAttribute('data-view')));
     }, { passive: true });
   });
   const btnToday = document.getElementById('btnToday');
   btnToday && btnToday.addEventListener('click', () => calendar.today(), { passive: true });
   function markActiveView() {
     const v = calendar.view?.type || 'dayGridMonth';
+    // The phone's week list is still "Week" to the reader.
+    const shown = v === 'listWeek' ? 'timeGridWeek' : v;
     viewButtons.forEach(b => {
-      const isActive = b.getAttribute('data-view') === v;
+      const isActive = b.getAttribute('data-view') === shown;
       b.classList.toggle('active', isActive);
       b.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
@@ -1647,15 +1658,239 @@
   calendar.on('datesSet', markActiveView);
   markActiveView();
 
-  // responsive view switching
-  const mq = window.matchMedia('(max-width: 576px)');
-  function setResponsiveView(e) {
-    const t = calendar.view?.type;
-    if (e.matches && t !== 'listMonth') calendar.changeView('listMonth');
-    else if (!e.matches && t === 'listMonth') calendar.changeView('dayGridMonth');
+  // SECTION: Phones. A phone opens on List. Week is a list by day there (seven columns cannot
+  // hold a title) and Month shows a dot per event with the chosen day's events listed below.
+  // Only a real change of width moves the view: someone reading List on a desktop stays in it.
+  const phoneQuery = window.matchMedia('(max-width: 575.98px)');
+  const isPhone = () => !!phoneQuery.matches;
+  function viewForButton(view) {
+    return view === 'timeGridWeek' && isPhone() ? 'listWeek' : view;
   }
-  mq.addEventListener?.('change', setResponsiveView);
-  setResponsiveView(mq);
+  function setResponsiveView(e, initial = false) {
+    const t = calendar.view?.type;
+    if (e.matches) {
+      if (initial && t !== 'listMonth') calendar.changeView('listMonth');
+      else if (t === 'timeGridWeek') calendar.changeView('listWeek');
+    } else if (t === 'listWeek') {
+      calendar.changeView('timeGridWeek');
+    }
+    renderPhoneMonth();
+  }
+
+  const isoDay = (date) => new Date(date).toISOString().slice(0, 10);
+  const DAY_MS = 86400000;
+  const agendaDayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const clockText = (date) => new Date(date).toISOString().slice(11, 16);
+
+  // The days the grid shows, leading and trailing days of the neighbouring months included.
+  function phoneGridRange() {
+    const view = calendar.view || {};
+    const from = view.activeStart || view.currentStart;
+    const to = view.activeEnd || view.currentEnd;
+    return (from && to) ? { from: Date.parse(isoDay(from)), to: to.getTime() } : null;
+  }
+
+  // Every shown day an event touches. It is cut to the grid's days, so an event that began
+  // months ago still marks the days of this month. Times are IST wall clock in UTC fields.
+  function eventDayKeys(event, range) {
+    if (!event?.start || !range) return [];
+    let last = event.end ? event.end.getTime() - 1 : event.start.getTime();
+    if (last < event.start.getTime()) last = event.start.getTime();
+    const first = Math.max(Date.parse(isoDay(event.start)), range.from);
+    last = Math.min(last, range.to - 1);
+    const keys = [];
+    for (let t = first; t <= last; t += DAY_MS) keys.push(isoDay(t));
+    return keys;
+  }
+
+  function phoneEventsByDay() {
+    const byDay = new Map();
+    const range = phoneGridRange();
+    calendar.getEvents().forEach(event => {
+      if (event.extendedProps?.isHoliday) return;
+      eventDayKeys(event, range).forEach(key => {
+        if (!byDay.has(key)) byDay.set(key, []);
+        byDay.get(key).push(event);
+      });
+    });
+    byDay.forEach(list => list.sort((a, b) =>
+      (a.allDay === b.allDay ? 0 : a.allDay ? -1 : 1) || (a.start - b.start)));
+    return byDay;
+  }
+
+  // "All day", "10:00 - 12:30", or for an event that runs over several days the part of it
+  // that falls on this day.
+  function agendaTimeText(event, key) {
+    if (event.allDay) return 'All day';
+    const startKey = isoDay(event.start);
+    const end = event.end || event.start;
+    const endKey = isoDay(end.getTime() > event.start.getTime() ? end.getTime() - 1 : end);
+    if (startKey === endKey) return `${clockText(event.start)} - ${clockText(end)}`;
+    if (key === startKey) return `From ${clockText(event.start)}`;
+    if (key === endKey) return `Until ${clockText(end)}`;
+    return 'All day';
+  }
+
+  const agendaEl = document.createElement('section');
+  agendaEl.className = 'calendar-day-agenda';
+  agendaEl.hidden = true;
+  agendaEl.setAttribute('aria-live', 'polite');
+  agendaEl.setAttribute('aria-label', 'Events on the chosen day');
+  calendarEl.insertAdjacentElement('afterend', agendaEl);
+  let phoneSelectedDay = null;
+
+  const isPhoneMonth = () => isPhone() && calendar.view?.type === 'dayGridMonth';
+  const phoneMonthSelectedDate = () =>
+    (isPhoneMonth() && phoneSelectedDay) ? new Date(`${phoneSelectedDay}T00:00:00Z`) : null;
+
+  function selectPhoneDay(date) {
+    if (!isPhoneMonth()) return false;
+    phoneSelectedDay = isoDay(date);
+    renderPhoneMonth();
+    return true;
+  }
+
+  function buildAgendaRow(event, key) {
+    const celebration = event.extendedProps?.isCelebration ? getCelebrationPresentation(event) : null;
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'calendar-day-agenda__row';
+    const dot = document.createElement('span');
+    dot.className = `legend-dot pm-cat-${canon(celebration?.type || event.extendedProps?.category).toLowerCase()}`;
+    dot.setAttribute('aria-hidden', 'true');
+    const text = document.createElement('span');
+    text.className = 'calendar-day-agenda__text';
+    text.appendChild(createEventTextElement(
+      'span',
+      'calendar-day-agenda__title',
+      celebration ? `${celebration.type}: ${celebration.name}` : getStandardEventTitle(event)));
+    const place = (event.extendedProps?.location || '').toString().trim();
+    if (place && !celebration) {
+      text.appendChild(createEventTextElement('span', 'calendar-day-agenda__place', place));
+    }
+    row.append(
+      createEventTextElement('span', 'calendar-day-agenda__time', celebration ? 'All day' : agendaTimeText(event, key)),
+      dot,
+      text);
+    row.addEventListener('click', (jsEvent) => {
+      calendar.getOption?.('eventClick')?.({ event, jsEvent, el: row, view: calendar.view });
+    });
+    return row;
+  }
+
+  function renderPhoneMonth() {
+    const active = isPhoneMonth();
+    calendarEl.querySelectorAll('.pm-day-dots').forEach(node => node.remove());
+    calendarEl.querySelectorAll('.pm-day-selected').forEach(node => node.classList.remove('pm-day-selected'));
+    agendaEl.hidden = !active;
+    if (!active) {
+      calendarEl.querySelectorAll('.fc-daygrid-day-number[data-pm-day-button]').forEach(node => {
+        ['data-pm-day-button', 'tabindex', 'role', 'aria-pressed'].forEach(name => node.removeAttribute(name));
+      });
+      agendaEl.replaceChildren();
+      return;
+    }
+
+    // Any day the grid shows may be chosen, the grey days of the next and last month too:
+    // they carry dots, and the list is the only place their events can be read.
+    const range = phoneGridRange();
+    const shown = (key) => {
+      const time = key ? Date.parse(key) : NaN;
+      return !!range && time >= range.from && time < range.to;
+    };
+    if (!shown(phoneSelectedDay)) {
+      // Today is chosen for the reader only in its own month, not as a grey day of the next.
+      const today = isoDay(nowWall());
+      const view = calendar.view || {};
+      const inMonth = view.currentStart && view.currentEnd
+        && today >= isoDay(view.currentStart) && Date.parse(today) < view.currentEnd.getTime();
+      phoneSelectedDay = inMonth ? today : null;
+    }
+
+    const byDay = phoneEventsByDay();
+    calendarEl.querySelectorAll('.fc-daygrid-day[data-date]').forEach(cell => {
+      const key = cell.getAttribute('data-date');
+      const events = byDay.get(key) || [];
+      cell.classList.toggle('pm-day-selected', key === phoneSelectedDay);
+      // The day number is the keyboard's way in: Tab reaches it, Enter or Space chooses it.
+      const number = cell.querySelector('.fc-daygrid-day-number');
+      if (number) {
+        number.setAttribute('data-pm-day-button', '');
+        number.setAttribute('tabindex', '0');
+        number.setAttribute('role', 'button');
+        number.setAttribute('aria-pressed', key === phoneSelectedDay ? 'true' : 'false');
+      }
+      const frame = cell.querySelector('.fc-daygrid-day-frame');
+      if (!frame || !events.length) return;
+      const dots = document.createElement('div');
+      dots.className = 'pm-day-dots';
+      events.slice(0, 3).forEach(event => {
+        const celebration = event.extendedProps?.isCelebration ? getCelebrationPresentation(event) : null;
+        const dot = document.createElement('span');
+        dot.className = `legend-dot pm-cat-${canon(celebration?.type || event.extendedProps?.category).toLowerCase()}`;
+        dot.setAttribute('aria-hidden', 'true');
+        dots.appendChild(dot);
+      });
+      if (events.length > 3) {
+        const more = document.createElement('span');
+        more.className = 'pm-day-dots__more';
+        more.setAttribute('aria-hidden', 'true');
+        dots.appendChild(more);
+      }
+      dots.appendChild(createEventTextElement(
+        'span', 'visually-hidden', `${events.length} ${events.length === 1 ? 'event' : 'events'}`));
+      frame.appendChild(dots);
+    });
+
+    const nodes = [];
+    if (!phoneSelectedDay) {
+      nodes.push(createEventTextElement('p', 'calendar-day-agenda__hint', 'Tap a day to see its events.'));
+    } else {
+      const events = byDay.get(phoneSelectedDay) || [];
+      const heading = document.createElement('h2');
+      heading.className = 'calendar-day-agenda__heading';
+      heading.append(
+        document.createTextNode(agendaDayFormat.format(new Date(`${phoneSelectedDay}T00:00:00Z`))),
+        createEventTextElement(
+          'span',
+          'calendar-day-agenda__count',
+          events.length ? ` \u00b7 ${events.length} ${events.length === 1 ? 'event' : 'events'}` : ''));
+      nodes.push(heading);
+
+      const holiday = getVisibleHolidayMeta(phoneSelectedDay);
+      if (holiday) {
+        const state = holidayVisualState(holiday) || 'rh-info';
+        const line = document.createElement('p');
+        line.className = `calendar-day-agenda__holiday pm-list-holiday--${state}`;
+        line.append(
+          createEventTextElement('span', 'pm-list-holiday__label', holidayLabel(state)),
+          createEventTextElement('span', 'pm-list-holiday__name', holiday.entries.map(entry => entry.name).join(' \u00b7 ')));
+        nodes.push(line);
+      }
+
+      events.forEach(event => nodes.push(buildAgendaRow(event, phoneSelectedDay)));
+      if (!events.length && !holiday) {
+        nodes.push(createEventTextElement('p', 'calendar-day-agenda__hint', 'Nothing on this day.'));
+      }
+    }
+    agendaEl.replaceChildren(...nodes);
+  }
+
+  calendarEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const number = e.target?.closest?.('.fc-daygrid-day-number[data-pm-day-button]');
+    const key = number?.closest('.fc-daygrid-day[data-date]')?.getAttribute('data-date');
+    if (!key || !isPhoneMonth()) return;
+    e.preventDefault();
+    selectPhoneDay(new Date(`${key}T00:00:00Z`));
+  });
+
+  // A reader has no other use for a tap on a day; an editor's own handler asks here first.
+  calendar.setOption?.('dateClick', (info) => { selectPhoneDay(info.date); });
+  calendar.on('eventsSet', () => setTimeout(renderPhoneMonth, 0));
+  calendar.on('datesSet', () => setTimeout(renderPhoneMonth, 0));
+  phoneQuery.addEventListener?.('change', (e) => setResponsiveView(e));
+  setResponsiveView(phoneQuery, true);
 
   // category filter
   const catFilters = document.getElementById('categoryFilters');
@@ -2012,9 +2247,15 @@
       window.setTimeout(() => titleBox?.focus(), 250);
     }
 
-    btnNew?.addEventListener('click', () => openNewEvent());
+    btnNew?.addEventListener('click', () => {
+      const chosenDay = phoneMonthSelectedDate();
+      if (chosenDay) openNewEvent(getDefaultTimedStart(chosenDay), null, false);
+      else openNewEvent();
+    });
 
     calendar.setOption('dateClick', (info) => {
+      // Phone month: a tap chooses the day and lists its events; New event starts from it.
+      if (selectPhoneDay(info.date)) return;
       if ((calendar.view?.type || '').startsWith('dayGrid')) {
         openNewEvent(getDefaultTimedStart(info.date), null, false);
       } else {
@@ -2023,6 +2264,10 @@
     });
 
     calendar.setOption('select', (info) => {
+      if (isPhoneMonth()) {
+        calendar.unselect();
+        return;
+      }
       openNewEvent(info.start, info.end, info.allDay);
       calendar.unselect();
     });
