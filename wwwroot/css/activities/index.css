@@ -48,8 +48,8 @@
 
 .activities-workbench {
   position: sticky;
-  /* The top bar is 48px high. */
-  top: 3rem;
+  /* The top bar, with its colour strip and border, is 53px high. */
+  top: 53px;
   z-index: 20;
   overflow: visible;
   border: 1px solid var(--activities-border);
@@ -231,7 +231,7 @@
 
 .activities-month-group > h2 {
   position: sticky;
-  top: calc(3rem + 7.3rem);
+  top: calc(53px + 7.3rem);
   margin: 0;
   padding-top: 0.7rem;
   color: #52627a;
@@ -781,12 +781,14 @@
   content: "";
   position: absolute;
   inset: 0;
+  /* Above the photo strip, whose tiles are positioned, so a click there opens the activity too. */
+  z-index: 1;
   border-radius: inherit;
 }
 
 .activity-card__actions {
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }
 
 .activities-more-filters.has-filters > summary {
