@@ -166,22 +166,27 @@ public sealed class CalendarNotices(
     {
         var rows = db.NotificationDispatches.Where(item => item.Kind == NotificationKind.CalendarEventChanged
             && item.ScopeType == EventScope && item.ScopeId == scopeId);
-        var last = (await rows.AsNoTracking()
-                .Select(item => new { item.Fingerprint, item.CreatedUtc, item.PayloadJson, Sent = item.DispatchedUtc != null || item.LockToken != null })
-                .ToListAsync(cancellationToken))
-            .GroupBy(item => item.Fingerprint)
-            .MaxBy(notice => notice.Max(item => item.CreatedUtc));
+        var last = await rows.AsNoTracking()
+            .OrderByDescending(item => item.CreatedUtc).ThenByDescending(item => item.Id)
+            .Select(item => new { item.Fingerprint, item.PayloadJson })
+            .FirstOrDefaultAsync(cancellationToken);
 
         // On the database the lock is looked at again as the rows go, so one being delivered stays.
         var waiting = rows.Where(item => item.DispatchedUtc == null && item.DeadLetteredUtc == null && item.LockToken == null);
         if (db.Database.IsRelational()) await waiting.ExecuteDeleteAsync(cancellationToken);
-        else db.NotificationDispatches.RemoveRange(await waiting.ToListAsync(cancellationToken));
+        else
+        {
+            db.NotificationDispatches.RemoveRange(await waiting.ToListAsync(cancellationToken));
+            await db.SaveChangesAsync(cancellationToken);
+        }
 
-        if (last is not null && JsonSerializer.Deserialize<Envelope>(last.First().PayloadJson, PayloadJson)?.Payload is { } payload)
+        if (last is not null && JsonSerializer.Deserialize<Envelope>(last.PayloadJson, PayloadJson)?.Payload is { } payload)
         {
             // Nobody has it yet: they know what they knew before it. Once some have it, it counts
             // as known, and the ones it had not reached get the next notice instead.
-            if (!last.Any(item => item.Sent)) return (payload.Before, payload.CancelledBefore);
+            // Asked after the delete, so one picked up for delivery in between is not missed.
+            var sent = await rows.AsNoTracking().AnyAsync(item => item.Fingerprint == last.Fingerprint && item.DeadLetteredUtc == null, cancellationToken);
+            if (!sent) return (payload.Before, payload.CancelledBefore);
             if (payload.After is null) return (null, true);
             if (payload.After.End > now) return (payload.After, false);
         }
@@ -237,9 +242,9 @@ public sealed class CalendarNotices(
         return Upcoming(ev, now, StartOf(lastTold.AddDays(1))).FirstOrDefault() is { } next ? Known(next, ev) : null;
     }
 
-    /// <summary>Its days from today on that are not over, the next one first. One under way counts.</summary>
+    /// <summary>Its days that are not over, the next one first. One under way counts, whenever it began.</summary>
     private static List<RecurrenceExpander.Occ> Upcoming(Event ev, DateTimeOffset now, DateTimeOffset to) =>
-        Occurrences(ev, StartOf(Day(now)), to).Where(item => item.End > now).OrderBy(item => item.Start).ToList();
+        RecurrenceExpander.Expand(ev, StartOf(Day(now)), to).Where(item => item.End > now).OrderBy(item => item.Start).ToList();
 
     // Those that start in the time asked about, not ones under way.
     private static IEnumerable<RecurrenceExpander.Occ> Occurrences(Event ev, DateTimeOffset from, DateTimeOffset to) =>
