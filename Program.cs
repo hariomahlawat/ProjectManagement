@@ -1576,6 +1576,19 @@ var eventsApi = app.MapGroup("/calendar/events");
 static string? NormalizeCalendarOptionalText(string? value)
     => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+// UpdatedAt is also the event's version. PostgreSQL keeps microseconds, so the value given back
+// to the page is cut to that; otherwise the page's next edit would never match the stored one.
+static DateTimeOffset CalendarVersionNow()
+{
+    var now = DateTimeOffset.UtcNow;
+    return now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
+}
+
+static IResult CalendarEventChangedElsewhere() => Results.Conflict(new
+{
+    message = "Someone else changed this event after you opened it."
+});
+
 static string? ValidateCalendarEventRequest(CalendarEventDto dto)
 {
     var title = dto.Title?.Trim();
@@ -1732,7 +1745,8 @@ eventsApi.MapGet("", async (ApplicationDbContext db,
                 IsRecurring: !string.IsNullOrWhiteSpace(ev.RecurrenceRule),
                 IsCelebration: false,
                 CelebrationId: null,
-                TaskUrl: $"/calendar/events/{ev.Id}/task"));
+                TaskUrl: $"/calendar/events/{ev.Id}/task",
+                UpdatedAt: ev.UpdatedAt));
         }
     }
 
@@ -1820,7 +1834,8 @@ eventsApi.MapGet("/{id:guid}", async (Guid id, ApplicationDbContext db) =>
         description = html,
         rawDescription = ev.Description,
         recurrenceRule = ev.RecurrenceRule,
-        recurrenceUntilUtc = ev.RecurrenceUntilUtc
+        recurrenceUntilUtc = ev.RecurrenceUntilUtc,
+        updatedAt = ev.UpdatedAt
     });
 }).RequireAuthorization();
 
@@ -1872,6 +1887,11 @@ eventsApi.MapPut("/{id:guid}", async (ApplicationDbContext db,
     if (validationError is not null)
         return Results.BadRequest(validationError);
 
+    // The page says which version it read. If someone else saved since, writing this one would
+    // silently undo their change.
+    if (dto.ExpectedUpdatedAt is { } expected && expected != ev.UpdatedAt)
+        return CalendarEventChangedElsewhere();
+
     var cat = CategoryParser.ParseOrOther(dto.Category);
     var uid = users.GetUserId(ctx.User) ?? "";
 
@@ -1886,10 +1906,18 @@ eventsApi.MapPut("/{id:guid}", async (ApplicationDbContext db,
     ev.RecurrenceRule = NormalizeCalendarOptionalText(dto.RecurrenceRule);
     ev.RecurrenceUntilUtc = dto.RecurrenceUntilUtc?.ToUniversalTime();
     ev.UpdatedById = uid;
-    ev.UpdatedAt = DateTimeOffset.UtcNow;
+    ev.UpdatedAt = CalendarVersionNow();
 
-    await db.SaveChangesAsync();
-    return Results.Ok();
+    try
+    {
+        await db.SaveChangesAsync();
+    }
+    catch (DbUpdateConcurrencyException)
+    {
+        // Saved by someone else between the read above and this write.
+        return CalendarEventChangedElsewhere();
+    }
+    return Results.Ok(new { updatedAt = ev.UpdatedAt });
 }).RequireAuthorization(Policies.Calendar.ManageEvents);
 
 eventsApi.MapDelete("/{id:guid}", async (Guid id, ApplicationDbContext db, IClock clock, UserManager<ApplicationUser> users, ClaimsPrincipal user) =>
@@ -1899,7 +1927,14 @@ eventsApi.MapDelete("/{id:guid}", async (Guid id, ApplicationDbContext db, ICloc
     ev.IsDeleted = true;
     ev.UpdatedAt = clock.UtcNow;
     ev.UpdatedById = users.GetUserId(user);
-    await db.SaveChangesAsync();
+    try
+    {
+        await db.SaveChangesAsync();
+    }
+    catch (DbUpdateConcurrencyException)
+    {
+        return CalendarEventChangedElsewhere();
+    }
     return Results.Ok();
 }).RequireAuthorization(Policies.Calendar.ManageEvents);
 

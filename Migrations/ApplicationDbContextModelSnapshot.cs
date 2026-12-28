@@ -3959,6 +3959,7 @@ namespace ProjectManagement.Migrations
                         .HasColumnType("character varying(160)");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("UpdatedById")
