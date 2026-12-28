@@ -457,6 +457,7 @@ test('closing the editor asks before typed text is lost, and only then', async (
     await close();
     await expect(question).toBeVisible();
     await expect(question).toContainText('Discard this new event?');
+    await expect(page.getByRole('button', { name: 'Keep editing' })).toBeFocused();
     await page.getByRole('button', { name: 'Keep editing' }).click();
     await expect(question).toBeHidden();
     await page.waitForTimeout(400);

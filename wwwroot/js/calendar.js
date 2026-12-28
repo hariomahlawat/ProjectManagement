@@ -2901,7 +2901,8 @@
           title: editing ? 'Discard your changes?' : 'Discard this new event?',
           message: editing ? 'The event stays as it was.' : 'What you entered is not saved.',
           confirmText: 'Discard',
-          cancelText: 'Keep editing'
+          cancelText: 'Keep editing',
+          focus: 'cancel' // Enter keeps the text
         });
       } finally {
         confirmingDiscard = false;
