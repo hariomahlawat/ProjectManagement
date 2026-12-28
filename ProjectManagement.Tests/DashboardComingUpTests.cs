@@ -82,6 +82,16 @@ public sealed class DashboardComingUpTests
     }
 
     [Fact]
+    public async Task AnEndAtMidnight_IsSaidInWords()
+    {
+        await using var db = CreateContext();
+        db.Events.Add(NewEvent("Late watch", Ist(28, 8), Ist(29, 0)));
+        await db.SaveChangesAsync();
+
+        Assert.Equal("Now, until midnight", Assert.Single((await DashboardComingUp.LoadAsync(db, "u", Now, default)).Items).When);
+    }
+
+    [Fact]
     public async Task ARepeatingEventInTheEveningShowsOnItsDay()
     {
         await using var db = CreateContext();

@@ -63,9 +63,9 @@ Polished 2026-10-25 so the step from the sign-in page into the app is not a drop
     when: "Now, until 18:00", "Until Wed 30 Dec"; today and tomorrow in the link
     colour) and the title, with the Calendar's colour for the category as a bar. A long title is cut;
     the tooltip has it whole, with the place.
-  - Four from 1500px, three from 1024px, two below that; "N more" opens the Calendar, on a phone
-    as a list of these seven days. On phones there
-    is no room beside the title, so the next two go under it.
+  - Four from 1500px, three below that; "N more" opens the Calendar, on a phone as a list of these
+    seven days. Below 1024px there is no room beside the title, so they go under it, where no date is
+    cut; on phones the next two, one below the other.
   - An item opens the Calendar on that event (`/Calendar?date=yyyy-MM-dd&event=<occurrence id>`).
 
 ## Dashboard colour rules (2026-10-25)

@@ -3030,12 +3030,50 @@
     let waiting = true;
     const stop = () => { waiting = false; };
     ['pointerdown', 'keydown'].forEach(name => document.addEventListener(name, stop, { once: true, capture: true }));
-    calendar.on('eventsSet', () => {
-      if (!waiting) return;
-      const event = calendar.getEvents().find(item => item.id === eventId);
-      if (!event) return;
+    const show = (event) => {
       stop();
       setTimeout(() => calendar.getOption?.('eventClick')?.({ event, jsEvent: null, el: null, view: calendar.view }), 0);
+    };
+    let wanted = eventId;
+    calendar.on('eventsSet', () => {
+      const event = waiting && calendar.getEvents().find(item => item.id === wanted);
+      if (event) show(event);
+    });
+
+    // An older notice: the event may have moved to another day since, or be gone. Then it opens
+    // where it is now, and a line says so.
+    const storedId = eventId.split('_')[0];
+    let asking = false;
+    calendar.on('loading', async (busy) => {
+      if (busy || !waiting || asking || !/^[0-9a-f-]{32,36}$/i.test(storedId)) return;
+      asking = true;
+      const said = (day) => agendaDayFormat.format(new Date(`${day}T00:00:00Z`));
+      const say = (text) => window.PrismToast?.show({ tone: 'info', text });
+      const response = await fetch(`/calendar/events/${storedId}`).catch(() => null);
+      const data = response?.ok ? await response.json().catch(() => null) : null;
+      if (!waiting) return;
+      if (!data) {
+        stop();
+        if (response?.status === 404) say('That event has been deleted.');
+        return;
+      }
+      if (!data.recurrenceRule) {
+        const day = isoDay(fromUtc(data.start));
+        if (day !== date) say(`That event is now on ${said(day)}.`);
+        wanted = storedId;
+        calendar.gotoDate?.(day);
+        selectPhoneDay(new Date(`${day}T00:00:00Z`));
+        const here = calendar.getEvents().find(item => item.id === wanted);
+        if (here && waiting) show(here);
+        return;
+      }
+      // A repeating event with another time that day, or else its next day on screen.
+      const days = calendar.getEvents()
+        .filter(item => item.id.split('_')[0] === storedId && isoDay(item.start) >= date)
+        .sort((a, b) => a.start - b.start);
+      if (!days[0] || isoDay(days[0].start) !== date) say(`That event is no longer on ${said(date)}.`);
+      if (days[0]) show(days[0]);
+      else stop();
     });
   })();
 })();
