@@ -56,6 +56,7 @@ using ProjectManagement.Infrastructure.Activities;
 using ProjectManagement.Models;
 using ProjectManagement.Models.Stages;
 using ProjectManagement.Services;
+using ProjectManagement.Services.Calendar;
 using ProjectManagement.Services.Activities;
 using ProjectManagement.Services.Analytics;
 using ProjectManagement.Services.ActionTasks;
@@ -1745,7 +1746,10 @@ eventsApi.MapGet("", async (ApplicationDbContext db,
                 IsRecurring: !string.IsNullOrWhiteSpace(ev.RecurrenceRule),
                 IsCelebration: false,
                 CelebrationId: null,
-                TaskUrl: $"/calendar/events/{ev.Id}/task",
+                // The date that was clicked, for a repeating event.
+                TaskUrl: string.IsNullOrWhiteSpace(ev.RecurrenceRule)
+                    ? $"/calendar/events/{ev.Id}/task"
+                    : $"/calendar/events/{ev.Id}/task?occurrence={o.Start.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}",
                 UpdatedAt: ev.UpdatedAt));
         }
     }
@@ -1842,6 +1846,7 @@ eventsApi.MapGet("/{id:guid}", async (Guid id, ApplicationDbContext db) =>
 eventsApi.MapPost("", async (ApplicationDbContext db,
                            UserManager<ApplicationUser> users,
                            HttpContext ctx,
+                           IAuditService audit,
                            [FromBody] CalendarEventDto dto) =>
 {
     var validationError = ValidateCalendarEventRequest(dto);
@@ -1870,7 +1875,7 @@ eventsApi.MapPost("", async (ApplicationDbContext db,
     };
 
     db.Events.Add(ev);
-    await db.SaveChangesAsync();
+    await CalendarEventAudit.SaveAsync(db, audit, CalendarEventAudit.Created, ev, uid, ctx.User.Identity?.Name);
     return Results.Created($"/calendar/events/{ev.Id}", new { id = ev.Id });
 }).RequireAuthorization(Policies.Calendar.ManageEvents);
 
@@ -1878,6 +1883,7 @@ eventsApi.MapPut("/{id:guid}", async (ApplicationDbContext db,
                                    UserManager<ApplicationUser> users,
                                    HttpContext ctx,
                                    Guid id,
+                                   IAuditService audit,
                                    [FromBody] CalendarEventDto dto) =>
 {
     var ev = await db.Events.FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted);
@@ -1895,6 +1901,7 @@ eventsApi.MapPut("/{id:guid}", async (ApplicationDbContext db,
     var cat = CategoryParser.ParseOrOther(dto.Category);
     var uid = users.GetUserId(ctx.User) ?? "";
 
+    var before = CalendarEventAudit.Snapshot(ev);
     ev.Title = dto.Title.Trim();
     if (dto.Description is not null)
         ev.Description = NormalizeCalendarOptionalText(dto.Description);
@@ -1910,7 +1917,7 @@ eventsApi.MapPut("/{id:guid}", async (ApplicationDbContext db,
 
     try
     {
-        await db.SaveChangesAsync();
+        await CalendarEventAudit.SaveAsync(db, audit, CalendarEventAudit.Updated, ev, uid, ctx.User.Identity?.Name, before);
     }
     catch (DbUpdateConcurrencyException)
     {
@@ -1920,7 +1927,7 @@ eventsApi.MapPut("/{id:guid}", async (ApplicationDbContext db,
     return Results.Ok(new { updatedAt = ev.UpdatedAt });
 }).RequireAuthorization(Policies.Calendar.ManageEvents);
 
-eventsApi.MapDelete("/{id:guid}", async (Guid id, ApplicationDbContext db, IClock clock, UserManager<ApplicationUser> users, ClaimsPrincipal user) =>
+eventsApi.MapDelete("/{id:guid}", async (Guid id, ApplicationDbContext db, IClock clock, IAuditService audit, UserManager<ApplicationUser> users, ClaimsPrincipal user) =>
 {
     var ev = await db.Events.FirstOrDefaultAsync(e => e.Id == id && !e.IsDeleted);
     if (ev == null) return Results.NotFound();
@@ -1929,7 +1936,7 @@ eventsApi.MapDelete("/{id:guid}", async (Guid id, ApplicationDbContext db, ICloc
     ev.UpdatedById = users.GetUserId(user);
     try
     {
-        await db.SaveChangesAsync();
+        await CalendarEventAudit.SaveAsync(db, audit, CalendarEventAudit.Deleted, ev, ev.UpdatedById, user.Identity?.Name);
     }
     catch (DbUpdateConcurrencyException)
     {
@@ -1940,7 +1947,7 @@ eventsApi.MapDelete("/{id:guid}", async (Guid id, ApplicationDbContext db, ICloc
 
 // Undo for a delete made a moment ago on the Calendar page: the person who deleted an event
 // may put it back. Anyone else's deleted event is restored from Admin > Recovery.
-eventsApi.MapPost("/{id:guid}/restore", async (Guid id, ApplicationDbContext db, IClock clock, UserManager<ApplicationUser> users, ClaimsPrincipal user) =>
+eventsApi.MapPost("/{id:guid}/restore", async (Guid id, ApplicationDbContext db, IClock clock, IAuditService audit, UserManager<ApplicationUser> users, ClaimsPrincipal user) =>
 {
     var ev = await db.Events.IgnoreQueryFilters().FirstOrDefaultAsync(e => e.Id == id);
     if (ev == null) return Results.NotFound();
@@ -1951,7 +1958,7 @@ eventsApi.MapPost("/{id:guid}/restore", async (Guid id, ApplicationDbContext db,
     ev.IsDeleted = false;
     ev.UpdatedAt = clock.UtcNow;
     ev.UpdatedById = uid;
-    await db.SaveChangesAsync();
+    await CalendarEventAudit.SaveAsync(db, audit, CalendarEventAudit.Restored, ev, uid, user.Identity?.Name);
     return Results.Ok();
 }).RequireAuthorization(Policies.Calendar.ManageEvents);
 
@@ -2804,12 +2811,15 @@ lookupApi.MapGet("/training-types", async (
     });
 });
 
-eventsApi.MapPost("/{id:guid}/task", async (Guid id, ApplicationDbContext db, ITodoService todos, UserManager<ApplicationUser> users, ClaimsPrincipal user) =>
+eventsApi.MapPost("/{id:guid}/task", async (Guid id, [FromQuery] DateTimeOffset? occurrence, ApplicationDbContext db, IClock clock, ITodoService todos, UserManager<ApplicationUser> users, ClaimsPrincipal user) =>
 {
     var ev = await db.Events.FirstOrDefaultAsync(e => e.Id == id && !e.IsDeleted);
     if (ev == null) return Results.NotFound();
     var userId = users.GetUserId(user);
-    await todos.CreateAsync(userId!, ev.Title, TimeZoneInfo.ConvertTime(ev.StartUtc, IstClock.TimeZone));
+    // A repeating event: the date the person had open, or the next one if none (or no longer a
+    // date of the series) was named. The series' first date may be months past.
+    var due = RecurrenceExpander.StartNear(ev, occurrence, clock.UtcNow);
+    await todos.CreateAsync(userId!, ev.Title, TimeZoneInfo.ConvertTime(due, IstClock.TimeZone));
     return Results.Ok();
 }).RequireAuthorization();
 
