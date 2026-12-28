@@ -25,5 +25,5 @@ test('activities index uses the actual ActivityMediaPreview contract type', () =
 test('activity details avoids inline Razor else transition that breaks parsing', () => {
   const view = read('Pages/Activities/Details.cshtml');
   assert.doesNotMatch(view, /else\s*\{\s*@:/);
-  assert.match(view, /if \(activity\.LastModifiedAtUtc is \{ \} updated\)[\s\S]*?else[\s\S]*?<span>—<\/span>/);
+  assert.match(view, /if \(activity\.LastModifiedAtUtc is \{ \} updated\)[\s\S]*?else[\s\S]*?Not edited since it was recorded/);
 });

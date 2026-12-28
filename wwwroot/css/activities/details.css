@@ -7,92 +7,39 @@
     --activity-danger: #dc3545;
     --activity-warning-bg: #fff7dc;
     --activity-warning-border: #f0cd68;
-    max-width: 1380px;
-    padding-top: 12px;
-    padding-bottom: 32px;
 }
 
-.activities-details-breadcrumb {
-    margin-bottom: 18px;
-    font-size: .9rem;
-}
-
-.activity-detail-hero,
-.activity-detail-card {
-    background: var(--pm-card, #fff);
-    border: 1px solid var(--activity-border);
-    border-radius: 18px;
-    box-shadow: 0 12px 34px rgba(31, 45, 73, .06);
-}
-
-.activity-detail-hero {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 24px;
-    padding: 24px 26px;
-    margin-bottom: 20px;
-    border-top: 3px solid var(--activity-primary);
-}
-
-.activity-detail-hero__main {
-    min-width: 0;
-    flex: 1 1 auto;
-}
-
-.activity-detail-hero__eyebrow {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 16px;
-    margin-bottom: 10px;
-    color: var(--activity-muted);
-    font-size: .82rem;
-}
-
-.activity-detail-hero__eyebrow > span,
-.activity-detail-hero__eyebrow > a {
+/* The page takes its shape from a visit's record page (visits-details.css): header, panels,
+   facts and history. What follows is only what an activity adds: its type tag, the upload
+   panel, photo tiles with their actions, videos and documents. */
+.activity-type-tag {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-}
-
-.activity-detail-hero__type {
-    padding: 3px 9px;
+    padding: 0.2rem 0.7rem;
     border-radius: 999px;
-    background: #eaf0ff;
-    color: #2d55cb;
-    font-weight: 650;
-}
-
-.activity-detail-hero__media-link {
-    color: #335ccf;
-    text-decoration: none;
+    background: var(--pm-primary-soft);
+    color: var(--pm-link);
+    font-size: var(--pm-font-size-sm);
     font-weight: 600;
 }
 
-.activity-detail-hero__media-link:hover,
-.activity-detail-hero__media-link:focus-visible {
-    text-decoration: underline;
-}
-
-.activity-detail-hero h1 {
-    margin: 0;
-    max-width: 1060px;
-    color: #0f1930;
-    font-size: clamp(1.55rem, 2vw, 2.1rem);
-    font-weight: 650;
-    line-height: 1.18;
-    letter-spacing: -.02em;
-}
-
-.activity-detail-hero__actions {
-    display: flex;
-    flex: 0 0 auto;
+.activity-record__actions {
     flex-wrap: wrap;
     align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
+}
+
+.activity-record__actions form {
+    margin: 0;
+}
+
+.activity-record__add {
+    padding: 0;
+    border: 0;
+}
+
+.activity-record__pending {
+    color: var(--pm-text-strong);
+    font-weight: 600;
 }
 
 .activity-pending-delete {
@@ -109,64 +56,6 @@
     font-weight: 650;
 }
 
-.activity-detail-card {
-    margin-bottom: 20px;
-    overflow: hidden;
-}
-
-.activity-detail-card__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 18px;
-    padding: 17px 22px 15px;
-    border-bottom: 1px solid #e9edf4;
-}
-
-.activity-detail-card__header h2 {
-    margin: 2px 0 0;
-    color: var(--activity-ink);
-    font-size: 1.02rem;
-    font-weight: 650;
-}
-
-.activity-detail-card__header p {
-    margin: 4px 0 0;
-    color: var(--activity-muted);
-    font-size: .82rem;
-}
-
-.activity-detail-card__eyebrow {
-    color: #697891;
-    font-size: .67rem;
-    font-weight: 700;
-    letter-spacing: .09em;
-    text-transform: uppercase;
-}
-
-.activity-detail-card__body {
-    padding: 20px 22px 22px;
-}
-
-.activity-detail-brief {
-    color: #1f2937;
-    font-size: .94rem;
-    line-height: 1.72;
-}
-
-.activity-empty-copy {
-    color: var(--activity-muted);
-    font-style: italic;
-}
-
-.activity-detail-card__header--media {
-    align-items: flex-end;
-}
-
-.activity-media-body {
-    padding-top: 18px;
-}
-
 .activity-upload-panel {
     margin: -2px 0 22px;
     padding: 16px;
@@ -179,78 +68,6 @@
     display: flex;
     align-items: flex-start;
     gap: 12px;
-}
-
-.activity-media-empty {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    min-height: 92px;
-    padding: 18px;
-    border: 1px dashed #ccd5e3;
-    border-radius: 14px;
-    background: #fafbfd;
-    color: var(--activity-muted);
-}
-
-.activity-media-empty > i {
-    display: grid;
-    place-items: center;
-    width: 42px;
-    height: 42px;
-    flex: 0 0 42px;
-    border-radius: 12px;
-    background: #eef2f8;
-    color: #667892;
-    font-size: 1.1rem;
-}
-
-.activity-media-empty strong,
-.activity-media-empty span {
-    display: block;
-}
-
-.activity-media-empty strong {
-    margin-bottom: 2px;
-    color: #29364b;
-    font-weight: 650;
-}
-
-.activity-media-empty span {
-    font-size: .84rem;
-}
-
-.activity-media-section + .activity-media-section {
-    margin-top: 26px;
-    padding-top: 24px;
-    border-top: 1px solid #e8edf4;
-}
-
-.activity-media-section__heading {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 12px;
-}
-
-.activity-media-section__heading h3 {
-    margin: 0;
-    color: #26334a;
-    font-size: .9rem;
-    font-weight: 700;
-}
-
-.activity-media-section__heading > span {
-    display: inline-grid;
-    place-items: center;
-    min-width: 24px;
-    height: 22px;
-    padding: 0 7px;
-    border-radius: 999px;
-    background: var(--pm-surface-porcelain, #eef2f7);
-    color: #667085;
-    font-size: .72rem;
-    font-weight: 700;
 }
 
 .activity-photo-grid {
@@ -301,56 +118,51 @@
     outline-offset: -3px;
 }
 
-.activity-photo-card__zoom {
-    position: absolute;
-    right: 9px;
-    bottom: 9px;
-    display: grid;
-    place-items: center;
-    width: 31px;
-    height: 31px;
-    border: 1px solid rgba(255,255,255,.36);
-    border-radius: 50%;
-    background: rgba(12, 22, 40, .72);
-    color: #fff;
-    opacity: 0;
-    transform: translateY(3px);
-    transition: opacity .18s ease, transform .18s ease;
-}
-
-.activity-photo-card__image:hover .activity-photo-card__zoom,
-.activity-photo-card__image:focus-visible .activity-photo-card__zoom {
-    opacity: 1;
-    transform: translateY(0);
-}
-
-.activity-photo-card__meta {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 43px;
-    padding: 6px 7px 6px 11px;
-}
-
-.activity-photo-card__name {
-    min-width: 0;
-    flex: 1 1 auto;
-    overflow: hidden;
-    color: #475467;
-    font-size: .76rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
+/* Download and remove sit on the photo: shown under the pointer or on keyboard focus, and
+   always on touch screens, which have no pointer to hover with. */
 .activity-photo-card__actions {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
     display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-    gap: 2px;
+    gap: 6px;
+    opacity: 0;
+    transition: opacity .16s ease;
+}
+
+.activity-photo-card:hover .activity-photo-card__actions,
+.activity-photo-card:focus-within .activity-photo-card__actions {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .activity-photo-card__actions {
+        opacity: 1;
+    }
 }
 
 .activity-photo-card__actions form {
     margin: 0;
+}
+
+.activity-photo-action {
+    display: inline-grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid var(--pm-border);
+    border-radius: 8px;
+    background: var(--pm-card);
+    color: var(--pm-text-strong);
+    box-shadow: var(--pm-shadow);
+    text-decoration: none;
+}
+
+.activity-photo-action:hover,
+.activity-photo-action:focus-visible {
+    border-color: var(--pm-primary);
+    color: var(--pm-link);
 }
 
 .activity-icon-action {
@@ -499,288 +311,16 @@
     font-size: .73rem;
 }
 
-.activity-admin-card {
-    box-shadow: none;
-}
-
-.activity-admin-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px 30px;
-}
-
-.activity-admin-grid > div {
-    min-width: 0;
-}
-
-.activity-admin-grid dt {
-    margin: 0 0 3px;
-    color: #77839a;
-    font-size: .68rem;
-    font-weight: 700;
-    letter-spacing: .07em;
-    text-transform: uppercase;
-}
-
-.activity-admin-grid dd {
-    margin: 0;
-    color: #344054;
-    font-size: .83rem;
-}
-
-/* Shared full-screen Activity photo viewer */
-.activity-photo-viewer {
-    --viewer-bg: #070d18;
-    --viewer-panel: #0b1322;
-    --viewer-border: rgba(255,255,255,.11);
-    color: #f8fafc;
-}
-
-.activity-photo-viewer .modal-dialog,
-.activity-photo-viewer .modal-content {
-    background: var(--viewer-bg);
-}
-
-.activity-photo-viewer__content {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    min-height: 100dvh;
-    border: 0;
-}
-
-.activity-photo-viewer__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 18px;
-    min-width: 0;
-    padding: 16px 18px;
-    border-bottom: 1px solid var(--viewer-border);
-    background: var(--viewer-panel);
-}
-
-.activity-photo-viewer__identity {
-    min-width: 0;
-}
-
-.activity-photo-viewer__eyebrow {
-    display: block;
-    margin-bottom: 2px;
-    color: #9db5df;
-    font-size: .67rem;
-    font-weight: 700;
-    letter-spacing: .1em;
-    text-transform: uppercase;
-}
-
-.activity-photo-viewer__title {
-    display: block;
-    max-width: min(78vw, 1120px);
-    overflow: hidden;
-    color: #f8fafc;
-    font-size: .88rem;
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.activity-photo-viewer__header-actions {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-    gap: 10px;
-}
-
-.activity-photo-viewer__counter {
-    color: #e5edf9;
-    font-size: .78rem;
-    font-weight: 600;
-}
-
-.activity-photo-viewer__close,
-.activity-photo-viewer__nav {
-    display: grid;
-    place-items: center;
-    border: 1px solid rgba(255,255,255,.18);
-    border-radius: 50%;
-    background: rgba(25, 38, 59, .88);
-    color: #fff;
-    transition: background .15s ease, border-color .15s ease, opacity .15s ease;
-}
-
-.activity-photo-viewer__close {
-    width: 38px;
-    height: 38px;
-}
-
-.activity-photo-viewer__close:hover,
-.activity-photo-viewer__close:focus-visible,
-.activity-photo-viewer__nav:hover:not(:disabled),
-.activity-photo-viewer__nav:focus-visible:not(:disabled) {
-    border-color: rgba(255,255,255,.38);
-    background: #20304a;
-}
-
-.activity-photo-viewer__body {
-    position: relative;
-    display: grid;
-    grid-template-columns: 76px minmax(0, 1fr) 76px;
-    align-items: center;
-    min-height: 0;
-    padding: 16px 6px;
-}
-
-.activity-photo-viewer__stage {
-    position: relative;
-    display: grid;
-    place-items: center;
-    min-width: 0;
-    min-height: 0;
-    height: 100%;
-    overflow: hidden;
-}
-
-.activity-photo-viewer__image {
-    display: block;
-    max-width: min(100%, 1500px);
-    max-height: calc(100dvh - 168px);
-    object-fit: contain;
-    opacity: 0;
-    transition: opacity .16s ease;
-}
-
-.activity-photo-viewer__image.is-ready {
-    opacity: 1;
-}
-
-.activity-photo-viewer__loading,
-.activity-photo-viewer__error {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    color: #9eb0ca;
-    font-size: .84rem;
-    pointer-events: none;
-}
-
-.activity-photo-viewer__loading[hidden],
-.activity-photo-viewer__error[hidden] {
-    display: none;
-}
-
-.activity-photo-viewer__error {
-    color: #f3a8af;
-}
-
-.activity-photo-viewer__nav {
-    width: 46px;
-    height: 46px;
-    justify-self: center;
-}
-
-.activity-photo-viewer__nav:disabled {
-    opacity: .28;
-}
-
-.activity-photo-viewer__footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    min-height: 54px;
-    padding: 10px 18px;
-    border-top: 1px solid var(--viewer-border);
-    background: var(--viewer-panel);
-}
-
-.activity-photo-viewer__file {
-    min-width: 0;
-    overflow: hidden;
-    color: #d7e2f3;
-    font-size: .78rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.activity-photo-viewer__hint {
-    flex: 0 0 auto;
-    color: #9db0cd;
-    font-size: .68rem;
-}
-
-.activity-photo-viewer__hint kbd {
-    padding: 2px 5px;
-    border: 1px solid rgba(255,255,255,.18);
-    border-radius: 4px;
-    background: #1a263a;
-    color: #fff;
-    font-size: .65rem;
-}
-
 @media (max-width: 991.98px) {
-    .activity-detail-hero {
-        flex-direction: column;
-    }
-
-    .activity-detail-hero__actions {
-        justify-content: flex-start;
-    }
-
     .activity-upload-form {
         flex-direction: column;
-    }
-
-    .activity-admin-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .activity-photo-viewer__body {
-        grid-template-columns: 52px minmax(0, 1fr) 52px;
-    }
-
-    .activity-photo-viewer__nav {
-        width: 40px;
-        height: 40px;
     }
 }
 
 @media (max-width: 575.98px) {
-    .activities-details-page {
-        padding-left: 10px;
-        padding-right: 10px;
-    }
-
-    .activity-detail-hero,
-    .activity-detail-card {
-        border-radius: 14px;
-    }
-
-    .activity-detail-hero {
-        padding: 18px;
-    }
-
-    .activity-detail-card__header,
-    .activity-detail-card__body {
-        padding-left: 16px;
-        padding-right: 16px;
-    }
-
     .activity-photo-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 9px;
-    }
-
-    .activity-photo-card__meta {
-        padding-left: 8px;
-    }
-
-    .activity-photo-card__name {
-        display: none;
-    }
-
-    .activity-photo-card__actions {
-        margin-left: auto;
     }
 
     .activity-document-row {
@@ -796,43 +336,12 @@
         align-items: flex-start;
         flex-direction: column;
     }
-
-    .activity-photo-viewer__header {
-        padding: 12px;
-    }
-
-    .activity-photo-viewer__eyebrow,
-    .activity-photo-viewer__hint {
-        display: none;
-    }
-
-    .activity-photo-viewer__body {
-        grid-template-columns: 42px minmax(0, 1fr) 42px;
-        padding: 8px 0;
-    }
-
-    .activity-photo-viewer__image {
-        max-height: calc(100dvh - 126px);
-    }
-
-    .activity-photo-viewer__nav {
-        width: 36px;
-        height: 36px;
-    }
-
-    .activity-photo-viewer__footer {
-        min-height: 44px;
-        padding: 8px 12px;
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .activity-photo-card,
     .activity-photo-card__image img,
-    .activity-photo-card__zoom,
-    .activity-photo-viewer__image,
-    .activity-photo-viewer__close,
-    .activity-photo-viewer__nav {
+    .activity-photo-card__actions {
         transition: none;
     }
 }
@@ -853,69 +362,13 @@
     --activity-warning-border: #fbbf24;
 }
 
-:where([data-bs-theme="dark"]) .activity-detail-hero,
-:where([data-bs-theme="dark"]) .activity-detail-card {
-    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.25);
-}
-
-:where([data-bs-theme="dark"]) .activity-detail-hero__type {
-    background: color-mix(in srgb, #6ea8fe 9%, #16181b);
-    color: #6ea8fe;
-}
-
-:where([data-bs-theme="dark"]) .activity-detail-hero__media-link {
-    color: #6ea8fe;
-}
-
-:where([data-bs-theme="dark"]) .activity-detail-hero h1 {
-    color: #f0f2f4;
-}
-
 :where([data-bs-theme="dark"]) .activity-pending-delete {
     color: #fbbf24;
-}
-
-:where([data-bs-theme="dark"]) .activity-detail-card__header {
-    border-bottom: 1px solid #2c3035;
-}
-
-:where([data-bs-theme="dark"]) .activity-detail-card__eyebrow {
-    color: #9aa0a6;
-}
-
-:where([data-bs-theme="dark"]) .activity-detail-brief {
-    color: #e6e8eb;
 }
 
 :where([data-bs-theme="dark"]) .activity-upload-panel {
     border: 1px solid color-mix(in srgb, #6ea8fe 30%, #16181b);
     background: #16181b;
-}
-
-:where([data-bs-theme="dark"]) .activity-media-empty {
-    border: 1px dashed #3a3f45;
-    background: #16181b;
-}
-
-:where([data-bs-theme="dark"]) .activity-media-empty > i {
-    background: #1e2125;
-    color: #9aa0a6;
-}
-
-:where([data-bs-theme="dark"]) .activity-media-empty strong {
-    color: #e6e8eb;
-}
-
-:where([data-bs-theme="dark"]) .activity-media-section + .activity-media-section {
-    border-top: 1px solid #2c3035;
-}
-
-:where([data-bs-theme="dark"]) .activity-media-section__heading h3 {
-    color: #e6e8eb;
-}
-
-:where([data-bs-theme="dark"]) .activity-media-section__heading > span {
-    color: #9aa0a6;
 }
 
 :where([data-bs-theme="dark"]) .activity-photo-card {
@@ -930,16 +383,6 @@
 
 :where([data-bs-theme="dark"]) .activity-photo-card__image:focus-visible {
     outline: 3px solid rgba(110, 168, 254, 0.36);
-}
-
-:where([data-bs-theme="dark"]) .activity-photo-card__zoom {
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(110, 168, 254, 0.3);
-    color: #fff;
-}
-
-:where([data-bs-theme="dark"]) .activity-photo-card__name {
-    color: #b4b9bf;
 }
 
 :where([data-bs-theme="dark"]) .activity-icon-action {
@@ -992,71 +435,6 @@
     color: #6ea8fe;
 }
 
-:where([data-bs-theme="dark"]) .activity-admin-grid dt {
-    color: #9aa0a6;
-}
-
-:where([data-bs-theme="dark"]) .activity-admin-grid dd {
-    color: #e6e8eb;
-}
-
-:where([data-bs-theme="dark"]) .activity-photo-viewer {
-    --viewer-bg: #25282d;
-    --viewer-panel: #25282d;
-    --viewer-border: rgba(255, 255, 255, 0.08);
-    color: #f8fafc;
-}
-
-:where([data-bs-theme="dark"]) .activity-photo-viewer__eyebrow {
-    color: #9db5df;
-}
-
-:where([data-bs-theme="dark"]) .activity-photo-viewer__title {
-    color: #f8fafc;
-}
-
-:where([data-bs-theme="dark"]) .activity-photo-viewer__counter {
-    color: #e5edf9;
-}
-
-:where([data-bs-theme="dark"]) .activity-photo-viewer__close,
-:where([data-bs-theme="dark"]) .activity-photo-viewer__nav {
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(0, 0, 0, 0.88);
-    color: #fff;
-}
-
-:where([data-bs-theme="dark"]) .activity-photo-viewer__close:hover,
-:where([data-bs-theme="dark"]) .activity-photo-viewer__close:focus-visible,
-:where([data-bs-theme="dark"]) .activity-photo-viewer__nav:hover:not(:disabled),
-:where([data-bs-theme="dark"]) .activity-photo-viewer__nav:focus-visible:not(:disabled) {
-    border-color: rgba(255, 255, 255, 0.08);
-    background: #25282d;
-}
-
-:where([data-bs-theme="dark"]) .activity-photo-viewer__loading,
-:where([data-bs-theme="dark"]) .activity-photo-viewer__error {
-    color: #8a9097;
-}
-
-:where([data-bs-theme="dark"]) .activity-photo-viewer__error {
-    color: #f3a8af;
-}
-
-:where([data-bs-theme="dark"]) .activity-photo-viewer__file {
-    color: #d7e2f3;
-}
-
-:where([data-bs-theme="dark"]) .activity-photo-viewer__hint {
-    color: #9db0cd;
-}
-
-:where([data-bs-theme="dark"]) .activity-photo-viewer__hint kbd {
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    background: #25282d;
-    color: #fff;
-}
-
 /* BEGIN GENERATED: color-mix() fallbacks for older browsers. Do not edit by hand; run node tools/color-mix-fallbacks.js --write */
 /* Browsers without color-mix() (Chromium/Edge before 111) would draw these colours blank.
    Each value here is what the color-mix() in the rule above it produces, worked out for Light
@@ -1066,31 +444,26 @@
 @supports not (color: color-mix(in srgb, currentColor 50%, transparent)) {
     :root {
         --cm-activities-details-1: #312c1c;
-        --cm-activities-details-2: #1e252f;
-        --cm-activities-details-3: #30435f;
-        --cm-activities-details-4: #281f22;
-        --cm-activities-details-5: #1d242d;
+        --cm-activities-details-2: #30435f;
+        --cm-activities-details-3: #281f22;
+        --cm-activities-details-4: #1d242d;
     }
 
     :where([data-bs-theme="dark"]) .activities-details-page {
         --activity-warning-bg: var(--cm-activities-details-1);
     }
 
-    :where([data-bs-theme="dark"]) .activity-detail-hero__type {
-        background: var(--cm-activities-details-2);
-    }
-
     :where([data-bs-theme="dark"]) .activity-upload-panel {
-        border: 1px solid var(--cm-activities-details-3);
+        border: 1px solid var(--cm-activities-details-2);
     }
 
     :where([data-bs-theme="dark"]) .activity-icon-action--danger:hover,
     :where([data-bs-theme="dark"]) .activity-icon-action--danger:focus-visible {
-        background: var(--cm-activities-details-4);
+        background: var(--cm-activities-details-3);
     }
 
     :where([data-bs-theme="dark"]) .activity-document-row__icon {
-        background: var(--cm-activities-details-5);
+        background: var(--cm-activities-details-4);
     }
 }
 /* END GENERATED: color-mix() fallbacks */

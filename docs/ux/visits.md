@@ -86,6 +86,17 @@ photos. Everyone signed in can read it; Admin, HoD and Project Office record and
   are removed. Its main button is first in the page, so Enter in a field saves, not "Save and
   add another".
 
+## The activity page shares the record page's shape
+
+`Pages/Activities/Details.cshtml` uses the record page's styles (`visits-details.css`): the same
+header (type, title, full date, location, counts, **Edit activity**), panels on the left and
+**The activity** and **Record** on the right. What an activity adds is in
+`wwwroot/css/activities/details.css`: the upload panel behind **Add photos or files**, photo
+tiles with download and remove on the photo (no file names), videos, and documents listed with
+their names. Photos open in the shared viewer (`_MediaViewer`, group `activity-photos`), the
+same one a visit uses. **Record** is shown only to those who can manage the activity, as the
+old "Admin details" card was.
+
 ## Visit types (`/VisitTypes`, Admin)
 
 - Reached from the register header (**Visit types**, Admin only) and the menu.

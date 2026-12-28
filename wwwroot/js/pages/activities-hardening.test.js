@@ -20,7 +20,8 @@ test('activity details uses one shared photo viewer and dedicated assets', () =>
   const view = read('Pages/Activities/Details.cshtml');
   assert.match(view, /activities\/details\.css/);
   assert.match(view, /activity-details\.js/);
-  assert.match(view, /data-activity-photo-viewer/);
+  assert.match(view, /data-media-viewer-open="@ActivityMediaViewerItems\.Group"/);
+  assert.match(view, /<partial name="_MediaViewer" \/>/);
   assert.doesNotMatch(view, /photo-modal-/);
   assert.doesNotMatch(view, /No photos uploaded\./);
   assert.doesNotMatch(view, /No videos uploaded\./);
