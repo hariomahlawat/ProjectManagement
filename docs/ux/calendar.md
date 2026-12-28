@@ -140,7 +140,8 @@ nothing. An event does not say who attends, so everyone with a person's account 
   browser. It is the browser's own notification and shows only while PRISM is open. Someone who
   opens PRISM after 08:00 gets that morning's pop-up then, once, unless they have looked in the
   bell. It gives the counts, or "An event has moved", never a name. A click opens a new tab, so
-  nothing being typed is lost. It needs https, and its row is hidden without it.
+  nothing being typed is lost. While the live connection is down, a notice found when the bell's list
+  is read again pops up too. With Event notices off nothing pops up. It needs https, and its row is hidden without it.
 - **Off for one person:** Event notices on My account (`UserNotificationPreferences`, both kinds).
   **Off for all:** `Calendar:Notices:Enabled`.
 - **In the bell** each keeps its own row and up to three lines of its text; other updates of a day

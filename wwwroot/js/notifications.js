@@ -988,6 +988,8 @@
           order: 'priority'
         });
         this.items = page.items;
+        // For the event pop-up: how a notice arrives while the live connection is down.
+        document.dispatchEvent(new CustomEvent('prism:notifications', { detail: page.items }));
         if (page.latestNotificationId !== null) {
           this.latestNotificationId = page.latestNotificationId;
         }

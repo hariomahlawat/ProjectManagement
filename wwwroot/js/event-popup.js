@@ -10,7 +10,7 @@
 
   const document = window.document;
   const KEY = 'prism.calendar.popup';
-  const SHOWN = 'prism.calendar.popped'; // the last notice a pop-up was shown for, in any tab
+  const SHOWN = 'prism.calendar.popped'; // the notices a pop-up was shown for, in any tab
   const FRESH_MS = 16 * 60 * 60 * 1000; // a morning notice is for that day
   const TITLE = 'PRISM Calendar';
   const CHANGES = {
@@ -35,6 +35,16 @@
     try { window.localStorage.setItem(KEY, on ? 'on' : 'off'); } catch (_) { /* no storage: stays off */ }
   }
 
+  let noticesOn = true; // Event notices, the person's own switch
+  let known = 0; // the newest notice this page has heard of
+
+  function shownIds() {
+    try {
+      const ids = JSON.parse(window.localStorage.getItem(SHOWN));
+      return Array.isArray(ids) ? ids : [];
+    } catch (_) { return []; }
+  }
+
   const isOn = () => supported() && chosen() && window.Notification.permission === 'granted';
 
   /** Answers whether the browser made it. Every open tab gets the notice; one tag, one pop-up. */
@@ -54,29 +64,42 @@
   }
 
   function announce(notice) {
-    if (!notice || notice.module !== 'Calendar' || !isOn()) return;
+    if (!notice) return;
+    known = Math.max(known, notice.id);
+    if (notice.module !== 'Calendar' || !noticesOn || !isOn()) return;
     const body = notice.eventType === 'EventsComing' ? notice.title : CHANGES[notice.eventType];
     const route = /^\/Calendar(\?|$)/.test(notice.route || '') ? notice.route : '/Calendar';
-    if (!body) return;
+    const before = shownIds();
+    if (!body || before.includes(notice.id)) return;
     show(body, `prism-calendar-${notice.id}`, route);
-    try { window.localStorage.setItem(SHOWN, String(notice.id)); } catch (_) { /* may show again */ }
+    try { window.localStorage.setItem(SHOWN, JSON.stringify([...before, notice.id].slice(-20))); } catch (_) { /* may show again */ }
   }
 
   // Sent by notifications.js for a notice that has just arrived.
   document.addEventListener('prism:notification', (event) => announce(event.detail));
 
+  const waiting = (notice) => notice.module === 'Calendar' && !notice.seenUtc && !notice.readUtc
+    && Date.now() - Date.parse(notice.createdUtc) < FRESH_MS;
+
+  // The bell's list read again, as it is every so often while the live connection is down.
+  document.addEventListener('prism:notifications', (event) => {
+    const since = known;
+    event.detail.filter((notice) => notice.id > since).sort((a, b) => a.id - b.id).forEach((notice) => {
+      known = Math.max(known, notice.id);
+      if (waiting(notice)) announce(notice);
+    });
+  });
+
   /** PRISM opened after the morning notice went out: its pop-up now, once, unless already seen. */
   function catchUp() {
-    if (!isOn()) return;
+    const bell = document.querySelector('[data-notification-bell]');
+    if (!bell) return;
+    if (bell.dataset.eventNoticesOn === 'false') noticesOn = false;
     let notices = [];
-    let last = 0;
-    try {
-      notices = JSON.parse(document.querySelector('[data-notification-bootstrap]').textContent);
-      last = Number(window.localStorage.getItem(SHOWN)) || 0;
-    } catch (_) { /* no bell on this page */ }
+    try { notices = JSON.parse(bell.querySelector('[data-notification-bootstrap]').textContent); } catch (_) { /* none */ }
+    known = Math.max(known, Number(bell.dataset.latestNotificationId) || 0, ...notices.map((notice) => notice.id));
     const morning = notices.find((notice) => notice.module === 'Calendar' && notice.eventType === 'EventsComing');
-    if (morning && !morning.seenUtc && !morning.readUtc && morning.id > last
-      && Date.now() - Date.parse(morning.createdUtc) < FRESH_MS) announce(morning);
+    if (morning && waiting(morning)) announce(morning);
   }
 
   /** The browser's question, as a promise in old and new browsers alike. */
@@ -97,7 +120,7 @@
     const button = row.querySelector('[role="switch"]');
     const help = row.querySelector('[data-event-popup-help]');
     const usual = help.textContent;
-    let noticesOn = row.dataset.eventNoticesOn !== 'false';
+    noticesOn = row.dataset.eventNoticesOn !== 'false';
 
     const render = (problem) => {
       button.setAttribute('aria-checked', String(noticesOn && isOn()));
