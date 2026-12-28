@@ -81,6 +81,21 @@
     return element;
   };
 
+  const buildPlaceElement = (place) => {
+    const placeElement = document.createElement('div');
+    placeElement.className = 'pm-calendar-event__place';
+    const placeIcon = document.createElement('i');
+    placeIcon.className = 'bi bi-geo-alt';
+    placeIcon.setAttribute('aria-hidden', 'true');
+    placeElement.append(placeIcon, document.createTextNode(' ' + place));
+    return placeElement;
+  };
+
+  const categoryLabel = (raw) => {
+    const key = canon(raw);
+    return key === 'Insp' ? 'Inspection' : key;
+  };
+
   const buildStandardEventContent = (info) => {
     const title = getStandardEventTitle(info?.event);
     const timeText = (info?.timeText || '').toString().trim();
@@ -109,6 +124,11 @@
     titleContainer.appendChild(titleElement);
     frame.appendChild(titleContainer);
 
+    const place = (info?.event?.extendedProps?.location || '').toString().trim();
+    const inList = isListView(info?.view);
+    // List: the place sits under the title, in the same column.
+    if (place && inList) titleContainer.appendChild(buildPlaceElement(place));
+
     if (isRecurring) {
       const recurrence = document.createElement('span');
       recurrence.className = 'pm-calendar-event__recurrence';
@@ -121,19 +141,53 @@
       frame.appendChild(recurrence);
     }
 
-    // Week and Day have room under the title for the place; Month and List do not show it here.
-    const place = (info?.event?.extendedProps?.location || '').toString().trim();
+    // Week and Day have room under the title for the place; Month does not show it.
     if (place && isTimeGridView(info?.view) && !info?.event?.allDay) {
-      const placeElement = document.createElement('div');
-      placeElement.className = 'pm-calendar-event__place';
-      const placeIcon = document.createElement('i');
-      placeIcon.className = 'bi bi-geo-alt';
-      placeIcon.setAttribute('aria-hidden', 'true');
-      placeElement.append(placeIcon, document.createTextNode(' ' + place));
-      frame.appendChild(placeElement);
+      frame.appendChild(buildPlaceElement(place));
+    }
+
+    // List: the category is named at the right, in the category's colour.
+    if (inList) {
+      frame.appendChild(createEventTextElement(
+        'span',
+        'pm-calendar-event__category',
+        categoryLabel(info?.event?.extendedProps?.category)));
     }
 
     return { domNodes: [frame] };
+  };
+
+  // What List shows for a month with nothing in it.
+  const buildEmptyListContent = () => {
+    const wrap = document.createElement('div');
+    wrap.className = 'calendar-list-empty';
+    const icon = document.createElement('i');
+    icon.className = 'bi bi-calendar2-week calendar-list-empty__icon';
+    icon.setAttribute('aria-hidden', 'true');
+    // The month is not named: FullCalendar keeps this content when moving between two empty
+    // months, so a name written here went stale. The title above the list names the month.
+    const heading = createEventTextElement(
+      'p',
+      'calendar-list-empty__title',
+      'Nothing this month yet');
+    const text = createEventTextElement(
+      'p',
+      'calendar-list-empty__text',
+      'Events, holidays and celebrations for the month appear here.');
+    wrap.append(icon, heading, text);
+    const newEventButton = document.getElementById('btnNewEvent');
+    if (canEdit && newEventButton) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-primary calendar-list-empty__action';
+      const plus = document.createElement('i');
+      plus.className = 'bi bi-plus-lg';
+      plus.setAttribute('aria-hidden', 'true');
+      button.append(plus, document.createTextNode(' New event'));
+      button.addEventListener('click', () => newEventButton.click());
+      wrap.appendChild(button);
+    }
+    return wrap;
   };
 
   const buildCelebrationEventContent = (event) => {
@@ -1169,10 +1223,12 @@
         dayHeaderFormat: { weekday: 'long', day: 'numeric', month: 'long' }
       },
       listMonth: {
-        listDayFormat: { day: 'numeric', month: 'long', year: 'numeric' },
-        listDaySideFormat: { weekday: 'long' }
+        // "Monday 28 December": the weekday first, and the year is in the title above.
+        listDayFormat: { weekday: 'long', day: 'numeric', month: 'long' },
+        listDaySideFormat: false
       }
     },
+    noEventsContent: () => ({ domNodes: [buildEmptyListContent()] }),
     firstDay: 1,
     height: 'auto',
     fixedWeekCount: false,

@@ -469,6 +469,30 @@ test('list renderer avoids duplicate time and gives untitled legacy events a vis
     assert.ok(eventEl.classList.contains('pm-standard-event'));
     assert.ok(eventEl.classList.contains('pm-event--untitled'));
     assert.equal(eventEl.getAttribute('aria-label'), '09:30 — Untitled event');
+
+    // List names the category at the right and puts the place under the title.
+    assert.equal(content.querySelector('.pm-calendar-event__category').textContent, 'Other');
+    assert.equal(content.querySelector('.pm-calendar-event__place'), null, 'no place, no line');
+    const inspection = FakeCalendar.lastInstance.opts.eventContent({
+        event: { title: 'Annual inspection', extendedProps: { category: 'Insp', location: 'Workshop' } },
+        timeText: '09:00',
+        view: { type: 'listMonth' }
+    }).domNodes[0];
+    assert.equal(inspection.querySelector('.pm-calendar-event__category').textContent, 'Inspection');
+    assert.equal(
+        inspection.querySelector('.pm-calendar-event__title-container .pm-calendar-event__place').textContent.trim(),
+        'Workshop');
+    const inMonth = FakeCalendar.lastInstance.opts.eventContent({
+        event: { title: 'Annual inspection', extendedProps: { category: 'Insp', location: 'Workshop' } },
+        timeText: '09:00',
+        view: { type: 'dayGridMonth' }
+    }).domNodes[0];
+    assert.equal(inMonth.querySelector('.pm-calendar-event__category'), null, 'the tag is for List only');
+
+    // An empty month says so; only a reader gets no New event button there.
+    const empty = FakeCalendar.lastInstance.opts.noEventsContent().domNodes[0];
+    assert.equal(empty.querySelector('.calendar-list-empty__title').textContent, 'Nothing this month yet');
+    assert.equal(empty.querySelector('.calendar-list-empty__action'), null);
 });
 
 test('birthday event uses a single compact custom content node without duplicating its title', async () => {
@@ -630,7 +654,8 @@ test('dates read as elsewhere in PRISM, not US month/day', async () => {
     const options = FakeCalendar.lastInstance.opts;
     assert.equal(options.locale, 'en-GB');
     assert.equal(JSON.stringify(options.views.timeGridWeek.dayHeaderFormat), JSON.stringify({ weekday: 'short', day: 'numeric', month: 'short' }));
-    assert.equal(JSON.stringify(options.views.listMonth.listDayFormat), JSON.stringify({ day: 'numeric', month: 'long', year: 'numeric' }));
+    assert.equal(JSON.stringify(options.views.listMonth.listDayFormat), JSON.stringify({ weekday: 'long', day: 'numeric', month: 'long' }));
+    assert.equal(options.views.listMonth.listDaySideFormat, false, 'the weekday is in the heading itself');
 });
 
 test('holidays are rows of their own in List view only, and never open the editor', async () => {
