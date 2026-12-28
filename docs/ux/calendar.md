@@ -87,7 +87,12 @@ back); someone reading List on a desktop stays in it.
   anyone else's deleted event is restored from Admin > Recovery.
 - **Editing a repeating event** is titled "Edit series" and says that every occurrence changes
   and that the dates shown are the first one.
-- **Phones:** List opens with today's heading brought up (once, on load). A day chosen in the
+- **Deleting a repeating event** asks "Delete this series?" and says every occurrence goes.
+  Escape on that question answers the question only; the editor behind it stays open with
+  what was typed.
+- **Phones:** List opens at the top of the page with today first. In the current month the
+  days before today are folded behind one line above the list ("10 earlier events this month ·
+  Show"), only when there is something earlier and something still to come. A day chosen in the
   month is where Week and Day open; the choice does not follow to another month.
 
 ## Tests

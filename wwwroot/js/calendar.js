@@ -1747,21 +1747,6 @@
   function viewForButton(view) {
     return view === 'timeGridWeek' && isPhone() ? 'listWeek' : view;
   }
-  // A phone opens on the month as a list, which starts at the 1st: late in the month today
-  // would be below the screen. Once, after the first events are drawn, today is brought up.
-  let listOpenedAtToday = false;
-  function bringTodayIntoView() {
-    if (listOpenedAtToday || !isPhone() || calendar.view?.type !== 'listMonth') return;
-    const today = calendarEl.querySelector('.fc-list-day.fc-day-today');
-    if (!today) return;
-    listOpenedAtToday = true;
-    today.scrollIntoView?.({ block: 'start' });
-  }
-  calendar.on('eventsSet', () => setTimeout(bringTodayIntoView, 0));
-  // Only as the page opens: once someone has touched or typed, the page is theirs to scroll.
-  ['pointerdown', 'keydown', 'wheel'].forEach(type =>
-    window.addEventListener(type, () => { listOpenedAtToday = true; }, { once: true, capture: true, passive: true }));
-
   function setResponsiveView(e, initial = false) {
     const t = calendar.view?.type;
     if (e.matches) {
@@ -2039,6 +2024,40 @@
   hoursRow.className = 'calendar-hours-row';
   hoursRow.append(earlierBar, laterBar);
   calendarEl.insertAdjacentElement('beforebegin', hoursRow);
+
+  // SECTION: Phone list, the days gone by. A phone opens on the month as a list, which starts
+  // at the 1st: late in the month today would be screens down. The days before today are
+  // folded behind one line above the list, so the page opens at its top with today first.
+  const pastBar = buildHoursBar('past');
+  pastBar.classList.add('calendar-past-bar');
+  pastBar.querySelector('i').className = 'bi bi-chevron-up';
+  hoursRow.insertAdjacentElement('beforebegin', pastBar);
+  let showPastDays = false;
+  function foldPastDays() {
+    const rows = [...calendarEl.querySelectorAll('.fc-list-table tbody > tr')];
+    const today = isoDay(nowWall());
+    let past = false;
+    let earlier = 0;
+    let kept = 0;
+    const marks = rows.map(row => {
+      if (row.classList.contains('fc-list-day')) past = (row.getAttribute('data-date') || today) < today;
+      if (row.classList.contains('fc-list-event')) { if (past) earlier += 1; else kept += 1; }
+      return past;
+    });
+    // Only when it helps: something is left to show, and something is folded away.
+    const fold = isPhone() && calendar.view?.type === 'listMonth' && !showPastDays && earlier > 0 && kept > 0;
+    rows.forEach((row, index) => row.classList.toggle('pm-list-past', fold && marks[index]));
+    pastBar.hidden = !fold;
+    if (fold) pastBar.querySelector('span').textContent = `${earlier} earlier ${earlier === 1 ? 'event' : 'events'} this month · Show`;
+  }
+  pastBar.addEventListener('click', () => {
+    showPastDays = true;
+    foldPastDays();
+    calendarEl.querySelector('.fc-list-event')?.scrollIntoView?.({ block: 'nearest' });
+  });
+  calendar.on('eventsSet', () => setTimeout(foldPastDays, 0));
+  calendar.on('datesSet', () => setTimeout(foldPastDays, 0));
+  phoneQuery.addEventListener?.('change', () => setTimeout(foldPastDays, 0));
 
   // Counts the timed events of the shown days that start before 08:00 or end after 18:00,
   // and how far the grid must open to show them whole.
@@ -2765,16 +2784,32 @@
       }
     });
 
+    let confirmingDelete = false;
+    document.getElementById('eventFormCanvas')?.addEventListener('hide.bs.offcanvas', (event) => {
+      if (confirmingDelete) event.preventDefault();
+    });
+
     btnDelete?.addEventListener('click', async () => {
       const id = idBox.value;
       if (!id) return;
-      const accepted = await askConfirm({
-        tone: 'danger',
-        title: 'Delete this event?',
-        message: 'It is removed from the calendar for everyone.',
-        confirmText: 'Delete event',
-        cancelText: 'Keep event'
-      });
+      // A repeating event goes as a whole, and the question says so.
+      const series = !!editingOriginal?.recurrenceRule;
+      // Escape answers the question only: the editor behind it, and what was typed there, stay.
+      confirmingDelete = true;
+      let accepted = false;
+      try {
+        accepted = await askConfirm({
+          tone: 'danger',
+          title: series ? 'Delete this series?' : 'Delete this event?',
+          message: series
+            ? 'Every occurrence is removed from the calendar for everyone.'
+            : 'It is removed from the calendar for everyone.',
+          confirmText: series ? 'Delete series' : 'Delete event',
+          cancelText: series ? 'Keep series' : 'Keep event'
+        });
+      } finally {
+        confirmingDelete = false;
+      }
       if (!accepted || idBox.value !== id) return;
 
       clearFormAlert();
@@ -2795,7 +2830,7 @@
         btnDelete.classList.add('d-none');
         editingOriginal = null;
         calendar.refetchEvents();
-        showUndo('Event deleted.', async () => {
+        showUndo(series ? 'Series deleted.' : 'Event deleted.', async () => {
           const restored = await fetch(`/calendar/events/${id}/restore`, { method: 'POST' }).catch(() => null);
           if (!restored?.ok) {
             window.PrismToast?.show({ tone: 'danger', text: 'The event could not be brought back. An administrator can restore it from Recovery.' });

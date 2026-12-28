@@ -36,13 +36,26 @@ test.afterEach(async ({ page }) => {
   expect(page.pageErrors, 'the page raised a script error').toEqual([]);
 });
 
-test('the list opens with today in view', async ({ page }) => {
+test('the list opens at the top with today first; earlier days are one tap away', async ({ page }) => {
   await openCalendar(page, events());
   await expect(page.locator('.calendar-page-shell')).toHaveAttribute('data-calendar-view', 'listMonth');
-  const today = page.locator('.fc-list-day.fc-day-today');
-  await expect(today).toBeInViewport();
-  // The list was scrolled to it: the 2nd of the month is above the screen now.
-  expect(await page.evaluate(() => Math.round(window.scrollY))).toBeGreaterThan(100);
+  const bar = page.locator('.calendar-past-bar');
+  await expect(bar).toHaveText('10 earlier events this month · Show');
+  // The page has not been scrolled: the title, the view buttons and New event are on screen.
+  expect(await page.evaluate(() => Math.round(window.scrollY))).toBe(0);
+  await expect(page.locator('.calendar-view-switch')).toBeInViewport();
+  const days = page.locator('.fc-list-day:visible');
+  await expect(days.first()).toHaveClass(/fc-day-today/);
+  await expect(page.locator('.fc-list-event:visible')).toHaveCount(2);
+
+  await bar.tap();
+  await expect(bar).toBeHidden();
+  await expect(page.locator('.fc-list-event:visible')).toHaveCount(12);
+  // Another month has nothing to fold.
+  await page.locator('#btnNext').click();
+  await expect(page.locator('#calTitle')).toContainText('January 2027');
+  await expect(bar).toBeHidden();
+  await expect(page.locator('.fc-list-event:visible')).toHaveCount(1);
 });
 
 test('month: a tapped day lists its events, Week and Day open on it, and another month forgets it', async ({ page }) => {

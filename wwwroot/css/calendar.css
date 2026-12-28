@@ -3030,11 +3030,6 @@
   }
 }
 
-/* Today's heading stops a little below the top when the phone list opens on it. */
-.fc .fc-list-day.fc-day-today {
-  scroll-margin-top: 72px;
-}
-
 /* The card is no longer clipped, so its first and last parts carry the rounded corners. */
 .calendar-card > :first-child {
   border-top-left-radius: 13px;
@@ -3092,6 +3087,17 @@
   .fc .fc-daygrid-dot-event.pm-recurring .pm-calendar-event__title {
     padding-right: 16px;
   }
+}
+
+/* Phone list: the days before today are folded behind the line above the list. */
+.fc .fc-list-table tr.pm-list-past {
+  display: none;
+}
+
+/* The Save button's own shadow replaced the focus ring; it has the page's ring like the rest. */
+.calendar-editor-footer #btnSaveEvent:focus-visible {
+  outline: 2px solid var(--pm-primary);
+  outline-offset: 2px;
 }
 
 /* BEGIN GENERATED: color-mix() fallbacks for older browsers. Do not edit by hand; run node tools/color-mix-fallbacks.js --write */
