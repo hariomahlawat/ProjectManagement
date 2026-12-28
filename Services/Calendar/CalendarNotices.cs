@@ -40,10 +40,16 @@ public sealed class CalendarNotices(
     /// <summary>Other events, holidays and celebrations are on the Calendar but send no notice.</summary>
     internal static readonly EventCategory[] Announced = { EventCategory.Visit, EventCategory.Insp, EventCategory.Conference };
 
-    /// <summary>What a notice about a change was measured from: when people had been told the event is, if they had.</summary>
-    private sealed record ChangePayload(DateTimeOffset? ToldStart, bool? ToldAllDay);
+    /// <summary>A day of an event as people know it.</summary>
+    private sealed record Told(DateTimeOffset Start, DateTimeOffset End, bool AllDay);
+
+    /// <summary>Kept with a notice about a change: what people knew before it, and know after it.</summary>
+    /// <param name="Before">Null when they had not been told of the event, or knew it was cancelled.</param>
+    /// <param name="CancelledBefore">They had last been told it was cancelled.</param>
+    /// <param name="After">Null when the notice says it is cancelled.</param>
+    private sealed record ChangePayload(Told? Before, bool CancelledBefore, Told? After);
     private sealed record Envelope(ChangePayload? Payload);
-    private sealed record Told(DateTimeOffset Start, bool AllDay);
+    private sealed record Notice(string EventType, string Title, string Summary, string Route, Told? Now);
 
     /// <summary>A copy of an event as it is now, to compare with after a change.</summary>
     public static Event Copy(Event ev) => new()
@@ -80,15 +86,19 @@ public sealed class CalendarNotices(
             return (true, 0);
         }
 
-        // Anything saved since the hour has had its own notice (QueueChangeAsync), so a morning
-        // with nothing to say does not turn into a late one when an event is added at noon.
+        // An event with a notice of its own since the hour is not named again, so a morning with
+        // nothing to say does not turn into a late one when an event is added at noon.
+        var since = morning.UtcDateTime;
+        var ownNotice = (await db.NotificationDispatches.AsNoTracking()
+            .Where(item => item.Kind == NotificationKind.CalendarEventChanged && item.ScopeType == EventScope && item.CreatedUtc >= since)
+            .Select(item => item.ScopeId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
         var from = StartOf(today.AddDays(1));
         var to = StartOf(today.AddDays(DaysAhead + 1));
         var events = await db.Events.AsNoTracking()
-            .Where(ev => !ev.IsDeleted && Announced.Contains(ev.Category) && ev.UpdatedAt < morning
+            .Where(ev => !ev.IsDeleted && Announced.Contains(ev.Category)
                 && ev.StartUtc < to && (ev.RecurrenceRule != null || ev.StartUtc >= from))
             .ToListAsync(cancellationToken);
-        var coming = events
+        var coming = events.Where(ev => !ownNotice.Contains(ev.Id.ToString("N")))
             .SelectMany(ev => Occurrences(ev, from, to).Select(occurrence => (Event: ev, occurrence.Start)))
             .OrderBy(item => item.Start).ThenBy(item => item.Event.Title, StringComparer.OrdinalIgnoreCase)
             .ToLookup(item => Day(item.Start));
@@ -131,30 +141,12 @@ public sealed class CalendarNotices(
     {
         var now = clock.UtcNow;
         var scopeId = either.Id.ToString("N");
-        var told = before is null ? null : NextTold(before, now);
-
-        // A notice about an earlier change that is still waiting is replaced: people are told
-        // once, from what they knew to how it now stands.
-        var waiting = db.NotificationDispatches.Where(item => item.Kind == NotificationKind.CalendarEventChanged
-            && item.ScopeType == EventScope && item.ScopeId == scopeId
-            && item.DispatchedUtc == null && item.DeadLetteredUtc == null && item.LockToken == null);
-        if (await waiting.AsNoTracking().Select(item => item.PayloadJson).FirstOrDefaultAsync(cancellationToken) is { } json)
-        {
-            var payload = JsonSerializer.Deserialize<Envelope>(json, PayloadJson)?.Payload;
-            told = payload?.ToldStart is { } start ? new Told(start, payload.ToldAllDay ?? false) : null;
-            // On the database the lock is looked at again as the rows go, so one being delivered stays.
-            if (db.Database.IsRelational()) await waiting.ExecuteDeleteAsync(cancellationToken);
-            else db.NotificationDispatches.RemoveRange(await waiting.ToListAsync(cancellationToken));
-        }
-
-        if (Describe(told, either, after, now) is not { } notice)
-        {
-            return;
-        }
+        var (told, cancelled) = await KnownAsync(scopeId, before, now, cancellationToken);
+        if (Describe(told, cancelled, either, after, now) is not { } notice) return;
 
         var recipients = await RecipientsAsync(NotificationKind.CalendarEventChanged, actorId, cancellationToken);
         await outbox.QueueAsync(
-            NotificationKind.CalendarEventChanged, recipients, new ChangePayload(told?.Start, told?.AllDay),
+            NotificationKind.CalendarEventChanged, recipients, new ChangePayload(told, cancelled, notice.Now),
             Module, notice.EventType, EventScope, scopeId, projectId: null, actorId,
             notice.Route, notice.Title, notice.Summary, $"calendar-change:{scopeId}:{now.UtcTicks}", cancellationToken);
 
@@ -166,34 +158,71 @@ public sealed class CalendarNotices(
         }
     }
 
-    private (string EventType, string Title, string Summary, string Route)? Describe(Told? told, Event either, Event? after, DateTimeOffset now)
+    /// <summary>
+    /// What people know of the event before this change. Takes back a notice about an earlier
+    /// change that is still waiting: they are told once, from what they knew to how it now stands.
+    /// </summary>
+    private async Task<(Told? Told, bool Cancelled)> KnownAsync(string scopeId, Event? before, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var rows = db.NotificationDispatches.Where(item => item.Kind == NotificationKind.CalendarEventChanged
+            && item.ScopeType == EventScope && item.ScopeId == scopeId);
+        var last = (await rows.AsNoTracking()
+                .Select(item => new { item.Fingerprint, item.CreatedUtc, item.PayloadJson, Sent = item.DispatchedUtc != null || item.LockToken != null })
+                .ToListAsync(cancellationToken))
+            .GroupBy(item => item.Fingerprint)
+            .MaxBy(notice => notice.Max(item => item.CreatedUtc));
+
+        // On the database the lock is looked at again as the rows go, so one being delivered stays.
+        var waiting = rows.Where(item => item.DispatchedUtc == null && item.DeadLetteredUtc == null && item.LockToken == null);
+        if (db.Database.IsRelational()) await waiting.ExecuteDeleteAsync(cancellationToken);
+        else db.NotificationDispatches.RemoveRange(await waiting.ToListAsync(cancellationToken));
+
+        if (last is not null && JsonSerializer.Deserialize<Envelope>(last.First().PayloadJson, PayloadJson)?.Payload is { } payload)
+        {
+            // Nobody has it yet: they know what they knew before it. Once some have it, it counts
+            // as known, and the ones it had not reached get the next notice instead.
+            if (!last.Any(item => item.Sent)) return (payload.Before, payload.CancelledBefore);
+            if (payload.After is null) return (null, true);
+            if (payload.After.End > now) return (payload.After, false);
+        }
+
+        return (before is null ? null : NextTold(before, now), false);
+    }
+
+    private Notice? Describe(Told? told, bool cancelled, Event either, Event? after, DateTimeOffset now)
     {
         if (after is null) return told is null ? null : Cancelled(told);
-        // Changed to a kind that sends no notices: nothing is wrong with what people were told.
-        if (!Announced.Contains(after.Category)) return null;
+
+        // For a repeating event, the day people know; when it has none that day, its next one.
+        var coming = Upcoming(after, now, now.AddDays(400));
+        var next = told is null ? null : coming.FirstOrDefault(item => Day(item.Start) == Day(told.Start));
+        next ??= coming.FirstOrDefault()
+            ?? (string.IsNullOrWhiteSpace(after.RecurrenceRule) ? new RecurrenceExpander.Occ(after.StartUtc, after.EndUtc, after.Id.ToString("N")) : null);
 
         if (told is null)
         {
-            if (NextTold(after, now) is null) return null;
-            var added = NextOccurrence(after, now)!;
-            return ("EventAdded", $"New: {after.Title}",
-                When(added, after.IsAllDay) + (string.IsNullOrWhiteSpace(after.Location) ? "." : $", {after.Location.Trim()}."), Link(added));
+            if (next is null || (cancelled ? next.End <= now : NextTold(after, now) is null)) return null;
+            return new Notice(cancelled ? "EventRestored" : "EventAdded", $"{(cancelled ? "Back on" : "New")}: {after.Title}",
+                When(next, after.IsAllDay) + (string.IsNullOrWhiteSpace(after.Location) ? "." : $", {after.Location.Trim()}."),
+                Link(next), Known(next, after));
         }
 
         // A repeating event with no day left to come is over.
-        if (NextOccurrence(after, now) is not { } next) return Cancelled(told);
+        if (next is null) return Cancelled(told);
         if (next.Start == told.Start && after.IsAllDay == told.AllDay) return null;
 
         var sameDay = Day(next.Start) == Day(told.Start);
         var was = told.AllDay ? (sameDay ? "all day" : $"{DayText(Day(told.Start))}, all day")
             : sameDay ? Clock(told.Start) : $"{DayText(Day(told.Start))}, {Clock(told.Start)}";
-        return ("EventMoved", $"Moved: {after.Title}", $"Now {When(next, after.IsAllDay)} (was {was}).", Link(next));
+        return new Notice("EventMoved", $"Moved: {after.Title}", $"Now {When(next, after.IsAllDay)} (was {was}).", Link(next), Known(next, after));
 
-        (string, string, string, string)? Cancelled(Told was) => (
+        Notice Cancelled(Told was) => new(
             "EventCancelled", $"Cancelled: {(after ?? either).Title}",
             $"It was on {DayText(Day(was.Start))}, {(was.AllDay ? "all day" : Clock(was.Start))}.",
-            $"/Calendar?date={Day(was.Start):yyyy-MM-dd}");
+            $"/Calendar?date={Day(was.Start):yyyy-MM-dd}", null);
     }
+
+    private static Told Known(RecurrenceExpander.Occ occurrence, Event ev) => new(occurrence.Start, occurrence.End, ev.IsAllDay);
 
     /// <summary>The event's next day that a morning notice has already named, or none.</summary>
     private Told? NextTold(Event ev, DateTimeOffset now)
@@ -202,14 +231,12 @@ public sealed class CalendarNotices(
         var today = Day(now);
         // The notice for a day goes out in the morning two days before it.
         var lastTold = today.AddDays(now >= MorningOf(today) ? DaysAhead : DaysAhead - 1);
-        var next = Occurrences(ev, now, StartOf(lastTold.AddDays(1))).OrderBy(item => item.Start).FirstOrDefault();
-        return next is null ? null : new Told(next.Start, ev.IsAllDay);
+        return Upcoming(ev, now, StartOf(lastTold.AddDays(1))).FirstOrDefault() is { } next ? Known(next, ev) : null;
     }
 
-    private static RecurrenceExpander.Occ? NextOccurrence(Event ev, DateTimeOffset now) =>
-        string.IsNullOrWhiteSpace(ev.RecurrenceRule)
-            ? new RecurrenceExpander.Occ(ev.StartUtc, ev.EndUtc, ev.Id.ToString("N"))
-            : Occurrences(ev, now, now.AddDays(400)).OrderBy(item => item.Start).FirstOrDefault();
+    /// <summary>Its days from today on that are not over, the next one first. One under way counts.</summary>
+    private static List<RecurrenceExpander.Occ> Upcoming(Event ev, DateTimeOffset now, DateTimeOffset to) =>
+        Occurrences(ev, StartOf(Day(now)), to).Where(item => item.End > now).OrderBy(item => item.Start).ToList();
 
     // Those that start in the time asked about, not ones under way.
     private static IEnumerable<RecurrenceExpander.Occ> Occurrences(Event ev, DateTimeOffset from, DateTimeOffset to) =>

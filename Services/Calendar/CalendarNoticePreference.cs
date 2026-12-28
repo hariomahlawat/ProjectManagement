@@ -18,6 +18,20 @@ public sealed class CalendarNoticePreference(ApplicationDbContext db)
 
     public async Task SetAsync(string userId, bool on, CancellationToken cancellationToken = default)
     {
+        try
+        {
+            await StoreAsync(userId, on, cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            // Two clicks at once, both adding the first choice: now it is there to be changed.
+            db.ChangeTracker.Clear();
+            await StoreAsync(userId, on, cancellationToken);
+        }
+    }
+
+    private async Task StoreAsync(string userId, bool on, CancellationToken cancellationToken)
+    {
         var stored = await db.UserNotificationPreferences
             .Where(choice => choice.UserId == userId && Kinds.Contains(choice.Kind))
             .ToListAsync(cancellationToken);

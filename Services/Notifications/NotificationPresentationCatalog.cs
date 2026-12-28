@@ -81,7 +81,7 @@ public static class NotificationPresentationCatalog
                 NotificationKind.CalendarEventChanged => new("Calendar", eventType switch
                 {
                     "EventCancelled" => "bi bi-calendar-x",
-                    "EventAdded" => "bi bi-calendar-plus",
+                    "EventAdded" or "EventRestored" => "bi bi-calendar-plus",
                     _ => "bi bi-calendar2-week"
                 }, "Normal", false),
 
