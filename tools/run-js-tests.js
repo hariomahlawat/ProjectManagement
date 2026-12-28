@@ -41,6 +41,7 @@ const explicitTests = [
   path.join('wwwroot', 'js', 'chat.test.js'),
   path.join('wwwroot', 'js', 'docrepo', 'upload-queue.test.js'),
   path.join('wwwroot', 'js', 'docrepo-ui.test.js'),
+  path.join('wwwroot', 'js', 'event-popup.test.js'),
   path.join('wwwroot', 'js', 'notifications.test.js'),
   path.join('wwwroot', 'js', 'process-route.test.js'),
   path.join('wwwroot', 'js', 'project-office-reports', 'ipr', 'index.test.js'),

@@ -611,6 +611,8 @@
     handleNewNotification(raw) {
       const notification = normalizeNotification(raw);
       this.views.forEach(view => view.handleNewNotification(notification));
+      // For the event pop-up (event-popup.js).
+      document.dispatchEvent(new CustomEvent('prism:notification', { detail: notification }));
     }
 
     handleNotificationList(raw) {
@@ -986,6 +988,8 @@
           order: 'priority'
         });
         this.items = page.items;
+        // For the event pop-up: how a notice arrives while the live connection is down.
+        document.dispatchEvent(new CustomEvent('prism:notifications', { detail: page.items }));
         if (page.latestNotificationId !== null) {
           this.latestNotificationId = page.latestNotificationId;
         }

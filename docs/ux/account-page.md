@@ -19,7 +19,8 @@ One 760px column, in this order:
 4. **Event notices**: a switch for the bell notices about coming visits, inspections and
    conferences (docs/ux/calendar.md, "Notices"). On unless the person switches it off; it posts
    to the `EventNotices` handler, in place (`wwwroot/js/pages/account-notices.js`), and works
-   without a script.
+   without a script. Under it, **Windows pop-up for event notices**: per browser, off by default,
+   shown only where the browser supports it, and not to be switched on while Event notices is off.
 5. **Password**: a link to Change password.
 6. **Recent sign-ins**: the user's own last five successful sign-ins in the past 90 days,
    newest first: time in IST, browser and system in words, and the address. A sign-in from

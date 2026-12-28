@@ -227,6 +227,10 @@
   background-position: right .15rem center;
 }
 
+.account__switch:disabled {
+  opacity: .5;
+}
+
 .account__switch:focus-visible {
   box-shadow: var(--pm-focus-ring);
   outline: none;
