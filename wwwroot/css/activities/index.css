@@ -711,7 +711,8 @@
   color: var(--pm-text-muted);
 }
 
-/* The table view on a phone shows the cards: a five-column table would scroll sideways. */
+/* Below the width the five-column table needs, the table view shows the cards: the table would
+   scroll sideways inside its card and hide Open and Edit. */
 .activities-only-phone {
   display: none;
 }
@@ -763,7 +764,9 @@
     flex: 1;
     width: auto;
   }
+}
 
+@media (max-width: 991.98px) {
   .activities-only-wide {
     display: none;
   }

@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -376,6 +377,120 @@ public sealed class ActivityIndexPageTests
         Assert.Contains("<button type=\"submit\" class=\"btn btn-primary\">Apply</button>", pageMarkup, StringComparison.Ordinal);
     }
 
+    private static IndexModel CreateListPage(ActivityListResult result, out StubActivityService activityService, StubActivityDeleteRequestService? deleteRequests = null)
+    {
+        activityService = new StubActivityService(result);
+        var typeService = new StubActivityTypeService(new List<ActivityType> { new() { Id = 1, Name = "Briefing", CreatedByUserId = "seed" } });
+        var services = new ServiceCollection().BuildServiceProvider();
+        var userManager = new StubUserManager(new ApplicationUser { Id = "user-1", UserName = "manager" }, services, "Admin");
+        var page = new IndexModel(activityService, typeService, new StubActivityExportService(), deleteRequests ?? new StubActivityDeleteRequestService(), userManager);
+        ConfigurePage(page, CreatePrincipal("user-1", new[] { new Claim(ClaimTypes.Role, "Admin") }));
+        return page;
+    }
+
+    private static ActivityListResult NoRowsOf(int total, int page, int pageSize)
+        => new(new List<ActivityListItem>(), total, page, pageSize, ActivityListSort.ScheduledStart, true);
+
+    [Fact]
+    public async Task OnGetAsync_PagePastTheEnd_OpensTheLastPageThatExists()
+    {
+        // 60 activities at 25 a page is three pages; an old link asks for the fifth.
+        var page = CreateListPage(NoRowsOf(60, 5, 25), out _);
+        page.Page = 5;
+        page.Search = "sim";
+
+        var result = await page.OnGetAsync(CancellationToken.None);
+
+        var redirect = Assert.IsType<RedirectToPageResult>(result);
+        Assert.Equal("./Index", redirect.PageName);
+        Assert.Equal("3", redirect.RouteValues![IndexModel.PageNumberKey]);
+        Assert.Equal("sim", redirect.RouteValues["Search"]);
+        Assert.False(redirect.RouteValues.ContainsKey("page"));
+    }
+
+    [Fact]
+    public async Task OnGetAsync_NothingRecorded_ShowsThePageAndDoesNotRedirect()
+    {
+        var page = CreateListPage(NoRowsOf(0, 1, 25), out _);
+        page.Page = 4;
+
+        var result = await page.OnGetAsync(CancellationToken.None);
+
+        Assert.IsType<PageResult>(result);
+        Assert.Equal(0, page.ViewModel!.TotalCount);
+    }
+
+    [Theory]
+    [InlineData(int.MaxValue)]
+    [InlineData(-3)]
+    public async Task OnGetAsync_KeepsATypedPageNumberWhereTheRowOffsetCannotOverflow(int typed)
+    {
+        var page = CreateListPage(NoRowsOf(0, 1, 100), out var service);
+        page.Page = typed;
+        page.PageSize = 100;
+
+        await page.OnGetAsync(CancellationToken.None);
+
+        var asked = service.LastListRequest!.Page;
+        Assert.InRange(asked, 1, 1_000_000);
+        // (page - 1) * pageSize must stay inside an int.
+        Assert.True((long)(asked - 1) * 100 <= int.MaxValue);
+    }
+
+    [Fact]
+    public void BuildRoute_CarriesEveryFilter_SoAChipCanDropOnlyItsOwn()
+    {
+        var page = CreateListPage(NoRowsOf(0, 1, 25), out _);
+        page.Page = 3;
+        page.Search = "sim";
+        page.ActivityTypeId = 1;
+        page.FromDate = new DateOnly(2026, 1, 1);
+        page.MediaFilter = ActivityMediaFilter.WithMedia;
+        page.UpToNow = true;
+
+        var route = page.BuildRoute(page: 1);
+
+        Assert.Equal("1", route[IndexModel.PageNumberKey]);
+        Assert.Equal("sim", route["Search"]);
+        Assert.Equal("1", route["ActivityTypeId"]);
+        Assert.Equal("2026-01-01", route["FromDate"]);
+        Assert.Equal("WithMedia", route["MediaFilter"]);
+        Assert.Equal("true", route["UpToNow"]);
+        Assert.False(route.ContainsKey("ToDate"));
+        Assert.False(route.ContainsKey("Page"));
+
+        // What a chip's link does: the same route without one key.
+        route.Remove("FromDate");
+        Assert.Equal(new[] { "ActivityTypeId", "MediaFilter", "PageNumber", "PageSize", "Search", "SortBy", "SortDir", "UpToNow", "View" },
+            route.Keys.OrderBy(key => key, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task RequestDelete_FromTheActivityPage_StaysOnThatPage()
+    {
+        var page = CreateListPage(NoRowsOf(0, 1, 25), out _);
+
+        var result = await page.OnPostRequestDeleteAsync(12, CancellationToken.None, fromActivity: true);
+
+        var redirect = Assert.IsType<RedirectToPageResult>(result);
+        Assert.Equal("./Details", redirect.PageName);
+        Assert.Equal(12, redirect.RouteValues!["id"]);
+    }
+
+    [Fact]
+    public async Task RequestDelete_ForAnActivityThatIsGone_ReturnsToTheListWithTheMessage()
+    {
+        // Its own page would answer "not found" and the message would be lost.
+        var deleteRequests = new StubActivityDeleteRequestService { Throws = new KeyNotFoundException() };
+        var page = CreateListPage(NoRowsOf(0, 1, 25), out _, deleteRequests);
+
+        var result = await page.OnPostRequestDeleteAsync(12, CancellationToken.None, fromActivity: true);
+
+        var redirect = Assert.IsType<RedirectResult>(result);
+        Assert.StartsWith("/Activities/Index", redirect.Url, StringComparison.Ordinal);
+        Assert.Contains("could not be found", page.TempData.Values.OfType<string>().FirstOrDefault(value => value.Contains("could not be found")) ?? string.Empty, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void PageNumber_IsNotSentUnderTheRazorPageRouteKey()
     {
@@ -526,8 +641,10 @@ public sealed class ActivityIndexPageTests
 
     private sealed class StubActivityDeleteRequestService : IActivityDeleteRequestService
     {
+        public Exception? Throws { get; set; }
+
         public Task<int> RequestAsync(int activityId, string? reason, CancellationToken cancellationToken = default)
-            => Task.FromResult(0);
+            => Throws is null ? Task.FromResult(0) : Task.FromException<int>(Throws);
 
         public Task ApproveAsync(int requestId, CancellationToken cancellationToken = default)
             => Task.CompletedTask;

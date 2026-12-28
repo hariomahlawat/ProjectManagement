@@ -210,7 +210,7 @@
         }
     </div>
 
-    @if (!hasRows)
+    @if (totalCount == 0)
     {
         <div class="visit-empty-state activities-empty">
             <i class="bi @(hasActiveFilters ? "bi-search" : "bi-calendar2-event") visit-empty-state__icon" aria-hidden="true"></i>

@@ -63,6 +63,8 @@ public sealed class IndexModel : PageModel
 
     public const string PageNumberKey = "PageNumber";
 
+    private const int MaxPageNumber = 1_000_000;
+
     [BindProperty(SupportsGet = true)]
     public int PageSize { get; set; } = 25;
 
@@ -118,8 +120,10 @@ public sealed class IndexModel : PageModel
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
-        Page = Page <= 0 ? 1 : Page;
         PageSize = NormalizePageSize(PageSize);
+        // A page number is typed into the address by anyone: keep it where the row offset cannot
+        // overflow.
+        Page = Math.Clamp(Page, 1, MaxPageNumber);
 
         // SECTION: User-facing index media filter request
         var request = new ActivityListRequest(Page,
@@ -136,6 +140,18 @@ public sealed class IndexModel : PageModel
             OccurredByUtc: UpToNow ? DateTimeOffset.UtcNow : null);
 
         var result = await _activityService.ListAsync(request, cancellationToken);
+
+        // A page past the end (an old link, or Back after the list grew shorter) would show an
+        // empty list under a count that says otherwise: open the last page that exists instead.
+        if (result.Items.Count == 0 && result.TotalCount > 0 && Page > 1)
+        {
+            var lastPage = Math.Max(1, (int)Math.Ceiling(result.TotalCount / (double)Math.Max(PageSize, 1)));
+            if (Page > lastPage)
+            {
+                return RedirectToPage("./Index", new RouteValueDictionary(BuildRoute(page: lastPage)));
+            }
+        }
+
         var summaryResult = await _activityService.GetReviewSummaryAsync(request, cancellationToken);
 
         var currentUserId = _userManager.GetUserId(User) ?? string.Empty;
@@ -276,7 +292,9 @@ public sealed class IndexModel : PageModel
         }
         catch (KeyNotFoundException)
         {
+            // Gone meanwhile: its own page would be "not found", so the message is shown on the list.
             TempData.ToastError("The selected activity could not be found.");
+            return Redirect(BuildIndexRedirectUrl());
         }
 
         // Asked from the activity's own page: stay there, since the activity is still on record
