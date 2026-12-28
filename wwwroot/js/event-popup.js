@@ -15,6 +15,7 @@
   const TITLE = 'PRISM Calendar';
   const CHANGES = {
     EventMoved: 'An event has moved',
+    EventChanged: 'An event has a new place or end time',
     EventCancelled: 'An event is cancelled',
     EventAdded: 'A new event at short notice',
     EventRestored: 'A cancelled event is back on'

@@ -127,10 +127,11 @@ nothing. An event does not say who attends, so everyone with a person's account 
 - **Morning notice**, 08:00 IST (`Hosted/CalendarNoticeWorker.cs`): one notice naming what starts
   tomorrow and the day after, so each event is named two days before and the day before. A morning
   with nothing to name sends nothing. A server that was off at 08:00 sends it when it is back.
-- **Moved, Cancelled, New, Back on**: a short notice when an event people have been told about gets
+- **Moved, Changed, Cancelled, New, Back on**: a short notice when an event people have been told about gets
   another start or is deleted, when one is added too late for the morning notice, or when one they
   heard was cancelled is restored (also from Admin > Recovery). Not to the person who made the
-  change. A change of words, place or length is not a move. What people know is the morning notice
+  change. "Changed" is a new place or end time; a change
+  of words alone sends nothing. What people know is the morning notice
   or, after a change, the last notice about it, which is kept in that notice's payload. An event
   counts as coming until it ends. A repeating event is compared on the day people know.
 - **Two minutes' wait** before a change is delivered (`LockedUntilUtc` on the outbox row). A second

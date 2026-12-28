@@ -41,7 +41,7 @@ public sealed class CalendarNotices(
     internal static readonly EventCategory[] Announced = { EventCategory.Visit, EventCategory.Insp, EventCategory.Conference };
 
     /// <summary>A day of an event as people know it.</summary>
-    private sealed record Told(DateTimeOffset Start, DateTimeOffset End, bool AllDay);
+    private sealed record Told(DateTimeOffset Start, DateTimeOffset End, bool AllDay, string? Place);
 
     /// <summary>Kept with a notice about a change: what people knew before it, and know after it.</summary>
     /// <param name="Before">Null when they had not been told of the event, or knew it was cancelled.</param>
@@ -208,18 +208,40 @@ public sealed class CalendarNotices(
         {
             if (next is null || (cancelled ? next.End <= now : NextTold(after, now) is null)) return null;
             return new Notice(cancelled ? "EventRestored" : "EventAdded", $"{(cancelled ? "Back on" : "New")}: {after.Title}",
-                When(next.Start, next.End, after.IsAllDay) + (string.IsNullOrWhiteSpace(after.Location) ? "." : $", {after.Location.Trim()}."),
+                When(next.Start, next.End, after.IsAllDay) + (Place(after) is { } place ? $", {place}." : "."),
                 Link(next), Known(next, after));
         }
 
         // A repeating event with no day left to come is over.
         if (next is null) return Cancelled(told);
-        if (next.Start == told.Start && after.IsAllDay == told.AllDay) return null;
+
+        var newPlace = string.Equals(Place(after), told.Place, StringComparison.OrdinalIgnoreCase) ? null
+            : (Place(after), told.Place) switch
+            {
+                (null, var old) => $"No place is given now (was {old}).",
+                (var place, null) => $"Now at: {place}.",
+                var (place, old) => $"Now at: {place} (was {old})."
+            };
+        if (next.Start == told.Start && after.IsAllDay == told.AllDay)
+        {
+            var newEnd = next.End == told.End ? null
+                : $"Now until {Until(next.End)} (was {Until(told.End)}).";
+            if (newEnd is null && newPlace is null) return null;
+            return new Notice("EventChanged", $"Changed: {after.Title}",
+                $"{DayText(Day(next.Start))}. {string.Join(" ", new[] { newEnd, newPlace }.OfType<string>())}", Link(next), Known(next, after));
+
+            // The time alone when both ends are on the first day.
+            string Until(DateTimeOffset end)
+            {
+                var both = LastDay(next.Start, next.End) == Day(next.Start) && LastDay(told.Start, told.End) == Day(told.Start);
+                return after.IsAllDay ? DayText(LastDay(next.Start, end)) : both ? Clock(end) : $"{DayText(LastDay(next.Start, end))}, {Clock(end)}";
+            }
+        }
 
         var sameDay = Day(next.Start) == Day(told.Start);
         var was = told.AllDay ? (sameDay ? "all day" : $"{DayText(Day(told.Start))}, all day")
             : sameDay ? Clock(told.Start) : $"{DayText(Day(told.Start))}, {Clock(told.Start)}";
-        return new Notice("EventMoved", $"Moved: {after.Title}", $"Now {When(next.Start, next.End, after.IsAllDay)} (was {was}).", Link(next), Known(next, after));
+        return new Notice("EventMoved", $"Moved: {after.Title}", $"Now {When(next.Start, next.End, after.IsAllDay)} (was {was}).{(newPlace is null ? "" : " " + newPlace)}", Link(next), Known(next, after));
 
         Notice Cancelled(Told was) => new(
             "EventCancelled", $"Cancelled: {(after ?? either).Title}",
@@ -230,7 +252,9 @@ public sealed class CalendarNotices(
             $"/Calendar?date={Day(was.Start):yyyy-MM-dd}", null);
     }
 
-    private static Told Known(RecurrenceExpander.Occ occurrence, Event ev) => new(occurrence.Start, occurrence.End, ev.IsAllDay);
+    private static Told Known(RecurrenceExpander.Occ occurrence, Event ev) => new(occurrence.Start, occurrence.End, ev.IsAllDay, Place(ev));
+
+    private static string? Place(Event ev) => string.IsNullOrWhiteSpace(ev.Location) ? null : ev.Location.Trim();
 
     /// <summary>The event's next day that a morning notice has already named, or none.</summary>
     private Told? NextTold(Event ev, DateTimeOffset now)
