@@ -108,16 +108,35 @@ old "Admin details" card was.
 
 ## The Activities list
 
-`/Activities` keeps its own card list (`wwwroot/css/activities/index.css`) and follows the same
-habits as this register: one name ("Activities", also in the Decision Centre), the main button
-on the right, **Open** and **Edit** with their words, and a whole card that opens the activity
-(the title link covers the card and only the buttons sit above it; the small previews are
-pictures, not links to the files). On phones the date is one line above the title, Open and
-Edit are two full buttons at the foot of the card, and the filters are not pinned. **More
-filters** stays shut after a search and shows how many of its filters are set; between phone
-and desktop widths its panel hangs from the left of the button so it stays on screen. The
-wording is "photos and files" throughout. A visit without a photo shows a quiet grey tile in
-the register.
+`/Activities` is laid out as this register is and uses its styles (`visits-register.css`) for
+everything the two share; only the cards and the table are its own
+(`wwwroot/css/activities/index.css`).
+
+- **Same frame.** The usual page width (not edge to edge), the same title size, and the buttons
+  in the same order with the main one, **Add activity**, on the right. One name, "Activities",
+  also in the Decision Centre.
+- **Filters.** One row, each with its label: Search, Activity type, From, To, Photos or files,
+  and one **Apply**. Nothing hides behind "More filters" and nothing is pinned. Each filter that
+  is set shows below as a chip that removes only itself, with **Clear all**. A link from the
+  Command desk that leaves out activities later today shows as an "Up to now" chip.
+- **Result line.** The count and how many have photos or files, then **Sort** (applies at once)
+  and the cards or table switch.
+- **Cards.** Grouped by month with the month's count. **Open** and **Edit** carry their words,
+  and the whole card opens the activity (the title link covers the card and only the buttons sit
+  above it; the small previews are pictures, not links to the files). The brief stops at a
+  readable width.
+- **Empty states.** "No activities match these filters" with **Clear filters**, or, when nothing
+  has been recorded at all, "No activities recorded yet" with **Add the first activity** for
+  those who may add one.
+- **Pages.** The register's pager: Previous, page numbers, "Page 2 of 7", Next. The page number
+  travels as `PageNumber`, as on Visits (as `Page` it clashed with the name Razor gives the
+  page itself, and the links stayed on page one).
+- **Phones.** The filters stack (From and To side by side), the date is one line above the
+  title, and Open and Edit are two full buttons at the foot of the card. The table view shows
+  the cards, since a five-column table would scroll sideways.
+- The wording is "photos and files" throughout.
+
+A visit without a photo shows a quiet grey tile in the register.
 
 ## Visit types (`/VisitTypes`, Admin)
 

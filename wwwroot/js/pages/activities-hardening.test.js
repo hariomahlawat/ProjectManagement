@@ -151,19 +151,36 @@ test('activities list has one name, labelled buttons and a card that opens as a 
   assert.doesNotMatch(css, /color: transparent/);
 });
 
-test('activities list filters stay on screen and say what the office says', () => {
+test('activities list is in the shape of the Visits register', () => {
   const index = read('Pages/Activities/Index.cshtml');
   const card = read('Pages/Activities/_ActivityCard.cshtml');
   const css = read('wwwroot/css/activities/index.css');
+  const script = read('wwwroot/js/pages/activities-index.js');
   assert.doesNotMatch(index + card, /supporting records/i);
-  // The panel no longer reopens over the results after a search.
-  assert.doesNotMatch(index, /\? "open" : null/);
-  assert.match(index, /More filters@\(moreFiltersSet > 0/);
-  // Between phone and desktop widths the panel hangs from the left, inside the screen.
-  assert.match(css, /@media \(max-width: 900px\) and \(min-width: 640\.02px\) \{\s*\.activities-more-filters__panel \{\s*right: auto;\s*left: 0;/);
-  // On phones the bar is not blurred, so the fixed sheet is placed against the screen.
-  assert.match(css, /\.activities-workbench \{\s*position: static;\s*backdrop-filter: none;/);
+  // The same width, header, filter row, chips, result line and pager as Visits.
+  assert.match(index, /visits-register\.css/);
+  assert.doesNotMatch(index, /UseFullWidth|PageShell/);
+  assert.match(index, /class="visit-register activities-page"/);
+  assert.match(index, /class="visit-filter visit-filter--activities"/);
+  assert.match(index, /class="visit-pagination"/);
+  // Every filter is on show with its own label and one Apply; nothing hides in a panel or pins.
+  for (const label of ['Search', 'Activity type', 'From', 'To', 'Photos or files']) {
+    assert.match(index, new RegExp(`<label asp-for="\\w+">${label}</label>`));
+  }
+  assert.doesNotMatch(index + css + script, /more-filters|activities-workbench/);
   assert.doesNotMatch(css, /--pm-header-height/);
+  // Each filter that is set shows as a chip that removes only itself.
+  for (const key of ['ActivityTypeId', 'FromDate', 'ToDate', 'MediaFilter', 'UpToNow', 'Search']) {
+    assert.match(index, new RegExp(`asp-all-route-data='Without\\("${key}"\\)'`));
+  }
+  // Two empty states: nothing matches, and nothing recorded yet.
+  assert.match(index, /No activities match these filters/);
+  assert.match(index, /No activities recorded yet/);
+  assert.match(index, /Add the first activity/);
+  // The table view on a phone shows the cards.
+  assert.match(index, /activities-table-card activities-only-wide/);
+  assert.match(index, /activities-timeline activities-only-phone/);
+  assert.match(css, /@media \(max-width: 767\.98px\) \{[\s\S]*\.activities-only-wide \{\s*display: none;/);
   // Previews on a card are pictures, not links to the file.
   assert.doesNotMatch(card, /DownloadUrl/);
 });
