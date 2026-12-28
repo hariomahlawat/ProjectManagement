@@ -78,6 +78,21 @@
   // already safe to show. Only http and https addresses; text already inside a link is left.
   // The address becomes the link's text and href as typed, never as HTML.
   const URL_IN_TEXT = /https?:\/\/[^\s<>"']+/g;
+  // A full stop that ends the sentence is not part of the address. A closing bracket is left
+  // out only when the address has no opening one for it: "(see https://x.test/a)" loses it,
+  // "https://x.test/Planning_(draft)" and "http://[::1]" keep theirs.
+  function trimAddress(raw) {
+    const count = (text, ch) => text.split(ch).length - 1;
+    let address = raw;
+    for (;;) {
+      const before = address;
+      address = address.replace(/[.,;:!?]+$/, '');
+      if (address.endsWith(')') && count(address, ')') > count(address, '(')) address = address.slice(0, -1);
+      if (address.endsWith(']') && count(address, ']') > count(address, '[')) address = address.slice(0, -1);
+      if (address === before) return address;
+    }
+  }
+
   function linkifyText(root) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const texts = [];
@@ -89,8 +104,7 @@
       const parts = document.createDocumentFragment();
       let last = 0;
       for (const match of text.matchAll(URL_IN_TEXT)) {
-        // A full stop or bracket that ends the sentence is not part of the address.
-        const address = match[0].replace(/[.,;:!?)\]]+$/, '');
+        const address = trimAddress(match[0]);
         let url;
         try { url = new URL(address); } catch { continue; }
         if (url.protocol !== 'http:' && url.protocol !== 'https:') continue;
