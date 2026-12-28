@@ -55,6 +55,12 @@ back); someone reading List on a desktop stays in it.
 - **Editor:** helper text uses the muted text colour (5.3:1 in Light), not a fainter grey. On
   phones every field and button is at least 44px and typed text is 16px, below which an iPhone
   zooms the page in on focus. The "Ends" radios sit inside their pills.
+- **A crowded hour in Week and Day:** a box is never narrower than about 88px (`MIN_EVENT_BOX_WIDTH`,
+  measured after the "+N" link's 32px strip is taken off the column); the rest sit behind the
+  link. A box under 84px keeps the start time and drops the end, and a long word in a title
+  breaks with a hyphen.
+- **The list behind "+N more" in Month** is never clipped by the card (the card does not hide
+  overflow) and scrolls inside itself beyond 420px or 70% of the window.
 - **Focus:** one ring everywhere, the 2px blue outline of the top bar. When the details or the
   editor panel closes, focus goes back to the event it was opened from (found again by
   `data-pm-event-key` after a redraw), or to New event when that event is gone. A panel

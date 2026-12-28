@@ -281,8 +281,9 @@
   color: #6d28d9;
 }
 
+/* Not clipped: the list behind "+3 more" in the last week of a month runs past the card's
+   foot, and must be reachable. The card's own parts round their corners instead. */
 .calendar-card {
-  overflow: hidden;
   border: 1px solid var(--pm-border, #dbe3ef);
   border-radius: 14px;
   background: var(--pm-card, #fff);
@@ -570,6 +571,14 @@
     max-height: max(1lh, round(down, calc(100cqh - 1rem), 1lh));
     overflow: hidden;
   }
+
+  /* A narrow box (events side by side) keeps the start time whole and leaves the end to the
+     details panel, in place of "10:00 - …". */
+  @container (max-width: 84px) {
+    .pm-calendar-event__time-end {
+      display: none;
+    }
+  }
 }
 
 /* When more events share an hour than a column can show side by side, the rest sit behind
@@ -597,12 +606,12 @@
 /* The link has a strip of its own at the right of the day, so it covers no event. Without
    :has() it lies over the edge of the last box, as FullCalendar draws it. */
 .fc .fc-timegrid-col-events:has(> .fc-timegrid-more-link) {
-  margin-right: calc(2.5% + 22px);
+  margin-right: calc(2.5% + 34px);
 }
 
 .fc .fc-timegrid-col-events:has(> .fc-timegrid-more-link) > .fc-timegrid-more-link {
-  width: 20px;
-  transform: translateX(22px);
+  width: 32px;
+  transform: translateX(34px);
 }
 
 /* In the list behind the link an event reads as in Month: time, then title. */
@@ -3020,6 +3029,36 @@
 /* Today's heading stops a little below the top when the phone list opens on it. */
 .fc .fc-list-day.fc-day-today {
   scroll-margin-top: 72px;
+}
+
+/* The card is no longer clipped, so its first and last parts carry the rounded corners. */
+.calendar-card > :first-child {
+  border-top-left-radius: 13px;
+  border-top-right-radius: 13px;
+}
+
+.calendar-card > :last-child {
+  border-bottom-right-radius: 13px;
+  border-bottom-left-radius: 13px;
+}
+
+/* The list behind "+3 more": a long day scrolls inside the list, which never grows taller
+   than most of the window. */
+.fc .fc-more-popover {
+  display: flex;
+  max-height: min(420px, 70vh);
+  flex-direction: column;
+}
+
+.fc .fc-more-popover .fc-popover-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* A title in a narrow Week box breaks between syllables with a hyphen where the language
+   allows, not at whichever letter meets the edge. */
+.fc .fc-timegrid-event .pm-calendar-event__title {
+  hyphens: auto;
 }
 
 /* BEGIN GENERATED: color-mix() fallbacks for older browsers. Do not edit by hand; run node tools/color-mix-fallbacks.js --write */

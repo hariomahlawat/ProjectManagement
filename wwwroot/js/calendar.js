@@ -158,10 +158,18 @@
     frame.className = 'fc-event-main-frame pm-calendar-event__content';
 
     if (showTime) {
-      frame.appendChild(createEventTextElement(
-        'div',
-        'fc-event-time pm-calendar-event__time',
-        timeText));
+      const timeElement = createEventTextElement('div', 'fc-event-time pm-calendar-event__time', '');
+      // "10:00 - 12:00" in two parts, so a narrow box in Week can keep the start and drop the
+      // end (calendar.css) instead of cutting the time to "10:00 - …".
+      const dash = timeText.indexOf(' - ');
+      if (dash > 0) {
+        timeElement.append(
+          createEventTextElement('span', 'pm-calendar-event__time-start', timeText.slice(0, dash)),
+          createEventTextElement('span', 'pm-calendar-event__time-end', timeText.slice(dash)));
+      } else {
+        timeElement.textContent = timeText;
+      }
+      frame.appendChild(timeElement);
     }
 
     const titleContainer = document.createElement('div');
@@ -2100,13 +2108,15 @@
 
   // Week and Day: how many events may sit side by side in one hour depends on how wide a
   // day's column is. Beyond that the rest go behind a "+2" link, so no box is squeezed to a
-  // few letters. About 70px is the least a box needs to show a word of its title.
-  const MIN_EVENT_BOX_WIDTH = 70;
+  // few letters. About 88px is the least a box needs for its time and a word of its title;
+  // the link's own strip (calendar.css) is taken off the column first.
+  const MIN_EVENT_BOX_WIDTH = 88;
+  const MORE_LINK_STRIP = 34;
   function refreshEventStack() {
     if (!isTimeGridView(calendar.view)) return;
     const width = calendarEl.querySelector('.fc-timegrid-col[data-date]')?.getBoundingClientRect().width || 0;
     if (!width) return;
-    const stack = Math.max(1, Math.floor(width / MIN_EVENT_BOX_WIDTH));
+    const stack = Math.max(1, Math.floor((width * 0.975 - MORE_LINK_STRIP) / MIN_EVENT_BOX_WIDTH));
     if (calendar.getOption?.('eventMaxStack') !== stack) calendar.setOption('eventMaxStack', stack);
   }
   calendar.on('datesSet', () => setTimeout(refreshEventStack, 0));
