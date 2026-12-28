@@ -47,12 +47,24 @@ Polished 2026-10-25 so the step from the sign-in page into the app is not a drop
 
 ## Dashboard header
 
-- One line: the page title ("Dashboard"), the IST date beside it, and the one action (**Open
-  analytics**) on the right. There is no greeting, eyebrow, subtitle or "Loaded …" stamp; the load
+- One line: the page title ("Dashboard"), the IST date beside it, and what is coming up on the
+  right. There is no greeting, eyebrow, subtitle or "Loaded …" stamp; the load
   time is the title's tooltip. `IndexModel.Greeting` / `GreetingFor` still exist for other callers
   and tests but the page no longer shows them.
 - A 3px spectrum rule under the title (`--pm-spec-1..6`, the sign-in prism's six hues) is the only
   place the whole rainbow appears in the page content (the top bar's edge rule is the shell's).
+
+- **Coming up** (`db-coming`, `Services/Dashboard/DashboardComingUp.cs`, added 2026-12-28): the next
+  seven days in the free space beside the title, so the cards below start at the same height with it
+  or without it. With nothing coming, nothing is drawn.
+  - Events with their repeats, birthdays and anniversaries (unless the viewer hides them in the
+    Calendar) and days the office is closed. The events come from the query My Workspace uses.
+  - Each is two lines: when ("Today, 15:00", "Wed 30 Dec, all day"; today and tomorrow in the link
+    colour) and the title, with the Calendar's colour for the category as a bar. A long title is cut;
+    the tooltip has it whole, with the place.
+  - Four from 1500px, three from 1024px, two below that; "N more" opens the Calendar. On phones there
+    is no room beside the title, so the next two go under it.
+  - An item opens the Calendar on that event (`/Calendar?date=yyyy-MM-dd&event=<occurrence id>`).
 
 ## Dashboard colour rules (2026-10-25)
 

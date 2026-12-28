@@ -2996,4 +2996,31 @@
       showEventDetails(detailsFromStoredEvent(ev, data, seriesId));
     });
   }
+
+  // SECTION: A link to one event. The Dashboard's "coming up" line and the event notices open the
+  // Calendar as /Calendar?date=2026-12-29&event=<id>: on that day, with the event's details.
+  (() => {
+    const asked = new URLSearchParams(window.location.search);
+    const date = asked.get('date') || '';
+    const eventId = asked.get('event');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return;
+    // The address goes back to plain /Calendar, so a refresh or a bookmark does not open it again.
+    window.history?.replaceState?.(null, '', window.location.pathname);
+    calendar.gotoDate?.(date);
+    selectPhoneDay(new Date(`${date}T00:00:00Z`));
+    if (!eventId) return;
+
+    // Events and celebrations load apart, so look at each load until it is there. Someone who has
+    // started on something else is not interrupted.
+    let waiting = true;
+    const stop = () => { waiting = false; };
+    ['pointerdown', 'keydown'].forEach(name => document.addEventListener(name, stop, { once: true, capture: true }));
+    calendar.on('eventsSet', () => {
+      if (!waiting) return;
+      const event = calendar.getEvents().find(item => item.id === eventId);
+      if (!event) return;
+      stop();
+      setTimeout(() => calendar.getOption?.('eventClick')?.({ event, jsEvent: null, el: null, view: calendar.view }), 0);
+    });
+  })();
 })();

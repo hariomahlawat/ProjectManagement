@@ -116,6 +116,7 @@
 }
 
 <div class="db-page" data-dashboard>
+    <div class="db-headline">
     <header class="db-header db-reveal">
         <div class="db-header__title" title="Loaded @Model.DashboardLoadedAtIst.ToString("dd MMM yyyy, HH:mm") IST">
             <h1>Dashboard</h1>
@@ -126,6 +127,32 @@
             }
         </div>
     </header>
+    @* What is coming up in the next seven days, in the free space beside the title; nothing when there is nothing.
+       Four on wide screens, three on laptops, two below that: each width has its own "N more". *@
+    @if (Model.ComingUp.Items.Count > 0)
+    {
+        <nav class="db-coming db-reveal" aria-label="Coming up in the next 7 days">
+            <ol>
+                @foreach (var item in Model.ComingUp.Items)
+                {
+                    <li class="is-@item.Tone">
+                        <a href="@item.Url" title="@(item.Location is null ? item.Title : $"{item.Title}, {item.Location}")">
+                            <span class="db-coming__when@(item.IsSoon ? " is-soon" : null)">@item.When</span>
+                            <span class="db-coming__title">@item.Title</span>
+                        </a>
+                    </li>
+                }
+            </ol>
+            @foreach (var (shown, width) in new[] { (4, "wide"), (3, "mid"), (2, "narrow") })
+            {
+                if (Model.ComingUp.Total > shown)
+                {
+                    <a class="db-text-link db-coming__more is-@width" href="/Calendar" aria-label="@(Model.ComingUp.Total - shown) more in the Calendar">@(Model.ComingUp.Total - shown) more <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                }
+            }
+        </nav>
+    }
+    </div>
 
     <main class="db-sections">
         <div class="db-top-grid">

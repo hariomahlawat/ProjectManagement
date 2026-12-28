@@ -110,6 +110,9 @@ back); someone reading List on a desktop stays in it.
   changed back, it closes at once.
 - **An end before the start** gives one message, "End time must be after the start time." The
   field's own "Select a valid end time." is for an empty field.
+- **A link to one event**, `/Calendar?date=yyyy-MM-dd&event=<occurrence id>`, opens the Calendar on that
+  day with the event's details. The address goes back to `/Calendar` at once, so a refresh does not
+  open it again. An event that is gone, or a wrong date, just shows the Calendar.
 - **Phones:** List opens at the top of the page with today first. In the current month the
   days before today are folded behind one line above the list ("10 earlier events this month ·
   Show"), only when there is something earlier and something still to come. A day chosen in the

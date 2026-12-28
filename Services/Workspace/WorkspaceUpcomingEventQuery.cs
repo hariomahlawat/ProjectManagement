@@ -47,7 +47,7 @@ internal static class WorkspaceUpcomingEventQuery
         ArgumentNullException.ThrowIfNull(db);
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
         windowDays = Math.Clamp(windowDays, 1, 31);
-        maxItems = Math.Clamp(maxItems, 1, 20);
+        maxItems = Math.Max(1, maxItems);
 
         var normalizedUtcNow = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
         var nowUtc = new DateTimeOffset(normalizedUtcNow);
