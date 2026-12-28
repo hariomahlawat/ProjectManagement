@@ -337,6 +337,37 @@ public sealed class CalendarNoticesTests : IDisposable
     }
 
     [Fact]
+    public async Task AnEndAtMidnight_IsNamedByItsOwnDay()
+    {
+        var ev = AddEvent("Exercise", Ist(29, 10), EventCategory.Visit);
+        await _db.SaveChangesAsync();
+        await ChangeAsync(ev, "a", item => item.EndUtc = Ist(31, 0));
+        Assert.Equal(("Changed: Exercise", "Tue 29 Dec. Now until Thu 31 Dec, 00:00 (was Tue 29 Dec, 11:00)."), await WaitingAsync());
+
+        await ChangeAsync(ev, "a", item => item.StartUtc = Ist(29, 12));
+        Assert.Equal(("Moved: Exercise", "Now Tue 29 Dec, 12:00 to Thu 31 Dec, 00:00 (was 10:00)."), await WaitingAsync());
+    }
+
+    [Fact]
+    public async Task AnOlderNoticeWithoutThePlace_IsComparedWithThePlaceBeforeTheChange()
+    {
+        var ev = AddEvent("Visit", Ist(29, 10), EventCategory.Visit);
+        ev.Location = "Bay 1";
+        await _db.SaveChangesAsync();
+        await ChangeAsync(ev, "a", item => item.StartUtc = Ist(29, 9));
+        await DeliverAsync();
+        foreach (var row in await _db.NotificationDispatches.ToListAsync()) row.PayloadJson = row.PayloadJson.Replace(",\"place\":\"Bay 1\"", "");
+        await _db.SaveChangesAsync();
+        Assert.All(await _db.NotificationDispatches.ToListAsync(), row => Assert.DoesNotContain("Bay 1", row.PayloadJson));
+        var sent = await _db.NotificationDispatches.CountAsync();
+
+        await ChangeAsync(ev, "a", item => item.Title = "Study visit");
+        Assert.Equal(sent, await _db.NotificationDispatches.CountAsync());
+        await ChangeAsync(ev, "a", item => item.Location = null);
+        Assert.Equal(("Changed: Study visit", "Tue 29 Dec. No place is given now (was Bay 1)."), await WaitingAsync());
+    }
+
+    [Fact]
     public async Task PutBackAfterItShouldHaveBegun_IsAMove()
     {
         var ev = AddEvent("Visit", Ist(28, 10), EventCategory.Visit);
