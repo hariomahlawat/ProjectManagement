@@ -1,0 +1,155 @@
+/* ================================================================
+   The top of a module page: title, one sentence with the figures that matter, the actions,
+   and (where the page has them) underlined tabs and one split bar with its labels.
+   Site tokens only, so Light and Dark both work without extra rules.
+   Load it after the module's own stylesheet. Rules: docs/ux/page-tops.md
+   ================================================================ */
+
+/* The page body: the shell sets the width, so every module page starts on the same line. */
+.pm-top-page {
+    padding-block: 1.25rem 2rem;
+}
+
+.pm-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+    margin-bottom: 1.35rem;
+}
+
+.pm-top__text {
+    flex: 1 1 26rem;
+    min-width: 0;
+}
+
+.pm-top h1 {
+    margin: 0 0 0.35rem;
+    font-family: var(--pm-font-heading);
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+    color: var(--pm-text-strong);
+}
+
+.pm-top__say {
+    max-width: 110ch;
+    margin: 0;
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    color: var(--pm-text-secondary);
+}
+
+.pm-top__say strong {
+    font-weight: 700;
+    color: var(--pm-text-strong);
+}
+
+/* The part of a sentence that needs action: a link to exactly those records. */
+.pm-top-alert {
+    font-weight: 700;
+    color: var(--pm-warning-muted);
+    text-underline-offset: 0.2em;
+}
+
+.pm-top-alert:hover,
+.pm-top-alert:focus-visible {
+    color: var(--pm-warning-strong);
+    text-decoration-thickness: 2px;
+}
+
+.pm-top__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.pm-top .pm-top__actions .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 2.5rem;
+    padding: 0.4rem 0.9rem;
+    border-radius: 0.5rem;
+    font-size: 0.95rem;
+    line-height: 1.2;
+}
+
+/* SECTION: Tabs of one module */
+.pm-module-tabs {
+    display: flex;
+    gap: 1.6rem;
+    margin-bottom: 1.35rem;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--pm-border-strong);
+}
+
+.pm-module-tabs a {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    border-bottom: 3px solid transparent;
+    font-weight: 600;
+    color: var(--pm-text-secondary);
+    text-decoration: none;
+}
+
+.pm-module-tabs a:hover {
+    color: var(--pm-text-strong);
+}
+
+.pm-module-tabs a:focus-visible {
+    outline: 2px solid var(--pm-primary);
+    outline-offset: -2px;
+}
+
+.pm-module-tabs a.active,
+.pm-module-tabs a.is-active {
+    border-bottom-color: var(--pm-primary);
+    color: var(--pm-text-strong);
+}
+
+@media (max-width: 767.98px) {
+    .pm-top-page {
+        padding-block: 0.75rem 1.5rem;
+    }
+
+    .pm-top {
+        margin-bottom: 1rem;
+    }
+
+    .pm-top__text {
+        flex-basis: 100%;
+    }
+
+    .pm-top h1 {
+        font-size: 1.5rem;
+    }
+
+    .pm-top__say {
+        font-size: 1rem;
+    }
+
+    /* The main action comes first and takes the room the others leave. */
+    .pm-top__actions {
+        width: 100%;
+    }
+
+    .pm-top .pm-top__actions .btn {
+        min-height: 2.75rem;
+    }
+
+    .pm-top__actions > .btn-primary {
+        flex: 1 1 auto;
+    }
+
+    .pm-module-tabs {
+        gap: 1.35rem;
+    }
+}

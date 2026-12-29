@@ -17,13 +17,12 @@ and Granted are the positive count, Rejected and Withdrawn are closed history.
 
 ## Layout
 
-1. **Header**: title, a one-line description, **Patent or copyright?** (guidance), **Export**
-   (follows the register's current filters), **Add IPR record** (editors).
-2. **Summary strip**, four figures for the whole register, whatever the filters:
-   **Filed** (patent/copyright split), **Granted** (share of filed), **Pending** (how many are past
-   3 years) and **Closed** (rejected and withdrawn, kept as history). Each card filters the register
-   to that status; on the Register view it does so in place.
-3. **Views**: **Register**, **Action list** (`?tab=followup`, with the count of filings needing
+1. **Header** (the shared page top, [page-tops.md](page-tops.md)): title, one sentence, **Patent or
+   copyright?** (guidance), **Export** (follows the register's current filters), **Add IPR record**
+   (editors). The sentence adds how many filings have been pending for more than three years, for
+   the whole register, and links to them on the Action list. There are no figure cards: the filed,
+   pending, granted and closed counts are on the filter buttons, and the rates are in Insights.
+2. **Views**: **Register**, **Action list** (`?tab=followup`, with the count of filings needing
    action) and **Insights** (`?tab=analytics`). The old Projects tab is gone: `?tab=project` opens the register
    grouped by project.
 
@@ -94,12 +93,12 @@ and Granted are the positive count, Rejected and Withdrawn are closed history.
   granted, pending and rate per category.
 - Every bar, band, figure and table count opens the register filtered to those filings (for
   example a grant bar opens `year=2022&dateBasis=Protected`), keeping the current scope.
-- Scoped by the Register's filters (removable chips; search text does not apply); the summary
-  strip above stays register-wide.
+- Scoped by the Register's filters (removable chips; search text does not apply).
 
 ## Redesign steps
 
-The redesign landed in small PRs; nothing further is planned.
+The redesign landed in small PRs; nothing further is planned. The summary strip of step 1 was
+removed on 29 Dec 2026 with the shared page top.
 
 1. ~~Register workspace: summary strip, instant filters, Group by, record panel.~~ (done)
 2. ~~Edit inside the record panel with one Save; attach the evidence PDF while creating a record.~~ (done)

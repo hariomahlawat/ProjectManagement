@@ -321,10 +321,6 @@ public sealed partial class IndexModel
             .Distinct()
             .Count();
 
-        GrantRatePercent = snapshot.Count == 0
-            ? 0
-            : (int)Math.Round(granted * 100d / snapshot.Count, MidpointRounding.AwayFromZero);
-
         var todayIst = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, IstTimeZone).Date;
         var longPendingCutoff = todayIst.AddYears(-LongPendingYears);
 

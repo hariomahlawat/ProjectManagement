@@ -1,0 +1,29 @@
+# The top of a module page
+
+Agreed on 29 Dec 2026 after the owner found the rows of figure cards on Visits, Transfer of
+Technology, IPR and Proliferation looked like a template. Tried against the old pages with real
+local data before it was built.
+
+## The rule
+
+A figure stays at the top only if it **helps a decision** and is **not already on the page**. A
+count that a filter button, a list heading or a chart shows is not repeated above it.
+
+## The parts (`wwwroot/css/components/page-top.css`)
+
+| Part | Use |
+| --- | --- |
+| `pm-top-page` | The page body. The shell sets the width (`ViewData["UseFullWidth"] = true`), so every module page starts on the same line. |
+| `pm-top`, `pm-top__text`, `pm-top__say` | The title, then one plain sentence. No small capitals above the title, no icon. |
+| `pm-top-alert` | The part of the sentence that needs action: a link that opens exactly the records it counts. Left out when the count is zero. |
+| `pm-top__actions` | The buttons, main one last. On phones the main button takes the room the others leave. |
+| `pm-module-tabs` | Underlined tabs for the pages or views of one module. |
+
+Do not add a row of figure cards. Where the parts of a whole matter, draw one bar with its labels,
+as Proliferation and Transfer of Technology do.
+
+## Pages
+
+| Page | What the top says |
+| --- | --- |
+| IPR | The filings pending for more than three years, linked to the Action list. |

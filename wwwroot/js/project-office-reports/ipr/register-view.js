@@ -427,15 +427,6 @@
     queryInput?.focus();
   }));
 
-  // Summary cards filter in place on this view; their href still works without script.
-  document.querySelectorAll('[data-ipr-scope]').forEach(card => card.addEventListener('click', event => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-    event.preventDefault();
-    state.statuses = statusesForScope(card.dataset.iprScope);
-    render();
-    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }));
-
   // ---- Record panel ------------------------------------------------------------------------
 
   const set = (selector, value) => {
