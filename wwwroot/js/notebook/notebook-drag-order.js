@@ -119,16 +119,18 @@ function groupVisualRows(cards) {
 }
 
 // One card under the other, as on a phone: only the height of the finger counts.
-function isSingleColumn(cards) {
-  if (cards.length < 2) return false;
-  const left = cards[0].getBoundingClientRect().left;
-  return cards.every((card) => Math.abs(card.getBoundingClientRect().left - left) <= VISUAL_ROW_MATCH_TOLERANCE_PX);
+// The empty place counts too: without it, two columns can look like one when few cards are left.
+function isSingleColumn(board) {
+  const items = [...directCards(board), ...directChildrenMatching(board, '.notebook-card-placeholder')];
+  if (items.length < 2) return false;
+  const left = items[0].getBoundingClientRect().left;
+  return items.every((card) => Math.abs(card.getBoundingClientRect().left - left) <= VISUAL_ROW_MATCH_TOLERANCE_PX);
 }
 
 function calculateInsertionIndex(board, x, y) {
   const cards = directCards(board);
   if (cards.length === 0) return 0;
-  if (isSingleColumn(cards)) {
+  if (isSingleColumn(board)) {
     return cards.filter((card) => {
       const rect = card.getBoundingClientRect();
       return y >= rect.top + rect.height / 2;
@@ -258,7 +260,7 @@ function movePlaceholder(board, placeholder, desiredIndex, lastMove, pointer) {
   const normalizedIndex = Math.max(0, Math.min(cards.length, desiredIndex));
   if (normalizedIndex === currentIndex) return false;
 
-  if (lastMove && !isSingleColumn(cards) && Math.abs(normalizedIndex - currentIndex) === 1) {
+  if (lastMove && !isSingleColumn(board) && Math.abs(normalizedIndex - currentIndex) === 1) {
     const transition = resolveAdjacentTransition(
       placeholder,
       cards,
