@@ -363,6 +363,10 @@ public sealed class NotebookChecklistPersistenceTests
         Assert.Equal("Ticket", Assert.Single(third.ChecklistItems).Text);
         Assert.Equal(["Trip"], third.Tags);
 
+        // The first version arriving late, after the longer one: the same note, not a second one.
+        var superseded = await service.CreateAsync(fixture.OwnerId, Input("One"));
+        Assert.Equal((third.Id, third.Version, "One and two, and three"), (superseded.Id, superseded.Version, superseded.BodyMarkdown));
+
         // Changed in the ordinary way since: a late repeat must not overwrite it.
         fixture.Clock.UtcNowValue = fixture.Clock.UtcNowValue.AddMinutes(1);
         await service.SetColourAsync(fixture.OwnerId, first.Id, "green", third.Version);

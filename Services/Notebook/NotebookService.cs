@@ -396,8 +396,16 @@ public sealed class NotebookService : INotebookService
         // Something else was written in the same box since. The saved text is nowhere else, so it
         // stays, and the new text becomes a note of its own. Its id comes from the content: repeating
         // this request finds that note instead of making another.
-        if (!KeepsSavedText(existing, input))
+        var saved = new RetryText(existing.Title, existing.BodyMarkdown, existing.ChecklistItems.Select(row => row.Text));
+        var sent = new RetryText(CleanTitle(input.Title), input.BodyMarkdown, CreateRows(input).Select(row => row.Text.Trim()));
+        if (!sent.Contains(saved))
         {
+            // An earlier version arriving late: the note already holds all of it.
+            if (saved.Contains(sent))
+            {
+                return MapDetail(existing, ownerId);
+            }
+
             return await CreateAsync(ownerId, new NotebookCreateInput
             {
                 ClientRequestId = DeriveRequestId(input),
@@ -469,13 +477,13 @@ public sealed class NotebookService : INotebookService
         && item.ChecklistItems.OrderBy(row => row.SortOrder).Select(row => (row.Text, row.IsDone))
             .SequenceEqual(CreateRows(input).Where(row => !string.IsNullOrWhiteSpace(row.Text)).OrderBy(row => row.SortOrder).Select(row => (row.Text.Trim(), row.IsDone)));
 
-    // True when nothing that was saved would be lost: the text was only added to.
-    private static bool KeepsSavedText(NotebookItem item, NotebookCreateInput input)
+    // The words of a note, to tell a longer or earlier version of it from another note.
+    private sealed record RetryText(string Title, string? Body, IEnumerable<string> Rows)
     {
-        var rows = CreateRows(input).Select(row => row.Text.Trim()).ToHashSet();
-        return (item.Title == CleanTitle(string.Empty) || CleanTitle(input.Title).Contains(item.Title, StringComparison.Ordinal))
-            && (input.BodyMarkdown ?? string.Empty).Contains((item.BodyMarkdown ?? string.Empty).Trim(), StringComparison.Ordinal)
-            && item.ChecklistItems.All(row => rows.Contains(row.Text));
+        public bool Contains(RetryText other) =>
+            (other.Title == CleanTitle(string.Empty) || Title.Contains(other.Title, StringComparison.Ordinal))
+            && (Body ?? string.Empty).Contains((other.Body ?? string.Empty).Trim(), StringComparison.Ordinal)
+            && other.Rows.All(row => row.Length == 0 || Rows.Contains(row));
     }
 
     private static Guid DeriveRequestId(NotebookCreateInput input)
