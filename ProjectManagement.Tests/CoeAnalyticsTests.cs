@@ -190,7 +190,6 @@ public sealed class CoeAnalyticsTests : IDisposable
         var say = string.Concat(_pageModel.Say.Select(part => part.Text));
         Assert.StartsWith($"{coe.OngoingCount} of the {coe.TotalCoeProjects} Centre of Excellence (AR/VR) projects ", say);
         Assert.Contains($"{coe.CompletedCount} ", say);
-        Assert.Empty(_pageModel.Headlines);
     }
 
     [Fact]
@@ -281,11 +280,15 @@ public sealed class CoeAnalyticsTests : IDisposable
         Assert.Equal(3, _pageModel.OngoingCount); // the switcher badge is the portfolio total
         Assert.Equal(1, _pageModel.Ongoing!.TotalOngoingProjects); // the figures follow the filter
         Assert.Equal(1, _pageModel.Ongoing.TopStageCount);
-        // The phase cards follow the filter too: one new project, so one in Pre-AoN and none elsewhere.
-        Assert.Equal(new[] { "Pre-AoN", "Procurement", "Development", "Post-development" }, _pageModel.Headlines.Select(f => f.Label));
-        Assert.Equal(new[] { "1", "0", "0", "0" }, _pageModel.Headlines.Select(f => f.Value));
-        Assert.Equal("FS to AoN · none past 180 days", _pageModel.Headlines[0].Hint);
-        Assert.Equal("FS,IPA,SOW,AON", _pageModel.Headlines[0].DrillStageCodes);
+        // The phases follow the filter too: one new project, so one in Pre-AoN and none elsewhere.
+        var steps = AnalyticsSteps.Ongoing(_pageModel.Ongoing);
+        Assert.Equal(new[] { "Pre-AoN", "Procurement", "Development", "Post-development" }, steps.Select(step => step.Name));
+        Assert.Equal(new[] { 1, 0, 0, 0 }, steps.Select(step => step.Count));
+        Assert.Equal("none past 180 days", steps[0].Hint);
+        Assert.Equal(new[] { "FS", "IPA", "SOW", "AON" }, steps[0].StageCodes);
+        Assert.Equal(
+            "1 of the 3 ongoing projects is in the parent categories you chose. None has been in its current stage for more than 180 days.",
+            string.Concat(_pageModel.Say.Select(part => part.Text)));
     }
 
     [Fact]
@@ -349,6 +352,9 @@ public sealed class CoeAnalyticsTests : IDisposable
         Assert.Equal(result.TotalOngoingProjects, result.Phases.Sum(phase => phase.Count));
         // Every project with a start date has sat in its stage past the threshold; the one without stages has no age.
         Assert.Equal(new[] { 1, 2, 1, 1 }, result.Phases.Select(phase => phase.PastThresholdCount));
+        // The list the "past 180 days" link opens holds exactly the projects that figure counts.
+        Assert.Equal(result.ProjectsPastThreshold, result.LongStageBoard.Sum(group => group.Projects.Count));
+        Assert.All(result.LongStageBoard.SelectMany(group => group.Projects), project => Assert.EndsWith(" days", project.Detail));
         Assert.Equal(new[] { StageCodes.FS, StageCodes.IPA, StageCodes.SOW, StageCodes.AON }, result.Phases[0].StageCodes);
         Assert.Equal(new[] { StageCodes.DEVP }, result.Phases[2].StageCodes);
     }

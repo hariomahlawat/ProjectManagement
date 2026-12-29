@@ -44,7 +44,6 @@ public sealed class AnalyticsSentenceTests : IDisposable
         // A figure resting on one or two projects says so.
         Assert.Equal("Development takes longest, typically 75 days. Next are Acceptance of Necessity, 36 days, and SOW Vetting, 24 days (only 2 projects).", Text(page));
         Assert.Equal(new[] { "Development", "Acceptance of Necessity", "SOW Vetting" }, page.Say.Where(part => part.Strong).Select(part => part.Text));
-        Assert.Empty(page.Headlines);
         Assert.Equal(24, page.Insights!.PortfolioMedianDays); // the dashed line on the chart
     }
 
@@ -92,6 +91,82 @@ public sealed class AnalyticsSentenceTests : IDisposable
         Assert.EndsWith(" averaged 2.0 a year, down from 4.0 in the year before.", Say(new(2021, 2025, 10, 2), new(2020, 2020, 4, 4)));
         Assert.Equal("9 projects completed, 2 of them this year. The year 2025 had 7.", Say(new(2025, 2025, 7, 7), null));
         Assert.Equal("9 projects completed, 2 of them this year.", Say(null, null));
+    }
+
+    [Theory]
+    [InlineData(49, 49, false, 41, "49 projects are ongoing. 41 have been in their current stage for more than 180 days.")]
+    [InlineData(1, 1, false, 1, "1 project is ongoing. 1 has been in its current stage for more than 180 days.")]
+    [InlineData(15, 49, true, 0, "15 of the 49 ongoing projects are in the parent categories you chose. None has been in its current stage for more than 180 days.")]
+    [InlineData(0, 49, true, 0, "0 of the 49 ongoing projects are in the parent categories you chose.")]
+    [InlineData(0, 0, false, 0, "No projects are ongoing.")]
+    public void OngoingSentence_LeadsWithTheProjectsWaitingLongest(int total, int portfolio, bool filtered, int past, string expected)
+    {
+        var parts = AnalyticsSentence.Ongoing(new OngoingAnalyticsVm { TotalOngoingProjects = total, ProjectsPastThreshold = past }, portfolio, filtered);
+
+        Assert.Equal(expected, string.Concat(parts.Select(part => part.Text)));
+        // The part that needs action is a link; without such projects there is none.
+        Assert.Equal(past > 0 ? 1 : 0, parts.Count(part => part.DrillKey == AnalyticsSentence.LongStageDrillKey));
+    }
+
+    private static ArppAnalyticsVm Arpp(DateOnly? asOf = null, int delisted = 1, decimal orders = 2_66_00_000m)
+    {
+        var board = new[] { ("COMPLETED", 4), ("AON", 7), ("SO", 2), ("DEVP", 10), ("NOT_KNOWN", 1) };
+        return new ArppAnalyticsVm
+        {
+            FinancialYearDisplay = "2026-27",
+            ListedCount = board.Sum(item => item.Item2) + 1, // one cancelled
+            ListedExcludingCancelled = new ArppListingVm(board.Sum(item => item.Item2), 196_65_00_000m, 0, 0, 0),
+            CancelledCount = 1,
+            DelistedCount = delisted,
+            AsOfDate = asOf,
+            PreAonCount = 7,
+            AonToSupplyOrderCount = 2,
+            InDevelopmentCount = 10,
+            InDevelopmentSupplyOrderValue = orders,
+            DeliveredCount = 4,
+            StandingBoard = board.Select(item => new AnalyticsBoardGroupVm(item.Item1, item.Item1, item.Item2, Array.Empty<AnalyticsBoardProjectVm>())).ToList(),
+            StandingCategories = board.ToDictionary(
+                item => item.Item1,
+                item => (IReadOnlyList<ArppStandingCategoryVm>)new[] { new ArppStandingCategoryVm("CoE", item.Item2, Array.Empty<AnalyticsBoardProjectVm>()) })
+        };
+    }
+
+    [Fact]
+    public void ArppSentence_SaysTheListAndItsValue_AndThePastDate()
+    {
+        string Say(ArppAnalyticsVm arpp) => string.Concat(AnalyticsSentence.Arpp(arpp).Select(part => part.Text));
+
+        Assert.Equal("24 projects are listed in the FY 2026-27 ARPP, with IPA of ₹196.65 Cr. One more was delisted.", Say(Arpp()));
+        Assert.EndsWith("Cr. 2 more were delisted. The figures show where they stood on 31 March 2027, the end of that year.", Say(Arpp(new DateOnly(2027, 3, 31), delisted: 2)));
+        Assert.EndsWith("with IPA of ₹196.65 Cr.", Say(Arpp(delisted: 0)));
+        Assert.Equal("No ARPP has been published for FY 2027-28 yet.", Say(new ArppAnalyticsVm { FinancialYearDisplay = "2027-28" }));
+    }
+
+    [Fact]
+    public void ArppSteps_StandOverTheStagesTheirProjectsAreIn()
+    {
+        var steps = AnalyticsSteps.Arpp(Arpp());
+
+        Assert.Equal(new[] { 7, 2, 10, 4 }, steps.Select(step => step.Count));
+        // At the Supply Order stage the order is not yet placed.
+        Assert.Contains(StageCodes.SO, steps[1].StageCodes);
+        Assert.Equal(new[] { StageCodes.DEVP }, steps[2].StageCodes);
+        Assert.Equal(new[] { "COMPLETED" }, steps[3].StageCodes);
+        // Every workflow stage is under a step or counted in Completed.
+        Assert.Equal(StageCodes.All, steps.Take(3).SelectMany(step => step.StageCodes).Concat(AnalyticsSteps.ArppFoldedStageCodes));
+        Assert.Equal("orders ₹2.66 Cr", steps[2].Hint);
+        Assert.Equal("value not recorded", steps[3].Hint);
+        Assert.Equal("none", AnalyticsSteps.Arpp(new ArppAnalyticsVm())[2].Hint);
+    }
+
+    [Fact]
+    public void ArppSeries_CountsEveryShownProjectOnce_CompletedFirst()
+    {
+        var arpp = Arpp();
+        var series = AnalyticsSteps.ArppSeries(arpp);
+
+        Assert.Equal(arpp.ListedExcludingCancelled.Count, series.Sum(point => point.Count));
+        Assert.Equal(new[] { "COMPLETED", "AON", "SO", "DEVP", "NOT_KNOWN" }, series.Select(point => point.StageCode));
     }
 
     private static CompletedAnalyticsVm Completed(int total, int thisYear, CompletedYearlyAverageVm? recent, CompletedYearlyAverageVm? previous) => new()

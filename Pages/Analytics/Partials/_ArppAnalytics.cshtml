@@ -3,6 +3,7 @@
 @using System.Linq
 @using System.Text.Json
 @using ProjectManagement.Models.Analytics
+@using ProjectManagement.Services.Analytics
 @using ProjectManagement.Utilities
 
 @{
@@ -12,7 +13,8 @@
     var fyReportUrl = Url.Page("/Projects/Reports/ArppFyUpdate", new { FinancialYearStart = Model.FinancialYearStart });
     static string Crore(decimal rupees) => IndianCurrencyFormatter.FormatCompact(rupees);
     var maxStanding = Model.StandingBoard.Count > 0 ? Model.StandingBoard.Max(group => group.Count) : 0;
-    var maxMilestone = Model.ListedCount;
+    var steps = AnalyticsSteps.Arpp(Model);
+    var maxMilestone = Model.ListedExcludingCancelled.Count;
     // A past year shows where its projects stood on 31 March (the year's end); the current year, today.
     var onDate = Model.AsOfDate is { } asOf ? $"on {asOf:d MMM yyyy}" : null;
 }
@@ -45,7 +47,7 @@
       <header class="analytics-card__head">
         <div class="analytics-card__text">
           <h2 class="analytics-card__title">@(onDate is null ? $"Where the FY {Model.FinancialYearDisplay} projects stand" : $"Where the FY {Model.FinancialYearDisplay} projects stood {onDate}")</h2>
-          <p class="analytics-card__meta">The @Model.ListedCount listed projects @(onDate ?? "today"): @Model.CompletedCount completed, @Model.OngoingCount ongoing by @(onDate is null ? "current stage" : "stage")@(Model.NotKnownCount > 0 ? $", {Model.NotKnownCount} not known" : "")@(Model.CancelledCount > 0 ? $", {Model.CancelledCount} cancelled" : "").@(onDate is null ? "" : " Worked out from the stage dates and the stage change log; a project the records cannot place is listed as not known.") Click a bar or a row to see the projects.</p>
+          <p class="analytics-card__meta">Listed projects by stage. After development a project counts as completed.@(Model.CancelledCount > 0 ? " Cancelled projects are left out." : "")@(onDate is null ? "" : " Worked out from the stage dates and the stage change log; a project the records cannot place is listed as not known.") Click a step, a bar or a row to see the projects.</p>
         </div>
         <div class="analytics-card__actions">
           @if (Model.YearEndDate is { } yearEnd)
@@ -63,12 +65,15 @@
         </div>
       </header>
       <div class="analytics-card__legend" data-legend="arpp-by-stage-chart"></div>
+      @await Html.PartialAsync("Partials/_ChartSteps", steps)
       <div class="analytics-card__chart">
         <canvas id="arpp-by-stage-chart"
                 role="img"
-                aria-label="@(onDate is null ? "Ongoing ARPP-listed projects by current stage and parent category" : $"ARPP-listed projects in work {onDate}, by stage and parent category")"
-                data-empty-message="No ongoing listed projects."
-                data-series='@Html.Raw(JsonSerializer.Serialize(Model.ByStageByCategory, json))'
+                aria-label="@(onDate is null ? "ARPP-listed projects by where they stand and parent category" : $"ARPP-listed projects by where they stood {onDate} and parent category")"
+                data-empty-message="No listed projects."
+                data-series='@Html.Raw(JsonSerializer.Serialize(AnalyticsSteps.ArppSeries(Model), json))'
+                data-folded='@Html.Raw(JsonSerializer.Serialize(AnalyticsSteps.ArppFoldedStageCodes, json))'
+                data-phases='@Html.Raw(JsonSerializer.Serialize(steps.Select(step => new { step.Key, step.Name, step.Count, step.StageCodes }), json))'
                 data-categories='@Html.Raw(JsonSerializer.Serialize(Model.StageCategoryOrder, json))'></canvas>
       </div>
 
@@ -77,7 +82,7 @@
         @foreach (var group in Model.StandingBoard)
         {
           var width = maxStanding > 0 ? (int)Math.Round(100.0 * group.Count / maxStanding) : 0;
-          var tone = group.Key == "COMPLETED" ? "is-completed" : group.Key == "CANCELLED" ? "is-cancelled" : "";
+          var tone = group.Key == "COMPLETED" ? "is-completed" : "";
           var categories = Model.StandingCategories.TryGetValue(group.Key, out var found) ? found : Array.Empty<ArppStandingCategoryVm>();
           <details class="analytics-drill__row @tone" data-drill-key="stage:@group.Key">
             <summary class="analytics-drill__summary">
@@ -132,7 +137,7 @@
         <section class="analytics-drill analytics-drill--flush" aria-label="Listed projects by CFA">
           @foreach (var group in Model.ByCfa)
           {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "cfa", overviewUrl, Model.ListedCount))
+            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "cfa", overviewUrl, Model.ListedExcludingCancelled.Count))
           }
         </section>
       </article>
@@ -160,11 +165,11 @@
         <section class="analytics-drill analytics-drill--flush" aria-label="Listed projects by category and cost band">
           @foreach (var group in Model.ByCategory)
           {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "cat", overviewUrl, Model.ListedCount))
+            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "cat", overviewUrl, Model.ListedExcludingCancelled.Count))
           }
           @foreach (var group in Model.ByCostBand)
           {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "band", overviewUrl, Model.ListedCount))
+            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "band", overviewUrl, Model.ListedExcludingCancelled.Count))
           }
         </section>
       </article>
@@ -177,7 +182,7 @@
         <header class="analytics-card__head">
           <div class="analytics-card__text">
             <h2 class="analytics-card__title">Milestones</h2>
-            <p class="analytics-card__meta">How far the listed projects @(onDate is null ? "have moved" : $"had moved {onDate}"), from the project records. Supply orders count projects still in work; completed projects carry their own supply-order value.</p>
+            <p class="analytics-card__meta">How far the listed projects @(onDate is null ? "have moved" : $"had moved {onDate}"), from the project records. The supply order count is of projects still in work.</p>
           </div>
         </header>
         <div class="analytics-minis analytics-minis--2">
@@ -186,7 +191,7 @@
         </div>
         @* The amounts committed by supply orders, beside the listed IPA; no percentage (owner, 6 Nov 2026). *@
         <div class="analytics-meter">
-          <div class="analytics-meter__line"><span>Supply orders @Crore(Model.SupplyOrderValue) ongoing · @Crore(Model.CompletedSupplyOrderValue) completed</span><span>of IPA @Crore(Model.ListedIpaValue) listed</span></div>
+          <div class="analytics-meter__line"><span>Supply orders @Crore(Model.TotalSupplyOrderValue), completed projects included</span><span>of IPA @Crore(Model.ListedExcludingCancelled.IpaValue) listed</span></div>
         </div>
         <section class="analytics-drill analytics-drill--flush" aria-label="Listed projects by milestone">
           @foreach (var group in Model.MilestoneBoard)
@@ -233,17 +238,17 @@
           <h3 class="analytics-drill__title">Fund</h3>
           @foreach (var group in Model.ByFund)
           {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "fund", overviewUrl, Model.ListedCount))
+            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "fund", overviewUrl, Model.ListedExcludingCancelled.Count))
           }
           <h3 class="analytics-drill__title">DFPDS schedule</h3>
           @foreach (var group in Model.ByDfpds)
           {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "dfpds", overviewUrl, Model.ListedCount))
+            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "dfpds", overviewUrl, Model.ListedExcludingCancelled.Count))
           }
           <h3 class="analytics-drill__title">Parent category</h3>
           @foreach (var group in Model.ByParentCategory)
           {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "parent", overviewUrl, Model.ListedCount))
+            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "parent", overviewUrl, Model.ListedExcludingCancelled.Count))
           }
         </section>
         <p class="analytics-card__foot">

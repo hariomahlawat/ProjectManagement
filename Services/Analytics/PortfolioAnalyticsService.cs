@@ -126,11 +126,32 @@ namespace ProjectManagement.Services.Analytics
                 TopStageCount = topStage?.StageCount ?? 0,
                 MedianDaysInCurrentStage = stageAges.Count == 0 ? null : AnalyticsAggregation.CalculateMedian(stageAges),
                 ProjectsPastThreshold = stageAges.Count(days => days > OngoingAnalyticsVm.LongStageThresholdDays),
-                Phases = BuildOngoingPhases(stageRows)
+                Phases = BuildOngoingPhases(stageRows),
+                LongStageBoard = BuildLongStageBoard(stageRows)
             };
         }
 
-        // SECTION: Phase cards (the phase of each project follows its current stage; no stage at all is Pre-AoN)
+        /// <summary>The projects past the threshold, by stage in workflow order, longest in its stage first.</summary>
+        private static IReadOnlyList<AnalyticsBoardGroupVm> BuildLongStageBoard(IReadOnlyList<OngoingStageRow> stageRows)
+        {
+            var order = AnalyticsAggregation.BuildStageOrderLookup(
+                AnalyticsAggregation.BuildOrderedStageCodes(stageRows.Select(row => row.StageCode)));
+            return stageRows
+                .Where(row => row.DaysInStage > OngoingAnalyticsVm.LongStageThresholdDays)
+                .GroupBy(row => new { row.StageCode, row.StageName })
+                .OrderBy(group => AnalyticsAggregation.ResolveStageOrder(group.Key.StageCode, order))
+                .Select(group => new AnalyticsBoardGroupVm(
+                    group.Key.StageCode,
+                    group.Key.StageName,
+                    group.Count(),
+                    group.OrderByDescending(row => row.DaysInStage)
+                        .ThenBy(row => row.ProjectName, StringComparer.OrdinalIgnoreCase)
+                        .Select(row => new AnalyticsBoardProjectVm(row.ProjectId, row.ProjectName, $"{row.DaysInStage} days"))
+                        .ToList()))
+                .ToList();
+        }
+
+        // SECTION: Phases (the phase of each project follows its current stage; no stage at all is Pre-AoN)
         private static IReadOnlyList<OngoingPhaseVm> BuildOngoingPhases(IReadOnlyList<OngoingStageRow> stageRows)
         {
             var phaseOfRow = stageRows

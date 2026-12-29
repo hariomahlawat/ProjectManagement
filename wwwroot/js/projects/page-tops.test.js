@@ -32,6 +32,8 @@ test('Analytics uses the same top, says one sentence and marks the Insights char
   assert.match(source, /<p class="pm-top__say">@say<\/p>/);
   const links = [...source.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(match => match[1]);
   assert.equal(links.at(-1), '~/css/components/page-top.css');
+  assert.doesNotMatch(source, /analytics-figure|Headlines/);
+  assert.match(source, /link\.Attributes\["data-open-drill"\]/);
   const script = read('wwwroot/js/analytics-projects.js');
   assert.match(script, /slowestColors\(values, tokens\)/);
   // The downloaded picture grows the line with everything else.

@@ -1,6 +1,8 @@
 @model ProjectManagement.Pages.Analytics.IndexModel
 @using System.Linq
 @using System.Text.Json
+@using ProjectManagement.Models.Analytics
+@using ProjectManagement.Services.Analytics
 
 @{
     var ongoing = Model.Ongoing!;
@@ -18,6 +20,7 @@
             ? options.First(option => option.Id == selectedIds[0]).Name
             : $"{selectedIds.Count} selected";
     var overviewUrl = Url.Page("/Projects/Overview");
+    var steps = AnalyticsSteps.Ongoing(ongoing);
     var insightsUrl = Url.Page("./Index", new { tab = "Insights" });
 }
 
@@ -27,7 +30,7 @@
     <header class="analytics-card__head">
       <div class="analytics-card__text">
         <h2 class="analytics-card__title">Ongoing projects by current stage</h2>
-        <p class="analytics-card__meta">Every workflow stage in order, grouped by phase under the axis; click a bar to see its projects below.</p>
+        <p class="analytics-card__meta">Every workflow stage in order, grouped by phase. Click a phase or a bar to see its projects.</p>
       </div>
       <div class="analytics-card__actions">
         <form method="get" asp-page="/Analytics/Index" class="analytics-filter-form" data-stage-filter-form aria-label="Filter by parent category">
@@ -73,19 +76,51 @@
       </div>
     </header>
     <div class="analytics-card__legend" data-legend="ongoing-by-stage-chart"></div>
+    @if (ongoing.TotalOngoingProjects > 0)
+    {
+      @await Html.PartialAsync("Partials/_ChartSteps", steps)
+    }
     <div class="analytics-card__chart">
       <canvas id="ongoing-by-stage-chart"
               role="img"
               aria-label="Ongoing projects by current stage"
               data-empty-message="No ongoing projects in the selected parent categories."
               data-series='@Html.Raw(JsonSerializer.Serialize(stageSeries, json))'
-              data-phases='@Html.Raw(JsonSerializer.Serialize(ongoing.Phases.Select(phase => new { phase.Key, phase.Name, phase.StageCodes }), json))'></canvas>
+              data-phases='@Html.Raw(JsonSerializer.Serialize(steps.Select(step => new { step.Key, step.Name, step.Count, step.StageCodes }), json))'></canvas>
     </div>
 
     <!-- SECTION: Stage drill-down (stage → category → projects) -->
     @if (stageBoard.Count > 0)
     {
       <section class="analytics-drill" aria-label="Ongoing projects by stage">
+        @if (ongoing.LongStageBoard.Count > 0)
+        {
+          var longWidth = (int)Math.Round(100.0 * ongoing.ProjectsPastThreshold / ongoing.TotalOngoingProjects);
+          <h3 class="analytics-drill__title">Waiting longest</h3>
+          <details class="analytics-drill__row" id="drill-@AnalyticsSentence.LongStageDrillKey" data-drill-key="@AnalyticsSentence.LongStageDrillKey">
+            <summary class="analytics-drill__summary">
+              <span class="analytics-drill__name">Over @OngoingAnalyticsVm.LongStageThresholdDays days in stage</span>
+              <span class="analytics-drill__bar" aria-hidden="true"><i style="--w:@(longWidth)%"></i></span>
+              <span class="analytics-drill__chips"></span>
+              <span class="analytics-drill__count">@ongoing.ProjectsPastThreshold</span>
+              <i class="bi bi-chevron-down analytics-drill__caret" aria-hidden="true"></i>
+            </summary>
+            <div class="analytics-drill__body">
+              @foreach (var group in ongoing.LongStageBoard)
+              {
+                <div class="analytics-drill__group">
+                  <h4>@group.Name <span>@group.Count</span></h4>
+                  <ol>
+                    @foreach (var project in group.Projects)
+                    {
+                      <li><a href="@overviewUrl?id=@project.ProjectId">@project.ProjectName</a> <span class="analytics-drill__stage">@project.Detail</span></li>
+                    }
+                  </ol>
+                </div>
+              }
+            </div>
+          </details>
+        }
         <h3 class="analytics-drill__title">Projects in each stage</h3>
         @foreach (var stage in stageBoard)
         {

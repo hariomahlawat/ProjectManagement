@@ -16,6 +16,76 @@ public sealed record AnalyticsSayPart(string Text, bool Strong = false, string? 
 /// </summary>
 public static class AnalyticsSentence
 {
+    /// <summary>The drill-down row the "past 180 days" link opens.</summary>
+    public const string LongStageDrillKey = "long-stage";
+
+    /// <param name="portfolioTotal">Every ongoing project; the figures follow the parent-category filter.</param>
+    public static IReadOnlyList<AnalyticsSayPart> Ongoing(OngoingAnalyticsVm ongoing, int portfolioTotal, bool isFiltered)
+    {
+        var total = ongoing.TotalOngoingProjects;
+        if (portfolioTotal == 0)
+        {
+            return Plain("No projects are ongoing.");
+        }
+
+        var parts = isFiltered
+            ? new List<AnalyticsSayPart>
+            {
+                Strong(Number(total)),
+                new($" of the {Number(portfolioTotal)} ongoing projects {(total == 1 ? "is" : "are")} in the parent categories you chose.")
+            }
+            : new List<AnalyticsSayPart> { Strong(Count(total, "project")), new(total == 1 ? " is ongoing." : " are ongoing.") };
+        if (total == 0)
+        {
+            return parts;
+        }
+
+        var limit = OngoingAnalyticsVm.LongStageThresholdDays;
+        var past = ongoing.ProjectsPastThreshold;
+        if (past == 0)
+        {
+            parts.Add(new($" None has been in its current stage for more than {limit} days."));
+        }
+        else
+        {
+            parts.Add(new(" "));
+            parts.Add(new(past == 1
+                ? $"1 has been in its current stage for more than {limit} days"
+                : $"{Number(past)} have been in their current stage for more than {limit} days", DrillKey: LongStageDrillKey));
+            parts.Add(new("."));
+        }
+
+        return parts;
+    }
+
+    public static IReadOnlyList<AnalyticsSayPart> Arpp(ArppAnalyticsVm arpp)
+    {
+        if (!arpp.HasData)
+        {
+            return Plain($"No ARPP has been published for FY {arpp.FinancialYearDisplay} yet.");
+        }
+
+        var listed = arpp.ListedExcludingCancelled;
+        var parts = new List<AnalyticsSayPart>
+        {
+            Strong(Count(listed.Count, "project")),
+            new($" {(listed.Count == 1 ? "is" : "are")} listed in the FY {arpp.FinancialYearDisplay} ARPP, with IPA of "),
+            Strong(IndianCurrencyFormatter.FormatCompact(listed.IpaValue)),
+            new(".")
+        };
+        if (arpp.DelistedCount > 0)
+        {
+            parts.Add(new(arpp.DelistedCount == 1 ? " One more was delisted." : $" {Number(arpp.DelistedCount)} more were delisted."));
+        }
+
+        if (arpp.AsOfDate is { } asOf)
+        {
+            parts.Add(new($" The figures show where they stood on {asOf.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)}, the end of that year."));
+        }
+
+        return parts;
+    }
+
     public static IReadOnlyList<AnalyticsSayPart> Completed(CompletedAnalyticsVm completed)
     {
         if (completed.TotalCompletedProjects == 0)

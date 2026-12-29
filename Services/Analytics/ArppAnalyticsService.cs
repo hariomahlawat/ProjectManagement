@@ -123,33 +123,6 @@ namespace ProjectManagement.Services.Analytics
             static AnalyticsBoardProjectVm ToBoardProject(ArppLibraryCurrentRow row, string? detail = null) =>
                 new(row.ProjectId, row.ProjectName, detail);
 
-            IReadOnlyList<ArppValueGroupVm> GroupBy(Func<ArppLibraryCurrentRow, string> keyOf, Func<ArppLibraryCurrentRow, string>? nameOf = null, IComparer<string>? order = null)
-            {
-                var groups = approved
-                    .GroupBy(row => keyOf(row))
-                    .Select(group => new ArppValueGroupVm(
-                        group.Key,
-                        (nameOf ?? keyOf)(group.First()),
-                        group.Count(),
-                        group.Sum(row => row.IpaCost),
-                        group.OrderBy(row => row.ProjectName, StringComparer.OrdinalIgnoreCase)
-                            .Select(row => ToBoardProject(row, IndianCurrencyFormatter.FormatCompact(row.IpaCost)))
-                            .ToList()));
-                return (order is null
-                        ? groups.OrderByDescending(group => group.Count).ThenBy(group => group.Name, StringComparer.OrdinalIgnoreCase)
-                        : groups.OrderBy(group => group.Key, order))
-                    .ToList();
-            }
-
-            var categoryOrder = Comparer<string>.Create((a, b) => CategoryRank(a).CompareTo(CategoryRank(b)));
-            var byCategory = GroupBy(row => row.Category.ToString(), row => ArppDisplayNames.For(row.Category), categoryOrder);
-            var byCfa = GroupBy(row => Trimmed(row.Cfa));
-            var byFund = GroupBy(row => Trimmed(row.Fund));
-            var byDfpds = GroupBy(row => Trimmed(row.DfpdsSchedule));
-            var bandOrder = Comparer<string>.Create((a, b) => BandRank(a).CompareTo(BandRank(b)));
-            var byCostBand = GroupBy(row => CostBandKey(row.IpaCost), row => CostBandName(CostBandKey(row.IpaCost)), bandOrder);
-            var byParentCategory = GroupBy(row => parentCategoryByProject.TryGetValue(row.ProjectId, out var name) ? name : "Uncategorized");
-
             // A past year shows where its projects stood on 31 March, the last day of that financial year
             // (owner, 6 Nov 2026), or, on its Today switch, where they stand now; the current year shows today.
             // Either way each listed project gets one Standing, and every card, list and chart below is
@@ -204,13 +177,21 @@ namespace ProjectManagement.Services.Analytics
                 return new AnalyticsBoardGroupVm(key, name, items.Count, ByName(items).Select(ToStandingProject).ToList());
             }
 
+            // On the page development ends the work: the projects in acceptance, payment or transfer of
+            // technology count as completed, each still naming its stage, and the cancelled are not shown
+            // (owner, 29 Dec 2026). The cards, the slides and the Dashboard keep the recorded status.
+            var postDevelopmentCodes = StagePhases.Describe(StagePhase.PostDevelopment).StageCodes;
+            var postDevelopment = ongoing.Where(item => postDevelopmentCodes.Contains(item.StageCode, StringComparer.OrdinalIgnoreCase)).ToList();
+            var postDevelopmentIds = postDevelopment.Select(item => item.ProjectId).ToHashSet();
+            var delivered = completed.Concat(postDevelopment.Select(item => item with { Detail = item.StageName })).ToList();
+
             var standingBoard = new List<AnalyticsBoardGroupVm>();
-            if (completed.Count > 0)
+            if (delivered.Count > 0)
             {
-                standingBoard.Add(Board("COMPLETED", "Completed", completed));
+                standingBoard.Add(Board("COMPLETED", "Completed", delivered));
             }
             standingBoard.AddRange(ongoing
-                .Where(item => item.StageCode != NotKnownCode)
+                .Where(item => item.StageCode != NotKnownCode && !postDevelopmentIds.Contains(item.ProjectId))
                 .GroupBy(item => item.StageCode, StringComparer.OrdinalIgnoreCase)
                 .OrderBy(group => AnalyticsAggregation.ResolveStageOrder(group.Key, stageOrder))
                 .Select(group => Board(group.Key, group.First().StageName, group.ToList())));
@@ -219,15 +200,40 @@ namespace ProjectManagement.Services.Analytics
             {
                 standingBoard.Add(Board(NotKnownCode, $"Not known {asOfLabel}", stageNotKnown));
             }
-            if (cancelled.Count > 0)
+
+            // What the ARPP was made of, without the projects cancelled on the date (owner, 29 Dec 2026).
+            var cancelledIds = cancelled.Select(item => item.ProjectId).ToHashSet();
+            var counted = approved.Where(row => !cancelledIds.Contains(row.ProjectId)).ToList();
+            IReadOnlyList<ArppValueGroupVm> GroupBy(Func<ArppLibraryCurrentRow, string> keyOf, Func<ArppLibraryCurrentRow, string>? nameOf = null, IComparer<string>? order = null)
             {
-                standingBoard.Add(Board("CANCELLED", "Cancelled", cancelled));
+                var groups = counted
+                    .GroupBy(row => keyOf(row))
+                    .Select(group => new ArppValueGroupVm(
+                        group.Key,
+                        (nameOf ?? keyOf)(group.First()),
+                        group.Count(),
+                        group.Sum(row => row.IpaCost),
+                        group.OrderBy(row => row.ProjectName, StringComparer.OrdinalIgnoreCase)
+                            .Select(row => ToBoardProject(row, IndianCurrencyFormatter.FormatCompact(row.IpaCost)))
+                            .ToList()));
+                return (order is null
+                        ? groups.OrderByDescending(group => group.Count).ThenBy(group => group.Name, StringComparer.OrdinalIgnoreCase)
+                        : groups.OrderBy(group => group.Key, order))
+                    .ToList();
             }
+
+            var categoryOrder = Comparer<string>.Create((a, b) => CategoryRank(a).CompareTo(CategoryRank(b)));
+            var byCategory = GroupBy(row => row.Category.ToString(), row => ArppDisplayNames.For(row.Category), categoryOrder);
+            var byCfa = GroupBy(row => Trimmed(row.Cfa));
+            var byFund = GroupBy(row => Trimmed(row.Fund));
+            var byDfpds = GroupBy(row => Trimmed(row.DfpdsSchedule));
+            var bandOrder = Comparer<string>.Create((a, b) => BandRank(a).CompareTo(BandRank(b)));
+            var byCostBand = GroupBy(row => CostBandKey(row.IpaCost), row => CostBandName(CostBandKey(row.IpaCost)), bandOrder);
+            var byParentCategory = GroupBy(row => parentCategoryByProject.TryGetValue(row.ProjectId, out var name) ? name : "Uncategorized");
 
             // Cards and milestones. Supply orders count projects still in work; completed projects carry
             // their own supply-order value. The rest split by AoN; a project the records cannot place in one
             // card is counted as not known, never guessed.
-            var cancelledIds = cancelled.Select(item => item.ProjectId).ToHashSet();
             static ArppListingVm Listing(IReadOnlyCollection<ArppLibraryCurrentRow> rows) => new(
                 rows.Count,
                 rows.Sum(row => row.IpaCost),
@@ -239,7 +245,7 @@ namespace ProjectManagement.Services.Analytics
             // distribution does.
             static ArppProgressBucket BucketOf(Standing item) =>
                 ProjectProgressBands.Resolve(item.Lifecycle, item.InWork, item.PastAon, item.SupplyOrderPlaced);
-            var pastAon = standings.Where(item => item.PastAon == true).ToList();
+            var pastAon = standings.Where(item => item.PastAon == true && item.Lifecycle != LifecycleAsOf.Cancelled).ToList();
             var withSo = ongoing.Where(item => BucketOf(item) == ArppProgressBucket.UnderDevelopment).ToList();
             var beforeSo = ongoing.Where(item => item.InWork && item.SupplyOrderPlaced != true).ToList();
             var preAon = ongoing.Where(item => BucketOf(item) == ArppProgressBucket.PreAon).ToList();
@@ -319,7 +325,7 @@ namespace ProjectManagement.Services.Analytics
                 OngoingCount = ongoing.Count,
                 CompletedCount = completed.Count,
                 CancelledCount = cancelled.Count,
-                ListedExcludingCancelled = Listing(approved.Where(row => !cancelledIds.Contains(row.ProjectId)).ToList()),
+                ListedExcludingCancelled = Listing(counted),
                 NotKnownCount = lifecycleNotKnown.Count,
                 ByStage = byStage,
                 ByStageByCategory = byStageByCategory,
@@ -341,6 +347,10 @@ namespace ProjectManagement.Services.Analytics
                 PastAonCount = pastAon.Count,
                 SupplyOrderCount = withSo.Count,
                 SupplyOrderValue = withSo.Sum(item => item.SupplyOrderValue ?? 0m),
+                InDevelopmentCount = withSo.Count(item => !postDevelopmentIds.Contains(item.ProjectId)),
+                InDevelopmentSupplyOrderValue = withSo.Where(item => !postDevelopmentIds.Contains(item.ProjectId)).Sum(item => item.SupplyOrderValue ?? 0m),
+                DeliveredCount = delivered.Count,
+                DeliveredSupplyOrderValue = delivered.Sum(item => item.SupplyOrderValue ?? 0m),
                 CompletedSupplyOrderValue = completed.Sum(item => item.SupplyOrderValue ?? 0m),
                 BeforeSupplyOrderCount = beforeSo.Count,
                 AonToSupplyOrderCount = aonToSo.Count,
