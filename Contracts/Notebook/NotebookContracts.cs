@@ -110,6 +110,14 @@ public sealed class RenameNotebookLabelRequest
 
 public sealed class ConvertNotebookItemRequest : NotebookVersionedRequest
 {
+    // Sent by Undo: the exact content the note had before it was converted.
+    public NotebookConversionRestoreRequest? Restore { get; set; }
+}
+
+public sealed class NotebookConversionRestoreRequest
+{
+    public string? Body { get; set; }
+    public List<NotebookChecklistEditRow>? ChecklistRows { get; set; }
 }
 
 public sealed class ArchiveNotebookItemRequest : NotebookVersionedRequest

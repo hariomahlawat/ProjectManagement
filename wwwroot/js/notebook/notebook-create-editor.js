@@ -461,6 +461,8 @@ export function initNotebookCreateEditor(board, view, options = {}) {
     });
     elements.submit.addEventListener('click', submit);
     elements.discard.addEventListener('click', discardDraft);
+    // The draft is written after a short pause; leaving the page must not lose the last words.
+    window.addEventListener('pagehide', () => { if (isOpen && !isSubmitting) persistDraftNow(); });
     modal.addEventListener('click', (event) => {
       const closeTarget = event.target.closest('[data-close]');
       if (!closeTarget) return;

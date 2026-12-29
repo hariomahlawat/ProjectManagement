@@ -261,7 +261,7 @@ export function initNotebookCollaborators(root, options = {}) {
   dialog.addEventListener('click', (event) => {
     if (event.target.closest('[data-collaborators-close]')) close();
   });
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !dialog.hidden) close(); });
+  document.addEventListener('keydown', (event) => { if (event.key !== 'Escape' || dialog.hidden || document.querySelector('dialog[open]')) return; event.preventDefault(); close(); });
 
   return { open, close };
 }

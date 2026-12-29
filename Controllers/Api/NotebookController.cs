@@ -9,6 +9,7 @@ using ProjectManagement.Models;
 using ProjectManagement.Services;
 using ProjectManagement.Services.Notebook;
 using ProjectManagement.ViewModels.Notebook;
+using static ProjectManagement.Controllers.Api.NotebookItemResponseMapper;
 
 namespace ProjectManagement.Controllers.Api;
 
@@ -390,7 +391,7 @@ public sealed class NotebookController : Controller
     public async Task<IActionResult> ShowCheckboxes(Guid id, [FromBody] ConvertNotebookItemRequest request, CancellationToken ct)
     {
         if (request.Version == Guid.Empty) return BadRequest(ApiError("notebook_validation_failed", "The notebook item is invalid.", "version", "A valid notebook version is required."));
-        var updated = await _notebook.ConvertTypeAsync(CurrentUserId(), id, NotebookItemType.Checklist, request.Version, ct);
+        var updated = await _notebook.ConvertTypeAsync(CurrentUserId(), id, NotebookItemType.Checklist, request.Version, ToConversionContent(request), ct);
         return Ok(await BuildMutationResponseAsync(updated, includeCard: true, ct));
     }
 
@@ -399,10 +400,13 @@ public sealed class NotebookController : Controller
     public async Task<IActionResult> HideCheckboxes(Guid id, [FromBody] ConvertNotebookItemRequest request, CancellationToken ct)
     {
         if (request.Version == Guid.Empty) return BadRequest(ApiError("notebook_validation_failed", "The notebook item is invalid.", "version", "A valid notebook version is required."));
-        var updated = await _notebook.ConvertTypeAsync(CurrentUserId(), id, NotebookItemType.Note, request.Version, ct);
+        var updated = await _notebook.ConvertTypeAsync(CurrentUserId(), id, NotebookItemType.Note, request.Version, ToConversionContent(request), ct);
         return Ok(await BuildMutationResponseAsync(updated, includeCard: true, ct));
     }
 
+
+    private static NotebookConversionContent? ToConversionContent(ConvertNotebookItemRequest request) =>
+        request.Restore is null ? null : new NotebookConversionContent(request.Restore.Body, request.Restore.ChecklistRows ?? []);
 
     [Consumes("application/json")]
     [HttpPatch("{itemId:guid}/checklist-items/{rowId:int}")]
@@ -747,52 +751,5 @@ public sealed class NotebookController : Controller
         Id = label.Id,
         Name = label.Name,
         Count = label.Count
-    };
-
-    private static NotebookCollaboratorResponse ToCollaboratorResponse(NotebookCollaboratorVm row) => new()
-    {
-        UserId = row.UserId,
-        DisplayName = row.DisplayName,
-        Email = row.Email,
-        Initials = string.IsNullOrWhiteSpace(row.Initials) ? Initials(row.DisplayName) : row.Initials,
-        Role = row.Role,
-        IsOwner = row.IsOwner
-    };
-
-    private static string Initials(string value)
-    {
-        var parts = (value ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return string.Concat(parts.Take(2).Select(part => char.ToUpperInvariant(part[0])));
-    }
-
-    private static NotebookItemResponse ToResponse(NotebookItemDetailVm item) => new()
-    {
-        Id = item.Id,
-        Title = item.Title,
-        Body = item.BodyMarkdown,
-        Type = item.Type,
-        Status = item.Status,
-        Priority = item.Priority,
-        IsPinned = item.IsPinned,
-        ColorKey = item.ColorKey,
-        ReminderAtUtc = item.ReminderAtUtc,
-        ReminderDisplay = item.ReminderDisplay,
-        UpdatedAtUtc = item.UpdatedAtUtc,
-        DeletedAtUtc = item.DeletedAtUtc,
-        Version = item.Version,
-        OwnerId = item.OwnerId,
-        OwnerDisplayName = item.OwnerDisplayName,
-        AccessLevel = item.AccessLevel.ToString(),
-        IsShared = item.IsShared,
-        CanEditContent = item.CanEditContent,
-        CanToggleChecklist = item.CanToggleChecklist,
-        CanManageMetadata = item.CanManageMetadata,
-        CanManageLifecycle = item.CanManageLifecycle,
-        CanManageCollaborators = item.CanManageCollaborators,
-        CanDuplicate = item.CanDuplicate,
-        CanLeave = item.CanLeave,
-        Collaborators = item.Collaborators.Select(ToCollaboratorResponse).ToList(),
-        ChecklistRows = item.ChecklistItems.Select(row => new NotebookChecklistRowResponse { Id = row.Id, ClientKey = row.ClientKey, Text = row.Text, IsDone = row.IsDone, SortOrder = row.SortOrder }).ToList(),
-        Labels = item.Tags.Select(tag => new NotebookLabelResponse { Name = tag }).ToList()
     };
 }

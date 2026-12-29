@@ -84,6 +84,26 @@ export function shouldTreatDraftAsConflict(draft, currentItem) {
   return Boolean(draft?.sourceVersion && currentItem?.version && draft.sourceVersion !== currentItem.version);
 }
 
+// A draft that already matches the saved note needs no question: the last save simply arrived after
+// the page was left. Spaces at the ends and row numbers differ between the two and do not count.
+export function draftMatchesItem(draft, currentItem) {
+  const title = (value) => { const text = String(value ?? '').trim(); return text === 'Untitled' ? '' : text; };
+  const body = (value) => String(value ?? '').replace(/\r\n/g, '\n').trim();
+  const rows = (value) => JSON.stringify((Array.isArray(value) ? value : [])
+    .map((row) => [String(row?.text ?? '').trim(), Boolean(row?.isDone)])
+    .filter(([text]) => text.length > 0));
+  return title(draft?.title) === title(currentItem?.title)
+    && body(draft?.body) === body(currentItem?.body)
+    && rows(draft?.checklistRows) === rows(currentItem?.checklistRows);
+}
+
+// Browsers let a request outlive the page only up to 64 KB, counted over all such requests.
+export const LEAVE_SAVE_MAX_BYTES = 60_000;
+
+export function canSaveWhileLeaving(payload) {
+  return new TextEncoder().encode(JSON.stringify(payload ?? {})).length <= LEAVE_SAVE_MAX_BYTES;
+}
+
 export function shouldIgnoreSaveResult(saveResult, currentConflictGeneration) {
   return Number.isInteger(saveResult?.conflictGenerationAtDispatch)
     && saveResult.conflictGenerationAtDispatch !== currentConflictGeneration;
@@ -144,6 +164,8 @@ export function initNotebookEditor(board, view, options = {}) {
   let lastValidationFingerprint = null;
   let conflictGeneration = 0;
   let directSaveSequence = 0;
+  let isClosing = false;
+  let isLeavingByChoice = false;
 
   const conflictState = {
     active: false,
@@ -643,13 +665,48 @@ export function initNotebookEditor(board, view, options = {}) {
     modal.querySelector('[data-notebook-edit-reminder-save]')?.addEventListener('click', saveReminder);
     modal.querySelector('[data-notebook-edit-reminder-remove]')?.addEventListener('click', removeReminder);
     modal.querySelector('[data-notebook-retry]')?.addEventListener('click', retrySave);
-    modal.querySelector('[data-notebook-reload-application]')?.addEventListener('click', () => window.location.reload());
+    modal.querySelector('[data-notebook-reload-application]')?.addEventListener('click', reloadApplication);
     modal.querySelector('[data-notebook-sign-in]')?.addEventListener('click', signInAgain);
     modal.querySelector('[data-notebook-copy-unsaved]')?.addEventListener('click', copyUnsavedContent);
     modal.querySelector('[data-modal-discard]')?.addEventListener('click', discardChangesAndClose);
     requireEditorElement(modal, EditorSelectors.useLocal).addEventListener('click', useMyChanges);
     requireEditorElement(modal, EditorSelectors.reloadLatest).addEventListener('click', reloadLatest);
     requireEditorElement(modal, EditorSelectors.copyLocal).addEventListener('click', copyLocalChanges);
+
+    // Leaving or refreshing the page, or closing the tab, within the autosave delay.
+    window.addEventListener('pagehide', saveBeforeLeaving);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') saveBeforeLeaving();
+    });
+    window.addEventListener('beforeunload', warnBeforeLeaving);
+  }
+
+  function hasUnsavedWork() {
+    return Boolean(item && modal && !modal.hidden && hasDirtyChanges());
+  }
+
+  // Sends what was typed at once (the request outlives the page) and keeps a copy in this tab in
+  // case it does not arrive; the copy is offered when the note is opened again.
+  function saveBeforeLeaving() {
+    if (!hasUnsavedWork()) return;
+    preserveUnsavedDraft();
+    if (!isConflictBlocked()) autosave?.flush?.().catch(() => {});
+  }
+
+  // Asks only when leaving would lose something: the last save was refused or failed, the note is
+  // in conflict, the text is too long to be sent while the page closes, or newer text still waits
+  // for a running save to answer (a page that is gone cannot send it any more).
+  function warnBeforeLeaving(event) {
+    if (isLeavingByChoice || !hasUnsavedWork()) return;
+    if (!currentSaveError && !isConflictBlocked() && !autosave?.hasQueuedChanges?.() && canSaveWhileLeaving(buildCurrentPayload())) return;
+    event.preventDefault();
+    event.returnValue = '';
+  }
+
+  function reloadApplication() {
+    if (hasUnsavedWork()) preserveUnsavedDraft();
+    isLeavingByChoice = true;
+    window.location.reload();
   }
 
   async function saveEditorPayload(data, operation = {}) {
@@ -664,6 +721,7 @@ export function initNotebookEditor(board, view, options = {}) {
       : conflictGeneration;
     assertValidVersion(requestPayload.version);
     const requestOptions = operation.signal ? { signal: operation.signal } : {};
+    if (canSaveWhileLeaving(requestPayload)) requestOptions.keepalive = true;
     const response = item.type === 'Checklist'
       ? await NotebookApi.updateChecklist(item.id, requestPayload, requestOptions)
       : await NotebookApi.updateContent(item.id, requestPayload, requestOptions);
@@ -692,6 +750,7 @@ export function initNotebookEditor(board, view, options = {}) {
     }
     applySubmittedRevision(submittedRevision);
     clearValidationBlock();
+    currentSaveError = null;
     draftSourceVersion = item.version ?? draftSourceVersion;
 
     const resolvedConflict = conflictState.active && saveResult?.deliberateConflictResolution === true;
@@ -746,6 +805,7 @@ export function initNotebookEditor(board, view, options = {}) {
       preserveUnsavedDraft();
       renderConflictState();
     } else {
+      if (hasDirtyChanges()) preserveUnsavedDraft();
       setSaveStatus(currentSaveError.message, currentSaveError.kind);
     }
 
@@ -814,6 +874,7 @@ export function initNotebookEditor(board, view, options = {}) {
       autosave.cancel();
     } else {
       await autosave.flush();
+      if (hasDirtyChanges()) preserveUnsavedDraft();
     }
     autosave.stop();
     autosave = null;
@@ -845,7 +906,7 @@ export function initNotebookEditor(board, view, options = {}) {
 
   function preserveUnsavedDraft() {
     if (!item?.id || !modal) return;
-    sessionStorage.setItem(`notebook-draft:${item.id}`, JSON.stringify({
+    const draft = {
       itemId: item.id,
       type: item.type,
       title: modal.querySelector('[data-modal-title]').value,
@@ -853,7 +914,11 @@ export function initNotebookEditor(board, view, options = {}) {
       checklistRows: item.type === 'Checklist' ? checklist.getRows() : [],
       sourceVersion: draftSourceVersion || item.version,
       savedAtUtc: new Date().toISOString()
-    }));
+    };
+    // An emptied note is not worth offering back.
+    if (!serialiseNotebookContent(draft)) { clearStoredDraft(item.id); return; }
+    try { sessionStorage.setItem(`notebook-draft:${item.id}`, JSON.stringify(draft)); }
+    catch { /* storage full or switched off: the text is still in the open note */ }
   }
 
   function clearStoredDraft(itemId) {
@@ -877,10 +942,7 @@ export function initNotebookEditor(board, view, options = {}) {
     const storedDraft = readStoredDraft(item.id);
     if (!storedDraft) return;
 
-    const differs = storedDraft.title !== item.title
-      || storedDraft.body !== item.body
-      || JSON.stringify(storedDraft.checklistRows || []) !== JSON.stringify(item.checklistRows || []);
-    if (!differs) {
+    if (draftMatchesItem(storedDraft, item)) {
       clearStoredDraft(item.id);
       return;
     }
@@ -920,6 +982,7 @@ export function initNotebookEditor(board, view, options = {}) {
 
   function signInAgain() {
     preserveUnsavedDraft();
+    isLeavingByChoice = true;
     const returnUrl = window.location.pathname + window.location.search + window.location.hash;
     window.location.assign('/Identity/Account/Login?ReturnUrl=' + encodeURIComponent(returnUrl));
   }
@@ -1049,10 +1112,9 @@ export function initNotebookEditor(board, view, options = {}) {
     preserveUnsavedDraft();
 
     try {
-      const knownLatest = conflictState.pendingServerItem;
-      const latest = knownLatest?.id && knownLatest?.version
-        ? knownLatest
-        : await NotebookApi.getItem(item.id);
+      // Always the note as it is on the server now: the copy that came with the conflict can be
+      // incomplete or already out of date, and it would replace what is in the box.
+      const latest = await NotebookApi.getItem(item.id);
       if (resolutionGeneration !== conflictGeneration) return;
 
       const pendingColour = conflictState.pendingColour;
@@ -1299,8 +1361,31 @@ export function initNotebookEditor(board, view, options = {}) {
     }
   }
 
+  // The note stays open after a Back: put its address back, so the next Back or Close works.
+  function stayOpenAfterBack(fromHistory) {
+    if (!fromHistory || !item) return;
+    openedByPushState = true;
+    history.pushState({ ...(history.state || {}), notebookModal: true, notebookNoteId: item.id }, '', buildNoteUrl(item.id));
+  }
+
+  function confirmCloseWithoutSaving() {
+    const reason = currentSaveError?.message || 'Your last changes could not be saved.';
+    return confirmNotebookAction({
+      title: 'Close without saving?',
+      message: `Your last changes to this note are not saved. ${reason}`,
+      detail: canEditContent()
+        ? 'PRISM keeps them in this browser tab and offers them when you open the note again.'
+        : 'Copy your text first if you need it.',
+      confirmText: 'Close without saving',
+      cancelText: 'Keep editing',
+      tone: 'warning'
+    });
+  }
+
   async function requestClose({ fromHistory = false } = {}) {
     if (!item || !modal || modal.hidden) return;
+    if (isClosing) { stayOpenAfterBack(fromHistory); return; }
+    isClosing = true;
     const closeButton = modal.querySelector('[data-close]:not(.notebook-modal__backdrop)');
     closeButton.disabled = true;
     try {
@@ -1311,11 +1396,16 @@ export function initNotebookEditor(board, view, options = {}) {
         return;
       }
 
-      await autosave?.flush();
+      // A refused or failed save has already been explained in the editor by the autosave.
+      try { await autosave?.flush(); } catch { /* handled below */ }
+      if (isConflictBlocked()) { stayOpenAfterBack(fromHistory); return; }
+      if (hasDirtyChanges()) {
+        preserveUnsavedDraft();
+        if (!await confirmCloseWithoutSaving()) { stayOpenAfterBack(fromHistory); return; }
+      }
       closeEditor({ fromHistory });
-    } catch (error) {
-      handleEditorError(error);
     } finally {
+      isClosing = false;
       closeButton.disabled = false;
     }
   }
