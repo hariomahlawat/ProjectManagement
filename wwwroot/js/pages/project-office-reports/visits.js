@@ -613,7 +613,7 @@ function initRegisterRows() {
         });
     });
 
-    // A thumbnail whose file cannot be served falls back to the no-photo tile.
+    // A thumbnail whose file cannot be served leaves the row as if the visit had no photo.
     document.querySelectorAll('.visit-entry__thumb img').forEach(img => {
         const fallback = () => {
             const thumb = img.closest('.visit-entry__thumb');
@@ -621,10 +621,6 @@ function initRegisterRows() {
                 return;
             }
             thumb.classList.add('is-missing', 'visit-entry__thumb--none');
-            const icon = document.createElement('i');
-            icon.className = 'bi bi-image';
-            icon.setAttribute('aria-hidden', 'true');
-            thumb.prepend(icon);
         };
         if (img.complete && img.naturalWidth === 0) {
             fallback();

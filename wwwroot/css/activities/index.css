@@ -723,11 +723,6 @@
   .visit-filter--activities {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-
-  .visit-filter--activities .visit-filter__field--search,
-  .visit-filter--activities .visit-filter__actions {
-    grid-column: auto;
-  }
 }
 
 @media (max-width: 900px) {

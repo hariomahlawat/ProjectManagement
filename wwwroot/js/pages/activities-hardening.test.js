@@ -159,8 +159,11 @@ test('activities list is in the shape of the Visits register', () => {
   assert.doesNotMatch(index + card, /supporting records/i);
   // The same width, header, filter row, chips, result line and pager as Visits.
   assert.match(index, /visits-register\.css/);
-  assert.doesNotMatch(index, /UseFullWidth|PageShell/);
-  assert.match(index, /class="visit-register activities-page"/);
+  for (const page of [index, read('Areas/ProjectOfficeReports/Pages/Visits/Index.cshtml')]) {
+    assert.match(page, /ViewData\["UseFullWidth"\] = true;/);
+    assert.match(page, /<header class="pm-top">/);
+  }
+  assert.match(index, /class="pm-top-page visit-register activities-page"/);
   assert.match(index, /class="visit-filter visit-filter--activities"/);
   assert.match(index, /class="visit-pagination"/);
   // Every filter is on show with its own label and one Apply; nothing hides in a panel or pins.

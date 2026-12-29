@@ -20,20 +20,22 @@ photos. Everyone signed in can read it; Admin, HoD and Project Office record and
 
 ## The register (`/ProjectOfficeReports/Visits`)
 
-1. **Header**: title, one line on what the register is, and the actions: **Visit types** (Admin),
-   **Export** (a menu: Excel workbook or PDF report with photos, both for the visits matching the
-   current filters, and the menu says which), **Record visit** (managers).
-2. **Headline figures**: last 12 months, last 30 days (visits and visitors hosted), the most recent
-   visit and the number on record. They always cover the **whole register**, whatever the filters,
-   so the figures at the top never change meaning. Both windows include today.
-3. **Filters** inline (search, type, from, to). Search matches the visitor, the remarks and the type
+1. **Header** (the shared page top, [page-tops.md](page-tops.md)): title, one sentence with the
+   visits and visitors of the last 12 months (today included), and the actions: **Visit types**
+   (Admin), **Export** (a menu: Excel workbook or PDF report with photos, both for the visits
+   matching the current filters, and the menu says which), **Record visit** (managers). The
+   sentence always covers the **whole register**, whatever the filters. There are no figure cards:
+   the list below shows the latest visit and how many are on record.
+2. **Filters** on one line: search, type and date (a button that opens From and To). Type applies
+   at once, the dates with **Apply**. Search matches the visitor, the remarks and the type
    name. Inactive types stay in the type list, marked "(inactive)", because older visits carry them.
    Each active filter is a chip that removes just that filter; **Clear all** removes them all.
-4. **Register**: the count and visitors for the filters, sort (newest, oldest, largest group,
+3. **Register**: the count and visitors for the filters, sort (newest, oldest, largest group,
    visitor A–Z, type) and rows per page (25, 50, 100). In date order the rows are grouped under
    month headings that show the month's totals across every matching visit, not only this page.
    - A row shows the date block (day, month and year, weekday), the cover photo (or the first photo
-     when no cover is chosen) with the photo count, the visitor, the opening of the remarks, the
+     when no cover is chosen) with the photo count (a visit without one keeps only the space, so the
+     names line up), the visitor, the opening of the remarks, the
      type and the number of visitors. The remarks preview drops the visitor's name when the remarks
      start with it, since the name is on the line above.
    - The visitor name is the link to the visit; a click anywhere else on the row opens it too
@@ -41,7 +43,7 @@ photos. Everyone signed in can read it; Admin, HoD and Project Office record and
    - Each type has a colour slot (1–6, by type name) used by both its tag and the type chart.
    - On phones each visit is a card: date block and visitor, the photo across the card, then type,
      visitors and Edit. Nothing scrolls sideways.
-5. **Trends** follow the filters and say so: visits (bars) and visitors (line, straight segments)
+4. **Trends** follow the filters and say so: visits (bars) and visitors (line, straight segments)
    for the last 12 calendar months, and the mix of types for the last 12 months or all time. Chart
    colours come from the `--pm-chart-*` tokens and redraw when the theme changes; downloads keep
    the card background.
@@ -112,10 +114,10 @@ old "Admin details" card was.
 everything the two share; only the cards and the table are its own
 (`wwwroot/css/activities/index.css`).
 
-- **Same frame.** The usual page width (not edge to edge), the same title size, and the buttons
+- **Same frame.** The same width and page top as Visits, and the buttons
   in the same order with the main one, **Add activity**, on the right. One name, "Activities",
   also in the Decision Centre.
-- **Filters.** One row, each with its label: Search, Activity type, From, To, Photos and files,
+- **Filters.** One row without a box, each with its label: Search, Activity type, From, To, Photos and files,
   and one **Apply**. Nothing hides behind "More filters" and nothing is pinned. Each filter that
   is set shows below as a chip that removes only itself, with **Clear all**. A link from the
   Command desk that leaves out activities later today shows as an "Up to now" chip.
