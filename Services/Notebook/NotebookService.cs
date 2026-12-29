@@ -396,8 +396,8 @@ public sealed class NotebookService : INotebookService
         // Something else was written in the same box since. The saved text is nowhere else, so it
         // stays, and the new text becomes a note of its own. Its id comes from the content: repeating
         // this request finds that note instead of making another.
-        var saved = new RetryText(existing.Title, existing.BodyMarkdown, existing.ChecklistItems.Select(row => row.Text));
-        var sent = new RetryText(CleanTitle(input.Title), input.BodyMarkdown, CreateRows(input).Select(row => row.Text.Trim()));
+        var saved = new RetryText(existing.Title, existing.BodyMarkdown, NumberRows(existing.ChecklistItems.OrderBy(row => row.SortOrder), row => row.Text).Keys);
+        var sent = new RetryText(CleanTitle(input.Title), input.BodyMarkdown, NumberRows(CreateRowsInOrder(input), row => row.Text.Trim()).Keys);
         var hasNewWords = !saved.Contains(sent);
         if (hasNewWords && !sent.Contains(saved))
         {
@@ -420,9 +420,9 @@ public sealed class NotebookService : INotebookService
 
         var item = await LoadOwnedForUpdate(ownerId, existing.Id, existing.Version, ct);
         var now = _clock.UtcNow;
-        var requestedRows = CreateRows(input);
-        var doneRows = item.ChecklistItems.Where(row => row.IsDone).Select(row => row.Text)
-            .Concat(requestedRows.Where(row => row.IsDone).Select(row => row.Text.Trim()))
+        var requestedRows = CreateRowsInOrder(input);
+        var doneRows = NumberRows(item.ChecklistItems.OrderBy(row => row.SortOrder), row => row.Text).Where(row => row.Value.IsDone).Select(row => row.Key)
+            .Concat(NumberRows(requestedRows, row => row.Text.Trim()).Where(row => row.Value.IsDone).Select(row => row.Key))
             .ToHashSet();
         var changed = hasNewWords;
 
@@ -435,8 +435,9 @@ public sealed class NotebookService : INotebookService
             ApplyChecklist(item, requestedRows, now);
         }
 
-        foreach (var row in item.ChecklistItems.Where(row => !row.IsDone && doneRows.Contains(row.Text)))
+        foreach (var (key, row) in NumberRows(item.ChecklistItems.OrderBy(row => row.SortOrder), row => row.Text))
         {
+            if (row.IsDone || !doneRows.Contains(key)) continue;
             row.IsDone = true;
             row.CompletedAtUtc = now;
             changed = true;
@@ -508,13 +509,22 @@ public sealed class NotebookService : INotebookService
             ? input.ChecklistRows
             : input.ChecklistItems.Select((text, index) => new NotebookChecklistEditRow { Text = text, SortOrder = index }).ToArray();
 
+    private static IReadOnlyList<NotebookChecklistEditRow> CreateRowsInOrder(NotebookCreateInput input) =>
+        CreateRows(input).Where(row => !string.IsNullOrWhiteSpace(row.Text)).OrderBy(row => row.SortOrder).ToArray();
+
+    // Two rows may hold the same text; the first "Call" and the second "Call" are different rows.
+    private static Dictionary<(string Text, int Number), T> NumberRows<T>(IEnumerable<T> rows, Func<T, string> text) =>
+        rows.GroupBy(text)
+            .SelectMany(group => group.Select((row, index) => (Key: (group.Key, index), Row: row)))
+            .ToDictionary(row => row.Key, row => row.Row);
+
     // The words of a note, to tell a longer or earlier version of it from another note.
-    private sealed record RetryText(string Title, string? Body, IEnumerable<string> Rows)
+    private sealed record RetryText(string Title, string? Body, IReadOnlyCollection<(string Text, int Number)> Rows)
     {
         public bool Contains(RetryText other) =>
             (other.Title == CleanTitle(string.Empty) || Title.Contains(other.Title, StringComparison.Ordinal))
             && (Body ?? string.Empty).Contains((other.Body ?? string.Empty).Trim(), StringComparison.Ordinal)
-            && other.Rows.All(row => row.Length == 0 || Rows.Contains(row));
+            && other.Rows.All(Rows.Contains);
     }
 
     private static Guid DeriveRequestId(NotebookCreateInput input)
