@@ -3011,6 +3011,30 @@ body.notebook-confirm-open { overflow: hidden; }
     outline: none;
 }
 
+.notebook-edit-reminder .notebook-reminder-date-time label {
+    display: grid;
+    gap: .25rem;
+    margin: 0;
+    color: var(--pm-text-muted, #6b7280);
+    font-size: .74rem;
+    font-weight: 650;
+}
+
+.notebook-edit-reminder .notebook-reminder-date-time input {
+    width: 100%;
+    min-height: 38px;
+    padding: .35rem .6rem;
+    border: 1px solid var(--pm-border, #e5e7eb);
+    border-radius: .55rem;
+    background: var(--pm-card, #fff);
+    color: inherit;
+    font-size: .85rem;
+}
+
+.notebook-edit-reminder .notebook-reminder-date-time input[aria-invalid="true"] {
+    border-color: var(--pm-danger, var(--bs-danger));
+}
+
 @media (max-width: 640px) {
     .notebook-reminder-date-time {
         grid-template-columns: 1fr;
@@ -3293,6 +3317,18 @@ body.notebook-confirm-open { overflow: hidden; }
     bottom: calc(100% + 6px);
 }
 
+.notebook-label-picker .notebook-label-picker__popover.is-below {
+    top: calc(100% + 6px);
+    bottom: auto;
+}
+
+@media (max-width: 700px) {
+    /* On a phone the list sits at the bottom of the screen, wherever its button is. */
+    .notebook-composer .notebook-label-picker__popover {
+        bottom: 16px;
+    }
+}
+
 /* Reminder for a new note: a chip once chosen, presets and date/time while choosing. */
 .notebook-composer__reminder-chip {
     display: inline-flex;
@@ -3484,6 +3520,25 @@ body.notebook-confirm-open { overflow: hidden; }
 
 .notebook-actions {
     gap: 1px;
+}
+
+/* The buttons that appear on hover have their own strip, so they never cover the text. */
+@media (hover: hover) {
+    .notebook-shell[data-board-view="grid"] .notebook-board > [data-note-id] {
+        padding-bottom: 38px;
+    }
+
+    .notebook-shell[data-board-view="grid"] .notebook-board > [data-note-id].has-due-action {
+        padding-bottom: 42px;
+    }
+
+    .notebook-shell[data-board-view="grid"] .notebook-board > [data-note-id] > .notebook-card-body {
+        padding-bottom: 4px;
+    }
+
+    .notebook-shell[data-board-view="grid"] .notebook-board > [data-note-id] > .notebook-sharing-summary {
+        margin-bottom: 2px;
+    }
 }
 
 .notebook-action-icon,
@@ -3850,7 +3905,7 @@ body.notebook-confirm-open { overflow: hidden; }
 }
 
 .notebook-check-text.is-done {
-    color: #94a3b8;
+    color: #59677b;
     text-decoration: line-through;
 }
 
@@ -4632,6 +4687,17 @@ body.notebook-confirm-open { overflow: hidden; }
     font-size: .92rem;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.notebook-card-title--rows {
+    display: none;
+}
+
+.notebook-shell[data-board-view="list"] .notebook-board > [data-note-id] .notebook-card-title--rows {
+    display: block;
+    max-width: 100%;
+    color: var(--pm-text-muted, #6b7280);
+    font-weight: 500;
 }
 
 .notebook-shell[data-board-view="list"] .notebook-board > [data-note-id] .notebook-card-preview {

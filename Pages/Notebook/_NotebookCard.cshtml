@@ -12,8 +12,9 @@
     // The service stores "Untitled" when a note has no title. When there is body text or
     // checklist content to show instead, the card leads with that rather than a placeholder.
     var hasPlaceholderTitle = item.Title == "Untitled" && (!string.IsNullOrWhiteSpace(item.Preview) || item.ChecklistTotal > 0);
+    var firstItems = string.Join(", ", item.ChecklistPreviewItems.Take(4).Select(row => row.Text));
     var accessibleName = hasPlaceholderTitle
-        ? (string.IsNullOrWhiteSpace(item.Preview) ? "untitled checklist" : (item.Preview.Length > 60 ? item.Preview[..60] + "…" : item.Preview))
+        ? (string.IsNullOrWhiteSpace(item.Preview) ? (firstItems.Length > 0 ? $"checklist: {firstItems}" : "untitled checklist") : (item.Preview.Length > 60 ? item.Preview[..60] + "…" : item.Preview))
         : item.Title;
     // Urgency group used by the grouped reminder views, from the facts the service resolved.
     var reminderGroup = item.ReminderAtUtc is null ? string.Empty
@@ -21,13 +22,9 @@
         : item.IsDueToday ? "today"
         : "upcoming";
 
-    static string FriendlyFirstName(string? displayName)
-    {
-        if (string.IsNullOrWhiteSpace(displayName)) return "Unknown";
-        var parts = displayName.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length == 1) return parts[0];
-        return parts.Length >= 3 ? string.Join(" ", parts.Take(parts.Length - 1)) : parts[0];
-    }
+    // The whole name: ranks and initials make any shortening a guess at which part is the surname.
+    static string PersonName(string? displayName) =>
+        string.IsNullOrWhiteSpace(displayName) ? "Unknown" : displayName.Trim();
 
     var owner = item.Collaborators.FirstOrDefault(c => c.IsOwner);
     var otherCollaborators = item.Collaborators.Where(c => !c.IsOwner).ToArray();
@@ -38,7 +35,7 @@
     {
         if (item.AccessLevel == NotebookAccessLevel.Owner)
         {
-            var names = otherCollaborators.Select(c => FriendlyFirstName(c.DisplayName)).ToArray();
+            var names = otherCollaborators.Select(c => PersonName(c.DisplayName)).ToArray();
             sharingText = names.Length switch
             {
                 0 => "Shared note",
@@ -52,7 +49,7 @@
         }
         else
         {
-            var ownerName = FriendlyFirstName(owner?.DisplayName ?? item.OwnerDisplayName);
+            var ownerName = PersonName(owner?.DisplayName ?? item.OwnerDisplayName);
             var accessLabel = item.AccessLevel == NotebookAccessLevel.Viewer ? "View only" : "Can edit";
             sharingText = $"Shared by {ownerName} · {accessLabel}";
             sharingTitle = $"Shared by {owner?.DisplayName ?? item.OwnerDisplayName}. Permission: {accessLabel}.";
@@ -83,6 +80,11 @@
             @if (!hasPlaceholderTitle)
             {
                 <h3 class="notebook-card-title">@item.Title</h3>
+            }
+            else if (string.IsNullOrWhiteSpace(item.Preview) && firstItems.Length > 0)
+            {
+                @* The list view shows no checklist rows, so the row names its first items. *@
+                <span class="notebook-card-title notebook-card-title--rows">@firstItems</span>
             }
             @if (!string.IsNullOrWhiteSpace(item.Preview))
             {

@@ -487,7 +487,8 @@ export function initNotebookEditor(board, view, options = {}) {
     const schedule = reminderScheduler?.getValue?.() || {};
     const validation = reminderScheduler?.validate?.({ focus: true }) || { valid: false, message: 'Choose a reminder date and time.' };
     if (!validation.valid || !schedule.iso) {
-      setReminderStatus(validation.message || 'Choose a future reminder date and time.', true);
+      // The date and time boxes already say what is wrong.
+      setReminderStatus(validation.valid ? 'Choose a future reminder date and time.' : '', true);
       return;
     }
 

@@ -44,6 +44,36 @@ test('directCards only includes direct board children while keeping selectors el
   assert.deepEqual(Array.from(helpers.directCards(board), (card) => card.id), ['direct']);
 });
 
+test('with one column the drop place follows the height of the finger, not its side', () => {
+  const dom = new JSDOM('<div id="b"><article data-note-id="a" data-reorderable="true"></article><article data-note-id="b" data-reorderable="true"></article><article data-note-id="c" data-reorderable="true"></article></div>');
+  const helpers = loadHelpers(dom.window.document);
+  const board = dom.window.document.querySelector('#b');
+  [...board.children].forEach((card, index) => {
+    card.getBoundingClientRect = () => ({ left: 24, top: index * 110, width: 340, height: 100, right: 364, bottom: index * 110 + 100 });
+  });
+
+  for (const x of [40, 350]) {
+    assert.equal(helpers.calculateInsertionIndex(board, x, 30), 0);
+    assert.equal(helpers.calculateInsertionIndex(board, x, 60), 1);
+    assert.equal(helpers.calculateInsertionIndex(board, x, 165), 2);
+    assert.equal(helpers.calculateInsertionIndex(board, x, 400), 3);
+  }
+});
+
+test('two columns are not taken for one when the remaining cards are all on the left', () => {
+  const dom = new JSDOM('<div id="b"><article data-note-id="a" data-reorderable="true"></article><div class="notebook-card-placeholder"></div><article data-note-id="b" data-reorderable="true"></article></div>');
+  const helpers = loadHelpers(dom.window.document);
+  const board = dom.window.document.querySelector('#b');
+  const [a, place, b] = board.children;
+  const box = (left, top) => () => ({ left, top, width: 300, height: 100, right: left + 300, bottom: top + 100 });
+  a.getBoundingClientRect = box(0, 0);
+  place.getBoundingClientRect = box(320, 0);
+  b.getBoundingClientRect = box(0, 110);
+
+  assert.equal(helpers.calculateInsertionIndex(board, 400, 20), 1, 'to the right of the first card');
+  assert.equal(helpers.calculateInsertionIndex(board, 400, 60), 1, 'and it stays there lower down');
+});
+
 test('serialiseBoard excludes shared read-only cards from an owner reorder payload', () => {
   const dom = new JSDOM('<div id="b"><article data-note-id="owned-a" data-version="v1" data-reorderable="true"></article><article data-note-id="shared" data-version="v2" data-reorderable="false"></article><article data-note-id="owned-b" data-version="v3" data-reorderable="true"></article></div>');
   const helpers = loadHelpers(dom.window.document);
