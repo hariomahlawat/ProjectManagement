@@ -35,7 +35,8 @@ public sealed record DashboardAnalyticsVm(
 }
 
 /// <summary>
-/// The financial year the ARPP mode opens on, with the same standing split as its headline cards.
+/// The financial year the ARPP mode opens on, with the same standing split as its slides: post-development
+/// counts as completed, and the listing leaves out the cancelled projects.
 /// <paramref name="AsOfDate"/> is set when an earlier year is shown as it stood on its 31 March.
 /// </summary>
 public sealed record DashboardArppVm(
@@ -160,15 +161,15 @@ public sealed class DashboardAnalyticsService : IDashboardAnalyticsService
                 arpp.FinancialYearStart,
                 arpp.FinancialYearDisplay,
                 arpp.AsOfDate,
-                arpp.ListedCount,
-                IndianCurrencyFormatter.FormatCompact(arpp.ListedIpaValue),
+                arpp.ListedExcludingCancelled.Count,
+                IndianCurrencyFormatter.FormatCompact(arpp.ListedExcludingCancelled.IpaValue),
                 arpp.CompletedCount,
                 arpp.SupplyOrderCount,
                 arpp.AonToSupplyOrderCount,
                 arpp.PreAonCount,
-                arpp.NewCount,
-                arpp.CommittedLiabilityCount,
-                arpp.CarryForwardCount,
+                arpp.ListedExcludingCancelled.NewCount,
+                arpp.ListedExcludingCancelled.CommittedLiabilityCount,
+                arpp.ListedExcludingCancelled.CarryForwardCount,
                 arpp.CancelledCount,
                 arpp.DelistedCount,
                 arpp.CardNotKnownCount);

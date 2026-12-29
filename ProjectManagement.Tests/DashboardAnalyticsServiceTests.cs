@@ -25,8 +25,9 @@ public class DashboardAnalyticsServiceTests
 
         var arpp = Assert.IsType<DashboardArppVm>(result.Arpp);
         Assert.Equal("2026-27", arpp.FinancialYearDisplay);
-        Assert.Equal((38, 4, 13, 13, 7), (arpp.ListedCount, arpp.CompletedCount, arpp.SupplyOrderCount, arpp.AonToSupplyOrderCount, arpp.PreAonCount));
-        Assert.Equal((11, 22, 5, 1, 1), (arpp.NewCount, arpp.CommittedLiabilityCount, arpp.CarryForwardCount, arpp.CancelledCount, arpp.DelistedCount));
+        // The cancelled project is in no figure of the card.
+        Assert.Equal((37, 7, 10, 13, 7), (arpp.ListedCount, arpp.CompletedCount, arpp.SupplyOrderCount, arpp.AonToSupplyOrderCount, arpp.PreAonCount));
+        Assert.Equal((11, 21, 5, 1, 1), (arpp.NewCount, arpp.CommittedLiabilityCount, arpp.CarryForwardCount, arpp.CancelledCount, arpp.DelistedCount));
 
         var coe = Assert.IsType<DashboardCoeVm>(result.Coe);
         Assert.Equal((18, 15, 2, 1), (coe.Total, coe.Ongoing, coe.Completed, coe.Cancelled));
@@ -138,13 +139,14 @@ public class DashboardAnalyticsServiceTests
             IsCurrentFinancialYear = true,
             ListedCount = 38,
             ListedIpaValue = 1_966_500_000m,
+            ListedExcludingCancelled = new ArppListingVm(37, 1_955_500_000m, 11, 21, 5),
             NewCount = 11,
             CommittedLiabilityCount = 22,
             CarryForwardCount = 5,
             DelistedCount = 1,
-            CompletedCount = 4,
+            CompletedCount = 7,
             CancelledCount = 1,
-            SupplyOrderCount = 13,
+            SupplyOrderCount = 10,
             AonToSupplyOrderCount = 13,
             PreAonCount = 7
         };

@@ -155,39 +155,32 @@ public sealed class ArppProgressSlideComposer : IArppProgressSlideComposer
     {
         AddHeader(canvas, logos, $"ARPP {year}: progress {when}", $"{listing.Count} listed projects · IPA {Utilities.IndianCurrencyFormatter.FormatCompact(listing.IpaValue)}");
 
-        // The page's five cards, without cancelled projects; the supply-order card reads as the column it
-        // feeds on slide 2. One accent for all five: the category colours belong to the chart.
-        var cards = ArppHeadlines.Build(arpp, excludeCancelled: true);
+        // Five cards, without cancelled projects, each named as its column on slide 2. One accent for all five: the category colours belong to the chart.
+        var cards = ArppHeadlines.Build(arpp);
         const double gap = .15;
         var cardWidth = (ContentWidth - gap * (cards.Count - 1)) / cards.Count;
         for (var index = 0; index < cards.Count; index++)
         {
             var card = cards[index];
-            var label = card.Key switch
-            {
-                ArppHeadlines.SupplyOrder => "Under development",
-                ArppHeadlines.AonToSupplyOrder => "AoN to SO",
-                ArppHeadlines.PreAon => "Pre-AoN",
-                _ => card.Label
-            };
-            AddCard(canvas, Left + index * (cardWidth + gap), BodyTop, cardWidth, CardHeight, card.Value, label, card.Hint, Navy, figureSize: 26, labelSize: 12, lineSize: 9.5);
+            AddCard(canvas, Left + index * (cardWidth + gap), BodyTop, cardWidth, CardHeight, card.Value, card.Label, card.Hint, Navy, figureSize: 26, labelSize: 12, lineSize: 9.5);
         }
 
-        // Legend: only the categories present among the ongoing projects, with their counts.
-        var counts = arpp.ProjectLines.Where(line => line.StageCode is not null).GroupBy(line => line.Category).ToDictionary(group => group.Key, group => group.Count());
+        // Legend: the categories in the chart, with their counts.
+        var charted = arpp.ProjectLines.Where(line => line.StageCode is not null || line.Bucket == ArppProgressBucket.Completed).ToList();
+        var counts = charted.GroupBy(line => line.Category).ToDictionary(group => group.Key, group => group.Count());
         RenderLegend(canvas, categories, counts, Left, BodyTop + CardHeight + .14, ContentWidth, "l");
 
         // The stage chart, grouped as the cards are (owner, 7 Nov 2026): a band each for Pre-AoN, AoN to SO and
-        // Under development holding the stages its projects stand at, the group's count at its foot, then any
-        // ongoing project no group holds (no stage recorded, or not known). Each bar is the projects of that
-        // group at that stage, so a band's bars always add up to its card. Empty stages are left out.
-        var ongoing = arpp.ProjectLines.Where(line => line.StageCode is not null).ToList();
+        // Under development holding the stages its projects stand at, one bar for Completed, whatever stage its
+        // projects are recorded at (owner, 29 Dec 2026), and the group's count at each foot; then any ongoing
+        // project no group holds (no stage recorded, or not known). A band's bars always add up to its card.
+        // Empty stages are left out.
         var slots = new List<(string Code, ArppProgressBucket? Group, List<ArppProjectLineVm> Lines)>();
         foreach (var group in ChartGroups.Select(item => (ArppProgressBucket?)item.Bucket).Append(null))
         {
-            var inGroup = ongoing.Where(line => group is { } bucket ? line.Bucket == bucket : ChartGroups.All(item => item.Bucket != line.Bucket));
+            var inGroup = charted.Where(line => group is { } bucket ? line.Bucket == bucket : ChartGroups.All(item => item.Bucket != line.Bucket));
             slots.AddRange(inGroup
-                .GroupBy(line => line.StageCode!, StringComparer.OrdinalIgnoreCase)
+                .GroupBy(line => group == ArppProgressBucket.Completed ? CompletedCode : line.StageCode!, StringComparer.OrdinalIgnoreCase)
                 .OrderBy(stage => StageOrder(stage.Key))
                 .Select(stage => (stage.Key, group, stage.ToList())));
         }
@@ -195,7 +188,10 @@ public sealed class ArppProgressSlideComposer : IArppProgressSlideComposer
         var top = NiceAxisTop(slots.Select(item => item.Lines.Count).DefaultIfEmpty(0).Max());
         const double plotLeft = Left + .45, plotRight = Right, plotTop = 3.3, plotBottom = 6.2;
         var plotHeight = plotBottom - plotTop;
-        var slot = (plotRight - plotLeft) / Math.Max(1, slots.Count);
+        // A band over a single bar is wider than one bar's share, so its title fits beneath it.
+        var weights = slots.Select(item => item.Group is { } group && slots.Count(other => other.Group == group) == 1 ? 1.6 : 1.0).ToList();
+        var slot = (plotRight - plotLeft) / Math.Max(1, weights.Sum());
+        double LeftOf(int index) => plotLeft + slot * weights.Take(index).Sum();
         var barWidth = Math.Min(.62, slot * .58);
 
         // Bands first, behind the grid and bars: one shape each, its label anchored at the foot.
@@ -209,11 +205,13 @@ public sealed class ArppProgressSlideComposer : IArppProgressSlideComposer
 
             var last = slots.FindLastIndex(item => item.Group == bucket);
             var count = slots.Where(item => item.Group == bucket).Sum(item => item.Lines.Count);
+            var width = LeftOf(last + 1) - LeftOf(first) - .06;
+            var size = Math.Clamp((width - .1) * 72 / ((title.Length + $" · {count}".Length) * .56), 8, 10.5);
             canvas.AddTextBox(
-                plotLeft + slot * first + .03, plotTop - .1, slot * (last - first + 1) - .06, plotBottom - plotTop + .72,
+                LeftOf(first) + .03, plotTop - .1, width, plotBottom - plotTop + .72,
                 new[]
                 {
-                    new PptxTextParagraph(new[] { new PptxRun(title, 10.5, Ink, true), new PptxRun($" · {count}", 10.5, Muted, true) }) { Align = "ctr" }
+                    new PptxTextParagraph(new[] { new PptxRun(title, size, Ink, true), new PptxRun($" · {count}", size, Muted, true) }) { Align = "ctr" }
                 },
                 $"{title} band",
                 fill: fill,
@@ -232,7 +230,8 @@ public sealed class ArppProgressSlideComposer : IArppProgressSlideComposer
         for (var index = 0; index < slots.Count; index++)
         {
             var (code, _, lines) = slots[index];
-            var x = plotLeft + slot * index + (slot - barWidth) / 2;
+            var slotWidth = slot * weights[index];
+            var x = LeftOf(index) + (slotWidth - barWidth) / 2;
             var y = plotBottom;
             foreach (var category in categories)
             {
@@ -252,7 +251,11 @@ public sealed class ArppProgressSlideComposer : IArppProgressSlideComposer
             }
 
             canvas.AddText(x - .2, y - .28, barWidth + .4, .26, lines.Count.ToString(CultureInfo.InvariantCulture), 11, Ink, true, "ctr");
-            canvas.AddText(plotLeft + slot * index, plotBottom + .05, slot, .26, StageCodes.ShortLabelOf(code), 10, Muted, false, "ctr");
+            // The one completed bar is named by its band.
+            if (code != CompletedCode)
+            {
+                canvas.AddText(LeftOf(index), plotBottom + .05, slotWidth, .26, StageCodes.ShortLabelOf(code), 10, Muted, false, "ctr");
+            }
         }
 
         AddFooter(canvas, today, page);
@@ -263,8 +266,11 @@ public sealed class ArppProgressSlideComposer : IArppProgressSlideComposer
     {
         (ArppProgressBucket.PreAon, "Pre-AoN", "F4F5F8"),
         (ArppProgressBucket.AonToSupplyOrder, "AoN to SO", "ECEFF4"),
-        (ArppProgressBucket.UnderDevelopment, "Under development", "E8F0FB")
+        (ArppProgressBucket.UnderDevelopment, "Under development", "E8F0FB"),
+        (ArppProgressBucket.Completed, "Completed", "E6F2EA")
     };
+
+    private const string CompletedCode = "COMPLETED";
 
     // Workflow order; a bucket outside the workflow (no stage recorded, then not known) after it.
     private static int StageOrder(string code)
@@ -376,11 +382,12 @@ public sealed class ArppProgressSlideComposer : IArppProgressSlideComposer
         return nameLines * LineHeight + detail + RowGap;
     }
 
-    // Development rows carry no stage tag (owner, 6 Nov 2026); completed rows show the month and year.
+    // Development rows carry no stage tag (owner, 6 Nov 2026); completed rows show the month and year, or the
+    // stage of a project still in acceptance, payment or transfer of technology.
     private static string? TagOf(ArppProjectLineVm line, ArppProgressBucket bucket) => bucket switch
     {
-        ArppProgressBucket.Completed => line.CompletedLabel is { } label ? NoBreak(label) : null,
-        ArppProgressBucket.PreAon or ArppProgressBucket.AonToSupplyOrder => line.StageCode is { } code ? StageCodes.ShortLabelOf(code) : null,
+        ArppProgressBucket.Completed when line.CompletedLabel is { } label => NoBreak(label),
+        ArppProgressBucket.PreAon or ArppProgressBucket.AonToSupplyOrder or ArppProgressBucket.Completed => line.StageCode is { } code ? StageCodes.ShortLabelOf(code) : null,
         _ => null
     };
 

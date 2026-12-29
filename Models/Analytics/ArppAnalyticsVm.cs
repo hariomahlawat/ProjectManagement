@@ -46,8 +46,10 @@ public sealed class ArppAnalyticsVm
     public int AddedByAddendumCount { get; init; }
     public int UnlinkedRowCount { get; init; }
 
-    // Where the listed projects stand
+    // Where the listed projects stand. After development a project counts as completed (owner, 29 Dec 2026).
+    /// <summary>Projects in work, up to and including Development.</summary>
     public int OngoingCount { get; init; }
+    /// <summary>Completed projects and those in a post-development stage (ATP, Payment, ToT).</summary>
     public int CompletedCount { get; init; }
     public int CancelledCount { get; init; }
     /// <summary>
@@ -91,15 +93,16 @@ public sealed class ArppAnalyticsVm
     // Milestones (approved listed projects; the supply-order figures count projects still in work)
     /// <summary>Listed projects whose AoN stage is completed (dated or not) or skipped.</summary>
     public int PastAonCount { get; init; }
-    /// <summary>Ongoing listed projects with a supply order placed (a supply-order date, or a stage beyond Supply Order).</summary>
+    /// <summary>
+    /// Listed projects under development: a supply order placed (a supply-order date, or a stage beyond Supply
+    /// Order) and not yet past development.
+    /// </summary>
     public int SupplyOrderCount { get; init; }
     /// <summary>Their recorded supply-order value.</summary>
     public decimal SupplyOrderValue { get; init; }
     /// <summary>The recorded supply-order value of the projects at the Development stage: the page's "Development" step.</summary>
     public decimal InDevelopmentSupplyOrderValue { get; init; }
-    /// <summary>The same for completed projects and those in a post-development stage: the page's "Completed" step.</summary>
-    public decimal DeliveredSupplyOrderValue { get; init; }
-    /// <summary>The recorded supply-order value of the completed listed projects, reported on its own.</summary>
+    /// <summary>The recorded supply-order value of the projects in <see cref="CompletedCount"/>.</summary>
     public decimal CompletedSupplyOrderValue { get; init; }
     public decimal TotalSupplyOrderValue => SupplyOrderValue + CompletedSupplyOrderValue;
     /// <summary>Ongoing listed projects that have not reached a supply order (cancelled projects are in no card).</summary>

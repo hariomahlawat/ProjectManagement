@@ -182,12 +182,12 @@
         <header class="analytics-card__head">
           <div class="analytics-card__text">
             <h2 class="analytics-card__title">Milestones</h2>
-            <p class="analytics-card__meta">How far the listed projects @(onDate is null ? "have moved" : $"had moved {onDate}"), from the project records. The supply order count is of projects still in work.</p>
+            <p class="analytics-card__meta">How far the listed projects @(onDate is null ? "have moved" : $"had moved {onDate}"), from the project records. Projects already closed are not in the supply order count.</p>
           </div>
         </header>
         <div class="analytics-minis analytics-minis--2">
           <div class="analytics-mini"><b>@Model.PastAonCount</b><span>past AoN</span></div>
-          <div class="analytics-mini"><b>@Model.SupplyOrderCount</b><span>supply order placed</span></div>
+          <div class="analytics-mini"><b>@Model.MilestoneBoard.Where(group => group.Key == "SO").Sum(group => group.Count)</b><span>supply order placed</span></div>
         </div>
         @* The amounts committed by supply orders, beside the listed IPA; no percentage (owner, 6 Nov 2026). *@
         <div class="analytics-meter">
