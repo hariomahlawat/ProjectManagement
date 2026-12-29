@@ -556,7 +556,8 @@ https://claude.ai/artifact/FbmeUVZx6P9vaQbAHAAsPV (a clickable Deck tab built fr
     category, then a slide listing the projects in those four columns (PDC at Development,
     completion month and year). It reuses the ARPP drawing (`ArppProgressSlideComposer` /
     `AnalyticsSlideFrame` rules), fed with the deck's projects instead of an ARPP year; the ARPP
-    headline cards (IPA, listed, delisted) are left out.
+    headline cards (IPA, listed, delisted) are left out. Since 30 Dec 2026 a project past
+    development (ATP, Payment, ToT) counts as Completed here too, with its stage in the list.
   - **Project-category distribution** and **Technical-category distribution**: today's category
     slides.
   The stage-wise distribution replaces today's stage-wise summary and stage-wise table, and the
