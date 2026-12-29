@@ -45,6 +45,25 @@ test('masonry layout applies row spans while preserving DOM order', () => {
   assert.deepEqual([...board.children].map((x) => x.dataset.noteId), ['a', 'b']);
 });
 
+test('the space between cards is exact and a single column is left to the page', () => {
+  const dom = new JSDOM('<div class="notebook-shell" data-board-view="grid"><div id="b" data-notebook-board data-layout="masonry"><article data-note-id="a"></article></div></div>');
+  const document = dom.window.document;
+  const card = document.querySelector('[data-note-id]');
+  card.getBoundingClientRect = () => ({ height: 101 });
+  let style = { gridAutoRows: '4px', rowGap: '0px', columnGap: '14px' };
+  Object.defineProperty(dom.window, 'getComputedStyle', { value: () => style });
+  const { layoutMasonryBoard } = load(document);
+  const run = () => layoutMasonryBoard(document.querySelector('#b'), document.querySelector('.notebook-shell'));
+
+  run();
+  assert.equal(card.style.gridRowEnd, 'span 29'); // 29 rows of 4 = 102 for the card + 14 below it
+  assert.equal(card.style.minHeight, '102px');
+
+  style = { gridAutoRows: 'auto', rowGap: '14px', columnGap: '14px' };
+  run();
+  assert.equal(card.getAttribute('style') || '', '');
+});
+
 test('list mode clears masonry spans', () => {
   const dom = new JSDOM('<div class="notebook-shell" data-board-view="list"><div id="b" data-notebook-board data-layout="masonry"><article data-note-id="a" style="grid-row-end:span 5"></article></div></div>');
   const document = dom.window.document;

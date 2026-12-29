@@ -17,9 +17,17 @@ function numericStyle(value, fallback) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-export function calculateMasonrySpan(height, rowHeight = DEFAULT_ROW_HEIGHT, gap = DEFAULT_GAP) {
+// "space" is what must stay free below a card before the next one starts.
+export function calculateMasonrySpan(height, rowHeight = DEFAULT_ROW_HEIGHT, gap = DEFAULT_GAP, space = gap) {
   if (!Number.isFinite(height) || height <= 0) return 1;
-  return Math.max(1, Math.ceil((height + gap) / (rowHeight + gap)));
+  return Math.max(1, Math.ceil((height + Math.max(gap, space)) / (rowHeight + gap)));
+}
+
+function clearMasonry(items) {
+  items.forEach((item) => {
+    item.style.removeProperty('grid-row-end');
+    item.style.removeProperty('min-height');
+  });
 }
 
 export function layoutMasonryBoard(board, shell = board?.closest?.('.notebook-shell')) {
@@ -29,22 +37,27 @@ export function layoutMasonryBoard(board, shell = board?.closest?.('.notebook-sh
   const items = directItems(board);
 
   if (!useMasonry) {
-    items.forEach((item) => item.style.removeProperty('grid-row-end'));
+    clearMasonry(items);
     board.classList.remove('is-masonry-ready');
     return;
   }
 
+  board.classList.add('is-masonry-ready');
   const style = getComputedStyle(board);
+  // Old values off, then measure everything, then write: one layout for the board, not one per card.
+  clearMasonry(items);
+  if (style.gridAutoRows === 'auto') return; // one column on a phone
   const rowHeight = numericStyle(style.gridAutoRows, DEFAULT_ROW_HEIGHT);
   const rowGap = numericStyle(style.rowGap, DEFAULT_GAP);
+  const space = Math.max(rowGap, numericStyle(style.columnGap, rowGap));
+  const heights = items.map((item) => item.getBoundingClientRect().height);
 
-  items.forEach((item) => {
-    // Temporarily remove the old span so intrinsic content height is measured.
-    item.style.removeProperty('grid-row-end');
-    const height = item.getBoundingClientRect().height;
-    item.style.gridRowEnd = `span ${calculateMasonrySpan(height, rowHeight, rowGap)}`;
+  items.forEach((item, index) => {
+    const span = calculateMasonrySpan(heights[index], rowHeight, rowGap, space);
+    item.style.gridRowEnd = `span ${span}`;
+    // A card grows by the few pixels to its last row, so the space between cards is always the same.
+    if (heights[index] > 0) item.style.minHeight = `${span * (rowHeight + rowGap) - space}px`;
   });
-  board.classList.add('is-masonry-ready');
 }
 
 export function initNotebookMasonryGrid(shell, options = {}) {
