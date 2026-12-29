@@ -210,6 +210,19 @@ export function initNotebookLabelPicker(root, options = {}) {
     floatingHost.style.width = `${width}px`;
   }
 
+  // The list normally opens above its button; near the top of the screen it opens below.
+  function chooseSide() {
+    if (floatingHost || !toggle?.getBoundingClientRect || !popover.classList) return;
+    popover.classList.remove('is-below');
+    const view = documentRef.defaultView || window;
+    if (view.getComputedStyle?.(popover).position === 'fixed') return;
+    const header = documentRef.querySelector('header')?.getBoundingClientRect?.().bottom ?? 0;
+    const button = toggle.getBoundingClientRect();
+    const above = button.top - Math.max(0, header);
+    const below = view.innerHeight - button.bottom;
+    popover.classList.toggle('is-below', popover.getBoundingClientRect().height + 16 > above && below > above);
+  }
+
   function open(anchor = null) {
     if (busy || destroyed || !popover) return;
     if (floatingHost) {
@@ -220,6 +233,7 @@ export function initNotebookLabelPicker(root, options = {}) {
     toggle?.setAttribute('aria-expanded', 'true');
     renderSelected();
     renderSuggestions();
+    chooseSide();
     queueMicrotask(() => input?.focus());
   }
 

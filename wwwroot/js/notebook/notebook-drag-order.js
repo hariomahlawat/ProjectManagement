@@ -118,9 +118,22 @@ function groupVisualRows(cards) {
   return rows;
 }
 
+// One card under the other, as on a phone: only the height of the finger counts.
+function isSingleColumn(cards) {
+  if (cards.length < 2) return false;
+  const left = cards[0].getBoundingClientRect().left;
+  return cards.every((card) => Math.abs(card.getBoundingClientRect().left - left) <= VISUAL_ROW_MATCH_TOLERANCE_PX);
+}
+
 function calculateInsertionIndex(board, x, y) {
   const cards = directCards(board);
   if (cards.length === 0) return 0;
+  if (isSingleColumn(cards)) {
+    return cards.filter((card) => {
+      const rect = card.getBoundingClientRect();
+      return y >= rect.top + rect.height / 2;
+    }).length;
+  }
   const rows = groupVisualRows(cards);
   let selectedRow = rows[rows.length - 1];
   for (let index = 0; index < rows.length; index += 1) {
@@ -245,7 +258,7 @@ function movePlaceholder(board, placeholder, desiredIndex, lastMove, pointer) {
   const normalizedIndex = Math.max(0, Math.min(cards.length, desiredIndex));
   if (normalizedIndex === currentIndex) return false;
 
-  if (lastMove && Math.abs(normalizedIndex - currentIndex) === 1) {
+  if (lastMove && !isSingleColumn(cards) && Math.abs(normalizedIndex - currentIndex) === 1) {
     const transition = resolveAdjacentTransition(
       placeholder,
       cards,
@@ -441,6 +454,7 @@ export function initNotebookDragOrder(shell, boardController, options = {}) {
 
   const cancelPointerArm = () => {
     if (pointerState?.timer) window.clearTimeout(pointerState.timer);
+    pointerState?.releasePage?.();
     pointerState = null;
   };
 
@@ -450,6 +464,7 @@ export function initNotebookDragOrder(shell, boardController, options = {}) {
       return;
     }
     const { card, board, placeholder, preview, originalKeys, pointerId, pointer, start } = dragState;
+    pointerState?.releasePage?.();
     preview.remove();
     placeholder.replaceWith(card);
     board.dispatchEvent(new CustomEvent('notebook:masonry-refresh', { bubbles: true }));
@@ -529,6 +544,8 @@ export function initNotebookDragOrder(shell, boardController, options = {}) {
     pointerState = state;
 
     if (event.pointerType !== 'mouse') {
+      event.target.addEventListener('touchmove', holdPage, { passive: false });
+      state.releasePage = () => event.target.removeEventListener('touchmove', holdPage);
       state.timer = window.setTimeout(() => {
         if (pointerState === state) beginPointerDrag(state);
       }, TOUCH_LONG_PRESS_MS);
@@ -562,6 +579,15 @@ export function initNotebookDragOrder(shell, boardController, options = {}) {
   const onPointerCancel = (event) => {
     if (dragState && event.pointerId === dragState.pointerId) finishPointerDrag(false);
     else if (pointerState && event.pointerId === pointerState.pointerId) cancelPointerArm();
+  };
+
+  // Once a card is lifted by touch, the finger moves the card, not the page. The lifted card is out
+  // of the page, so its own touches no longer reach the shell: the pressed element listens too.
+  const holdPage = (event) => {
+    if (dragState && event.cancelable) event.preventDefault();
+  };
+  const onContextMenu = (event) => {
+    if (dragState) event.preventDefault();
   };
 
   const onClickCapture = (event) => {
@@ -610,6 +636,8 @@ export function initNotebookDragOrder(shell, boardController, options = {}) {
 
   shell.addEventListener('pointerdown', onPointerDown);
   shell.addEventListener('pointermove', onPointerMove, { passive: false });
+  shell.addEventListener('touchmove', holdPage, { passive: false });
+  document.addEventListener('contextmenu', onContextMenu);
   shell.addEventListener('pointerup', onPointerUp);
   shell.addEventListener('pointercancel', onPointerCancel);
   shell.addEventListener('click', onClickCapture, true);
@@ -627,6 +655,8 @@ export function initNotebookDragOrder(shell, boardController, options = {}) {
       observer.disconnect();
       shell.removeEventListener('pointerdown', onPointerDown);
       shell.removeEventListener('pointermove', onPointerMove);
+      shell.removeEventListener('touchmove', holdPage);
+      document.removeEventListener('contextmenu', onContextMenu);
       shell.removeEventListener('pointerup', onPointerUp);
       shell.removeEventListener('pointercancel', onPointerCancel);
       shell.removeEventListener('click', onClickCapture, true);

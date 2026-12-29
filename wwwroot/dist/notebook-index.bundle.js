@@ -1133,6 +1133,17 @@ function initNotebookLabelPicker(root, options = {}) {
     floatingHost.style.top = `${Math.max(12, top)}px`;
     floatingHost.style.width = `${width}px`;
   }
+  function chooseSide() {
+    if (floatingHost || !toggle?.getBoundingClientRect || !popover.classList) return;
+    popover.classList.remove("is-below");
+    const view = documentRef.defaultView || window;
+    if (view.getComputedStyle?.(popover).position === "fixed") return;
+    const header2 = documentRef.querySelector("header")?.getBoundingClientRect?.().bottom ?? 0;
+    const button = toggle.getBoundingClientRect();
+    const above = button.top - Math.max(0, header2);
+    const below = view.innerHeight - button.bottom;
+    popover.classList.toggle("is-below", popover.getBoundingClientRect().height + 16 > above && below > above);
+  }
   function open(anchor = null) {
     if (busy || destroyed || !popover) return;
     if (floatingHost) {
@@ -1143,6 +1154,7 @@ function initNotebookLabelPicker(root, options = {}) {
     toggle?.setAttribute("aria-expanded", "true");
     renderSelected();
     renderSuggestions();
+    chooseSide();
     queueMicrotask(() => input?.focus());
   }
   function closePicker() {
@@ -2449,7 +2461,7 @@ function initNotebookEditor(board, view, options = {}) {
     const schedule = reminderScheduler?.getValue?.() || {};
     const validation = reminderScheduler?.validate?.({ focus: true }) || { valid: false, message: "Choose a reminder date and time." };
     if (!validation.valid || !schedule.iso) {
-      setReminderStatus(validation.message || "Choose a future reminder date and time.", true);
+      setReminderStatus(validation.valid ? "Choose a future reminder date and time." : "", true);
       return;
     }
     save.disabled = true;
@@ -4375,9 +4387,20 @@ function groupVisualRows(cards) {
   rows.sort((a, b) => a.top - b.top);
   return rows;
 }
+function isSingleColumn(cards) {
+  if (cards.length < 2) return false;
+  const left = cards[0].getBoundingClientRect().left;
+  return cards.every((card) => Math.abs(card.getBoundingClientRect().left - left) <= VISUAL_ROW_MATCH_TOLERANCE_PX);
+}
 function calculateInsertionIndex(board, x, y) {
   const cards = directCards(board);
   if (cards.length === 0) return 0;
+  if (isSingleColumn(cards)) {
+    return cards.filter((card) => {
+      const rect = card.getBoundingClientRect();
+      return y >= rect.top + rect.height / 2;
+    }).length;
+  }
   const rows = groupVisualRows(cards);
   let selectedRow = rows[rows.length - 1];
   for (let index = 0; index < rows.length; index += 1) {
@@ -4467,7 +4490,7 @@ function movePlaceholder(board, placeholder, desiredIndex, lastMove, pointer) {
   if (currentIndex < 0) return false;
   const normalizedIndex = Math.max(0, Math.min(cards.length, desiredIndex));
   if (normalizedIndex === currentIndex) return false;
-  if (lastMove && Math.abs(normalizedIndex - currentIndex) === 1) {
+  if (lastMove && !isSingleColumn(cards) && Math.abs(normalizedIndex - currentIndex) === 1) {
     const transition = resolveAdjacentTransition(
       placeholder,
       cards,
@@ -4641,6 +4664,7 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
   };
   const cancelPointerArm = () => {
     if (pointerState?.timer) window.clearTimeout(pointerState.timer);
+    pointerState?.releasePage?.();
     pointerState = null;
   };
   const finishPointerDrag = (save) => {
@@ -4649,6 +4673,7 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
       return;
     }
     const { card, board, placeholder, preview, originalKeys, pointerId, pointer, start } = dragState;
+    pointerState?.releasePage?.();
     preview.remove();
     placeholder.replaceWith(card);
     board.dispatchEvent(new CustomEvent("notebook:masonry-refresh", { bubbles: true }));
@@ -4721,6 +4746,8 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
     };
     pointerState = state3;
     if (event.pointerType !== "mouse") {
+      event.target.addEventListener("touchmove", holdPage, { passive: false });
+      state3.releasePage = () => event.target.removeEventListener("touchmove", holdPage);
       state3.timer = window.setTimeout(() => {
         if (pointerState === state3) beginPointerDrag(state3);
       }, TOUCH_LONG_PRESS_MS);
@@ -4751,6 +4778,12 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
   const onPointerCancel = (event) => {
     if (dragState && event.pointerId === dragState.pointerId) finishPointerDrag(false);
     else if (pointerState && event.pointerId === pointerState.pointerId) cancelPointerArm();
+  };
+  const holdPage = (event) => {
+    if (dragState && event.cancelable) event.preventDefault();
+  };
+  const onContextMenu = (event) => {
+    if (dragState) event.preventDefault();
   };
   const onClickCapture = (event) => {
     if (performance.now() >= suppressClickUntil || !event.target.closest("[data-note-id], [data-notebook-system-home-card]")) return;
@@ -4796,6 +4829,8 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
   };
   shell.addEventListener("pointerdown", onPointerDown);
   shell.addEventListener("pointermove", onPointerMove, { passive: false });
+  shell.addEventListener("touchmove", holdPage, { passive: false });
+  document.addEventListener("contextmenu", onContextMenu);
   shell.addEventListener("pointerup", onPointerUp);
   shell.addEventListener("pointercancel", onPointerCancel);
   shell.addEventListener("click", onClickCapture, true);
@@ -4811,6 +4846,8 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
       observer.disconnect();
       shell.removeEventListener("pointerdown", onPointerDown);
       shell.removeEventListener("pointermove", onPointerMove);
+      shell.removeEventListener("touchmove", holdPage);
+      document.removeEventListener("contextmenu", onContextMenu);
       shell.removeEventListener("pointerup", onPointerUp);
       shell.removeEventListener("pointercancel", onPointerCancel);
       shell.removeEventListener("click", onClickCapture, true);
