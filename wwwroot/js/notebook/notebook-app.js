@@ -858,10 +858,10 @@ export function initNotebookApp() {
           const toChecklist = action.dataset.convertTo === 'Checklist';
           const convert = toChecklist ? NotebookApi.showCheckboxes : NotebookApi.hideCheckboxes;
           const convertBack = toChecklist ? NotebookApi.hideCheckboxes : NotebookApi.showCheckboxes;
-          // Read first: Undo puts back exactly this text, these rows and these ticks.
+          // Read first: Undo puts back exactly this text, these rows and these ticks. So this is done on the
+          // version just read and never tried again on a newer one, whose changes Undo would then remove.
           const before = await NotebookApi.getItem(id);
-          card.dataset.version = before.version;
-          const response = await onLatestVersion(card, (version) => convert(id, version));
+          const response = await convert(id, before.version);
           const converted = requireMutationItem(response);
           updateCardConcurrencyState(card, converted);
           await reconcileMutation({ response, board, view, getCardHtml: NotebookApi.getCardHtml, applyCounts, preservePosition: true, showGlobalError, existingCard: card });
