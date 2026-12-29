@@ -1131,6 +1131,10 @@ export function initNotebookEditor(board, view, options = {}) {
       if (hasLocalContentChanges || !hasPendingMetadata) {
         // Content conflicts deliberately replay the local content against the latest
         // server version. Metadata-only conflicts must not overwrite newer content.
+        if (latest.type !== item.type) {
+          throw new NotebookApiError('The checkboxes of this note were shown or hidden meanwhile. Copy your changes, then reload the latest version.', { code: 'notebook_type_changed' });
+        }
+        if (latest.type === 'Checklist') checklist.forgetMissingRows(latest.checklistRows);
         item.version = latest.version;
         draftSourceVersion = latest.version;
         const result = await saveEditorPayload(buildCurrentPayload(), {

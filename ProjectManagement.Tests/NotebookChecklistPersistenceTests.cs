@@ -311,6 +311,64 @@ public sealed class NotebookChecklistPersistenceTests
         Assert.Empty(undone.ChecklistItems);
     }
 
+    [Theory]
+    [InlineData(201, 5, "This note has 201 lines")]
+    [InlineData(2, 501, "longer than 500 characters")]
+    public async Task Show_checkboxes_is_refused_when_the_list_could_not_be_saved_afterwards(int lines, int length, string expected)
+    {
+        var fixture = await CreateFixtureAsync();
+        await using var db = fixture.Db;
+        var service = CreateService(db, fixture.Clock);
+        var item = await db.NotebookItems.SingleAsync(x => x.Id == fixture.ItemId);
+        item.Type = NotebookItemType.Note;
+        item.BodyMarkdown = string.Join("\n", Enumerable.Repeat(new string('x', length), lines));
+        await db.SaveChangesAsync();
+
+        var error = await Assert.ThrowsAsync<NotebookValidationException>(() =>
+            service.ConvertTypeAsync(fixture.OwnerId, fixture.ItemId, NotebookItemType.Checklist, fixture.Version));
+
+        Assert.Contains(expected, error.Message);
+        Assert.Empty(await db.NotebookChecklistItems.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Repeating_a_create_whose_answer_was_lost_keeps_the_text_written_since()
+    {
+        var fixture = await CreateFixtureAsync();
+        await using var db = fixture.Db;
+        var service = CreateService(db, fixture.Clock);
+        NotebookCreateInput Input(string body, params string[] tags) => new()
+        {
+            ClientRequestId = Guid.Parse("7d8f3a52-52a1-4c80-9a59-0d5d6a3b7c11"),
+            Title = "Visit",
+            BodyMarkdown = body,
+            Type = NotebookItemType.Checklist,
+            ChecklistRows = [new NotebookChecklistEditRow { Text = body, IsDone = true }],
+            Tags = tags
+        };
+
+        var first = await service.CreateAsync(fixture.OwnerId, Input("One"));
+        var same = await service.CreateAsync(fixture.OwnerId, Input("One"));
+        Assert.Equal((first.Id, first.Version), (same.Id, same.Version));
+
+        fixture.Clock.UtcNowValue = fixture.Clock.UtcNowValue.AddMinutes(1);
+        await service.CreateAsync(fixture.OwnerId, Input("One and two"));
+        fixture.Clock.UtcNowValue = fixture.Clock.UtcNowValue.AddMinutes(1);
+        var third = await service.CreateAsync(fixture.OwnerId, Input("One, two and three", "Trip"));
+
+        Assert.Equal(first.Id, third.Id);
+        Assert.Equal("One, two and three", third.BodyMarkdown);
+        Assert.Equal("One, two and three", Assert.Single(third.ChecklistItems).Text);
+        Assert.Equal(["Trip"], third.Tags);
+
+        // Changed in the ordinary way since: a late repeat must not overwrite it.
+        fixture.Clock.UtcNowValue = fixture.Clock.UtcNowValue.AddMinutes(1);
+        await service.SetColourAsync(fixture.OwnerId, first.Id, "green", third.Version);
+        var late = await service.CreateAsync(fixture.OwnerId, Input("One"));
+        Assert.Equal("One, two and three", late.BodyMarkdown);
+        Assert.Equal(2, await db.NotebookItems.CountAsync());
+    }
+
     [Fact]
     public async Task Hiding_checkboxes_is_refused_when_the_text_would_not_fit_in_a_note()
     {

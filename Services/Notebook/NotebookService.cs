@@ -310,7 +310,7 @@ public sealed class NotebookService : INotebookService
 
             if (existing is not null)
             {
-                return MapDetail(existing);
+                return await ApplyRetriedCreateAsync(ownerId, existing, input, ct);
             }
         }
 
@@ -343,7 +343,7 @@ public sealed class NotebookService : INotebookService
             SortOrder = initialSortOrder
         };
 
-        ApplyChecklist(item, input.ChecklistRows.Any() ? input.ChecklistRows : input.ChecklistItems.Select((text, index) => new NotebookChecklistEditRow { Text = text, SortOrder = index }).ToArray(), now);
+        ApplyChecklist(item, CreateRows(input), now);
         _db.NotebookItems.Add(item);
         if (item.OwnerId == ownerId)
         {
@@ -368,6 +368,72 @@ public sealed class NotebookService : INotebookService
         return MapDetail(item, ownerId);
     }
 
+
+    // The note was saved but the answer never reached the browser, so the same request came again.
+    // The person may have written more in between: that text is the note, not the first version.
+    private async Task<NotebookItemDetailVm> ApplyRetriedCreateAsync(string ownerId, NotebookItem existing, NotebookCreateInput input, CancellationToken ct)
+    {
+        // Once the note has been changed in the ordinary way, a late retry must not overwrite it.
+        if (existing.UpdatedAtUtc != existing.CreatedAtUtc || MatchesCreateInput(existing, input))
+        {
+            return MapDetail(existing, ownerId);
+        }
+
+        var item = await LoadOwnedForUpdate(ownerId, existing.Id, existing.Version, ct);
+        var now = _clock.UtcNow;
+        NotebookRules.ValidatePriority(input.Priority);
+        NotebookRules.ValidateReminder(input.ReminderAtUtc, now, required: input.Type == NotebookItemType.Reminder);
+        ValidateBody(input.BodyMarkdown);
+
+        item.Title = CleanTitle(input.Title);
+        item.BodyMarkdown = input.BodyMarkdown;
+        item.Type = NotebookRules.NormalizeContentType(input.Type);
+        item.Priority = input.Priority;
+        item.ReminderAtUtc = input.ReminderAtUtc;
+        item.ColorKey = NotebookRules.CleanColour(input.ColorKey);
+        if (item.IsPinned != input.IsPinned)
+        {
+            item.SortOrder = await GetTopSortOrderAsync(ownerId, input.IsPinned, ct, item.Id);
+            item.IsPinned = input.IsPinned;
+        }
+
+        item.ChecklistItems.Clear();
+        ApplyChecklist(item, CreateRows(input), now);
+        await SyncTags(item, ownerId, input.Tags, ct);
+
+        // Still the same creation, so a further retry can bring still later text.
+        item.CreatedAtUtc = now;
+        Touch(item, now);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw await CreateConcurrencyExceptionAsync(ownerId, item.Id, existing.Version, ex, ct);
+        }
+
+        await TryWriteAuditAsync("Notebook.Create", ownerId, item.Id, ct);
+        return MapDetail(item, ownerId);
+    }
+
+    private static IReadOnlyList<NotebookChecklistEditRow> CreateRows(NotebookCreateInput input) =>
+        input.ChecklistRows.Any()
+            ? input.ChecklistRows
+            : input.ChecklistItems.Select((text, index) => new NotebookChecklistEditRow { Text = text, SortOrder = index }).ToArray();
+
+    private static bool MatchesCreateInput(NotebookItem item, NotebookCreateInput input) =>
+        item.Title == CleanTitle(input.Title)
+        && (item.BodyMarkdown ?? string.Empty) == (input.BodyMarkdown ?? string.Empty)
+        && item.Type == NotebookRules.NormalizeContentType(input.Type)
+        && item.Priority == input.Priority
+        && item.ReminderAtUtc == input.ReminderAtUtc
+        && item.ColorKey == NotebookRules.CleanColour(input.ColorKey)
+        && item.IsPinned == input.IsPinned
+        && item.ChecklistItems.OrderBy(row => row.SortOrder).Select(row => (row.Text, row.IsDone))
+            .SequenceEqual(CreateRows(input).Where(row => !string.IsNullOrWhiteSpace(row.Text)).OrderBy(row => row.SortOrder).Select(row => (row.Text.Trim(), row.IsDone)))
+        && item.Tags.Select(tag => tag.NotebookTag?.NormalizedName ?? string.Empty).ToHashSet()
+            .SetEquals(ValidateLabelNames(input.Tags).Select(NormalizeTag));
 
     public Task<NotebookItemDetailVm> CreateAsync(string ownerId, NotebookEditInput input, CancellationToken ct = default)
     {
@@ -949,6 +1015,17 @@ public sealed class NotebookService : INotebookService
                 .Select(line => line.Trim())
                 .Where(line => line.Length > 0)
                 .ToArray();
+
+            // Checked here so the note is not turned into a list that can no longer be saved.
+            if (lines.Length > NotebookLimits.MaxChecklistRows)
+            {
+                throw new NotebookValidationException($"This note has {lines.Length:N0} lines. A checklist can have at most {NotebookLimits.MaxChecklistRows} items.");
+            }
+
+            if (lines.Any(line => line.Length > NotebookLimits.ChecklistTextMaxLength))
+            {
+                throw new NotebookValidationException($"A line in this note is longer than {NotebookLimits.ChecklistTextMaxLength} characters, the most a checklist item can hold. Break it into shorter lines first.");
+            }
 
             item.ChecklistItems.Clear();
             var sortOrder = 0;

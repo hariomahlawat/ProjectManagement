@@ -7,7 +7,7 @@ import { initNotebookCreateEditor } from './notebook-create-editor.js';
 import { reconcileMutation, requireMutationItem, updateCardConcurrencyState } from './notebook-reconcile.js';
 import { closeNotebookColourPickers, normaliseNotebookColour } from './notebook-colour-picker.js';
 import { initNotebookLabelManager } from './notebook-label-manager.js';
-import { hydrateNotebookLabelCatalog, initNotebookLabelPicker, refreshNotebookLabelCatalog } from './notebook-label-picker.js';
+import { hydrateNotebookLabelCatalog, initNotebookLabelPicker, refreshNotebookLabelCatalog, replaceLabelName } from './notebook-label-picker.js';
 import { confirmNotebookAction, initNotebookConfirmDialog } from './notebook-confirm-dialog.js';
 import { initNotebookToastRegion, showNotebookToast } from './notebook-toast.js';
 import { initNotebookDragOrder } from './notebook-drag-order.js';
@@ -76,8 +76,8 @@ function applySystemCardColour(card, colorKey) {
   });
 }
 
-function renderSystemCardTags(card, labels = []) {
-  const root = card?.querySelector?.('[data-system-card-tags]');
+function renderCardTags(card, labels = []) {
+  const root = card?.querySelector?.('[data-system-card-tags], .notebook-card-tags');
   if (!root) return;
   const values = Array.isArray(labels) ? labels.filter(Boolean) : [];
   root.innerHTML = '';
@@ -134,7 +134,7 @@ function applySystemPreference(card, preference) {
   card.dataset.systemPreferenceVersion = preference.version || '';
   card.dataset.labels = JSON.stringify(Array.isArray(preference.labels) ? preference.labels : []);
   applySystemCardColour(card, preference.colorKey || 'white');
-  renderSystemCardTags(card, preference.labels || []);
+  renderCardTags(card, preference.labels || []);
 
   const showInHome = Boolean(preference.showInHome);
   const homeState = card.querySelector('[data-system-home-state]');
@@ -395,6 +395,18 @@ export function initNotebookApp() {
       }
     }
   );
+
+  document.addEventListener('notebook:label-replaced', (event) => {
+    const { from, to } = event.detail || {};
+    shell.querySelectorAll('[data-note-id][data-labels]').forEach((card) => {
+      const labels = parseCardLabels(card);
+      if (!labels.some((name) => name.toLocaleLowerCase() === String(from).toLocaleLowerCase())) return;
+      const next = replaceLabelName(labels, from, to);
+      card.dataset.labels = JSON.stringify(next);
+      renderCardTags(card, next);
+    });
+    shell.querySelector('[data-notebook-board]')?.dispatchEvent(new CustomEvent('notebook:masonry-refresh', { bubbles: true }));
+  });
 
   document.addEventListener('notebook:labels-changed', async (event) => {
     const nextLabels = Array.isArray(event.detail?.labels) ? event.detail.labels : [];
