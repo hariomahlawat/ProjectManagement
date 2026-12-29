@@ -185,11 +185,12 @@ public sealed class CoeAnalyticsTests : IDisposable
         Assert.Equal("CoE (no sub-category)", parentRow.SubcategoryName);
         Assert.Equal("Parent one", Assert.Single(parentRow.Projects).Name);
 
-        // The headline counts the two real sub-categories and says one project sits in none.
         Assert.Equal(2, coe.SubcategoryCount);
-        var figure = Assert.Single(_pageModel.Headlines, f => f.Label == "Sub-categories");
-        Assert.Equal("2", figure.Value);
-        Assert.Equal("with at least one project · 1 project in none", figure.Hint);
+        // The sentence accounts for every CoE project; there is no row of cards.
+        var say = string.Concat(_pageModel.Say.Select(part => part.Text));
+        Assert.StartsWith($"{coe.OngoingCount} of the {coe.TotalCoeProjects} Centre of Excellence (AR/VR) projects ", say);
+        Assert.Contains($"{coe.CompletedCount} ", say);
+        Assert.Empty(_pageModel.Headlines);
     }
 
     [Fact]

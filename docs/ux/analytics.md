@@ -14,7 +14,7 @@ the page; only the ARPP mode checks a further policy.
 
 | Concern | Code |
 | --- | --- |
-| Page, header, mode switcher, headline figures | `Pages/Analytics/Index.cshtml`, `IndexModel.Headlines` |
+| Page, title, sentence, tabs | `Pages/Analytics/Index.cshtml`, `Services/Analytics/AnalyticsSentence.cs`, `wwwroot/css/components/page-top.css` |
 | Mode partials | `Pages/Analytics/Partials/_OngoingAnalytics.cshtml`, `_CompletedAnalytics.cshtml`, `_CoeAnalytics.cshtml`, `_ProjectManagementInsights.cshtml`, `_ArppAnalytics.cshtml` (with `_ArppGroupRow`, `_ArppYearFilter`); `_BoardRows.cshtml` is the shared drill-down list |
 | Ongoing, Completed and CoE aggregation | `Services/Analytics/PortfolioAnalyticsService.cs` (`ProjectManagement.Tests/CoeAnalyticsTests.cs`); the page passes the IST "as of" day in |
 | Insights aggregation | `Services/Analytics/ProjectAnalyticsService.cs` (`ProjectManagement.Tests/ProjectAnalyticsServiceStageTimeTests.cs`) |
@@ -30,17 +30,14 @@ the page; only the ARPP mode checks a further policy.
 
 ## Page structure
 
-- **Header**: the title "Analytics", one line saying what the active mode covers, the "As of" date
-  (IST) on the right, and the 3px spectrum hairline under the title. That hairline is the only place
-  the whole rainbow appears on the page. On the CoE mode (when it has projects) a **Download slides**
-  button sits beside the date: see "CoE slides" below.
-- **Mode switcher**: one segmented control with five items and their counts (Ongoing, Completed,
-  CoE, Insights, ARPP; ARPP only for users with the ViewArpp policy). The active pill is ink on the
-  page colour, and its text takes the page colour too, so it reads in both themes. The content takes
-  the full width; there is no side rail.
-- **Headline figures**: three or four large figures open every mode. They are computed once in
-  `IndexModel.BuildHeadlines()` from data the page already loads and link to the filtered projects
-  list where a list exists.
+- **Top** (since 29 Dec 2026, [page tops](page-tops.md)): the title, one sentence that says what the mode
+  shows (`AnalyticsSentence`, built from the mode's own figures, so it cannot disagree with the page;
+  `ProjectManagement.Tests/AnalyticsSentenceTests.cs`), the "As of" date (IST), and **Download slides**
+  on the CoE and ARPP modes. It replaced a row of figure cards on every mode.
+- **Modes**: the shared underlined tabs with the counts of Ongoing, Completed and CoE (ARPP only for
+  users with the ViewArpp policy). On a phone the open tab is scrolled into view. The content takes the
+  full width; there is no side rail.
+- **What each mode opens with**:
   - Ongoing: one card per workflow phase, Pre-AoN (FS to AoN), Procurement (Bid to SO),
     Development (Devp) and Post-development (ATP to ToT), each with its project count and how many
     of those have sat in one stage past 180 days. The phase follows the project's current stage
@@ -50,10 +47,11 @@ the page; only the ARPP mode checks a further policy.
     switcher badge and the header line (which says "n of N" when a parent-category filter is on).
     All four follow the parent-category filter (selecting every category is no filter); only the
     switcher badge stays the portfolio total. Days in stage are measured against the IST "as of" day.
-  - Completed: total, this year, average completions a year over the last five complete calendar
-    years (the partial current year is left out; a year with none counts as zero; a shorter history
-    averages over what it has) with the five years before it for comparison, and the median time
-    from first stage start to completion.
+  - Completed: the sentence gives the total, this year, and average completions a year over the last
+    five complete calendar years (the partial current year is left out; a year with none counts as zero;
+    a shorter history averages over what it has) against the five years before it. The median time to
+    complete was removed: only projects with an exact completion date and stage dates could count, which
+    was 2 of 158 in the data checked, too few to call typical.
     The "Projects completed per year" card has a **Per year | 5-year average** switch (remembered
     per browser). The 5-year average view shows the current year on its own, then five-year bands
     counting back from the year before it (in 2026: 2021–2025, 2016–2020, … back to the band holding
@@ -63,8 +61,7 @@ the page; only the ARPP mode checks a further policy.
     the latest full band's average. The bands are built once on the server
     (`PortfolioAnalyticsService.BuildYearBands`, `CompletedYearBandVm`) and the rows below switch
     to one row per band. Completions dated after the current year are left out of the bands.
-  - CoE (AR/VR): total, ongoing, completed (with this year), sub-categories. The switcher item is
-    "CoE (AR/VR)". Below the sub-category board, "AR/VR projects started before the CoE
+  - CoE (AR/VR): the sentence gives ongoing, completed and cancelled of the total. Below the sub-category board, "AR/VR projects started before the CoE
     nomination" lists by name the AR/VR projects (technical category) that are not in a CoE
     category, in three always-present groups: those started before the formal CoE (AR/VR)
     nomination, and the AR/VR projects under DCD as fresh projects and as repeat builds (the
@@ -79,15 +76,16 @@ the page; only the ARPP mode checks a further policy.
     their current stage, then cancelled. These are not part of the CoE counts.
     A project filed straight under a CoE parent category (a CoE category whose own parent is not
     one) reads "<parent> (no sub-category)" in the chart and the board, and is not counted as a
-    sub-category; the headline hint says how many projects are in none.
+    sub-category.
   - ARPP (five cards): listed projects (IPA value, New / CL / CF split, delisted), completed (their
     supply-order value), supply orders placed (ongoing projects, their value), "AoN to SO stage"
     (ongoing, AoN completed, no supply order yet) and "Pre-AoN stage" (ongoing, AoN not yet
     completed). Cancelled projects are in no card; the standing board lists them. On two columns
     the Listed card takes the full row.
-  - Insights: the three slowest stages (median days, ratio to the portfolio median, project
-    count) and the portfolio median (median of the stage medians) with the number of stages
-    measured.
+  - Insights: the sentence names the three slowest stages with their median days (and says so when a
+    figure rests on one or two projects). In the chart those three bars are darker, and a dashed line
+    marks the typical stage, the median of the stage medians (only with All projects and Median, the
+    figures it belongs to).
 - **Cards**: white (graphite in Dark) sheets with a hairline edge and `--pm-shadow-card`. Every
   card has the same header (title, one-line meta, actions on the right) and the Download button in
   the same place. Filters are one chip style (`analytics-filter`), whether a popover (Ongoing parent
@@ -116,8 +114,7 @@ the page; only the ARPP mode checks a further policy.
   later completion and a skipped stage is looked past. A completed stage never starts after its
   own completion (a same-day handoff is one day), a stage whose predecessor has no date is left
   out, and an ARPP-managed IPA keeps its start as recorded. It feeds the Insights cycle times and
-  ranking, the Completed median time to complete (from the earliest recorded or inferred start)
-  and the Ongoing days in stage. The inferred start is never stored. The Insights footnote says
+  ranking and the Ongoing days in stage. The inferred start is never stored. The Insights footnote says
   how many of the measured stages used one.
 - **Downloaded charts** (the Download button on every chart card): a 1920 × 1080 PNG drawn by
   `exportChartAsPngFullHd` in `wwwroot/js/analytics-projects.js`. It uses the chart's own value

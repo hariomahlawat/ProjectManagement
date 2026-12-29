@@ -918,6 +918,61 @@ const costBands = [
   { key: 'Above2Cr', label: 'Above ₹2 crore' }
 ];
 
+// The typical stage (the median of the stage medians, from the server) as a dashed line behind the bars.
+// A value that would sit on the line gets a clear patch, so the number stays readable.
+function typicalStagePlugin() {
+  return {
+    id: 'pmTypicalStage',
+    beforeDatasetsDraw(chart, _args, options) {
+      const days = ensureNumber(options?.days);
+      const yScale = chart.scales?.y;
+      if (!(days > 0) || !yScale) return;
+      const s = Number(options?.scale) || 1;
+      const t = chartTokens();
+      const { ctx, chartArea } = chart;
+      const y = Math.round(yScale.getPixelForValue(days)) + 0.5;
+      ctx.save();
+      ctx.strokeStyle = t.text;
+      ctx.lineWidth = 1.5 * s;
+      ctx.setLineDash([5 * s, 4 * s]);
+      ctx.beginPath();
+      ctx.moveTo(chartArea.left, y);
+      ctx.lineTo(chartArea.right, y);
+      ctx.stroke();
+      ctx.fillStyle = t.card;
+      chart.getDatasetMeta(0).data.forEach((bar, index) => {
+        if (!(ensureNumber(chart.data.datasets[0].data[index]) > 0)) return;
+        const { x, y: barTop } = bar.getProps(['x', 'y'], true);
+        if (barTop > y && barTop - 20 * s < y) ctx.fillRect(x - 13 * s, barTop - 19 * s, 26 * s, 17 * s);
+      });
+      const text = `Typical stage: ${Math.round(days)} ${Math.round(days) === 1 ? 'day' : 'days'}`;
+      ctx.font = `700 ${12 * s}px ${t.font}`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'bottom';
+      ctx.fillStyle = t.textStrong;
+      // Left out where a bar or its value stands in the way (phones); the card's text gives the figure too.
+      const labelLeft = chartArea.right - ctx.measureText(text).width - 4 * s;
+      const blocked = chart.getDatasetMeta(0).data.some((bar, index) => {
+        const { x, y: barTop, width } = bar.getProps(['x', 'y', 'width'], true);
+        return ensureNumber(chart.data.datasets[0].data[index]) > 0 && x + width / 2 > labelLeft && barTop - 20 * s < y;
+      });
+      if (!blocked) ctx.fillText(text, chartArea.right, y - 4 * s);
+      ctx.restore();
+    }
+  };
+}
+
+// The three tallest bars keep the full colour, the rest the lighter tint of the same hue.
+function slowestColors(values, tokens) {
+  const slowest = new Set(values
+    .map((value, index) => ({ value, index }))
+    .filter((item) => item.value > 0)
+    .sort((a, b) => b.value - a.value || a.index - b.index)
+    .slice(0, 3)
+    .map((item) => item.index));
+  return values.map((_, index) => (slowest.has(index) ? tokens.primary : tokens.primarySoft));
+}
+
 function initInsights(panel) {
   const canvas = panel.querySelector('#stage-cycle-time-chart');
   if (!canvas) return;
@@ -963,10 +1018,12 @@ function initInsights(panel) {
         backgroundColor: categoryColor(category, tokens)
       }));
     } else {
+      const values = axis.map((stage) => ensureNumber(points.find((p) => matchStage(p, stage))?.[field()]));
       datasets = [{
         label: `${measureLabel()} days in stage`,
-        data: axis.map((stage) => ensureNumber(points.find((p) => matchStage(p, stage))?.[field()])),
-        backgroundColor: tokens.primary
+        data: values,
+        backgroundColor: slowestColors(values, tokens),
+        legendColor: tokens.primary
       }];
     }
     const chart = new window.Chart(canvas, {
@@ -977,6 +1034,8 @@ function initInsights(panel) {
         scales: barScales({ integer: false }),
         plugins: {
           pmValueLabels: { format: (value) => Math.round(value).toString() },
+          // The line is a median, so it stands only beside the medians of all projects.
+          pmTypicalStage: { days: state.split === 'all' && state.measure === 'median' ? ensureNumber(canvas.dataset.typicalDays) : 0 },
           tooltip: {
             callbacks: {
               title: stageTooltipTitle(axis),
@@ -995,11 +1054,12 @@ function initInsights(panel) {
             }
           }
         }
-      }
+      },
+      plugins: [typicalStagePlugin()]
     });
     renderLegend(legend, datasets.length > 1 ? chart : null, datasets.map((dataset, index) => ({
       label: dataset.label,
-      color: dataset.backgroundColor,
+      color: dataset.legendColor ?? dataset.backgroundColor,
       datasetIndex: index
     })));
     return chart;
@@ -1047,7 +1107,16 @@ function hydrate() {
   else if (arpp) initArpp(arpp);
 }
 
+// On a phone the tabs scroll sideways: bring the open one into view, without moving the page.
+function showActiveMode() {
+  const tabs = document.querySelector('[data-analytics-modes]');
+  const active = tabs?.querySelector('[aria-current="page"]');
+  if (!active) return;
+  tabs.scrollLeft += active.getBoundingClientRect().left - tabs.getBoundingClientRect().left - 40;
+}
+
 function boot() {
+  showActiveMode();
   if (!document.getElementById('analytics-root') || !window.Chart) return;
   applyPmChartDefaults(window.Chart);
   hydrate();
@@ -1287,6 +1356,9 @@ function applyExportChartOverrides(exportConfig, dpr = EXPORT_PROFILE.dpr) {
   if (exportConfig.options.plugins.pmBandMarks) {
     exportConfig.options.plugins.pmBandMarks = { ...exportConfig.options.plugins.pmBandMarks, scale: labelScale };
   }
+  if (exportConfig.options.plugins.pmTypicalStage) {
+    exportConfig.options.plugins.pmTypicalStage = { ...exportConfig.options.plugins.pmTypicalStage, scale: labelScale };
+  }
   if (exportConfig.type === 'bar') {
     scaleExportBars(exportConfig, scale * EXPORT_BAR_GROWTH);
   }
@@ -1469,7 +1541,7 @@ function exportCaption(text) {
 // By cost band) and its filters (Parent category: DCD Projects). A card without filters of its
 // own takes the panel's (the ARPP year chip sits on the first card but sets the whole mode).
 function exportContextLine(card) {
-  const mode = document.querySelector('.analytics-modes__item.is-active .analytics-modes__label')?.textContent?.trim();
+  const mode = document.querySelector('[data-analytics-modes] [aria-current="page"] [data-mode-label]')?.textContent?.trim();
   const toggles = card
     ? [...card.querySelectorAll('.analytics-seg [aria-pressed="true"]')].map((button) => button.textContent.trim())
     : [];

@@ -41,30 +41,13 @@ main[role="main"].analytics-main { background: var(--an-bg); }
 .analytics-page { width: 100%; color: var(--an-text); font-variant-numeric: tabular-nums; }
 #analytics-root { display: flex; flex-direction: column; gap: 18px; }
 
-/* ---------- Header: title, one-line scope, date, spectrum hairline ---------- */
-.analytics-header { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 6px 2px 16px; }
-.analytics-header__title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; min-width: 0; }
-.analytics-header h1 { margin: 0; color: var(--an-strong); font-size: clamp(1.5rem, 1.9vw, 1.85rem); font-weight: 700; letter-spacing: -.03em; line-height: 1.1; }
-.analytics-header__scope { margin: 0; color: var(--an-muted); font-size: .9375rem; font-weight: 600; line-height: 1.3; }
-.analytics-header__date { flex: 0 0 auto; color: var(--an-muted); font-size: .875rem; font-weight: 600; white-space: nowrap; }
-.analytics-header__aside { display: flex; flex: 0 0 auto; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
-.analytics-header__download { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border: 1px solid var(--an-border); border-radius: var(--an-radius-sm); background: var(--an-surface); color: var(--an-strong); font-size: .8125rem; font-weight: 600; line-height: 1.2; text-decoration: none; box-shadow: var(--an-shadow); transition: background-color 160ms var(--an-ease), border-color 160ms var(--an-ease); }
-.analytics-header__download:hover { border-color: var(--an-border-strong); background: var(--an-inset); color: var(--an-strong); }
-.analytics-header__download:focus-visible { outline: none; box-shadow: var(--an-focus); }
-.analytics-header__download .bi { color: var(--an-primary); font-size: 1rem; }
-.analytics-header::after { content: ""; position: absolute; left: 2px; bottom: 0; width: 168px; height: 3px; border-radius: 999px; background: linear-gradient(90deg, var(--pm-spec-1), var(--pm-spec-2), var(--pm-spec-3), var(--pm-spec-4), var(--pm-spec-5), var(--pm-spec-6)); }
-
-/* ---------- Mode switcher: four segments with counts ---------- */
-.analytics-modes { display: inline-flex; align-self: flex-start; max-width: 100%; padding: 4px; gap: 2px; border: 1px solid var(--an-border); border-radius: 999px; background: var(--an-surface); box-shadow: var(--an-shadow); overflow-x: auto; scrollbar-width: none; }
-.analytics-modes::-webkit-scrollbar { display: none; }
-.analytics-modes__item { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 14px 6px 16px; border-radius: 999px; color: var(--an-secondary); font-size: .875rem; font-weight: 700; text-decoration: none; white-space: nowrap; transition: background-color 160ms var(--an-ease), color 160ms var(--an-ease); }
-.analytics-modes__item:hover { color: var(--an-strong); background: var(--an-inset); }
-.analytics-modes__item:focus-visible { outline: none; box-shadow: var(--an-focus); }
-/* The active pill is ink on the page in Light and page-on-ink in Dark: the text takes the page colour,
-   not --pm-text-inverted, which stays white in both themes and vanished on the near-white Dark pill. */
-.analytics-modes__item.is-active { color: var(--an-bg); background: var(--an-strong); }
-.analytics-modes__count { display: inline-flex; align-items: center; min-height: 20px; padding: 0 7px; border-radius: 999px; background: var(--an-inset); color: var(--an-muted); font-size: .75rem; font-weight: 700; }
-.analytics-modes__item.is-active .analytics-modes__count { background: color-mix(in srgb, var(--an-bg) 18%, transparent); color: var(--an-bg); }
+/* ---------- Page top (components/page-top.css): the root's own gap spaces the parts ---------- */
+#analytics-root > .pm-top,
+#analytics-root > .pm-module-tabs { margin-bottom: 0; }
+#analytics-root > .pm-top { padding-top: 8px; }
+#analytics-root .pm-top__actions { column-gap: 16px; }
+.analytics-asof { align-self: center; color: var(--an-muted); font-size: .9375rem; }
+.analytics-tabcount { color: var(--an-muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
 
 /* ---------- Headline figures ---------- */
 .analytics-headlines { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
@@ -76,8 +59,6 @@ button.analytics-figure { width: 100%; text-align: left; font: inherit; cursor: 
 .analytics-figure--link:hover { border-color: var(--an-border-strong); box-shadow: var(--an-shadow-hover); transform: translateY(-1px); color: inherit; }
 .analytics-figure--link:focus-visible { outline: none; box-shadow: var(--an-focus); }
 .analytics-figure__value { color: var(--an-strong); font-size: clamp(1.75rem, 2.2vw, 2.25rem); font-weight: 800; letter-spacing: -.035em; line-height: 1.05; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A stage name as the figure: smaller type on the numeral's line height, wrapping on narrow cards. */
-.analytics-figure__value--text { font-size: clamp(1.25rem, 1.45vw, 1.5rem); letter-spacing: -.02em; line-height: 1.57; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .analytics-figure__label { margin-top: 6px; color: var(--an-strong); font-size: .875rem; font-weight: 700; }
 .analytics-figure__hint { color: var(--an-muted); font-size: .8125rem; font-weight: 600; line-height: 1.35; }
 
@@ -222,7 +203,7 @@ button.analytics-figure { width: 100%; text-align: left; font: inherit; cursor: 
 
 /* ---------- Motion ---------- */
 @media (prefers-reduced-motion: reduce) {
-    .analytics-figure--link, .analytics-drill__caret, .analytics-modes__item, .analytics-seg button, .pm-chart-legend__chip { transition: none; }
+    .analytics-figure--link, .analytics-drill__caret, .analytics-seg button, .pm-chart-legend__chip { transition: none; }
 }
 
 /* ---------- Tablet ---------- */
@@ -236,14 +217,9 @@ button.analytics-figure { width: 100%; text-align: left; font: inherit; cursor: 
 /* ---------- Phone ---------- */
 @media (max-width: 575.98px) {
     #analytics-root { gap: 14px; }
-    .analytics-header { flex-direction: column; align-items: flex-start; gap: 6px; padding-bottom: 14px; }
-    .analytics-header__date { white-space: normal; }
-    .analytics-modes { align-self: stretch; }
-    .analytics-modes__item { flex: 1 1 auto; justify-content: center; padding-inline: 10px; }
     .analytics-headlines { gap: 10px; }
     .analytics-figure { padding: 14px 14px 12px; }
     .analytics-figure__value { font-size: 1.625rem; }
-    .analytics-figure__value--text { font-size: 1.125rem; line-height: 1.35; }
     .analytics-card { padding: 14px 14px 16px; border-radius: 14px; }
     .analytics-card__head { flex-direction: column; align-items: flex-start; gap: 10px; }
     .analytics-card__actions { align-self: flex-end; }
@@ -288,24 +264,3 @@ button.analytics-figure { width: 100%; text-align: left; font: inherit; cursor: 
 @media (prefers-reduced-motion: reduce) {
     .analytics-drill__row.is-flash > .analytics-drill__summary { animation: none; }
 }
-
-/* BEGIN GENERATED: color-mix() fallbacks for older browsers. Do not edit by hand; run node tools/color-mix-fallbacks.js --write */
-/* Browsers without color-mix() (Chromium/Edge before 111) would draw these colours blank.
-   Each value here is what the color-mix() in the rule above it produces, worked out for Light
-   and Dark; browsers with color-mix() skip this block. Rules keep their source order, and a
-   later rule that overrode a mixed colour (say in @supports not (backdrop-filter)) is repeated
-   after it, so it still wins. */
-@supports not (color: color-mix(in srgb, currentColor 50%, transparent)) {
-    :root {
-        --cm-analytics-1: rgba(246, 247, 251, 0.18);
-    }
-
-    :root[data-bs-theme="dark"] {
-        --cm-analytics-1: rgba(14, 15, 17, 0.18);
-    }
-
-    .analytics-modes__item.is-active .analytics-modes__count {
-        background: var(--cm-analytics-1);
-    }
-}
-/* END GENERATED: color-mix() fallbacks */

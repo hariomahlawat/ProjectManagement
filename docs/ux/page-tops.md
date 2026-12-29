@@ -37,3 +37,4 @@ as Proliferation and Transfer of Technology do.
 | Transfer of Technology | The share of the projects that need it that have finished; one bar under it: completed, in progress, not started (over and up to five years, and any with no completion year recorded), not known. Every label but the last two parts of "not started" opens those projects. |
 | Visits (and Visit types) | The visits and visitors of the last 12 months; the filters on one line below. |
 | Activities | What the list holds; it follows Visits, so the two stay alike. |
+| Analytics | One sentence for each of its five modes; the figures that belong to a chart sit on that chart. |

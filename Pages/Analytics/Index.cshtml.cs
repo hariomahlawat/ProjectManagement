@@ -119,6 +119,9 @@ namespace ProjectManagement.Pages.Analytics
             DateOnly.FromDateTime((AsOfIst == default ? TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, IndiaStandardTime) : AsOfIst).DateTime);
 
         /// <summary>Three or four large figures that open the active mode, computed from data already loaded.</summary>
+        /// <summary>The sentence under the title: what the active mode says.</summary>
+        public IReadOnlyList<AnalyticsSayPart> Say { get; private set; } = Array.Empty<AnalyticsSayPart>();
+
         public IReadOnlyList<HeadlineFigure> Headlines { get; private set; } = Array.Empty<HeadlineFigure>();
 
         /// <summary>Workflow stages in order, so every stage chart draws the same axis.</summary>
@@ -267,6 +270,7 @@ namespace ProjectManagement.Pages.Analytics
             }
             // END SECTION
 
+            Say = BuildSay();
             Headlines = BuildHeadlines();
             return Page();
         }
@@ -329,8 +333,6 @@ namespace ProjectManagement.Pages.Analytics
         // SECTION: Headline figures
         private IReadOnlyList<HeadlineFigure> BuildHeadlines()
         {
-            var completedUrl = PageUrl("/Projects/Index", new { Lifecycle = ProjectLifecycleFilter.Completed });
-
             switch (ActiveTab)
             {
                 case AnalyticsTab.Ongoing when Ongoing is not null:
@@ -344,61 +346,6 @@ namespace ProjectManagement.Pages.Analytics
                             DrillStageCodes: string.Join(",", phase.StageCodes)))
                         .ToList();
 
-                case AnalyticsTab.Completed when Completed is not null:
-                    return new[]
-                    {
-                        new HeadlineFigure("Completed projects", Completed.TotalCompletedProjects.ToString(), "all time", completedUrl),
-                        new HeadlineFigure(
-                            "This year",
-                            Completed.CompletedThisYear.ToString(),
-                            $"completed in {AsOfIst.Year}",
-                            PageUrl("/Projects/Index", new { Lifecycle = ProjectLifecycleFilter.Completed, CompletedYear = AsOfIst.Year })),
-                        new HeadlineFigure(
-                            "Average per year",
-                            Completed.RecentYearlyAverage is null ? "—" : Completed.RecentYearlyAverage.PerYear.ToString("0.0"),
-                            YearlyAverageHint(Completed.RecentYearlyAverage, Completed.PreviousYearlyAverage)),
-                        new HeadlineFigure(
-                            "Median time to complete",
-                            FormatYears(Completed.MedianDaysToComplete),
-                            "from first stage start to completion")
-                    };
-
-                case AnalyticsTab.Coe when Coe is not null:
-                    return new[]
-                    {
-                        new HeadlineFigure("CoE projects", Coe.TotalCoeProjects.ToString(), "all time"),
-                        new HeadlineFigure("Ongoing", Coe.OngoingCount.ToString(), "CoE projects in progress"),
-                        new HeadlineFigure("Completed", Coe.CompletedCount.ToString(), $"{Coe.CompletedThisYearCount} this year"),
-                        new HeadlineFigure("Sub-categories", Coe.SubcategoryCount.ToString(), Coe.ProjectsWithoutSubcategoryCount switch
-                        {
-                            0 => "with at least one project",
-                            1 => "with at least one project · 1 project in none",
-                            var n => $"with at least one project · {n} projects in none"
-                        })
-                    };
-
-                case AnalyticsTab.Insights when Insights is not null:
-                {
-                    // The three stages where the most time goes, then the baseline they are read against.
-                    var labels = new[] { "Slowest stage", "Second slowest", "Third slowest" };
-                    var figures = labels
-                        .Select((label, index) =>
-                        {
-                            var stage = index < Insights.RankedHotspots.Count ? Insights.RankedHotspots[index] : null;
-                            return new HeadlineFigure(
-                                label,
-                                stage?.StageName ?? "—",
-                                stage is null ? null : HotspotHint(stage));
-                        })
-                        .ToList();
-                    var measured = Insights.RankedHotspots.Count;
-                    figures.Add(new HeadlineFigure(
-                        "Portfolio median",
-                        FormatDays(measured > 0 ? Insights.PortfolioMedianDays : null),
-                        measured > 0 ? $"days per stage, across {measured} {Plural(measured, "stage")} measured" : "no finished stages yet"));
-                    return figures;
-                }
-
                 case AnalyticsTab.Arpp when Arpp is not null && Arpp.HasData:
                     // The same five cards as the progress slides (ArppHeadlines).
                     return ArppHeadlines.Build(Arpp)
@@ -410,53 +357,16 @@ namespace ProjectManagement.Pages.Analytics
             }
         }
 
-        /// <summary>Url.Page needs a request; unit tests build the model without one, so headlines then carry no links.</summary>
-        private string? PageUrl(string page, object? values = null) =>
-            PageContext?.HttpContext is null ? null : (values is null ? Url.Page(page) : Url.Page(page, values));
-
-        private static string Plural(int count, string noun) => count == 1 ? noun : noun + "s";
-
-        /// <summary>"75 days median · 3.6× portfolio median · 12 projects", with "small sample" under three projects.</summary>
-        private static string HotspotHint(StageHotspotRankVm stage)
+        /// <summary>The sentence under the title; the modes that still open with figure cards keep a line saying what they cover.</summary>
+        private IReadOnlyList<AnalyticsSayPart> BuildSay() => ActiveTab switch
         {
-            var days = (int)Math.Round(stage.MedianDays);
-            var ratio = stage.RatioToPortfolioMedian >= 10 ? $"{stage.RatioToPortfolioMedian:0}×" : $"{stage.RatioToPortfolioMedian:0.0}×";
-            var sample = stage.ProjectCount < 3 ? ", small sample" : "";
-            return $"{days} {Plural(days, "day")} median · {ratio} portfolio median · {stage.ProjectCount} {Plural(stage.ProjectCount, "project")}{sample}";
-        }
-
-        /// <summary>"2021 to 2025 · 61 completed · 8.4 a year in the five before"; the comparison names its span when it is shorter.</summary>
-        private static string YearlyAverageHint(CompletedYearlyAverageVm? recent, CompletedYearlyAverageVm? previous)
-        {
-            if (recent is null)
-            {
-                return "no complete year yet";
-            }
-
-            var span = recent.Years == 1 ? recent.ToYear.ToString() : $"{recent.FromYear} to {recent.ToYear}";
-            var hint = $"{span} · {recent.Count} completed";
-            if (previous is not null)
-            {
-                var before = previous.Years == 5 ? "in the five before" : previous.Years == 1 ? $"in {previous.ToYear}" : $"in the {previous.Years} years before";
-                hint += $" · {previous.PerYear:0.0} a year {before}";
-            }
-
-            return hint;
-        }
-
-        private static string FormatDays(double? days) =>
-            days.HasValue ? Math.Round(days.Value).ToString("0") : "—";
-
-        private static string FormatYears(double? days)
-        {
-            if (!days.HasValue)
-            {
-                return "—";
-            }
-
-            var years = days.Value / 365.25;
-            return years >= 1 ? $"{years:0.0} yr" : $"{Math.Round(days.Value):0} d";
-        }
+            AnalyticsTab.Completed when Completed is not null => AnalyticsSentence.Completed(Completed),
+            AnalyticsTab.Coe when Coe is not null => AnalyticsSentence.Coe(Coe),
+            AnalyticsTab.Insights when Insights is not null => AnalyticsSentence.Insights(
+                Insights,
+                Categories.FirstOrDefault(category => category.Id == Insights.SelectedCategoryId)?.Name),
+            _ => Array.Empty<AnalyticsSayPart>()
+        };
         // END SECTION
 
         // SECTION: Filter options and switcher badges (the mode figures come from the services)
