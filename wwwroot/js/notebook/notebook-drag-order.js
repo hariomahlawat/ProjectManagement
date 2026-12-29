@@ -119,8 +119,10 @@ function groupVisualRows(cards) {
 }
 
 // One card under the other, as on a phone: only the height of the finger counts.
-// The empty place counts too: without it, two columns can look like one when few cards are left.
+// The board's own columns decide: while cards are on their way, two columns can look like one.
 function isSingleColumn(board) {
+  const columns = board.ownerDocument?.defaultView?.getComputedStyle(board)?.gridTemplateColumns;
+  if (/\dpx/.test(columns || '')) return columns.trim().split(/\s+/).length === 1;
   const items = [...directCards(board), ...directChildrenMatching(board, '.notebook-card-placeholder')];
   if (items.length < 2) return false;
   const left = items[0].getBoundingClientRect().left;
