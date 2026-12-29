@@ -217,3 +217,10 @@
         font-size: 1.4rem;
     }
 }
+
+@media print {
+    .pm-top__actions,
+    .pm-module-tabs {
+        display: none !important;
+    }
+}

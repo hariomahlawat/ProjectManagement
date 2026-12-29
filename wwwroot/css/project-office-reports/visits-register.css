@@ -8,43 +8,14 @@
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
-    padding-block: 0.25rem 2rem;
+}
+
+/* The gap already stands between the header and what follows. */
+.visit-register > .pm-top {
+    margin-bottom: 0;
 }
 
 /* SECTION: Header */
-.visit-register__head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 1rem;
-}
-
-.visit-register__title h1 {
-    margin: 0;
-    font-family: var(--pm-font-heading);
-    font-size: 1.65rem;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    color: var(--pm-text-strong);
-}
-
-.visit-register__title p {
-    margin: 0.25rem 0 0;
-    color: var(--pm-text-muted);
-}
-
-.visit-register__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-}
-
-.visit-register__actions .btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-}
 
 .visit-register__export {
     min-width: 17rem;
@@ -66,60 +37,58 @@
     color: var(--pm-text-muted);
 }
 
-/* SECTION: Headline figures */
-.visit-register__summary {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    border: 1px solid var(--pm-border-muted);
-    border-radius: 0.875rem;
-    background: var(--pm-card);
-    overflow: hidden;
-}
-
-.visit-stat {
+/* SECTION: Filters */
+.visit-find {
     display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    padding: 0.9rem 1.25rem;
-    min-width: 0;
+    flex-wrap: wrap;
+    gap: 0.6rem;
 }
 
-.visit-stat + .visit-stat {
-    border-left: 1px solid var(--pm-divider);
+.visit-find__search {
+    flex: 1 1 20rem;
+    width: auto;
+    max-width: 32rem;
 }
 
-.visit-stat__label {
-    font-size: var(--pm-font-size-xs);
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--pm-text-muted);
+.visit-find__type,
+.visit-find__dates > .form-select {
+    width: auto;
+    max-width: 100%;
 }
 
-.visit-stat__value {
-    font-size: 1.5rem;
-    font-weight: 700;
-    line-height: 1.2;
-    color: var(--pm-text-strong);
-    font-variant-numeric: tabular-nums;
+.visit-find .form-control,
+.visit-find .form-select {
+    min-height: 2.6rem;
+    border-color: var(--pm-border-strong);
+    background-color: var(--pm-surface-bg);
 }
 
-.visit-stat__value small {
+.visit-find .input-group > .btn {
+    border-color: var(--pm-border-strong);
+}
+
+.visit-find__dates > .form-select {
+    text-align: left;
+}
+
+.visit-find__panel.show {
+    display: grid;
+    gap: 0.35rem;
+    width: 16rem;
+    padding: 0.9rem;
+}
+
+.visit-find__panel label {
     font-size: var(--pm-font-size-sm);
-    font-weight: 500;
+    font-weight: 600;
     color: var(--pm-text-secondary);
 }
 
-.visit-stat__value--date {
-    font-size: 1.25rem;
+.visit-find__panel .btn {
+    margin-top: 0.5rem;
 }
 
-.visit-stat__meta {
-    font-size: var(--pm-font-size-sm);
-    color: var(--pm-text-muted);
-}
-
-/* SECTION: Filters */
+/* The Activities list keeps a label over each of its five filters. */
 .visit-register__filters {
     display: flex;
     flex-direction: column;
@@ -128,13 +97,8 @@
 
 .visit-filter {
     display: grid;
-    grid-template-columns: minmax(14rem, 2.2fr) minmax(11rem, 1.3fr) minmax(9.5rem, 1fr) minmax(9.5rem, 1fr) auto;
     align-items: end;
     gap: 0.75rem;
-    padding: 0.9rem 1rem;
-    border: 1px solid var(--pm-border-muted);
-    border-radius: 0.875rem;
-    background: var(--pm-card);
 }
 
 .visit-filter__field {
@@ -372,9 +336,9 @@
 
 .visit-entry__thumb {
     position: relative;
-    flex: 0 0 4.75rem;
-    width: 4.75rem;
-    height: 3.5rem;
+    flex: 0 0 8.25rem;
+    width: 8.25rem;
+    height: 5.25rem;
     border-radius: 0.5rem;
     overflow: hidden;
     background: var(--pm-surface-muted);
@@ -390,13 +354,9 @@
     object-fit: cover;
 }
 
-/* No photo: a quiet tile, not a dashed box, so a run of them does not look unfinished. */
+/* No photo: only its width stays, so the names line up and the row is as short as its words. */
 .visit-entry__thumb--none {
-    color: var(--pm-text-muted);
-    font-size: 1.1rem;
-}
-
-.visit-entry__thumb.is-missing img {
+    height: 0;
     visibility: hidden;
 }
 
@@ -739,16 +699,7 @@
 
 /* SECTION: Medium screens */
 @media (max-width: 1199.98px) {
-    .visit-filter {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .visit-filter__field--search {
-        grid-column: 1 / -1;
-    }
-
     .visit-filter__actions {
-        grid-column: 1 / -1;
         display: flex;
         justify-content: flex-end;
     }
@@ -762,50 +713,39 @@
     }
 }
 
+/* Tablets: a smaller photo leaves room for the visitor's name. */
 @media (max-width: 991.98px) {
-    .visit-register__summary {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+    .visit-entry__thumb {
+        flex-basis: 5.5rem;
+        width: 5.5rem;
+        height: 3.75rem;
     }
 
-    .visit-stat:nth-child(3) {
-        border-left: 0;
-    }
-
-    .visit-stat:nth-child(n + 3) {
-        border-top: 1px solid var(--pm-divider);
+    .visit-entry__thumb--none {
+        height: 0;
     }
 }
 
 /* SECTION: Phones — each visit becomes a card instead of a sideways-scrolling table. */
 @media (max-width: 767.98px) {
-    .visit-register__head {
-        align-items: stretch;
+
+    /* Search on its own row; type and date side by side. */
+    .visit-find__search {
+        flex-basis: 100%;
+        max-width: none;
     }
 
-    .visit-register__actions {
+    .visit-find__type,
+    .visit-find__dates {
+        flex: 1 1 8rem;
+        min-width: 0;
+    }
+
+    .visit-find__dates > .form-select {
         width: 100%;
-    }
-
-    .visit-register__actions > .btn-primary {
-        flex: 1;
-        justify-content: center;
-    }
-
-    .visit-stat {
-        padding: 0.75rem 0.9rem;
-    }
-
-    .visit-stat__value {
-        font-size: 1.25rem;
-    }
-
-    .visit-filter {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    /* Search and type on their own rows; From and To side by side. */
-    .visit-filter__field:nth-child(2) {
-        grid-column: 1 / -1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .visit-filter__actions .btn {
@@ -994,7 +934,6 @@
 }
 
 @media print {
-    .visit-register__actions,
     .visit-register__filters,
     .visit-toolbar__controls,
     .visit-pagination,

@@ -133,10 +133,9 @@ public sealed class VisitsIndexPageTests
         Assert.Equal(new[] { 14, 13, 12, 11, 10 }, page.Items.Select(v => v.Strength));
         Assert.False(page.GroupByMonth);
 
-        // Headline figures cover the whole register: the old visit counts as on record only.
-        Assert.Equal(31, page.Summary.TotalVisits);
-        Assert.Equal(30, page.Summary.VisitsLast30);
-        Assert.Equal(today, page.Summary.LatestVisit);
+        // The sentence at the top covers the last 12 months of the whole register, whatever the filters.
+        Assert.Equal(30, page.Summary.VisitsLastYear);
+        Assert.Equal(Enumerable.Range(10, 30).Sum(), page.Summary.PeopleLastYear);
 
         // Both types stay filterable and keep their colour slots (by name).
         Assert.Equal(1, page.ColourSlotFor(courses.Id));

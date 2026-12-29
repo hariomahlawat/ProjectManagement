@@ -4,6 +4,7 @@
 @using ProjectManagement.Infrastructure
 @{
     ViewData["Title"] = "Activities";
+    ViewData["UseFullWidth"] = true;
     var vm = Model.ViewModel;
     var hasRows = vm is not null && vm.Rows.Count > 0;
     var currentPage = vm?.Page ?? Model.Page;
@@ -48,16 +49,17 @@
 @section Styles {
     <link rel="stylesheet" href="~/css/project-office-reports/visits-register.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/activities/index.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/components/page-top.css" asp-append-version="true" />
 }
 @section Scripts { <script src="~/js/pages/activities-index.js" asp-append-version="true"></script> }
 
-<div class="visit-register activities-page" data-module="activities-index">
-    <header class="visit-register__head">
-        <div class="visit-register__title">
+<div class="pm-top-page visit-register activities-page" data-module="activities-index">
+    <header class="pm-top">
+        <div class="pm-top__text">
             <h1>Activities</h1>
-            <p>Lectures, interactions, demonstrations and other events, with their photos and files.</p>
+            <p class="pm-top__say">Lectures, interactions, demonstrations and other events, with their photos and files.</p>
         </div>
-        <div class="visit-register__actions">
+        <div class="pm-top__actions">
             <form method="post" asp-page-handler="Export" class="d-inline" data-activities-export-form>
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="Search" value="@Model.Search" />

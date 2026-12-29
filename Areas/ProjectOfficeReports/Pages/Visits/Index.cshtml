@@ -5,6 +5,7 @@
 @using Microsoft.AspNetCore.WebUtilities
 @{
     ViewData["Title"] = "Visits to SDD";
+    ViewData["UseFullWidth"] = true;
 
     var inv = CultureInfo.InvariantCulture;
     var summary = Model.Summary;
@@ -13,16 +14,33 @@
     var toValue = Model.ToDate?.ToString("yyyy-MM-dd", inv) ?? string.Empty;
     string Plural(int count, string one, string many) => count == 1 ? one : many;
     string N(int value) => value.ToString("N0", inv);
+    string D(DateOnly value) => value.ToString("dd MMM yyyy", inv);
+    var dateLabel = (Model.FromDate, Model.ToDate) switch
+    {
+        ({ } from, { } to) => $"{D(from)} – {D(to)}",
+        ({ } from, null) => $"From {D(from)}",
+        (null, { } to) => $"Up to {D(to)}",
+        _ => "Any date"
+    };
 }
 
-<div class="visit-register">
+<div class="pm-top-page visit-register">
     @* SECTION: Page header *@
-    <header class="visit-register__head">
-        <div class="visit-register__title">
+    <header class="pm-top">
+        <div class="pm-top__text">
             <h1>Visits to SDD</h1>
-            <p>Dignitaries, courses and delegations hosted by the Simulator Development Division.</p>
+            <p class="pm-top__say">
+                @if (summary.VisitsLastYear > 0)
+                {
+                    <strong>@N(summary.VisitsLastYear) @Plural(summary.VisitsLastYear, "visit", "visits")</strong> <text>and</text> <strong>@N(summary.PeopleLastYear) @Plural(summary.PeopleLastYear, "visitor", "visitors")</strong> <text>in the last 12 months.</text>
+                }
+                else
+                {
+                    <text>No visits in the last 12 months.</text>
+                }
+            </p>
         </div>
-        <div class="visit-register__actions">
+        <div class="pm-top__actions">
             @if (Model.CanManageTypes)
             {
                 <a asp-page="/VisitTypes/Index" class="btn btn-outline-secondary">
@@ -67,51 +85,25 @@
         </div>
     </header>
 
-    @* SECTION: Headline figures (whole register, independent of the filters) *@
-    <section class="visit-register__summary" aria-label="Visits hosted">
-        <div class="visit-stat">
-            <span class="visit-stat__label">Last 12 months</span>
-            <span class="visit-stat__value">@N(summary.VisitsLastYear) <small>@Plural(summary.VisitsLastYear, "visit", "visits")</small></span>
-            <span class="visit-stat__meta">@N(summary.PeopleLastYear) @Plural(summary.PeopleLastYear, "visitor", "visitors") hosted</span>
-        </div>
-        <div class="visit-stat">
-            <span class="visit-stat__label">Last 30 days</span>
-            <span class="visit-stat__value">@N(summary.VisitsLast30) <small>@Plural(summary.VisitsLast30, "visit", "visits")</small></span>
-            <span class="visit-stat__meta">@N(summary.PeopleLast30) @Plural(summary.PeopleLast30, "visitor", "visitors") hosted</span>
-        </div>
-        <div class="visit-stat">
-            <span class="visit-stat__label">Most recent visit</span>
-            <span class="visit-stat__value visit-stat__value--date">@(summary.LatestVisit?.ToString("dd MMM yyyy", inv) ?? "None yet")</span>
-            <span class="visit-stat__meta">@(summary.LatestVisit is { } latest ? latest.ToString("dddd", inv) : "No visits recorded")</span>
-        </div>
-        <div class="visit-stat">
-            <span class="visit-stat__label">On record</span>
-            <span class="visit-stat__value">@N(summary.TotalVisits) <small>@Plural(summary.TotalVisits, "visit", "visits")</small></span>
-            <span class="visit-stat__meta">Since records began</span>
-        </div>
-    </section>
-
-    @* SECTION: Filters *@
+    @* SECTION: Filters. One line; the two dates share a button, and a choice applies at once. *@
     <section class="visit-register__filters" aria-label="Filter visits">
-        <form method="get" class="visit-filter" role="search">
-            <div class="visit-filter__field visit-filter__field--search">
-                <label for="visit-filter-q">Search</label>
-                <div class="visit-filter__search">
-                    <i class="bi bi-search" aria-hidden="true"></i>
-                    <input id="visit-filter-q" name="Q" value="@Model.Q" class="form-control" placeholder="Visitor, remarks or type" autocomplete="off" />
+        <form method="get" class="visit-find" role="search">
+            <div class="input-group visit-find__search">
+                <input name="Q" value="@Model.Q" class="form-control" placeholder="Visitor, remarks or type" aria-label="Search visits" autocomplete="off" />
+                <button type="submit" class="btn btn-outline-secondary" aria-label="Search"><i class="bi bi-search" aria-hidden="true"></i></button>
+            </div>
+            <select name="VisitTypeId" class="form-select visit-find__type" asp-items="Model.VisitTypeOptions" aria-label="Visit type" data-visit-page-size-submit></select>
+            <div class="dropdown visit-find__dates">
+                <button type="button" class="form-select" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                    <span class="visually-hidden">Date of visit:</span> @dateLabel
+                </button>
+                <div class="dropdown-menu visit-find__panel">
+                    <label for="visit-filter-from">From</label>
+                    <input id="visit-filter-from" name="From" type="date" value="@fromValue" class="form-control" />
+                    <label for="visit-filter-to">To</label>
+                    <input id="visit-filter-to" name="To" type="date" value="@toValue" class="form-control" />
+                    <button type="submit" class="btn btn-primary">Apply</button>
                 </div>
-            </div>
-            <div class="visit-filter__field">
-                <label for="visit-filter-type">Visit type</label>
-                <select id="visit-filter-type" name="VisitTypeId" class="form-select" asp-items="Model.VisitTypeOptions"></select>
-            </div>
-            <div class="visit-filter__field">
-                <label for="visit-filter-from">From</label>
-                <input id="visit-filter-from" name="From" type="date" value="@fromValue" class="form-control" />
-            </div>
-            <div class="visit-filter__field">
-                <label for="visit-filter-to">To</label>
-                <input id="visit-filter-to" name="To" type="date" value="@toValue" class="form-control" />
             </div>
             @if (Model.SortKey != "newest")
             {
@@ -121,9 +113,6 @@
             {
                 <input type="hidden" name="PageSize" value="@Model.PageSize" />
             }
-            <div class="visit-filter__actions">
-                <button type="submit" class="btn btn-primary">Apply</button>
-            </div>
         </form>
 
         @if (Model.HasFilters)
@@ -275,11 +264,6 @@
                                                     <img src="@thumb" alt="" loading="lazy" decoding="async" />
                                                     <span class="visit-entry__photo-count" aria-label="@item.PhotoCount @Plural(item.PhotoCount, "photo", "photos")"><i class="bi bi-images" aria-hidden="true"></i> @item.PhotoCount</span>
                                                 }
-                                                else
-                                                {
-                                                    <i class="bi bi-image" aria-hidden="true"></i>
-                                                    <span class="visually-hidden">No photos</span>
-                                                }
                                             </div>
                                             <div class="visit-entry__text">
                                                 <a class="visit-entry__name" href="@detailsUrl">@item.VisitorName</a>
@@ -412,6 +396,7 @@
 
 @section Styles {
     <link rel="stylesheet" href="~/css/project-office-reports/visits-register.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/components/page-top.css" asp-append-version="true" />
 }
 
 @section Scripts {

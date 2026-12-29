@@ -10,7 +10,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..', '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const reports = 'Areas/ProjectOfficeReports/Pages/';
-const pages = ['Ipr/Index', 'Proliferation/Summary', 'Proliferation/Index', 'Proliferation/Reports', 'Proliferation/Manage', 'Proliferation/Project', 'Tot/Index'];
+const pages = ['Ipr/Index', 'Proliferation/Summary', 'Proliferation/Index', 'Proliferation/Reports', 'Proliferation/Manage', 'Proliferation/Project', 'Tot/Index', 'Visits/Index', 'VisitTypes/Index'];
 
 test('module pages share one top, one width and one stylesheet, loaded after their own', () => {
   for (const page of pages) {
@@ -37,4 +37,17 @@ test('the Proliferation overview shows one total split by source, and the projec
   // The data review is one line with one link, not a banner.
   assert.match(source, /class="pf-review"/);
   assert.doesNotMatch(source, /alert-warning/);
+});
+
+test('Visits: one line of filters, larger photos, and no empty tile for a visit without one', () => {
+  const source = read(`${reports}Visits/Index.cshtml`);
+  const css = read('wwwroot/css/project-office-reports/visits-register.css');
+  assert.doesNotMatch(source + css, /visit-stat(__|")/);
+  assert.match(source, /class="visit-find" role="search"/);
+  for (const name of ['Q', 'VisitTypeId', 'From', 'To']) {
+    assert.match(source.slice(source.indexOf('class="visit-find"')), new RegExp(`name="${name}"`), name);
+  }
+  assert.doesNotMatch(source, /bi bi-image"/);
+  // The photo's width stays, so names line up with and without a photo.
+  assert.match(css, /\.visit-entry__thumb--none \{\s*height: 0;\s*visibility: hidden;/);
 });

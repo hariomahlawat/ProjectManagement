@@ -359,25 +359,19 @@ public class IndexModel : PageModel
     }
 }
 
-// Headline figures for the register: the last 12 months and the last 30 days, both inclusive of today.
-public sealed record VisitRegisterSummary(int VisitsLastYear, int PeopleLastYear, int VisitsLast30, int PeopleLast30, int TotalVisits, DateOnly? LatestVisit)
+// The sentence at the top of the register: the last 12 months, today included.
+public sealed record VisitRegisterSummary(int VisitsLastYear, int PeopleLastYear)
 {
-    public static readonly VisitRegisterSummary Empty = new(0, 0, 0, 0, 0, null);
+    public static readonly VisitRegisterSummary Empty = new(0, 0);
 
     public static VisitRegisterSummary From(IReadOnlyList<VisitListItem> visits, DateOnly today)
     {
         var lastYearFrom = today.AddYears(-1).AddDays(1);
-        var last30From = today.AddDays(-29);
         var lastYear = visits.Where(v => v.DateOfVisit >= lastYearFrom && v.DateOfVisit <= today).ToList();
-        var last30 = lastYear.Where(v => v.DateOfVisit >= last30From).ToList();
 
         return new VisitRegisterSummary(
             lastYear.Count,
-            lastYear.Sum(v => v.Strength),
-            last30.Count,
-            last30.Sum(v => v.Strength),
-            visits.Count,
-            visits.Count == 0 ? null : visits.Max(v => v.DateOfVisit));
+            lastYear.Sum(v => v.Strength));
     }
 }
 

@@ -3,10 +3,11 @@
 @using ProjectManagement.Areas.ProjectOfficeReports.Pages.Visits
 @{
     ViewData["Title"] = "Visit types · Visits to SDD";
+    ViewData["UseFullWidth"] = true;
     var active = Model.Items.Count(t => t.IsActive);
 }
 
-<div class="visit-register">
+<div class="pm-top-page visit-register">
     <nav aria-label="Breadcrumb" class="visit-record__crumbs">
         <ol class="breadcrumb mb-0">
             <li class="breadcrumb-item"><a asp-page="/Visits/Index">Visits to SDD</a></li>
@@ -14,12 +15,12 @@
         </ol>
     </nav>
 
-    <header class="visit-register__head">
-        <div class="visit-register__title">
+    <header class="pm-top">
+        <div class="pm-top__text">
             <h1>Visit types</h1>
-            <p>The categories officers choose from when they record a visit. @active of @Model.Items.Count in use.</p>
+            <p class="pm-top__say">The categories officers choose from when they record a visit. @active of @Model.Items.Count in use.</p>
         </div>
-        <div class="visit-register__actions">
+        <div class="pm-top__actions">
             <a asp-page="New" class="btn btn-primary">
                 <i class="bi bi-plus-lg" aria-hidden="true"></i>
                 <span>Add visit type</span>
@@ -109,4 +110,5 @@
 @section Styles {
     <link rel="stylesheet" href="~/css/project-office-reports/visits-register.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/project-office-reports/visits-details.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/components/page-top.css" asp-append-version="true" />
 }
