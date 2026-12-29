@@ -23,7 +23,9 @@ and Granted are the positive count, Rejected and Withdrawn are closed history.
    the whole register, and links to them on the Action list. There are no figure cards: the filed,
    pending, granted and closed counts are on the filter buttons, and the rates are in Insights.
 2. **Views**: **Register**, **Action list** (`?tab=followup`, with the count of filings needing
-   action) and **Insights** (`?tab=analytics`). The old Projects tab is gone: `?tab=project` opens the register
+   action) and **Insights** (`?tab=analytics`). At the end of this line stand an emblem and
+   the granted total, split into patents and copyrights, for the whole register; it opens those
+   records and is left out while nothing is granted. The old Projects tab is gone: `?tab=project` opens the register
    grouped by project.
 
 ## The register (`/ProjectOfficeReports/Ipr`)

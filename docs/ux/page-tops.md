@@ -9,6 +9,11 @@ local data before it was built.
 A figure stays at the top only if it **helps a decision** and is **not already on the page**. A
 count that a filter button, a list heading or a chart shows is not repeated above it.
 
+One exception, chosen by the owner: the **granted total on the IPR page**, because a grant is an
+achievement. It is one figure with its emblem at the end of the tabs line, not a card, and it opens
+exactly those records. The emblem (`wwwroot/img/ipr/granted-emblem.svg`) is PRISM's own drawing, not
+an official mark.
+
 ## The parts (`wwwroot/css/components/page-top.css`)
 
 | Part | Use |
@@ -27,7 +32,7 @@ as Proliferation and Transfer of Technology do.
 
 | Page | What the top says |
 | --- | --- |
-| IPR | The filings pending for more than three years, linked to the Action list. |
+| IPR | The filings pending for more than three years, linked to the Action list; the granted total with its emblem beside the tabs. |
 | Proliferation | How many projects and years; under it the total, split between SDD and 515 ABW, beside the search for one project (first on phones). Records to check are one line with one link. Its other pages use the same top and tabs. |
 | Transfer of Technology | The share of the projects that need it that have finished; one bar under it: completed, in progress, not started (over and up to five years, and any with no completion year recorded), not known. Every label but the last two parts of "not started" opens those projects. |
 | Visits (and Visit types) | The visits and visitors of the last 12 months; the filters on one line below. |

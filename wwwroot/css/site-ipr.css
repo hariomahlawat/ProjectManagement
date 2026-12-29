@@ -668,6 +668,84 @@ a.ipr-bars__item:focus-visible { background: var(--ipr-subtle); color: inherit; 
 .ipr-insights-table tbody tr:last-child th,
 .ipr-insights-table tbody tr:last-child td { border-bottom: 0; }
 .ipr-insights-table a { color: var(--ipr-blue-dark); font-weight: 800; }
+/* SECTION: The tabs, with the granted total and its emblem at the end of the line */
+.ipr-tabline {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 2rem;
+    margin-bottom: 1.35rem;
+    border-bottom: 1px solid var(--pm-border-strong);
+}
+
+.ipr-tabline .ipr-views {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-bottom: -1px;
+    border-bottom: 0;
+}
+
+.ipr-granted {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 0.15rem 0.35rem 0.3rem;
+    border-radius: 0.5rem;
+    color: var(--pm-text-secondary);
+    text-decoration: none;
+}
+
+.ipr-granted__total {
+    font-size: 2.75rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    color: var(--pm-text-strong);
+}
+
+.ipr-granted__label {
+    display: block;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--pm-text-strong);
+}
+
+.ipr-granted__parts {
+    display: block;
+    font-size: 0.875rem;
+}
+
+.ipr-granted:hover .ipr-granted__label,
+.ipr-granted:focus-visible .ipr-granted__label {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+.ipr-granted:focus-visible {
+    outline: 2px solid var(--pm-primary);
+    outline-offset: 2px;
+}
+
+/* Wide enough for the buttons on one line: the emblem uses the free room below them. */
+@media (min-width: 1200px) {
+    .ipr-granted {
+        margin-top: -2rem;
+    }
+}
+
+/* Phones: the total has its own line under the tabs. */
+@media (max-width: 767.98px) {
+    .ipr-tabline {
+        display: block;
+        border-bottom: 0;
+    }
+
+    .ipr-tabline .ipr-views {
+        margin-bottom: 0.85rem;
+        border-bottom: 1px solid var(--pm-border-strong);
+    }
+}
 
 /* BEGIN GENERATED: color-mix() fallbacks for older browsers. Do not edit by hand; run node tools/color-mix-fallbacks.js --write */
 /* Browsers without color-mix() (Chromium/Edge before 111) would draw these colours blank.
