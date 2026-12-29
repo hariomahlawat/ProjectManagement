@@ -2064,7 +2064,7 @@
 }
 
 .notebook-label-manager__row [data-label-rename][hidden] {
-  display: inline-block;
+  display: inline-block !important;
   visibility: hidden;
 }
 
