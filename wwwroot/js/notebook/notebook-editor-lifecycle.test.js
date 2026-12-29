@@ -42,7 +42,7 @@ async function openEditor({ item, answer, beforeAnswer, confirm = true, storedDr
     const call = { url, method: options.method, body: options.body ? JSON.parse(options.body) : null, keepalive: options.keepalive === true };
     server.calls.push(call);
     if (call.method !== 'GET') await beforeAnswer?.();
-    const reply = (call.method !== 'GET' && answer?.(call, server)) || { status: 200, json: call.method === 'GET' ? server.note : null };
+    const reply = (call.method !== 'GET' && answer?.(call, server)) || { status: 200, json: call.method === 'GET' ? (server.others?.[url.split('/').at(-1)] ?? server.note) : null };
     if (!reply.json) {
       server.note = { ...server.note, ...call.body, version: V3 };
       reply.json = { item: server.note, cardHtml: '<article></article>' };
@@ -292,6 +292,7 @@ test('words typed while a colour is being saved wait for it and cause no conflic
     }
   });
   t.find('[data-colour-choice="green"]').click();
+  await wait(20);
   t.type('[data-modal-body]', 'Typed meanwhile');
   await wait(1700);
 
@@ -300,3 +301,134 @@ test('words typed while a colour is being saved wait for it and cause no conflic
   assert.equal(t.server.note.version, V3);
 });
 const t0 = { colour: false };
+
+const CONFLICT = { code: 'notebook_concurrency_conflict', message: 'Changed' };
+const saved = (server, change, version) => {
+  server.note = { ...server.note, ...change, version };
+  return { status: 200, json: { item: server.note, cardHtml: '<article></article>' } };
+};
+const VERSIONS = [V1, V2, V3, '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555'];
+// Refuses an old version, as the real server does, and gives every change a new one.
+const strictServer = (before = () => null) => (call, server) => {
+  const special = before(call, server);
+  if (special) return special;
+  if (call.body.version !== server.note.version) return { status: 409, json: CONFLICT };
+  const { version, ...change } = call.body;
+  return saved(server, change, VERSIONS[VERSIONS.indexOf(version) + 1]);
+};
+
+test('the late answer to a setting does not touch the note opened after it', async () => {
+  let slow = true;
+  const t = await openEditor({ beforeAnswer: () => wait(slow ? 150 : 0), answer: (call, server) => (call.url.includes('note-1') ? strictServer()(call, server) : null) });
+  t.server.others = { 'note-2': { ...t.server.note, id: 'note-2', title: 'Second', body: 'Second text' } };
+  t.find('[data-modal-pin]').click();
+  await wait(20);
+  await t.editor.requestClose();
+  await t.editor.open('note-2');
+  await wait(200);
+  slow = false;
+
+  assert.equal(t.editor.getCurrentItem().id, 'note-2');
+  t.type('[data-modal-body]', 'Typed in the second note');
+  await t.editor.requestClose();
+  const last = t.server.calls.at(-1);
+  assert.match(last.url, /note-2/);
+  assert.equal(last.body.body, 'Typed in the second note');
+});
+
+test('pinning an out-of-date note keeps the newer text and pins it', async () => {
+  const t = await openEditor({ answer: strictServer() });
+  t.server.note = { ...t.server.note, body: 'Text improved by a colleague', version: V2 };
+  t.find('[data-modal-pin]').click();
+  await wait(30);
+  assert.equal(t.find('[data-notebook-conflict]').hidden, false);
+  assert.equal(t.draft(), null, 'nothing was typed, so there is no draft');
+  assert.equal(t.find('[data-notebook-use-local]').textContent, 'Apply setting');
+
+  t.find('[data-notebook-use-local]').click();
+  await wait(40);
+  assert.equal(t.server.note.body, 'Text improved by a colleague');
+  assert.equal(t.server.note.isPinned, true);
+  assert.equal(t.find('[data-modal-body]').value, 'Text improved by a colleague');
+  assert.equal(t.find('[data-notebook-conflict]').hidden, true);
+});
+
+test('a version that differs only in a setting is no conflict', async () => {
+  const t = await openEditor({ answer: strictServer() });
+  t.server.note = { ...t.server.note, colorKey: 'blue', version: V2 };
+  t.type('[data-modal-body]', 'My words');
+  await wait(900);
+  assert.equal(t.server.note.body, 'My words');
+  assert.equal(t.find('[data-notebook-conflict]').hidden, true);
+});
+
+test('"Saved" is not shown for a pin while the text was refused', async () => {
+  const t = await openEditor({ answer: strictServer((call) => (call.url.endsWith('/pin') ? null : { status: 400, json: { message: 'Checklist cannot exceed 200 rows.' } })) });
+  t.type('[data-modal-body]', 'Refused text');
+  await wait(900);
+  t.find('[data-modal-pin]').click();
+  await wait(50);
+  assert.equal(t.server.note.isPinned, true);
+  assert.doesNotMatch(t.find('[data-notebook-save-state]').textContent, /^Saved/);
+});
+
+test('two settings in quick succession are both saved, one after the other', async () => {
+  const t = await openEditor({ beforeAnswer: () => wait(60), answer: strictServer() });
+  t.find('[data-colour-choice="green"]').click();
+  t.find('[data-modal-pin]').click();
+  await wait(20);
+  await t.editor.requestClose();
+  await wait(80);
+  assert.equal(t.server.note.colorKey ?? t.server.note.colourKey, 'green');
+  assert.equal(t.server.note.isPinned, true);
+  assert.equal(t.server.calls.filter((call) => call.method !== 'GET').length, 2);
+});
+
+test('lost answers, to a colour or to several saves, do not end in a conflict with oneself', async () => {
+  let lost = 2;
+  const t = await openEditor({ answer: strictServer((call, server) => {
+    if (lost === 0) return null;
+    lost -= 1;
+    strictServer()(call, server);
+    throw new TypeError('connection lost');
+  }) });
+  t.find('[data-colour-choice="green"]').click();
+  await wait(40);
+  t.type('[data-modal-body]', 'one');
+  await wait(900);
+  t.type('[data-modal-body]', 'one two');
+  await wait(900);
+  assert.equal(t.server.note.body, 'one two');
+  assert.equal(t.find('[data-notebook-conflict]').hidden, true);
+});
+
+test('leaving while words wait for a setting asks first', async () => {
+  const t = await openEditor({ beforeAnswer: () => wait(1200), answer: strictServer() });
+  t.find('[data-colour-choice="green"]').click();
+  await wait(20);
+  assert.equal(t.leaving(), false, 'nothing typed');
+  t.type('[data-modal-body]', 'Waiting words');
+  assert.equal(t.leaving(), true);
+});
+
+test('words typed while the text before them waits are not taken as sent', async () => {
+  let saves = 0;
+  const t = await openEditor({
+    confirm: false,
+    beforeAnswer: () => wait(saves === 0 ? 1300 : 0),
+    answer: strictServer((call) => {
+      if (call.url.endsWith('/colour')) return null;
+      saves += 1;
+      if (saves > 1) throw new TypeError('connection lost');
+      return null;
+    })
+  });
+  t.find('[data-colour-choice="green"]').click();
+  await wait(20);
+  t.type('[data-modal-body]', 'first');
+  await wait(1000);
+  t.type('[data-modal-body]', 'first second');
+  await wait(3200);
+  await t.editor.requestClose();
+  assert.ok(t.server.note.body === 'first second' || t.server.confirms.length === 1, 'saved, or asked before closing');
+});

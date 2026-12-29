@@ -162,6 +162,9 @@ export function formatNotebookEditedAt(value, now = new Date()) {
   return `Edited ${date.toLocaleDateString('en-GB', options)}`;
 }
 
+// Longer than any ordinary answer of a busy server.
+const SETTING_TIMEOUT_MS = 30_000;
+
 // SECTION: Notebook modal editor lifecycle and coordinated mutations
 export function initNotebookEditor(board, view, options = {}) {
   let modal;
@@ -179,8 +182,12 @@ export function initNotebookEditor(board, view, options = {}) {
   let lastValidationFingerprint = null;
   let conflictGeneration = 0;
   let directSaveSequence = 0;
+  let noteSession = 0; // a new number whenever a note is opened or closed
+  let settingQueue = Promise.resolve();
   let settingInProgress = null;
-  let unansweredSave = null; // what was sent when no answer came back
+  let settingsUnsent = 0;
+  let settingsRunning = 0;
+  let unansweredTexts = []; // what was sent when no answer came back
   let isClosing = false;
   let isLeavingByChoice = false;
 
@@ -194,7 +201,8 @@ export function initNotebookEditor(board, view, options = {}) {
     error: null,
     pendingColour: null,
     pendingLabels: null,
-    pendingReminder: null
+    pendingReminder: null,
+    pendingPinned: null
   };
 
   const shell = options.shell || document.querySelector('.notebook-shell');
@@ -206,6 +214,21 @@ export function initNotebookEditor(board, view, options = {}) {
     return url;
   };
   const focusableSelector = 'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+  // An answer can arrive after its note was closed and another one opened. It must not touch that one.
+  function sameNote() {
+    const session = noteSession;
+    return () => Boolean(item) && session === noteSession;
+  }
+
+  function startNoteSession() {
+    noteSession += 1;
+    settingQueue = Promise.resolve();
+    settingInProgress = null;
+    settingsUnsent = 0;
+    settingsRunning = 0;
+    unansweredTexts = [];
+  }
 
   function accessLevel(target = item) {
     return String(target?.accessLevel || 'None').toLowerCase();
@@ -330,7 +353,12 @@ export function initNotebookEditor(board, view, options = {}) {
     if (reminderToggle) reminderToggle.disabled = conflictState.active;
     if (reminderSave) reminderSave.disabled = conflictState.active || conflictState.resolving;
     if (reminderRemove) reminderRemove.disabled = conflictState.active || conflictState.resolving;
-    if (useLocal) useLocal.disabled = conflictState.resolving;
+    const onlySetting = !hasDirtyChanges() && hasPendingSettings();
+    if (useLocal) {
+      useLocal.disabled = conflictState.resolving;
+      useLocal.textContent = onlySetting ? 'Apply setting' : 'Use my changes';
+    }
+    if (copyLocal) copyLocal.hidden = onlySetting;
     if (reloadLatestButton) reloadLatestButton.disabled = conflictState.resolving;
     if (copyLocal) copyLocal.disabled = conflictState.resolving;
 
@@ -348,6 +376,7 @@ export function initNotebookEditor(board, view, options = {}) {
     conflictState.pendingColour = null;
     conflictState.pendingLabels = null;
     conflictState.pendingReminder = null;
+    conflictState.pendingPinned = null;
     renderConflictState();
   }
 
@@ -355,7 +384,7 @@ export function initNotebookEditor(board, view, options = {}) {
     return conflictState.active;
   }
 
-  function activateConflict({ type, pendingServerItem = null, localDraft = null, pendingColour = undefined, pendingLabels = undefined, pendingReminder = undefined, message }) {
+  function activateConflict({ type, pendingServerItem = null, localDraft = null, pendingColour = undefined, pendingLabels = undefined, pendingReminder = undefined, pendingPinned = undefined, message }) {
     conflictGeneration += 1;
     conflictState.active = true;
     conflictState.type = type;
@@ -364,6 +393,7 @@ export function initNotebookEditor(board, view, options = {}) {
     if (pendingColour !== undefined) conflictState.pendingColour = pendingColour;
     if (pendingLabels !== undefined) conflictState.pendingLabels = pendingLabels;
     if (pendingReminder !== undefined) conflictState.pendingReminder = pendingReminder;
+    if (pendingPinned !== undefined) conflictState.pendingPinned = pendingPinned;
     conflictState.message = message || 'This note changed elsewhere.';
     conflictState.resolving = false;
     conflictState.error = null;
@@ -414,6 +444,7 @@ export function initNotebookEditor(board, view, options = {}) {
     if (!canEditContent()) return;
     if (isConflictBlocked()) {
       preserveUnsavedDraft();
+      renderConflictState();
       return;
     }
 
@@ -434,14 +465,15 @@ export function initNotebookEditor(board, view, options = {}) {
     autosave?.stop();
     autosave = null;
     if (!canEditContent()) return;
+    const still = sameNote();
     autosave = createAutosave({
       save: saveLatest,
       onSaving: () => {
-        if (!isConflictBlocked()) setSaveStatus('Saving…', SaveState.Saving);
+        if (still() && !isConflictBlocked()) setSaveStatus('Saving…', SaveState.Saving);
       },
-      onPersisted: applyPersistedResponse,
-      onSaveError: handleEditorError,
-      onReconcileError: handleReconcileError
+      onPersisted: (result) => (still() ? applyPersistedResponse(result) : undefined),
+      onSaveError: (error) => (still() ? handleEditorError(error) : { retryable: false }),
+      onReconcileError: () => (still() ? handleReconcileError() : undefined)
     });
   }
 
@@ -513,28 +545,13 @@ export function initNotebookEditor(board, view, options = {}) {
     if (remove) remove.disabled = true;
     setReminderStatus('Saving…');
     try {
-      const response = await saveSetting(() => NotebookApi.setReminder(item.id, schedule.iso, priority, item.version), 'The reminder response did not contain the updated note.');
-      renderReminderEditor(item);
-      setReminderPanelExpanded(false);
-      await reconcileMutation({
-        response, board, view, getCardHtml: NotebookApi.getCardHtml,
-        applyCounts: options.applyCounts, preservePosition: true,
-        showGlobalError: options.showGlobalError,
-        reconcileFailureMessage: 'The reminder was saved, but the board could not refresh. Reload the page.'
+      await applySetting({
+        send: () => NotebookApi.setReminder(item.id, schedule.iso, priority, item.version),
+        show: () => { renderReminderEditor(item); setReminderPanelExpanded(false); },
+        undo: (error) => setReminderStatus(error?.message || 'Unable to save the reminder.', true),
+        pending: { pendingReminder: { reminderAtUtc: schedule.iso, priority } },
+        name: 'reminder'
       });
-      setSaveStatus('Saved', SaveState.Saved);
-    } catch (error) {
-      if (error?.status === 409) {
-        activateConflict({
-          type: ConflictType.VersionConflict,
-          pendingServerItem: error?.currentItem ?? null,
-          pendingReminder: { reminderAtUtc: schedule.iso, priority },
-          message: 'This note changed elsewhere. Resolve the conflict before saving the reminder.'
-        });
-      } else {
-        setReminderStatus(error?.message || 'Unable to save the reminder.', true);
-        handleEditorError(error);
-      }
     } finally {
       save.disabled = false;
       if (remove) remove.disabled = false;
@@ -548,29 +565,15 @@ export function initNotebookEditor(board, view, options = {}) {
     remove.disabled = true;
     if (save) save.disabled = true;
     setReminderStatus('Removing…');
+    const priority = item.priority || 'Normal';
     try {
-      const response = await saveSetting(() => NotebookApi.setReminder(item.id, null, item.priority || 'Normal', item.version), 'The reminder response did not contain the updated note.');
-      renderReminderEditor(item);
-      setReminderPanelExpanded(false);
-      await reconcileMutation({
-        response, board, view, getCardHtml: NotebookApi.getCardHtml,
-        applyCounts: options.applyCounts, preservePosition: true,
-        showGlobalError: options.showGlobalError,
-        reconcileFailureMessage: 'The reminder was removed, but the board could not refresh. Reload the page.'
+      await applySetting({
+        send: () => NotebookApi.setReminder(item.id, null, priority, item.version),
+        show: () => { renderReminderEditor(item); setReminderPanelExpanded(false); },
+        undo: (error) => setReminderStatus(error?.message || 'Unable to remove the reminder.', true),
+        pending: { pendingReminder: { reminderAtUtc: null, priority } },
+        name: 'reminder'
       });
-      setSaveStatus('Saved', SaveState.Saved);
-    } catch (error) {
-      if (error?.status === 409) {
-        activateConflict({
-          type: ConflictType.VersionConflict,
-          pendingServerItem: error?.currentItem ?? null,
-          pendingReminder: { reminderAtUtc: null, priority: item.priority || 'Normal' },
-          message: 'This note changed elsewhere. Resolve the conflict before removing the reminder.'
-        });
-      } else {
-        setReminderStatus(error?.message || 'Unable to remove the reminder.', true);
-        handleEditorError(error);
-      }
     } finally {
       remove.disabled = false;
       if (save) save.disabled = false;
@@ -709,10 +712,10 @@ export function initNotebookEditor(board, view, options = {}) {
 
   // Asks only when leaving would lose something: the last save was refused or failed, the note is
   // in conflict, the text is too long to be sent while the page closes, or newer text still waits
-  // for a running save to answer (a page that is gone cannot send it any more).
+  // for a running save or setting to answer (a page that is gone cannot send it any more).
   function warnBeforeLeaving(event) {
     if (isLeavingByChoice || !hasUnsavedWork()) return;
-    if (!currentSaveError && !isConflictBlocked() && !autosave?.hasQueuedChanges?.() && canSaveWhileLeaving(buildCurrentPayload())) return;
+    if (!currentSaveError && !isConflictBlocked() && !settingsRunning && !autosave?.hasQueuedChanges?.() && canSaveWhileLeaving(buildCurrentPayload())) return;
     event.preventDefault();
     event.returnValue = '';
   }
@@ -723,39 +726,132 @@ export function initNotebookEditor(board, view, options = {}) {
     window.location.reload();
   }
 
-  // A colour, pin, label or reminder also makes a new version. Words typed meanwhile wait for it;
-  // sent at the same time, one of the two would be refused as somebody else's change.
-  async function saveSetting(send, missingItemMessage) {
-    await autosave?.flush();
-    const work = send().then((response) => {
-      item = requireMutationItem(response, missingItemMessage);
-      draftSourceVersion = item.version;
-      return response;
-    });
-    settingInProgress = work.catch(() => {});
+  // SECTION: Settings (colour, pin, labels, reminder) and text, one after the other
+  // Each makes a new version of the note. Sent at the same time, one of them would be refused as
+  // somebody else's change: a setting waits for the settings and the text before it, and words typed
+  // while a setting is on its way wait for its answer.
+  function saveSetting({ send, canRepeat = () => true }, still) {
+    settingsUnsent += 1;
+    settingsRunning += 1;
+    const work = settingQueue.then(async () => {
+      let request;
+      try {
+        await autosave?.flush();
+        if (!still()) throw cancelledRequest();
+        if (isConflictBlocked()) throw new NotebookApiError('This note changed elsewhere.', { status: 409, code: 'notebook_concurrency_conflict' });
+        request = sendSetting(send, canRepeat, still).then((response) => {
+          const updated = requireMutationItem(response);
+          if (still()) { item = updated; draftSourceVersion = updated.version; }
+          return response;
+        });
+        settingInProgress = request.catch(() => {});
+      } finally {
+        if (still()) settingsUnsent -= 1;
+      }
+      return request;
+    }).finally(() => { if (still()) settingsRunning -= 1; });
+    settingQueue = work.catch(() => {});
     return work;
   }
 
-  // The answer to the save before this one may have given lines new numbers: read them now, not when typed.
-  // When an answer was lost on the way, the "newer version" can be our own text; that is no conflict.
-  async function saveLatest(data, operation = {}) {
-    await settingInProgress;
-    const latest = () => (item.type === 'Checklist' ? { ...data, checklistRows: checklist.getRows() } : data);
-    const itemId = item.id;
+  async function sendSetting(send, canRepeat, still) {
     try {
-      const result = await saveEditorPayload(latest(), operation);
-      unansweredSave = null;
+      return await answerInTime(send());
+    } catch (error) {
+      const before = item;
+      if (error?.status !== 409 || !still() || !await adoptVersionWithKnownText(still) || !canRepeat(before)) throw error;
+      return answerInTime(send());
+    }
+  }
+
+  // Without this, one answer that never comes would hold back everything typed after it.
+  function answerInTime(request) {
+    let timer;
+    const late = new Promise((_, reject) => {
+      timer = window.setTimeout(() => reject(new NotebookApiError('The notebook service did not answer in time.', { status: 0, code: 'notebook_network_error' })), SETTING_TIMEOUT_MS);
+    });
+    return Promise.race([request, late]).finally(() => window.clearTimeout(timer));
+  }
+
+  function cancelledRequest() {
+    return new NotebookApiError('The notebook request was cancelled.', { status: 0, code: 'notebook_request_aborted' });
+  }
+
+  // The newer version holds a text this editor already knows: the one it opened or saved last, or one it
+  // sent without getting an answer. Then only a setting changed, or it is our own save, and nobody's
+  // words can be overwritten: carry on from that version. Any other text is a conflict.
+  async function adoptVersionWithKnownText(still) {
+    let latest;
+    try { latest = await NotebookApi.getItem(item.id); } catch { return false; }
+    if (!still() || !latest?.version || latest.type !== item.type) return false;
+    if (![item, ...unansweredTexts].some((text) => draftMatchesItem(text, latest))) return false;
+    item = latest;
+    if (item.type === 'Checklist') checklist.forgetMissingRows(item.checklistRows);
+    renderPin();
+    return true;
+  }
+
+  async function applySetting({ name, send, canRepeat, show, undo, pending, preservePosition = true, prepend = false }) {
+    const still = sameNote();
+    let response;
+    try {
+      response = await saveSetting({ send, canRepeat }, still);
+    } catch (error) {
+      if (!still()) {
+        options.showGlobalError?.(`The ${name} of the note you closed could not be saved. ${error?.message || ''}`.trim());
+      } else if (error?.status === 409) {
+        activateConflict({
+          type: ConflictType.VersionConflict,
+          pendingServerItem: error?.currentItem ?? null,
+          ...pending,
+          message: `This note changed elsewhere. Resolve the conflict before changing the ${name}.`
+        });
+      } else {
+        undo?.(error);
+        // A refused setting says nothing about the text: that is still saved when it changes.
+        if (error?.status !== 400) handleEditorError(error);
+        else if (!blockedByValidation) setSaveStatus(error.message || `The ${name} could not be saved.`, SaveState.Error);
+      }
+      return;
+    }
+
+    if (still()) show();
+    await reconcileMutation({
+      response, board, view, getCardHtml: NotebookApi.getCardHtml,
+      applyCounts: options.applyCounts, preservePosition, prepend,
+      showGlobalError: options.showGlobalError,
+      reconcileFailureMessage: `The ${name} was saved, but the board could not refresh. Reload the page.`
+    });
+    if (still()) showSettingSaved();
+  }
+
+  // "Saved" is about the whole note: not while text is waiting or was refused.
+  function showSettingSaved() {
+    if (hasDirtyChanges() || isConflictBlocked()) return;
+    currentSaveError = null;
+    setSaveStatus('Saved', SaveState.Saved);
+  }
+
+  // The text and the lines are read when they are sent, not when typed: the answer before this one may
+  // have given lines new numbers, and what is recorded as sent must be what was sent.
+  async function saveLatest(data, operation = {}) {
+    const still = sameNote();
+    await settingInProgress;
+    if (!still() || operation.signal?.aborted) throw cancelledRequest();
+    let sent = buildCurrentPayload();
+    try {
+      const result = await saveEditorPayload(sent, operation);
+      unansweredTexts = [];
       return result;
     } catch (error) {
-      const current = error?.currentItem;
-      if (error?.status === 409 && item?.id === itemId && current?.version && current.type === item.type
-        && unansweredSave?.itemId === itemId && draftMatchesItem(unansweredSave.data, current)) {
-        unansweredSave = null;
-        item = { ...item, version: current.version, checklistRows: current.checklistRows };
-        if (item.type === 'Checklist') checklist.forgetMissingRows(current.checklistRows);
-        return saveEditorPayload(latest(), operation);
+      if (!still()) throw error;
+      if (error?.status === 409 && !operation.signal?.aborted && await adoptVersionWithKnownText(still) && !operation.signal?.aborted) {
+        sent = buildCurrentPayload();
+        const result = await saveEditorPayload(sent, operation);
+        unansweredTexts = [];
+        return result;
       }
-      if (!error?.status) unansweredSave = { itemId, data: structuredCloneSafe(latest()) };
+      if (!error?.status) unansweredTexts = [...unansweredTexts.slice(-19), structuredCloneSafe(sent)];
       throw error;
     }
   }
@@ -894,8 +990,10 @@ export function initNotebookEditor(board, view, options = {}) {
 
   async function refreshAccessAfterForbidden() {
     if (!item?.id) return;
+    const still = sameNote();
     try {
       const latest = await NotebookApi.getItem(item.id);
+      if (!still()) return;
       item = latest;
       applyAccessMode(latest);
       renderPin();
@@ -906,6 +1004,7 @@ export function initNotebookEditor(board, view, options = {}) {
         setSaveStatus('Only the note owner can change that setting.', SaveState.Forbidden);
       }
     } catch (refreshError) {
+      if (!still()) return;
       if (refreshError?.status === 404 || refreshError?.status === 403) {
         applyAccessMode({ ...(item || {}), accessLevel: 'None', canEditContent: false, canManageMetadata: false });
         setSaveStatus('Your access to this note was removed. Unsaved changes were not saved.', SaveState.Forbidden);
@@ -956,7 +1055,8 @@ export function initNotebookEditor(board, view, options = {}) {
   }
 
   function preserveUnsavedDraft() {
-    if (!item?.id || !modal) return;
+    // Only what was typed here is a draft. The untouched text of an out-of-date note is not.
+    if (!item?.id || !modal || !hasDirtyChanges()) return;
     const draft = {
       itemId: item.id,
       type: item.type,
@@ -1114,6 +1214,7 @@ export function initNotebookEditor(board, view, options = {}) {
     modal.hidden = true;
     setBackgroundInert(false);
     item = null;
+    startNoteSession();
     currentSaveError = null;
     clearConflictState();
     clearValidationBlock();
@@ -1134,14 +1235,16 @@ export function initNotebookEditor(board, view, options = {}) {
     closeEditor();
   }
 
+  function hasPendingSettings() {
+    return [conflictState.pendingColour, conflictState.pendingLabels, conflictState.pendingReminder, conflictState.pendingPinned]
+      .some((value) => value !== null && value !== undefined);
+  }
+
   async function useMyChanges() {
     if (!conflictState.active || conflictState.resolving || !item || !canEditContent()) return;
 
-    const metadataOnlyConflict = !hasDirtyChanges() && [
-      conflictState.pendingColour,
-      conflictState.pendingLabels,
-      conflictState.pendingReminder
-    ].some((value) => value !== null && value !== undefined);
+    const still = sameNote();
+    const metadataOnlyConflict = !hasDirtyChanges() && hasPendingSettings();
     const confirmed = await confirmNotebookAction(metadataOnlyConflict
       ? {
           title: 'Apply this setting to the latest note?',
@@ -1157,7 +1260,7 @@ export function initNotebookEditor(board, view, options = {}) {
           confirmText: 'Use my changes',
           tone: 'warning'
         });
-    if (!confirmed) return;
+    if (!confirmed || !still()) return;
 
     const resolutionGeneration = conflictGeneration;
     conflictState.resolving = true;
@@ -1169,23 +1272,18 @@ export function initNotebookEditor(board, view, options = {}) {
       // Always the note as it is on the server now: the copy that came with the conflict can be
       // incomplete or already out of date, and it would replace what is in the box.
       const latest = await NotebookApi.getItem(item.id);
-      if (resolutionGeneration !== conflictGeneration) return;
+      if (!still() || resolutionGeneration !== conflictGeneration) return;
 
-      const pendingColour = conflictState.pendingColour;
-      const pendingLabels = conflictState.pendingLabels;
-      const pendingReminder = conflictState.pendingReminder;
-      const hasPendingMetadata =
-        (pendingColour !== null && pendingColour !== undefined)
-        || (pendingLabels !== null && pendingLabels !== undefined)
-        || (pendingReminder !== null && pendingReminder !== undefined);
+      const { pendingColour, pendingLabels, pendingReminder, pendingPinned } = conflictState;
+      const hasPendingMetadata = hasPendingSettings();
       const hasLocalContentChanges = hasDirtyChanges();
 
       currentSaveError = null;
       clearValidationBlock();
 
-      if (hasLocalContentChanges || !hasPendingMetadata) {
+      if (hasLocalContentChanges) {
         // Content conflicts deliberately replay the local content against the latest
-        // server version. Metadata-only conflicts must not overwrite newer content.
+        // server version. Without a change of the text here, the newer text always stays.
         if (latest.type !== item.type) {
           throw new NotebookApiError('The checkboxes of this note were shown or hidden meanwhile. Copy your changes, then reload the latest version.', { code: 'notebook_type_changed' });
         }
@@ -1197,62 +1295,42 @@ export function initNotebookEditor(board, view, options = {}) {
           conflictGenerationAtDispatch: resolutionGeneration,
           deliberateConflictResolution: !hasPendingMetadata
         });
+        if (!still()) return;
         await applyPersistedResponse(result);
       } else {
         applyAuthoritativeItem(latest);
       }
 
-      if (pendingColour !== null && pendingColour !== undefined) {
-        const colourResponse = await NotebookApi.setColour(item.id, pendingColour, item.version);
-        item = requireMutationItem(colourResponse, 'The colour response did not contain the updated note.');
-        draftSourceVersion = item.version;
-        colourPicker?.setValue(item.colorKey || '');
-        applyNotebookSurfaceColour(modal.querySelector('.notebook-modal__dialog'), item.colorKey || '');
+      const settings = [
+        [pendingColour, () => NotebookApi.setColour(item.id, pendingColour, item.version), showColour],
+        [pendingLabels, () => NotebookApi.setLabels(item.id, pendingLabels, item.version), showLabels],
+        [pendingReminder, () => NotebookApi.setReminder(item.id, pendingReminder.reminderAtUtc, pendingReminder.priority || 'Normal', item.version),
+          () => { renderReminderEditor(item); setReminderPanelExpanded(false); }],
+        [pendingPinned, () => NotebookApi.setPinned(item.id, pendingPinned, item.version), renderPin]
+      ];
+      for (const [value, send, show] of settings) {
+        if (value === null || value === undefined) continue;
+        const response = await send();
+        const updated = requireMutationItem(response);
+        if (still()) { item = updated; draftSourceVersion = updated.version; show(); }
         await reconcileMutation({
-          response: colourResponse, board, view, getCardHtml: NotebookApi.getCardHtml,
+          response, board, view, getCardHtml: NotebookApi.getCardHtml,
           applyCounts: options.applyCounts, preservePosition: true,
           showGlobalError: options.showGlobalError
         });
-        setSaveStatus('Saved', SaveState.Saved);
+        if (!still()) return;
       }
 
-      if (pendingLabels !== null && pendingLabels !== undefined) {
-        const labelsResponse = await NotebookApi.setLabels(item.id, pendingLabels, item.version);
-        item = requireMutationItem(labelsResponse, 'The labels response did not contain the updated note.');
-        draftSourceVersion = item.version;
-        setEditorLabels((item.labels || []).map((label) => label?.name ?? label));
-        await reconcileMutation({ response: labelsResponse, board, view, getCardHtml: NotebookApi.getCardHtml, applyCounts: options.applyCounts, preservePosition: true, showGlobalError: options.showGlobalError });
-        setSaveStatus('Saved', SaveState.Saved);
+      if (hasPendingMetadata || !hasLocalContentChanges) {
+        clearConflictState();
+        renderPin();
+        showSettingSaved();
+        if (hasDirtyChanges()) scheduleAutosave();
       }
-
-      if (pendingReminder !== null && pendingReminder !== undefined) {
-        const reminderResponse = await NotebookApi.setReminder(
-          item.id,
-          pendingReminder.reminderAtUtc,
-          pendingReminder.priority || 'Normal',
-          item.version
-        );
-        item = requireMutationItem(reminderResponse, 'The reminder response did not contain the updated note.');
-        draftSourceVersion = item.version;
-        renderReminderEditor(item);
-        setReminderPanelExpanded(false);
-        await reconcileMutation({
-          response: reminderResponse, board, view, getCardHtml: NotebookApi.getCardHtml,
-          applyCounts: options.applyCounts, preservePosition: true,
-          showGlobalError: options.showGlobalError
-        });
-        setSaveStatus('Saved', SaveState.Saved);
-      }
-
-      if (
-        (pendingColour !== null && pendingColour !== undefined)
-        || (pendingLabels !== null && pendingLabels !== undefined)
-        || (pendingReminder !== null && pendingReminder !== undefined)
-      ) clearConflictState();
     } catch (error) {
-      handleEditorError(error);
+      if (still()) handleEditorError(error);
     } finally {
-      if (conflictState.active) {
+      if (still() && conflictState.active) {
         conflictState.resolving = false;
         renderConflictState();
       }
@@ -1261,6 +1339,7 @@ export function initNotebookEditor(board, view, options = {}) {
 
   async function reloadLatest() {
     if (!item || conflictState.resolving) return;
+    const still = sameNote();
     if (hasDirtyChanges()) {
       const confirmed = await confirmNotebookAction({ title: 'Reload the latest version?', message: 'Your unsaved local changes will be discarded.', confirmText: 'Reload latest', tone: 'danger' });
       if (!confirmed) return;
@@ -1270,12 +1349,14 @@ export function initNotebookEditor(board, view, options = {}) {
     button.disabled = true;
     try {
       const latest = await NotebookApi.getItem(item.id);
+      if (!still()) return;
       applyAuthoritativeItem(latest);
       clearStoredDraft(item.id);
       clearConflictState();
       currentSaveError = null;
       setSaveStatus('Saved', SaveState.Saved);
     } catch (error) {
+      if (!still()) return;
       if (conflictState.active) {
         conflictState.message = error?.message || 'Unable to load the latest saved version.';
         renderConflictState();
@@ -1296,38 +1377,25 @@ export function initNotebookEditor(board, view, options = {}) {
     colourPicker?.setBusy(true);
     applyNotebookSurfaceColour(modal.querySelector('.notebook-modal__dialog'), colorKey);
     try {
-      const response = await saveSetting(() => NotebookApi.setColour(item.id, colorKey, item.version), 'The colour response did not contain the updated note.');
-      colourPicker?.setValue(item.colorKey || '');
-      applyNotebookSurfaceColour(modal.querySelector('.notebook-modal__dialog'), item.colorKey || '');
-      await reconcileMutation({
-        response,
-        board,
-        view,
-        getCardHtml: NotebookApi.getCardHtml,
-        applyCounts: options.applyCounts,
-        preservePosition: true,
-        showGlobalError: options.showGlobalError,
-        reconcileFailureMessage: 'The note colour was changed, but the board could not refresh. Reload the page.'
+      await applySetting({
+        send: () => NotebookApi.setColour(item.id, colorKey, item.version),
+        show: showColour,
+        undo: () => showColour(previousColorKey),
+        pending: { pendingColour: colorKey },
+        name: 'colour'
       });
-      setSaveStatus('Saved', SaveState.Saved);
-    } catch (error) {
-      if (error?.status === 409) {
-        const pendingServerItem = error?.currentItem
-          ?? (error?.currentVersion ? { ...(item || {}), version: error.currentVersion } : null);
-        activateConflict({
-          type: ConflictType.VersionConflict,
-          pendingServerItem,
-          pendingColour: colorKey,
-          message: 'This note changed elsewhere. Resolve the conflict before applying the colour.'
-        });
-      } else {
-        colourPicker?.setValue(previousColorKey || '');
-        applyNotebookSurfaceColour(modal.querySelector('.notebook-modal__dialog'), previousColorKey || '');
-        handleEditorError(error);
-      }
     } finally {
       colourPicker?.setBusy(false);
     }
+  }
+
+  function showColour(colorKey = item.colorKey) {
+    colourPicker?.setValue(colorKey || '');
+    applyNotebookSurfaceColour(modal.querySelector('.notebook-modal__dialog'), colorKey || '');
+  }
+
+  function showLabels() {
+    setEditorLabels((item.labels || []).map((label) => label?.name ?? label));
   }
 
   async function changeLabels(labels, previousLabels) {
@@ -1336,29 +1404,18 @@ export function initNotebookEditor(board, view, options = {}) {
       return;
     }
     const nextLabels = normaliseLabels(labels);
+    const labelsOf = (note) => JSON.stringify((note?.labels || []).map((label) => label?.name ?? label).sort());
     labelPicker?.setBusy(true);
     try {
-      const response = await saveSetting(() => NotebookApi.setLabels(item.id, nextLabels, item.version), 'The labels response did not contain the updated note.');
-      setEditorLabels((item.labels || []).map((label) => label?.name ?? label));
-      await reconcileMutation({
-        response, board, view, getCardHtml: NotebookApi.getCardHtml,
-        applyCounts: options.applyCounts, preservePosition: true,
-        showGlobalError: options.showGlobalError,
-        reconcileFailureMessage: 'The note labels were changed, but the board could not refresh. Reload the page.'
+      await applySetting({
+        send: () => NotebookApi.setLabels(item.id, nextLabels, item.version),
+        // The whole set is replaced: labels given in another window meanwhile must not vanish unasked.
+        canRepeat: (before) => labelsOf(before) === labelsOf(item),
+        show: showLabels,
+        undo: () => setEditorLabels(previousLabels || []),
+        pending: { pendingLabels: nextLabels },
+        name: 'labels'
       });
-      setSaveStatus('Saved', SaveState.Saved);
-    } catch (error) {
-      if (error?.status === 409) {
-        activateConflict({
-          type: ConflictType.VersionConflict,
-          pendingServerItem: error?.currentItem ?? null,
-          pendingLabels: nextLabels,
-          message: 'This note changed elsewhere. Resolve the conflict before applying labels.'
-        });
-      } else {
-        setEditorLabels(previousLabels || []);
-        handleEditorError(error);
-      }
     } finally {
       labelPicker?.setBusy(false);
     }
@@ -1367,24 +1424,17 @@ export function initNotebookEditor(board, view, options = {}) {
   async function pinItem() {
     if (!item || !canManageMetadata() || isConflictBlocked()) return;
     const button = modal.querySelector('[data-modal-pin]');
+    const pinned = !item.isPinned;
     button.disabled = true;
     try {
-      const response = await saveSetting(() => NotebookApi.setPinned(item.id, !item.isPinned, item.version), 'The pin response did not contain the updated note.');
-      renderPin();
-      await reconcileMutation({
-        response,
-        board,
-        view,
-        getCardHtml: NotebookApi.getCardHtml,
-        applyCounts: options.applyCounts,
+      await applySetting({
+        send: () => NotebookApi.setPinned(item.id, pinned, item.version),
+        show: renderPin,
+        pending: { pendingPinned: pinned },
         preservePosition: false,
         prepend: true,
-        showGlobalError: options.showGlobalError,
-        reconcileFailureMessage: `The note was ${item.isPinned ? 'pinned' : 'unpinned'}, but the board could not refresh. Reload the page.`
+        name: 'pin'
       });
-      setSaveStatus('Saved', SaveState.Saved);
-    } catch (error) {
-      handleEditorError(error);
     } finally {
       button.disabled = conflictState.active;
     }
@@ -1395,6 +1445,7 @@ export function initNotebookEditor(board, view, options = {}) {
     if (item && item.id !== id) await disposeCurrentItem();
     trigger = document.activeElement;
     item = await NotebookApi.getItem(id);
+    startNoteSession();
     renderMode();
     await restoreStoredDraftIfNeeded();
     modal.hidden = false;
@@ -1445,6 +1496,10 @@ export function initNotebookEditor(board, view, options = {}) {
         return;
       }
 
+      // A second setting still waits for the answer to the first: it is sent before the note closes.
+      if (settingsUnsent) await settingQueue;
+      if (isConflictBlocked()) { stayOpenAfterBack(fromHistory); return; }
+
       // A refused or failed save has already been explained in the editor by the autosave.
       try { await autosave?.flush(); } catch { /* handled below */ }
       if (isConflictBlocked()) { stayOpenAfterBack(fromHistory); return; }
@@ -1473,7 +1528,7 @@ export function initNotebookEditor(board, view, options = {}) {
       setSaveStatus('Your permission was changed to View only. Unsaved changes were not saved.', SaveState.Forbidden);
       return;
     }
-    if (hasDirtyChanges() || autosave?.hasPending?.()) {
+    if (hasDirtyChanges() || autosave?.hasPending?.() || settingsRunning) {
       activateConflict({ type: ConflictType.ExternalUpdate, pendingServerItem: updated, message: 'This note changed elsewhere.' });
       return;
     }
