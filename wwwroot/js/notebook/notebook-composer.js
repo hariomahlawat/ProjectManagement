@@ -98,6 +98,10 @@ export function initNotebookComposer(root, board, view, options = {}) {
 
   const setStatus = (text) => { if (status) status.textContent = text || ''; };
   const setDisabled = (disabled) => {
+    // What is typed while the note is being saved would not be part of it.
+    title.readOnly = disabled;
+    body.readOnly = disabled;
+    checklist.setReadOnly(disabled);
     if (closeButton) closeButton.disabled = disabled;
     if (checklistButton) checklistButton.disabled = disabled;
     if (pin) pin.disabled = disabled;

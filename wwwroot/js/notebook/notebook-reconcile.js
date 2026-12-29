@@ -88,3 +88,16 @@ export function classifyReconciliationError(error) {
       return { stage: 'card-replacement', code: 'notebook_board_reconcile_failed', isRenderFailure: false };
   }
 }
+
+// A colleague may have changed a shared note since this card was drawn. A tick, a pin or a move to the
+// Archive means the same on the newer version, so it is done there instead of failing until a reload.
+export async function withLatestVersion(card, run, getItem) {
+  try {
+    return await run(card.dataset.version);
+  } catch (error) {
+    if (error?.status !== 409) throw error;
+    const latest = error.currentItem ?? await getItem(card.dataset.noteId);
+    card.dataset.version = latest.version;
+    return run(latest.version);
+  }
+}

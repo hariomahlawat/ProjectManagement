@@ -4,10 +4,10 @@ import { createNotebookBoard } from './notebook-board.js';
 import { initNotebookComposer } from './notebook-composer.js';
 import { initNotebookEditor } from './notebook-editor.js';
 import { initNotebookCreateEditor } from './notebook-create-editor.js';
-import { reconcileMutation, requireMutationItem, updateCardConcurrencyState } from './notebook-reconcile.js';
+import { reconcileMutation, requireMutationItem, updateCardConcurrencyState, withLatestVersion } from './notebook-reconcile.js';
 import { closeNotebookColourPickers, normaliseNotebookColour } from './notebook-colour-picker.js';
 import { initNotebookLabelManager } from './notebook-label-manager.js';
-import { hydrateNotebookLabelCatalog, initNotebookLabelPicker, refreshNotebookLabelCatalog, replaceLabelName } from './notebook-label-picker.js';
+import { getNotebookLabelCatalog, hydrateNotebookLabelCatalog, initNotebookLabelPicker, refreshNotebookLabelCatalog, replaceLabelName } from './notebook-label-picker.js';
 import { confirmNotebookAction, initNotebookConfirmDialog } from './notebook-confirm-dialog.js';
 import { initNotebookToastRegion, showNotebookToast } from './notebook-toast.js';
 import { initNotebookDragOrder } from './notebook-drag-order.js';
@@ -340,6 +340,12 @@ export function initNotebookApp() {
     if (!id || editor.isOpen()) return;
     board.findCard(id)?.querySelector(`[data-action="${CSS.escape(choice.dataset.editorAction)}"]`)?.click();
   });
+  // On the page of a label, a new note gets that label; it shows in the window and can be taken off.
+  const labelsOfThisPage = () => {
+    const tag = new URL(location.href).searchParams.get('tag')?.trim();
+    if (!tag) return [];
+    return [getNotebookLabelCatalog().find((label) => label.name.toLocaleLowerCase() === tag.toLocaleLowerCase())?.name ?? tag];
+  };
   const createEditor = initNotebookCreateEditor(board, view, { shell, showGlobalError, applyCounts, showToast: showNotebookToast });
   const labelManager = initNotebookLabelManager(document.querySelector('[data-notebook-label-manager]'), {
     showGlobalError,
@@ -563,8 +569,25 @@ export function initNotebookApp() {
     if (!event.target.closest('.notebook-card-more')) closeNotebookMenus();
   }, true);
 
+  const onLatestVersion = (card, run) => withLatestVersion(card, run, NotebookApi.getItem);
+
+  // Shows a card as the note is now, after an action on it was refused.
+  const showLatestCard = async (card) => {
+    try {
+      const html = await NotebookApi.getCardHtml(card.dataset.noteId, view);
+      board.upsertCard(card.dataset.noteId, html, card.dataset.isPinned === 'true', { preservePosition: true });
+    } catch { /* the message about the refused action is already shown */ }
+  };
+
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    const openColours = [...shell.querySelectorAll('.notebook-card [data-colour-picker-popover]')].find((popover) => !popover.hidden);
+    if (openColours) {
+      event.preventDefault();
+      closeCardColourPickers();
+      openColours.closest('[data-notebook-colour-picker]')?.querySelector('[data-colour-picker-toggle]')?.focus();
+      return;
+    }
     const openMenu = shell.querySelector('.notebook-card-more[open]');
     if (!openMenu) return;
     event.preventDefault();
@@ -669,7 +692,7 @@ export function initNotebookApp() {
     const createTrigger = event.target.closest('[data-notebook-create-type]');
     if (createTrigger) {
       event.preventDefault();
-      createEditor.open(createTrigger.dataset.notebookCreateType || 'Note');
+      createEditor.open(createTrigger.dataset.notebookCreateType || 'Note', { labels: labelsOfThisPage() });
       return;
     }
     const action = closestAction(event);
@@ -778,12 +801,12 @@ export function initNotebookApp() {
       const keepPlace = keepKeyboardPlace(event, card, `[data-action="toggle-checklist"][data-row-id="${action.dataset.rowId}"]`);
       action.disabled = true;
       try {
-        const response = await NotebookApi.toggleChecklistItem(card.dataset.noteId, action.dataset.rowId, action.dataset.isDone !== 'true', card.dataset.version);
+        const response = await onLatestVersion(card, (version) => NotebookApi.toggleChecklistItem(card.dataset.noteId, action.dataset.rowId, action.dataset.isDone !== 'true', version));
         const updated = requireMutationItem(response);
         updateCardConcurrencyState(card, updated);
         await reconcileMutation({ response, board, view, getCardHtml: NotebookApi.getCardHtml, applyCounts, preservePosition: true, showGlobalError, existingCard: card });
         editor.syncExternalUpdate?.(updated);
-      } catch (error) { showGlobalError(error.message || 'Checklist update failed.'); }
+      } catch (error) { showGlobalError(error.message || 'Checklist update failed.'); await showLatestCard(card); }
       finally { action.disabled = false; keepPlace(); }
     }
     if (['pin-note','archive-note','complete-note','reopen-note','restore-note','duplicate-note','delete-note','convert-note','restore-trash-note','delete-permanently'].includes(action.dataset.action) && id) {
@@ -792,7 +815,7 @@ export function initNotebookApp() {
       action.disabled = true;
       try {
         if (action.dataset.action === 'pin-note') {
-          const response = await NotebookApi.setPinned(id, card.dataset.isPinned !== 'true', card.dataset.version);
+          const response = await onLatestVersion(card, (version) => NotebookApi.setPinned(id, card.dataset.isPinned !== 'true', version));
           const updated = requireMutationItem(response);
           updateCardConcurrencyState(card, updated);
           await reconcileMutation({ response, board, view, getCardHtml: NotebookApi.getCardHtml, applyCounts, preservePosition: false, prepend: true, showGlobalError, existingCard: card, reconcileFailureMessage: `The note was ${updated.isPinned ? 'pinned' : 'unpinned'}, but the board could not refresh. Reload the page.` });
@@ -808,20 +831,20 @@ export function initNotebookApp() {
           const version = () => response?.item?.version || card.dataset.version;
           offerUndo({ message, id, place, undo: () => undo(version()) });
         };
-        if (action.dataset.action === 'archive-note') await moveOff({ run: () => NotebookApi.archiveItem(id, card.dataset.version), message: 'Note archived.', undo: (version) => NotebookApi.restoreItem(id, version) });
-        if (action.dataset.action === 'complete-note') await moveOff({ run: () => NotebookApi.completeItem(id, card.dataset.version), message: 'Marked as done.', undo: (version) => NotebookApi.reopenItem(id, version) });
-        if (action.dataset.action === 'reopen-note') await moveOff({ run: () => NotebookApi.reopenItem(id, card.dataset.version), message: 'Note reopened.', undo: (version) => NotebookApi.completeItem(id, version) });
+        if (action.dataset.action === 'archive-note') await moveOff({ run: () => onLatestVersion(card, (version) => NotebookApi.archiveItem(id, version)), message: 'Note archived.', undo: (version) => NotebookApi.restoreItem(id, version) });
+        if (action.dataset.action === 'complete-note') await moveOff({ run: () => onLatestVersion(card, (version) => NotebookApi.completeItem(id, version)), message: 'Marked as done.', undo: (version) => NotebookApi.reopenItem(id, version) });
+        if (action.dataset.action === 'reopen-note') await moveOff({ run: () => onLatestVersion(card, (version) => NotebookApi.reopenItem(id, version)), message: 'Note reopened.', undo: (version) => NotebookApi.completeItem(id, version) });
         if (action.dataset.action === 'restore-note') {
           if (view === 'archive' || view === 'archived') {
-            await moveOff({ run: () => NotebookApi.restoreItem(id, card.dataset.version), message: 'Note restored.', undo: (version) => NotebookApi.archiveItem(id, version) });
+            await moveOff({ run: () => onLatestVersion(card, (version) => NotebookApi.restoreItem(id, version)), message: 'Note restored.', undo: (version) => NotebookApi.archiveItem(id, version) });
           } else {
-            const response = await NotebookApi.restoreItem(id, card.dataset.version); const updated = requireMutationItem(response); updateCardConcurrencyState(card, updated);
+            const response = await onLatestVersion(card, (version) => NotebookApi.restoreItem(id, version)); const updated = requireMutationItem(response); updateCardConcurrencyState(card, updated);
             await reconcileMutation({ response, board, view, getCardHtml: NotebookApi.getCardHtml, applyCounts, preservePosition: false, prepend: true, showGlobalError, existingCard: card });
           }
         }
         if (action.dataset.action === 'duplicate-note') { const response = await NotebookApi.duplicateItem(id); await reconcileMutation({ response, board, view, getCardHtml: NotebookApi.getCardHtml, applyCounts, preservePosition: false, prepend: true, showGlobalError }); showNotebookToast({ message: 'Copy created.' }); }
-        if (action.dataset.action === 'delete-note') await moveOff({ run: () => NotebookApi.moveToTrash(id, card.dataset.version), message: 'Note moved to Trash.', undo: (version) => NotebookApi.restoreFromTrash(id, version) });
-        if (action.dataset.action === 'restore-trash-note') await moveOff({ run: () => NotebookApi.restoreFromTrash(id, card.dataset.version), message: 'Note restored.', undo: (version) => NotebookApi.moveToTrash(id, version) });
+        if (action.dataset.action === 'delete-note') await moveOff({ run: () => onLatestVersion(card, (version) => NotebookApi.moveToTrash(id, version)), message: 'Note moved to Trash.', undo: (version) => NotebookApi.restoreFromTrash(id, version) });
+        if (action.dataset.action === 'restore-trash-note') await moveOff({ run: () => onLatestVersion(card, (version) => NotebookApi.restoreFromTrash(id, version)), message: 'Note restored.', undo: (version) => NotebookApi.moveToTrash(id, version) });
         if (action.dataset.action === 'delete-permanently') {
           const confirmed = await confirmNotebookAction({ title: 'Delete permanently?', message: 'This note and its checklist data will be permanently removed.', detail: 'This action cannot be undone.', confirmText: 'Delete permanently', tone: 'danger', backdropCancels: false });
           if (!confirmed) return;
@@ -837,7 +860,8 @@ export function initNotebookApp() {
           const convertBack = toChecklist ? NotebookApi.hideCheckboxes : NotebookApi.showCheckboxes;
           // Read first: Undo puts back exactly this text, these rows and these ticks.
           const before = await NotebookApi.getItem(id);
-          const response = await convert(id, card.dataset.version);
+          card.dataset.version = before.version;
+          const response = await onLatestVersion(card, (version) => convert(id, version));
           const converted = requireMutationItem(response);
           updateCardConcurrencyState(card, converted);
           await reconcileMutation({ response, board, view, getCardHtml: NotebookApi.getCardHtml, applyCounts, preservePosition: true, showGlobalError, existingCard: card });
@@ -878,7 +902,7 @@ export function initNotebookApp() {
   window.addEventListener('popstate', async () => { try { const id = new URL(location.href).searchParams.get('note'); id ? await editor.open(id, { pushHistory: false }) : await editor.requestClose({ fromHistory: true }); } catch (error) { showGlobalError(error.message || 'Unable to open the note.'); } });
   const initialUrl = new URL(location.href);
   if (initialUrl.searchParams.get('mode') === 'new') {
-    createEditor.open(initialUrl.searchParams.get('type') || 'Note');
+    createEditor.open(initialUrl.searchParams.get('type') || 'Note', { labels: labelsOfThisPage() });
   }
   const directId = initialUrl.searchParams.get('note'); if (directId) editor.open(directId, { pushHistory: false }).catch((error) => { showGlobalError(error.message || 'Unable to open the note.'); const url = new URL(location.href); url.searchParams.delete('note'); history.replaceState(history.state, '', url); });
 }

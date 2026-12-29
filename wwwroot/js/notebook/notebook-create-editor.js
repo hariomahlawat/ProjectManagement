@@ -347,6 +347,14 @@ export function initNotebookCreateEditor(board, view, options = {}) {
     showToast({ message: 'Draft discarded.', tone: 'neutral' });
   }
 
+  // What is typed while the note is being created would not be part of it.
+  function setTextReadOnly(readOnly) {
+    const elements = getElements();
+    elements.title.readOnly = readOnly;
+    elements.body.readOnly = readOnly;
+    checklist.setReadOnly(readOnly);
+  }
+
   async function submit() {
     if (isSubmitting) return;
     const elements = getElements();
@@ -382,6 +390,7 @@ export function initNotebookCreateEditor(board, view, options = {}) {
     isSubmitting = true;
     elements.submit.disabled = true;
     elements.discard.disabled = true;
+    setTextReadOnly(true);
     setFeedback('Creating…');
     setDraftStatus('');
     persistDraftNow();
@@ -413,6 +422,7 @@ export function initNotebookCreateEditor(board, view, options = {}) {
       isSubmitting = false;
       elements.submit.disabled = false;
       elements.discard.disabled = false;
+      setTextReadOnly(false);
     }
   }
 
@@ -482,7 +492,7 @@ export function initNotebookCreateEditor(board, view, options = {}) {
     });
   }
 
-  function open(type = 'Note') {
+  function open(type = 'Note', { labels = [] } = {}) {
     if (!modal) build();
     trigger = document.activeElement;
     const safeType = getCreateTypeUi(type).type;
@@ -490,6 +500,7 @@ export function initNotebookCreateEditor(board, view, options = {}) {
     reset(safeType);
     const restored = draftStore.load(safeType);
     if (restored) applyDraft(restored);
+    else if (labels.length) labelPicker?.setValue(labels);
     modal.hidden = false;
     modal.classList.add('is-create-mode');
     setBackgroundInert(true);
