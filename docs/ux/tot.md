@@ -107,7 +107,7 @@ keep working: `/Tot`, `/Tot/Summary`, `SelectedProjectId`, the filter parameters
 
 **Since 29 Dec 2026** the overview has the shared page top ([page-tops.md](page-tops.md)) in place of the
 five counts of step 7: the sentence gives the share that has finished, and one bar shows completed,
-in progress, not started (over five years, up to five years) and not known. Its labels open those
+in progress, not started (over five years, up to five years, no completion year recorded) and not known. Its labels open those
 projects in the register and leave out a part with nothing in it. Phones show the same labels.
 
 ### Register facts (`Areas/ProjectOfficeReports/Application/ProjectTotRegisterFacts.cs`)

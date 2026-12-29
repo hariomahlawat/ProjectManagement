@@ -29,4 +29,4 @@ as Proliferation and Transfer of Technology do.
 | --- | --- |
 | IPR | The filings pending for more than three years, linked to the Action list. |
 | Proliferation | How many projects and years; under it the total, split between SDD and 515 ABW, beside the search for one project (first on phones). Records to check are one line with one link. Its other pages use the same top and tabs. |
-| Transfer of Technology | The share of the projects that need it that have finished; one bar under it: completed, in progress, not started (over and up to five years), not known. Every label but "up to five years" opens those projects. |
+| Transfer of Technology | The share of the projects that need it that have finished; one bar under it: completed, in progress, not started (over and up to five years, and any with no completion year recorded), not known. Every label but the last two parts of "not started" opens those projects. |
