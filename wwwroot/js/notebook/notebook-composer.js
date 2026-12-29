@@ -44,7 +44,7 @@ export function initNotebookComposer(root, board, view, options = {}) {
   let labelPicker = null;
   let reminder = null; // { date, time, iso } once a future time is chosen
 
-  const checklist = createChecklistEditor(checklistRoot, { onChange: scheduleDraftSave });
+  const checklist = createChecklistEditor(checklistRoot, { onChange: scheduleDraftSave, onRefused: showGlobalError });
   colourPicker = colourPickerRoot ? initNotebookColourPicker(colourPickerRoot, {
     value: '',
     onSelect: (value) => {

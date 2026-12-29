@@ -742,6 +742,11 @@ function createChecklistEditor(root, options = {}) {
     const parts = lines.flatMap((line) => splitToLength(line.text, maxLength).map((text) => ({ text, isDone: line.isDone })));
     let element = input.closest("[data-checklist-row]");
     const first = findRowByElement(element);
+    const others = rows.filter((row) => row !== first && row.element?.querySelector("[data-checklist-text]")?.value.trim()).length;
+    if (others + parts.length > MAX_CHECKLIST_LINES) {
+      options.onRefused?.(`Not pasted. A checklist can have at most ${MAX_CHECKLIST_LINES} lines; this would make ${others + parts.length}.`);
+      return;
+    }
     first.text = parts[0].text;
     first.isDone = Boolean(element.querySelector("[data-checklist-done]")?.checked) || !before.trim() && !after.trim() && parts[0].isDone;
     updateRowElement(first);
@@ -2361,6 +2366,7 @@ function initNotebookEditor(board, view, options = {}) {
     const checklistRoot = requireEditorElement(modal, EditorSelectors.checklist);
     const pinButton = requireEditorElement(modal, EditorSelectors.pin);
     checklist = createChecklistEditor(checklistRoot, {
+      onRefused: (message) => options.showGlobalError?.(message),
       onChange: () => {
         markChanged("checklist");
         scheduleAutosave();
@@ -3379,7 +3385,7 @@ function initNotebookComposer(root, board, view, options = {}) {
   let colourPicker = null;
   let labelPicker = null;
   let reminder = null;
-  const checklist = createChecklistEditor(checklistRoot, { onChange: scheduleDraftSave });
+  const checklist = createChecklistEditor(checklistRoot, { onChange: scheduleDraftSave, onRefused: showGlobalError });
   colourPicker = colourPickerRoot ? initNotebookColourPicker(colourPickerRoot, {
     value: "",
     onSelect: (value) => {
@@ -4167,7 +4173,7 @@ function initNotebookCreateEditor(board, view, options = {}) {
     modal.classList.add("is-create-mode");
     document.body.appendChild(modal);
     const elements = getElements();
-    checklist = createChecklistEditor(elements.checklistRoot, { onChange: scheduleDraftSave });
+    checklist = createChecklistEditor(elements.checklistRoot, { onChange: scheduleDraftSave, onRefused: (message) => showToast({ message, tone: "warning" }) });
     scheduler = createReminderScheduler(elements.schedulerRoot, { nowProvider, onChange: scheduleDraftSave });
     colourPicker = initNotebookColourPicker(elements.colourPickerRoot, {
       value: "",
@@ -4188,9 +4194,10 @@ function initNotebookCreateEditor(board, view, options = {}) {
       const previousType = activeDraftType;
       const nextType = getCreateTypeUi(elements.type.value).type;
       const written = fitDraftToType({ type: previousType, body: elements.body.value, checklistRows: checklist.getRows() }, nextType);
-      if (nextType === "Checklist" && written.checklistRows.length > MAX_CHECKLIST_LINES) {
+      const tooLong = nextType === "Checklist" ? written.checklistRows.length > MAX_CHECKLIST_LINES && `This text has too many lines for a checklist (at most ${MAX_CHECKLIST_LINES}). It stays as it is.` : String(written.body ?? "").trim().length > MAX_BODY_LENGTH && `This checklist is too long for a note (at most ${MAX_BODY_LENGTH.toLocaleString("en-IN")} characters). It stays as it is.`;
+      if (tooLong) {
         elements.type.value = previousType;
-        showToast({ message: `This text has too many lines for a checklist (at most ${MAX_CHECKLIST_LINES}). It stays as it is.`, tone: "warning" });
+        showToast({ message: tooLong, tone: "warning" });
         return;
       }
       activeDraftType = nextType;
@@ -4270,7 +4277,7 @@ function initNotebookCreateEditor(board, view, options = {}) {
     isOpen: () => isOpen
   };
 }
-var ALLOWED_TYPES, DRAFT_SAVE_DELAY_MS, FOCUSABLE_SELECTOR;
+var ALLOWED_TYPES, MAX_BODY_LENGTH, DRAFT_SAVE_DELAY_MS, FOCUSABLE_SELECTOR;
 var init_notebook_create_editor = __esm({
   "wwwroot/js/notebook/notebook-create-editor.js"() {
     init_notebook_api();
@@ -4283,6 +4290,7 @@ var init_notebook_create_editor = __esm({
     init_notebook_create_draft();
     init_notebook_reminder_scheduler();
     ALLOWED_TYPES = /* @__PURE__ */ new Set(["Note", "Checklist", "Reminder"]);
+    MAX_BODY_LENGTH = 2e4;
     DRAFT_SAVE_DELAY_MS = 300;
     FOCUSABLE_SELECTOR = 'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
   }

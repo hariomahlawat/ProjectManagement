@@ -630,6 +630,7 @@ export function initNotebookEditor(board, view, options = {}) {
     const pinButton = requireEditorElement(modal, EditorSelectors.pin);
 
     checklist = createChecklistEditor(checklistRoot, {
+      onRefused: (message) => options.showGlobalError?.(message),
       onChange: () => {
         markChanged('checklist');
         scheduleAutosave();

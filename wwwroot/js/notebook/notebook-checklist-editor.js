@@ -323,6 +323,12 @@ export function createChecklistEditor(root, options = {}) {
 
     let element = input.closest('[data-checklist-row]');
     const first = findRowByElement(element);
+    // More lines than can be saved: nothing is changed, and the copied text is still in the clipboard.
+    const others = rows.filter((row) => row !== first && row.element?.querySelector('[data-checklist-text]')?.value.trim()).length;
+    if (others + parts.length > MAX_CHECKLIST_LINES) {
+      options.onRefused?.(`Not pasted. A checklist can have at most ${MAX_CHECKLIST_LINES} lines; this would make ${others + parts.length}.`);
+      return;
+    }
     first.text = parts[0].text;
     first.isDone = Boolean(element.querySelector('[data-checklist-done]')?.checked) || (!before.trim() && !after.trim() && parts[0].isDone);
     updateRowElement(first);

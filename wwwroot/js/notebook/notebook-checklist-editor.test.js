@@ -357,3 +357,25 @@ test('text turned into a checklist keeps every word within the limit of a line',
   assert.ok(checklistRows.every((row) => row.text.length <= 500));
   assert.equal(checklistRows.slice(1).map((row) => row.text).join(' '), long);
 });
+
+test('pasting more lines than a checklist can have changes nothing and says why', async () => {
+  const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true });
+  global.window = dom.window;
+  global.document = dom.window.document;
+  const { createChecklistEditor } = await loadChecklistModule();
+  const root = document.getElementById('root');
+  const refused = [];
+  const editor = createChecklistEditor(root, { onRefused: (message) => refused.push(message) });
+  editor.setRows([{ id: 1, text: 'keep', isDone: false }, { id: null, text: '', isDone: false }]);
+  const pasteLines = (count) => {
+    const event = new dom.window.Event('paste', { bubbles: true, cancelable: true });
+    event.clipboardData = { getData: () => Array.from({ length: count }, (_, index) => `line ${index}`).join('\n') };
+    root.querySelectorAll('[data-checklist-text]')[1].dispatchEvent(event);
+  };
+  pasteLines(200);
+  assert.match(refused[0], /at most 200/);
+  assert.deepEqual(editor.getRows().map((row) => row.text), ['keep']);
+  pasteLines(199);
+  assert.equal(editor.getRows().length, 200);
+  assert.equal(refused.length, 1);
+});
