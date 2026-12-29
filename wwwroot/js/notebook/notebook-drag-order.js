@@ -321,9 +321,23 @@ export function initNotebookDragOrder(shell, boardController, options = {}) {
   // mode: mouse movement starts a drag; touch uses a deliberate long-press.
   const isEnabled = () => shell.dataset.boardView === 'grid';
 
+  const isPartialBoard = () => {
+    // The search box sends "Query"; the server does not mind capitals in these names, so neither may this.
+    return [...new window.URLSearchParams(window.location.search)]
+      .some(([name, value]) => ['query', 'filter', 'tag'].includes(name.toLowerCase()) && value.trim() !== '');
+  };
+
   const refreshCards = () => {
     shell.querySelectorAll(BOARD_SELECTOR).forEach((board) => {
       board.dataset.reorderEnabled = String(isEnabled());
+      // The place of a PRISM note is a number counted over the whole board. A search or filter does
+      // not show the whole board, so there the note stays put instead of losing its move.
+      if (isPartialBoard()) {
+        board.querySelectorAll(':scope > [data-notebook-system-home-card]').forEach((card) => {
+          card.dataset.reorderable = 'false';
+          card.querySelector('[data-notebook-drag-handle]')?.setAttribute('hidden', '');
+        });
+      }
       directCards(board).forEach((card) => {
         card.draggable = false;
         card.querySelectorAll('a, img').forEach((node) => { node.draggable = false; });
@@ -479,7 +493,7 @@ export function initNotebookDragOrder(shell, boardController, options = {}) {
   };
 
   const beginKeyboard = (handle, card) => {
-    const board = card.parentElement;
+    const board = card?.parentElement;
     if (!isEnabled() || !board?.matches(BOARD_SELECTOR)) return;
     keyboardState = { handle, card, board, originalKeys: allCards(board).map(cardKey) };
     card.classList.add('is-keyboard-dragging');
@@ -594,6 +608,9 @@ export function initNotebookDragOrder(shell, boardController, options = {}) {
     const before = captureRects(cards);
     const target = cards[nextIndex];
     if (delta < 0) target.before(card); else target.after(card);
+    // Moving the card in the page takes the focus off its handle; without it only one step works.
+    keyboardState.handle.focus({ preventScroll: true });
+    card.scrollIntoView?.({ block: 'nearest' });
     keyboardState.board.dispatchEvent(new CustomEvent('notebook:masonry-refresh', { bubbles: true }));
     playFlip(cards, before);
     announce(`Moved to position ${directCards(keyboardState.board).indexOf(card) + 1} of ${cards.length}.`);

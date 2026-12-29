@@ -4534,9 +4534,18 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
     if (liveRegion) liveRegion.textContent = message;
   };
   const isEnabled = () => shell.dataset.boardView === "grid";
+  const isPartialBoard = () => {
+    return [...new window.URLSearchParams(window.location.search)].some(([name, value]) => ["query", "filter", "tag"].includes(name.toLowerCase()) && value.trim() !== "");
+  };
   const refreshCards = () => {
     shell.querySelectorAll(BOARD_SELECTOR).forEach((board) => {
       board.dataset.reorderEnabled = String(isEnabled());
+      if (isPartialBoard()) {
+        board.querySelectorAll(":scope > [data-notebook-system-home-card]").forEach((card) => {
+          card.dataset.reorderable = "false";
+          card.querySelector("[data-notebook-drag-handle]")?.setAttribute("hidden", "");
+        });
+      }
       directCards(board).forEach((card) => {
         card.draggable = false;
         card.querySelectorAll("a, img").forEach((node) => {
@@ -4677,7 +4686,7 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
     boardController.refreshSectionVisibility();
   };
   const beginKeyboard = (handle, card) => {
-    const board = card.parentElement;
+    const board = card?.parentElement;
     if (!isEnabled() || !board?.matches(BOARD_SELECTOR)) return;
     keyboardState = { handle, card, board, originalKeys: allCards(board).map(cardKey) };
     card.classList.add("is-keyboard-dragging");
@@ -4784,6 +4793,8 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
     const target = cards[nextIndex];
     if (delta < 0) target.before(card);
     else target.after(card);
+    keyboardState.handle.focus({ preventScroll: true });
+    card.scrollIntoView?.({ block: "nearest" });
     keyboardState.board.dispatchEvent(new CustomEvent("notebook:masonry-refresh", { bubbles: true }));
     playFlip(cards, before);
     announce(`Moved to position ${directCards(keyboardState.board).indexOf(card) + 1} of ${cards.length}.`);

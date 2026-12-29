@@ -375,3 +375,44 @@ test('a press that drifts past the drag threshold but ends in place opens the no
   assert.equal(saves.length, 0, 'an unchanged order is not saved');
   assert.deepEqual([...win.document.querySelectorAll('[data-notebook-board] > article')].map((c) => c.dataset.noteId), ['a', 'b']);
 });
+
+function startBoard(url) {
+  const dom = new JSDOM(`<div class="notebook-shell" data-view="home" data-board-view="grid"><p data-notebook-reorder-live></p>
+    <div data-notebook-board="others">${['a', 'b', 'c'].map((id) => `<article data-note-id="${id}" data-version="v" data-reorderable="true"><button data-notebook-drag-handle></button></article>`).join('')}
+    <article data-notebook-system-home-card="conference" data-reorderable="true"><button data-notebook-drag-handle></button></article></div></div>`, { url });
+  const { window } = dom;
+  let source = fs.readFileSync('wwwroot/js/notebook/notebook-drag-order.js', 'utf8').replace(/export /g, '');
+  const context = { module: {}, document: window.document, window, Element: window.Element, MutationObserver: window.MutationObserver, CustomEvent: window.CustomEvent, URLSearchParams, performance, requestAnimationFrame: () => 0 };
+  vm.createContext(context);
+  vm.runInContext(`${source}\nmodule.start = initNotebookDragOrder;`, context);
+  const calls = [];
+  context.module.start(window.document.querySelector('.notebook-shell'), { refreshSectionVisibility() {} }, {
+    api: { reorderItems: async (_section, items) => { calls.push(items.map((item) => item.id).join('')); }, setSystemItemPlacement: async () => { calls.push('system'); } }
+  });
+  const press = (key) => window.document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  return { window, calls, press };
+}
+
+test('with the keyboard a card keeps the focus and moves as far as wanted', async () => {
+  const { window, calls, press } = startBoard('https://prism.test/Notebook');
+  window.document.querySelector('[data-note-id="a"] button').focus();
+  ['Enter', 'ArrowRight', 'ArrowRight', 'Enter'].forEach(press);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(calls, ['bca', 'system']);
+});
+
+test('a searched board saves its notes, and its PRISM note cannot be moved', async () => {
+  const { window, calls, press } = startBoard('https://prism.test/Notebook?view=home&filter=&tag=&Query=plan');
+  window.document.querySelector('[data-note-id="b"] button').focus();
+  ['Enter', 'ArrowLeft', 'Enter'].forEach(press);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(calls, ['bac']);
+
+  const handle = window.document.querySelector('[data-notebook-system-home-card] button');
+  assert.equal(handle.hidden, true);
+  handle.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+  ['Enter', 'ArrowLeft', 'Enter'].forEach((key) => handle.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(calls, ['bac']);
+  assert.equal(window.document.querySelector('[data-notebook-board]').lastElementChild.dataset.notebookSystemHomeCard, 'conference');
+});

@@ -108,7 +108,7 @@ public sealed class NotebookReorderTests
     }
 
     [Fact]
-    public async Task Reorder_rejects_incomplete_or_mixed_board_payloads()
+    public async Task Reorder_rejects_notes_from_the_other_section()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -130,23 +130,59 @@ public sealed class NotebookReorderTests
     }
 
     [Fact]
-    public async Task Reorder_rejects_stale_version()
+    public async Task Rearranging_what_a_search_shows_leaves_every_other_note_in_its_place()
     {
-        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
-            .Options;
-        await using var db = new ApplicationDbContext(options);
+        await using var db = await CreateDbAsync();
+        var now = DateTimeOffset.UtcNow;
+        var notes = Enumerable.Range(0, 5).Select(index => CreateItem("owner", $"N{index}", now, index * 10)).ToArray();
+        db.NotebookItems.AddRange(notes);
+        await db.SaveChangesAsync();
+
+        // Only N1 and N3 match the search; N3 is dragged before N1.
+        await CreateService(db, now).ReorderAsync("owner", NotebookBoardSection.Others,
+            [new NotebookOrderItem(notes[3].Id, notes[3].Version), new NotebookOrderItem(notes[1].Id, notes[1].Version)]);
+
+        Assert.Equal(["N0", "N3", "N2", "N1", "N4"], await db.NotebookItems.OrderBy(item => item.SortOrder).Select(item => item.Title).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Rearranging_works_after_a_colleague_edited_one_of_the_notes()
+    {
+        await using var db = await CreateDbAsync();
+        var now = DateTimeOffset.UtcNow;
+        var first = CreateItem("owner", "First", now, 10);
+        var second = CreateItem("owner", "Second", now, 20);
+        db.NotebookItems.AddRange(first, second);
+        await db.SaveChangesAsync();
+
+        await CreateService(db, now).ReorderAsync("owner", NotebookBoardSection.Others,
+            [new NotebookOrderItem(second.Id, Guid.NewGuid()), new NotebookOrderItem(first.Id, first.Version)]);
+
+        Assert.True(second.SortOrder < first.SortOrder);
+    }
+
+    [Fact]
+    public async Task A_card_carries_only_the_start_of_a_long_note()
+    {
+        await using var db = await CreateDbAsync();
+        var note = CreateItem("owner", "Long", DateTimeOffset.UtcNow, 0);
+        note.BodyMarkdown = new string('x', 1_499) + "\U0001F600" + new string('y', 5_000);
+        db.NotebookItems.Add(note);
+        await db.SaveChangesAsync();
+        var service = CreateService(db, DateTimeOffset.UtcNow);
+
+        var card = Assert.Single((await service.GetIndexAsync("owner", "home", null, null, null, null)).OtherItems);
+
+        Assert.Equal(new string('x', 1_499) + "\u2026", card.Preview);
+        Assert.Equal(note.BodyMarkdown, (await service.GetDetailAsync("owner", note.Id))!.BodyMarkdown);
+    }
+
+    private static async Task<ApplicationDbContext> CreateDbAsync()
+    {
+        var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         db.Users.Add(new ApplicationUser { Id = "owner", UserName = "owner", FullName = "Notebook Owner" });
         await db.SaveChangesAsync();
-        var now = DateTimeOffset.UtcNow;
-        var item = CreateItem("owner", "First", now, 1000);
-        db.NotebookItems.Add(item);
-        await db.SaveChangesAsync();
-        var service = CreateService(db, now);
-
-        await Assert.ThrowsAsync<NotebookConcurrencyException>(() =>
-            service.ReorderAsync("owner", NotebookBoardSection.Others,
-            [new NotebookOrderItem(item.Id, Guid.NewGuid())]));
+        return db;
     }
 
     private static NotebookItem CreateItem(string owner, string title, DateTimeOffset now, int sortOrder) => new()

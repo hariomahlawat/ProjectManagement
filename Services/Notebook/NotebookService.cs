@@ -857,21 +857,24 @@ public sealed class NotebookService : INotebookService
         return MapDetail(item, ownerId);
     }
 
-    public async Task ReorderAsync(
+    public Task ReorderAsync(
         string ownerId,
         NotebookBoardSection section,
         IReadOnlyList<NotebookOrderItem> items,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        ReorderAsync(ownerId, section, items, isRetry: false, ct);
+
+    private async Task ReorderAsync(
+        string ownerId,
+        NotebookBoardSection section,
+        IReadOnlyList<NotebookOrderItem> items,
+        bool isRetry,
+        CancellationToken ct)
     {
         var duplicateIds = items.GroupBy(item => item.Id).FirstOrDefault(group => group.Count() > 1);
         if (duplicateIds is not null)
         {
             throw new NotebookValidationException("A notebook item was submitted more than once.");
-        }
-
-        if (items.Count > (int.MaxValue / NotebookLimits.SortOrderStep) + 1)
-        {
-            throw new NotebookValidationException("The notebook board is too large to reorder safely.");
         }
 
         var isPinned = section == NotebookBoardSection.Pinned;
@@ -881,34 +884,39 @@ public sealed class NotebookService : INotebookService
                 item.DeletedAtUtc == null &&
                 item.Status == NotebookItemStatus.Active &&
                 item.IsPinned == isPinned)
+            .OrderBy(item => item.SortOrder)
+            .ThenByDescending(item => item.UpdatedAtUtc)
             .ToListAsync(ct);
 
-        if (databaseItems.Count != items.Count || databaseItems.Select(item => item.Id).ToHashSet().SetEquals(items.Select(item => item.Id)) is false)
+        // The page may show only part of the section: a search, a filter, or a note added in another
+        // tab. The cards it shows trade places among themselves; every other card stays where it is.
+        // Versions are not compared: the order is not part of a note's content, and a colleague's
+        // edit must not stop the owner from arranging the board.
+        var byId = databaseItems.ToDictionary(item => item.Id);
+        if (items.Any(item => !byId.ContainsKey(item.Id)))
         {
             throw new NotebookValidationException("The notebook board changed before the new order could be saved. Reload the page and try again.");
         }
 
-        var submittedById = items.ToDictionary(item => item.Id);
-        foreach (var databaseItem in databaseItems)
+        var shownIds = items.Select(item => item.Id).ToHashSet();
+        var nextShown = 0;
+        for (var index = 0; index < databaseItems.Count; index++)
         {
-            var submitted = submittedById[databaseItem.Id];
-            if (databaseItem.Version != submitted.Version)
-            {
-                throw new NotebookConcurrencyException(databaseItem.Id, submitted.Version, databaseItem.Version, MapDetail(databaseItem, ownerId));
-            }
-        }
-
-        for (var index = 0; index < items.Count; index++)
-        {
-            var submitted = items[index];
-            var databaseItem = databaseItems.Single(item => item.Id == submitted.Id);
-            databaseItem.SortOrder = checked(index * NotebookLimits.SortOrderStep);
+            var item = shownIds.Contains(databaseItems[index].Id) ? byId[items[nextShown++].Id] : databaseItems[index];
+            item.SortOrder = checked(index * NotebookLimits.SortOrderStep);
         }
 
         try
         {
             // SaveChanges is transactional. Order is board metadata, so Version and UpdatedAtUtc remain unchanged.
             await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException) when (!isRetry)
+        {
+            // Somebody saved one of these notes in the same moment: read them again and arrange.
+            _db.ChangeTracker.Clear();
+            await ReorderAsync(ownerId, section, items, isRetry: true, ct);
+            return;
         }
         catch (DbUpdateConcurrencyException ex)
         {
@@ -1737,6 +1745,17 @@ public sealed class NotebookService : INotebookService
         return -NotebookLimits.SortOrderStep;
     }
 
+    // A card shows at most twelve lines, so it does not need the whole of a long note.
+    private const int CardPreviewMaxLength = 1_500;
+
+    private static string? CardPreview(string? body)
+    {
+        if (body is null || body.Length <= CardPreviewMaxLength) return body;
+        // Never cut an emoji in half.
+        var length = char.IsHighSurrogate(body[CardPreviewMaxLength - 1]) ? CardPreviewMaxLength - 1 : CardPreviewMaxLength;
+        return body[..length] + "\u2026";
+    }
+
     private static string CleanTitle(string title)
     {
         var trimmed = title.Trim();
@@ -1849,7 +1868,7 @@ public sealed class NotebookService : INotebookService
     {
         Id = item.Id,
         Title = item.Title,
-        Preview = item.BodyMarkdown,
+        Preview = CardPreview(item.BodyMarkdown),
         Type = item.Type,
         Status = item.Status,
         Priority = item.Priority,
