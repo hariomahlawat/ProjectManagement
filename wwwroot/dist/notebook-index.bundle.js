@@ -4388,6 +4388,8 @@ function groupVisualRows(cards) {
   return rows;
 }
 function isSingleColumn(board) {
+  const columns = board.ownerDocument?.defaultView?.getComputedStyle(board)?.gridTemplateColumns;
+  if (/\dpx/.test(columns || "")) return columns.trim().split(/\s+/).length === 1;
   const items = [...directCards(board), ...directChildrenMatching(board, ".notebook-card-placeholder")];
   if (items.length < 2) return false;
   const left = items[0].getBoundingClientRect().left;
