@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -373,10 +376,51 @@ public sealed class NotebookService : INotebookService
     // The person may have written more in between: that text is the note, not the first version.
     private async Task<NotebookItemDetailVm> ApplyRetriedCreateAsync(string ownerId, NotebookItem existing, NotebookCreateInput input, CancellationToken ct)
     {
+        // A label renamed or deleted meanwhile must not come back under its old name: the note keeps
+        // the labels it has now, and only labels that still exist are added.
+        var requestedKeys = ValidateLabelNames(input.Tags).Select(NormalizeTag).ToArray();
+        var currentLabels = existing.Tags.Where(tag => tag.NotebookTag is not null).Select(tag => tag.NotebookTag!.Name).ToArray();
+        var addedLabels = await _db.NotebookTags.AsNoTracking()
+            .Where(tag => tag.OwnerId == ownerId && requestedKeys.Contains(tag.NormalizedName))
+            .Select(tag => tag.Name)
+            .ToListAsync(ct);
+        var labels = currentLabels.Union(addedLabels, StringComparer.OrdinalIgnoreCase).ToArray();
+
         // Once the note has been changed in the ordinary way, a late retry must not overwrite it.
-        if (existing.UpdatedAtUtc != existing.CreatedAtUtc || MatchesCreateInput(existing, input))
+        if (existing.UpdatedAtUtc != existing.CreatedAtUtc
+            || (MatchesCreateInput(existing, input) && labels.Length == currentLabels.Length))
         {
             return MapDetail(existing, ownerId);
+        }
+
+        // Something else was written in the same box since. The saved text is nowhere else, so it
+        // stays, and the new text becomes a note of its own. Its id comes from the content: repeating
+        // this request finds that note instead of making another.
+        var saved = new RetryText(existing.Title, existing.BodyMarkdown, existing.ChecklistItems.Select(row => row.Text));
+        var sent = new RetryText(CleanTitle(input.Title), input.BodyMarkdown, CreateRows(input).Select(row => row.Text.Trim()));
+        if (!sent.Contains(saved))
+        {
+            // An earlier version arriving late: the note already holds all of it.
+            if (saved.Contains(sent))
+            {
+                return MapDetail(existing, ownerId);
+            }
+
+            return await CreateAsync(ownerId, new NotebookCreateInput
+            {
+                ClientRequestId = DeriveRequestId(input),
+                Title = input.Title,
+                BodyMarkdown = input.BodyMarkdown,
+                Type = input.Type,
+                Priority = input.Priority,
+                ReminderAtUtc = input.ReminderAtUtc,
+                IsPinned = input.IsPinned,
+                IsFavorite = input.IsFavorite,
+                ColorKey = input.ColorKey,
+                Tags = input.Tags,
+                ChecklistItems = input.ChecklistItems,
+                ChecklistRows = input.ChecklistRows
+            }, ct);
         }
 
         var item = await LoadOwnedForUpdate(ownerId, existing.Id, existing.Version, ct);
@@ -399,7 +443,7 @@ public sealed class NotebookService : INotebookService
 
         item.ChecklistItems.Clear();
         ApplyChecklist(item, CreateRows(input), now);
-        await SyncTags(item, ownerId, input.Tags, ct);
+        await SyncTags(item, ownerId, labels, ct);
 
         // Still the same creation, so a further retry can bring still later text.
         item.CreatedAtUtc = now;
@@ -431,9 +475,22 @@ public sealed class NotebookService : INotebookService
         && item.ColorKey == NotebookRules.CleanColour(input.ColorKey)
         && item.IsPinned == input.IsPinned
         && item.ChecklistItems.OrderBy(row => row.SortOrder).Select(row => (row.Text, row.IsDone))
-            .SequenceEqual(CreateRows(input).Where(row => !string.IsNullOrWhiteSpace(row.Text)).OrderBy(row => row.SortOrder).Select(row => (row.Text.Trim(), row.IsDone)))
-        && item.Tags.Select(tag => tag.NotebookTag?.NormalizedName ?? string.Empty).ToHashSet()
-            .SetEquals(ValidateLabelNames(input.Tags).Select(NormalizeTag));
+            .SequenceEqual(CreateRows(input).Where(row => !string.IsNullOrWhiteSpace(row.Text)).OrderBy(row => row.SortOrder).Select(row => (row.Text.Trim(), row.IsDone)));
+
+    // The words of a note, to tell a longer or earlier version of it from another note.
+    private sealed record RetryText(string Title, string? Body, IEnumerable<string> Rows)
+    {
+        public bool Contains(RetryText other) =>
+            (other.Title == CleanTitle(string.Empty) || Title.Contains(other.Title, StringComparison.Ordinal))
+            && (Body ?? string.Empty).Contains((other.Body ?? string.Empty).Trim(), StringComparison.Ordinal)
+            && other.Rows.All(row => row.Length == 0 || Rows.Contains(row));
+    }
+
+    private static Guid DeriveRequestId(NotebookCreateInput input)
+    {
+        var content = JsonSerializer.Serialize(new { input.ClientRequestId, input.Title, input.BodyMarkdown, input.Type, Rows = CreateRows(input).Select(row => row.Text) });
+        return new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(content)).AsSpan(0, 16));
+    }
 
     public Task<NotebookItemDetailVm> CreateAsync(string ownerId, NotebookEditInput input, CancellationToken ct = default)
     {
