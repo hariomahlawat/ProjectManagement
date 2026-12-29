@@ -376,6 +376,60 @@ public sealed class NotebookChecklistPersistenceTests
     }
 
     [Fact]
+    public async Task Repeats_arriving_out_of_order_never_take_anything_away()
+    {
+        var fixture = await CreateFixtureAsync();
+        await using var db = fixture.Db;
+        var service = CreateService(db, fixture.Clock);
+        var requestId = Guid.NewGuid();
+        var reminder = fixture.Clock.UtcNowValue.AddDays(1);
+        NotebookCreateInput Input(bool later) => new()
+        {
+            ClientRequestId = requestId,
+            Title = "Visit",
+            Type = NotebookItemType.Checklist,
+            ChecklistRows = [new NotebookChecklistEditRow { Text = "Ticket", IsDone = later }],
+            ColorKey = later ? "green" : null,
+            IsPinned = later,
+            ReminderAtUtc = later ? reminder : null
+        };
+
+        await service.CreateAsync(fixture.OwnerId, Input(later: false));
+        var later = await service.CreateAsync(fixture.OwnerId, Input(later: true));
+        var stale = await service.CreateAsync(fixture.OwnerId, Input(later: false));
+
+        Assert.Equal((later.Id, later.Version), (stale.Id, stale.Version));
+        Assert.True(Assert.Single(stale.ChecklistItems).IsDone);
+        Assert.Equal(("green", true, (DateTimeOffset?)reminder), (stale.ColorKey, stale.IsPinned, stale.ReminderAtUtc));
+        Assert.Equal(2, await db.NotebookItems.CountAsync());
+    }
+
+    [Fact]
+    public async Task Repeating_a_create_tells_rows_with_the_same_text_apart()
+    {
+        var fixture = await CreateFixtureAsync();
+        await using var db = fixture.Db;
+        var service = CreateService(db, fixture.Clock);
+        var requestId = Guid.NewGuid();
+        NotebookCreateInput Input(params bool[] done) => new()
+        {
+            ClientRequestId = requestId,
+            Title = "Calls",
+            Type = NotebookItemType.Checklist,
+            ChecklistRows = done.Select((isDone, index) => new NotebookChecklistEditRow { Text = "Call", IsDone = isDone, SortOrder = index }).ToArray()
+        };
+        async Task<List<bool>> RepeatAsync(params bool[] done) =>
+            (await service.CreateAsync(fixture.OwnerId, Input(done))).ChecklistItems.Select(row => row.IsDone).ToList();
+
+        await service.CreateAsync(fixture.OwnerId, Input(false, true));
+
+        Assert.Equal(new List<bool> { false, true }, await RepeatAsync(false, true));
+        Assert.Equal(new List<bool> { false, true, false }, await RepeatAsync(false, true, false));
+        Assert.Equal(new List<bool> { true, true, false }, await RepeatAsync(true, true, false));
+        Assert.Equal(2, await db.NotebookItems.CountAsync());
+    }
+
+    [Fact]
     public async Task Another_note_written_in_the_same_box_never_replaces_the_one_already_saved()
     {
         var fixture = await CreateFixtureAsync();
