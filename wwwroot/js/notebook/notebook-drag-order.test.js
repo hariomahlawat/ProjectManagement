@@ -418,7 +418,7 @@ test('with the keyboard a card keeps the focus and moves as far as wanted', asyn
 });
 
 test('a searched board saves its notes but not the place of the PRISM note', async () => {
-  const { window, calls, press } = startBoard('https://prism.test/Notebook?query=plan');
+  const { window, calls, press } = startBoard('https://prism.test/Notebook?view=home&filter=&tag=&Query=plan');
   window.document.querySelector('[data-note-id="b"] button').focus();
   ['Enter', 'ArrowLeft', 'Enter'].forEach(press);
   await new Promise((resolve) => setTimeout(resolve, 5));
