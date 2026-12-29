@@ -337,13 +337,15 @@ public sealed class NotebookChecklistPersistenceTests
         var fixture = await CreateFixtureAsync();
         await using var db = fixture.Db;
         var service = CreateService(db, fixture.Clock);
+        db.NotebookTags.Add(new NotebookTag { OwnerId = fixture.OwnerId, Name = "Trip", NormalizedName = "TRIP" });
+        await db.SaveChangesAsync();
         NotebookCreateInput Input(string body, params string[] tags) => new()
         {
             ClientRequestId = Guid.Parse("7d8f3a52-52a1-4c80-9a59-0d5d6a3b7c11"),
             Title = "Visit",
             BodyMarkdown = body,
             Type = NotebookItemType.Checklist,
-            ChecklistRows = [new NotebookChecklistEditRow { Text = body, IsDone = true }],
+            ChecklistRows = [new NotebookChecklistEditRow { Text = "Ticket", IsDone = true }],
             Tags = tags
         };
 
@@ -354,19 +356,62 @@ public sealed class NotebookChecklistPersistenceTests
         fixture.Clock.UtcNowValue = fixture.Clock.UtcNowValue.AddMinutes(1);
         await service.CreateAsync(fixture.OwnerId, Input("One and two"));
         fixture.Clock.UtcNowValue = fixture.Clock.UtcNowValue.AddMinutes(1);
-        var third = await service.CreateAsync(fixture.OwnerId, Input("One, two and three", "Trip"));
+        var third = await service.CreateAsync(fixture.OwnerId, Input("One and two, and three", "Trip"));
 
         Assert.Equal(first.Id, third.Id);
-        Assert.Equal("One, two and three", third.BodyMarkdown);
-        Assert.Equal("One, two and three", Assert.Single(third.ChecklistItems).Text);
+        Assert.Equal("One and two, and three", third.BodyMarkdown);
+        Assert.Equal("Ticket", Assert.Single(third.ChecklistItems).Text);
         Assert.Equal(["Trip"], third.Tags);
 
         // Changed in the ordinary way since: a late repeat must not overwrite it.
         fixture.Clock.UtcNowValue = fixture.Clock.UtcNowValue.AddMinutes(1);
         await service.SetColourAsync(fixture.OwnerId, first.Id, "green", third.Version);
         var late = await service.CreateAsync(fixture.OwnerId, Input("One"));
-        Assert.Equal("One, two and three", late.BodyMarkdown);
+        Assert.Equal("One and two, and three", late.BodyMarkdown);
         Assert.Equal(2, await db.NotebookItems.CountAsync());
+    }
+
+    [Fact]
+    public async Task Another_note_written_in_the_same_box_never_replaces_the_one_already_saved()
+    {
+        var fixture = await CreateFixtureAsync();
+        await using var db = fixture.Db;
+        var service = CreateService(db, fixture.Clock);
+        var requestId = Guid.NewGuid();
+        NotebookCreateInput Input(string title, string body) => new() { ClientRequestId = requestId, Title = title, BodyMarkdown = body };
+
+        var first = await service.CreateAsync(fixture.OwnerId, Input("Visit", "Call the vendor"));
+        var second = await service.CreateAsync(fixture.OwnerId, Input("Return", "Send the figures"));
+        var repeated = await service.CreateAsync(fixture.OwnerId, Input("Return", "Send the figures"));
+
+        Assert.NotEqual(first.Id, second.Id);
+        Assert.Equal(second.Id, repeated.Id);
+        Assert.Equal("Call the vendor", (await service.GetDetailAsync(fixture.OwnerId, first.Id))!.BodyMarkdown);
+        Assert.Equal("Send the figures", second.BodyMarkdown);
+    }
+
+    [Theory]
+    [InlineData("Journey")]
+    [InlineData(null)]
+    public async Task Repeating_a_create_does_not_bring_back_a_label_renamed_or_deleted_meanwhile(string? renamedTo)
+    {
+        var fixture = await CreateFixtureAsync();
+        await using var db = fixture.Db;
+        var service = CreateService(db, fixture.Clock);
+        var requestId = Guid.NewGuid();
+        NotebookCreateInput Input(string body) => new() { ClientRequestId = requestId, Title = "Visit", BodyMarkdown = body, Tags = ["Trip"] };
+        await service.CreateAsync(fixture.OwnerId, Input("One"));
+        var labelId = await db.NotebookTags.Select(tag => tag.Id).SingleAsync();
+        if (renamedTo is null) await service.DeleteLabelAsync(fixture.OwnerId, labelId);
+        else await service.RenameLabelAsync(fixture.OwnerId, labelId, renamedTo);
+
+        string[] expected = renamedTo is null ? [] : [renamedTo];
+        Assert.Equal(expected, (await service.CreateAsync(fixture.OwnerId, Input("One"))).Tags);
+        var longer = await service.CreateAsync(fixture.OwnerId, Input("One and two"));
+
+        Assert.Equal("One and two", longer.BodyMarkdown);
+        Assert.Equal(expected, longer.Tags);
+        Assert.Equal(expected, await db.NotebookTags.Select(tag => tag.Name).ToArrayAsync());
     }
 
     [Fact]
