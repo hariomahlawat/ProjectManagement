@@ -10,7 +10,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..', '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const reports = 'Areas/ProjectOfficeReports/Pages/';
-const pages = ['Ipr/Index', 'Proliferation/Summary', 'Proliferation/Index', 'Proliferation/Reports', 'Proliferation/Manage', 'Proliferation/Project'];
+const pages = ['Ipr/Index', 'Proliferation/Summary', 'Proliferation/Index', 'Proliferation/Reports', 'Proliferation/Manage', 'Proliferation/Project', 'Tot/Index'];
 
 test('module pages share one top, one width and one stylesheet, loaded after their own', () => {
   for (const page of pages) {
