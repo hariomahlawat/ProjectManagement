@@ -6329,8 +6329,7 @@ function initNotebookApp() {
           const convert = toChecklist ? NotebookApi.showCheckboxes : NotebookApi.hideCheckboxes;
           const convertBack = toChecklist ? NotebookApi.hideCheckboxes : NotebookApi.showCheckboxes;
           const before = await NotebookApi.getItem(id);
-          card.dataset.version = before.version;
-          const response = await onLatestVersion(card, (version) => convert(id, version));
+          const response = await convert(id, before.version);
           const converted = requireMutationItem(response);
           updateCardConcurrencyState(card, converted);
           await reconcileMutation({ response, board, view, getCardHtml: NotebookApi.getCardHtml, applyCounts, preservePosition: true, showGlobalError, existingCard: card });
