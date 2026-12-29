@@ -107,6 +107,13 @@ export function initNotebookLabelManager(root, options = {}) {
       if (!name) { setFeedback('Enter a label name.', true); createInput.focus(); }
       return;
     }
+    const same = getNotebookLabelCatalog().find((label) => label.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+    if (same) {
+      setFeedback(`The label “${same.name}” already exists.`, true);
+      list.querySelector(`[data-label-id="${same.id}"]`)?.scrollIntoView?.({ block: 'nearest' });
+      createInput.select();
+      return;
+    }
     busy = true;
     createButton.disabled = true;
     await inTurn(async () => {

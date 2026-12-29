@@ -96,7 +96,11 @@ export function initNotebookComposer(root, board, view, options = {}) {
     resizeTextareaToContent(body, { minimumHeight: 56, maximumHeight: 200 });
   };
 
-  const setStatus = (text) => { if (status) status.textContent = text || ''; };
+  const setStatus = (text, isError = false) => {
+    if (!status) return;
+    status.textContent = text || '';
+    status.classList.toggle('is-error', isError);
+  };
   const setDisabled = (disabled) => {
     // What is typed while the note is being saved would not be part of it.
     title.readOnly = disabled;
@@ -259,7 +263,7 @@ export function initNotebookComposer(root, board, view, options = {}) {
       if (!check.valid) {
         setReminderPanelOpen(true);
         scheduler.validate({ focus: true }); // opening the panel clears the message; show it again
-        setStatus('Fix the reminder time or remove it.');
+        setStatus('Fix the reminder time or remove it.', true);
         return false;
       }
       setReminder(scheduler.getValue());
@@ -300,7 +304,7 @@ export function initNotebookComposer(root, board, view, options = {}) {
       return true;
     } catch (error) {
       scheduleDraftSave();
-      setStatus(error.message || 'Unable to save the note.');
+      setStatus(`Not saved. ${error.message || ''} Press Close to try again.`.replace(/\s+/g, ' '), true);
       return false;
     } finally {
       isSaving = false;

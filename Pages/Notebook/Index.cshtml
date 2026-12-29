@@ -21,7 +21,8 @@
     var emptyText = hasQuery ? "Try a different word, or clear the search." : Model.Notebook.View switch
     {
         "labels" => "Add this label to a note from the label button on its card.",
-        "today" or "overdue" or "reminders" => "Add a reminder to any note or checklist.",
+        "today" or "reminders" => "Add a reminder to any note or checklist.",
+        "overdue" => "Reminders that were due before today appear here.",
         "shared" => "Notes that PRISM or colleagues share with you appear here.",
         "archive" or "archived" => "Archive a note to keep it without cluttering All Notes.",
         "completed" => "Reminders you mark as done appear here.",
@@ -347,7 +348,7 @@
                 </section>
             }
 
-            <div class="notebook-empty" data-notebook-empty-state hidden="@reminderItems.Any()"><i class="bi @emptyIcon notebook-empty__icon" aria-hidden="true"></i><h3>@emptyTitle</h3><p>@emptyText</p>@if (!hasQuery) { <a asp-page="/Notebook/Index" asp-route-view="@Model.Notebook.View" asp-route-mode="new" asp-route-type="Reminder" data-notebook-create-type="Reminder" class="btn btn-sm btn-primary">New Reminder</a> }</div>
+            <div class="notebook-empty" data-notebook-empty-state hidden="@reminderItems.Any()"><i class="bi @emptyIcon notebook-empty__icon" aria-hidden="true"></i><h3>@emptyTitle</h3><p>@emptyText</p>@if (!hasQuery && Model.Notebook.View != "overdue") { <a asp-page="/Notebook/Index" asp-route-view="@Model.Notebook.View" asp-route-mode="new" asp-route-type="Reminder" data-notebook-create-type="Reminder" class="btn btn-sm btn-primary">New Reminder</a> }</div>
         }
         else if (!(Model.Notebook.View == "labels" && string.IsNullOrWhiteSpace(Model.Notebook.Tag)))
         {
@@ -366,10 +367,11 @@
                 @{
                     var emptyType = Model.Notebook.View switch
                     {
-                        "reminders" or "today" or "overdue" => "Reminder",
+                        "reminders" or "today" => "Reminder",
                         _ => "Note"
                     };
-                    var cta = hasQuery || Model.Notebook.View is "archive" or "archived" or "completed" or "trash" ? null : $"New {emptyType}";
+                    // A new reminder is always in the future, so it could never show under Overdue.
+                    var cta = hasQuery || Model.Notebook.View is "archive" or "archived" or "completed" or "trash" or "overdue" ? null : $"New {emptyType}";
                     <div class="notebook-empty" data-notebook-empty-state hidden="@(Model.Notebook.Items.Any() || showSystemInCurrentView)"><i class="bi @emptyIcon notebook-empty__icon" aria-hidden="true"></i><h3>@emptyTitle</h3><p>@emptyText</p>@if (cta is not null) { <a asp-page="/Notebook/Index" asp-route-view="@Model.Notebook.View" asp-route-mode="new" asp-route-type="@emptyType" data-notebook-create-type="@emptyType" class="btn btn-sm btn-primary">@cta</a> }</div>
                 }
             </section>
