@@ -373,7 +373,8 @@ public sealed class NotebookService : INotebookService
 
 
     // The note was saved but the answer never reached the browser, so the same request came again.
-    // The person may have written more in between: that text is the note, not the first version.
+    // The person may have written more in between. Repeats can also arrive late and out of order, so
+    // a repeat only ever adds (words, ticks, labels, a reminder, a colour) and takes nothing away.
     private async Task<NotebookItemDetailVm> ApplyRetriedCreateAsync(string ownerId, NotebookItem existing, NotebookCreateInput input, CancellationToken ct)
     {
         // A label renamed or deleted meanwhile must not come back under its old name: the note keeps
@@ -387,8 +388,7 @@ public sealed class NotebookService : INotebookService
         var labels = currentLabels.Union(addedLabels, StringComparer.OrdinalIgnoreCase).ToArray();
 
         // Once the note has been changed in the ordinary way, a late retry must not overwrite it.
-        if (existing.UpdatedAtUtc != existing.CreatedAtUtc
-            || (MatchesCreateInput(existing, input) && labels.Length == currentLabels.Length))
+        if (existing.UpdatedAtUtc != existing.CreatedAtUtc)
         {
             return MapDetail(existing, ownerId);
         }
@@ -398,14 +398,9 @@ public sealed class NotebookService : INotebookService
         // this request finds that note instead of making another.
         var saved = new RetryText(existing.Title, existing.BodyMarkdown, existing.ChecklistItems.Select(row => row.Text));
         var sent = new RetryText(CleanTitle(input.Title), input.BodyMarkdown, CreateRows(input).Select(row => row.Text.Trim()));
-        if (!sent.Contains(saved))
+        var hasNewWords = !saved.Contains(sent);
+        if (hasNewWords && !sent.Contains(saved))
         {
-            // An earlier version arriving late: the note already holds all of it.
-            if (saved.Contains(sent))
-            {
-                return MapDetail(existing, ownerId);
-            }
-
             return await CreateAsync(ownerId, new NotebookCreateInput
             {
                 ClientRequestId = DeriveRequestId(input),
@@ -425,25 +420,72 @@ public sealed class NotebookService : INotebookService
 
         var item = await LoadOwnedForUpdate(ownerId, existing.Id, existing.Version, ct);
         var now = _clock.UtcNow;
-        NotebookRules.ValidatePriority(input.Priority);
-        NotebookRules.ValidateReminder(input.ReminderAtUtc, now, required: input.Type == NotebookItemType.Reminder);
-        ValidateBody(input.BodyMarkdown);
+        var requestedRows = CreateRows(input);
+        var doneRows = item.ChecklistItems.Where(row => row.IsDone).Select(row => row.Text)
+            .Concat(requestedRows.Where(row => row.IsDone).Select(row => row.Text.Trim()))
+            .ToHashSet();
+        var changed = hasNewWords;
 
-        item.Title = CleanTitle(input.Title);
-        item.BodyMarkdown = input.BodyMarkdown;
-        item.Type = NotebookRules.NormalizeContentType(input.Type);
-        item.Priority = input.Priority;
-        item.ReminderAtUtc = input.ReminderAtUtc;
-        item.ColorKey = NotebookRules.CleanColour(input.ColorKey);
-        if (item.IsPinned != input.IsPinned)
+        if (hasNewWords)
         {
-            item.SortOrder = await GetTopSortOrderAsync(ownerId, input.IsPinned, ct, item.Id);
-            item.IsPinned = input.IsPinned;
+            ValidateBody(input.BodyMarkdown);
+            item.Title = CleanTitle(input.Title);
+            item.BodyMarkdown = input.BodyMarkdown;
+            item.ChecklistItems.Clear();
+            ApplyChecklist(item, requestedRows, now);
         }
 
-        item.ChecklistItems.Clear();
-        ApplyChecklist(item, CreateRows(input), now);
-        await SyncTags(item, ownerId, labels, ct);
+        foreach (var row in item.ChecklistItems.Where(row => !row.IsDone && doneRows.Contains(row.Text)))
+        {
+            row.IsDone = true;
+            row.CompletedAtUtc = now;
+            changed = true;
+        }
+
+        if (item.Type != NotebookItemType.Checklist && input.Type == NotebookItemType.Checklist)
+        {
+            item.Type = NotebookItemType.Checklist;
+            changed = true;
+        }
+
+        if (item.Priority == NotebookPriority.Normal && input.Priority != NotebookPriority.Normal)
+        {
+            NotebookRules.ValidatePriority(input.Priority);
+            item.Priority = input.Priority;
+            changed = true;
+        }
+
+        if (item.ReminderAtUtc is null && input.ReminderAtUtc is not null)
+        {
+            NotebookRules.ValidateReminder(input.ReminderAtUtc, now, required: true);
+            item.ReminderAtUtc = input.ReminderAtUtc;
+            changed = true;
+        }
+
+        var noColour = NotebookRules.CleanColour(null);
+        if ((item.ColorKey ?? noColour) == noColour && NotebookRules.CleanColour(input.ColorKey) != noColour)
+        {
+            item.ColorKey = NotebookRules.CleanColour(input.ColorKey);
+            changed = true;
+        }
+
+        if (!item.IsPinned && input.IsPinned)
+        {
+            item.SortOrder = await GetTopSortOrderAsync(ownerId, true, ct, item.Id);
+            item.IsPinned = true;
+            changed = true;
+        }
+
+        if (labels.Length != currentLabels.Length)
+        {
+            await SyncTags(item, ownerId, labels, ct);
+            changed = true;
+        }
+
+        if (!changed)
+        {
+            return MapDetail(existing, ownerId);
+        }
 
         // Still the same creation, so a further retry can bring still later text.
         item.CreatedAtUtc = now;
@@ -465,17 +507,6 @@ public sealed class NotebookService : INotebookService
         input.ChecklistRows.Any()
             ? input.ChecklistRows
             : input.ChecklistItems.Select((text, index) => new NotebookChecklistEditRow { Text = text, SortOrder = index }).ToArray();
-
-    private static bool MatchesCreateInput(NotebookItem item, NotebookCreateInput input) =>
-        item.Title == CleanTitle(input.Title)
-        && (item.BodyMarkdown ?? string.Empty) == (input.BodyMarkdown ?? string.Empty)
-        && item.Type == NotebookRules.NormalizeContentType(input.Type)
-        && item.Priority == input.Priority
-        && item.ReminderAtUtc == input.ReminderAtUtc
-        && item.ColorKey == NotebookRules.CleanColour(input.ColorKey)
-        && item.IsPinned == input.IsPinned
-        && item.ChecklistItems.OrderBy(row => row.SortOrder).Select(row => (row.Text, row.IsDone))
-            .SequenceEqual(CreateRows(input).Where(row => !string.IsNullOrWhiteSpace(row.Text)).OrderBy(row => row.SortOrder).Select(row => (row.Text.Trim(), row.IsDone)));
 
     // The words of a note, to tell a longer or earlier version of it from another note.
     private sealed record RetryText(string Title, string? Body, IEnumerable<string> Rows)
