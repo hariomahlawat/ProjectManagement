@@ -4,7 +4,7 @@
 @using System.Linq
 @using System.Text.Json
 @{
-    ViewData["Title"] = "Proliferation overview";
+    ViewData["Title"] = "Proliferation";
     ViewData["UseFullWidth"] = true;
 
     var projects = Model.Summary.ByProject
@@ -25,24 +25,30 @@
     var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     var recentProliferation = Model.OperationalSnapshot.RecentProliferation;
     var staffActivity = Model.OperationalSnapshot.StaffActivity;
+
+    // What the register still needs checked, in one line.
+    var reviewParts = new List<string>();
+    if (Model.DataQualityCorrectionCount > 0)
+    {
+        reviewParts.Add($"{Model.DataQualityCorrectionCount:N0} {(Model.DataQualityCorrectionCount == 1 ? "record needs" : "records need")} correction");
+    }
+    if (Model.PossibleDuplicateCount > 0)
+    {
+        reviewParts.Add($"{Model.PossibleDuplicateCount:N0} may be {(Model.PossibleDuplicateCount == 1 ? "a duplicate" : "duplicates")}");
+    }
+    if (Model.RepeatBuildLinkCount > 0)
+    {
+        reviewParts.Add($"{Model.RepeatBuildLinkCount:N0} {(Model.RepeatBuildLinkCount == 1 ? "is" : "are")} linked to a Repeat Build project");
+    }
 }
 
-<div class="container-xxl py-3 pf-shell" data-page="proliferation-summary">
-    <nav aria-label="Breadcrumb" class="mb-2">
-        <ol class="breadcrumb mb-0 small">
-            <li class="breadcrumb-item"><a asp-area="" asp-page="/Dashboard/Index">Dashboard</a></li>
-            <li class="breadcrumb-item active" aria-current="page">Proliferation</li>
-        </ol>
-    </nav>
-
-    <partial name="_ProliferationNav" model="Model.CanManageRecords" />
-
-    <header class="pf-page-header pf-page-header--compact">
-        <div>
-            <h1 class="pf-page-title">Overview</h1>
-            <p class="pf-page-subtitle mb-0">@Model.Lede</p>
+<div class="pm-top-page pf-shell" data-page="proliferation-summary">
+    <header class="pm-top">
+        <div class="pm-top__text">
+            <h1>Proliferation</h1>
+            <p class="pm-top__say">@Model.Lede</p>
         </div>
-        <div class="pf-page-actions">
+        <div class="pm-top__actions">
             @if (Model.CanManageRecords)
             {
                 <a class="btn btn-primary"
@@ -55,82 +61,66 @@
         </div>
     </header>
 
-    @if (Model.DataQualityIssueCount > 0)
-    {
-        <div class="alert alert-warning pf-quality-alert" role="alert">
-            <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
-            <div class="pf-quality-alert__copy">
-                <strong>Data review required.</strong>
-                <span>@Model.DataQualityIssueCount.ToString("N0") open data-quality @(Model.DataQualityIssueCount == 1 ? "item requires" : "items require") attention.</span>
-                @if (Model.DataQualityCorrectionCount > 0)
-                {
-                    <span>@Model.DataQualityCorrectionCount.ToString("N0") hard correction @(Model.DataQualityCorrectionCount == 1 ? "issue" : "issues") must be resolved.</span>
-                }
-                @if (Model.PossibleDuplicateCount > 0)
-                {
-                    <span>@Model.PossibleDuplicateCount.ToString("N0") possible @(Model.PossibleDuplicateCount == 1 ? "duplicate requires" : "duplicates require") review.</span>
-                }
-                @if (Model.RepeatBuildLinkCount > 0)
-                {
-                    <span>@Model.RepeatBuildLinkCount.ToString("N0") historical @(Model.RepeatBuildLinkCount == 1 ? "record is" : "records are") linked to Repeat Build projects and @(Model.RepeatBuildLinkCount == 1 ? "requires" : "require") project-link review.</span>
-                }
-            </div>
-            @if (Model.CanReviewDataQuality)
+    <partial name="_ProliferationNav" model="Model.CanManageRecords" />
+    @* SECTION: The total and its two sources, with the way to one project's total beside it. *@
+    <section class="pf-total" aria-label="Total proliferation">
+        <div class="pf-total__figure">
+            <p class="pf-total__sum">
+                <strong>@Model.GrandTotal.ToString("N0")</strong>
+                <span>in all@(Model.GrandSdd > 0 && Model.GrandAbw > 0 ? ", from two sources" : string.Empty)</span>
+            </p>
+            @if (Model.GrandTotal > 0)
             {
-                <a class="alert-link pf-quality-alert__action" asp-area="ProjectOfficeReports" asp-page="/Proliferation/Manage" asp-route-workspace="data-quality">Review @Model.DataQualityIssueCount.ToString("N0") @(Model.DataQualityIssueCount == 1 ? "record" : "records")</a>
+                <div class="pm-split" aria-hidden="true">
+                    @if (Model.GrandSdd > 0)
+                    {
+                        <span class="pf-source--sdd" style="flex-grow:@Model.GrandSdd"></span>
+                    }
+                    @if (Model.GrandAbw > 0)
+                    {
+                        <span class="pf-source--abw" style="flex-grow:@Model.GrandAbw"></span>
+                    }
+                </div>
+                <ul class="pm-split-key">
+                    <li><i class="pf-source--sdd" aria-hidden="true"></i><strong>@Model.GrandSdd.ToString("N0")</strong> SDD</li>
+                    <li><i class="pf-source--abw" aria-hidden="true"></i><strong>@Model.GrandAbw.ToString("N0")</strong> 515 ABW</li>
+                </ul>
             }
         </div>
-    }
-
-    <section class="pf-project-finder pf-project-finder--compact" aria-labelledby="find-project-heading">
-        <div class="pf-project-finder__copy">
-            <h2 id="find-project-heading">Find a project total</h2>
-            <p>Open a project for its source split, year-wise calculation and detailed records.</p>
-        </div>
-        <div class="pf-project-finder__control">
-            <div class="input-group">
-                <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
-                <input type="text"
-                       id="pf-project-search"
-                       class="form-control"
-                       placeholder="Search project name, acronym or code"
-                       autocomplete="off" />
-                <button type="button" class="btn btn-outline-secondary d-none pf-project-finder__clear" id="pf-project-search-clear" aria-label="Clear selected project">
-                    <i class="bi bi-x-lg" aria-hidden="true"></i>
-                </button>
-                <button type="button" class="btn btn-primary" id="pf-project-search-open" disabled>View total</button>
+        <div class="pf-total__find">
+            <label for="pf-project-search">Find the total for one project</label>
+            <div class="pf-total__control">
+                <div class="input-group">
+                    <input type="text"
+                           id="pf-project-search"
+                           class="form-control"
+                           placeholder="Project name, short name or code"
+                           aria-describedby="pf-project-search-status"
+                           autocomplete="off" />
+                    <button type="button" class="btn btn-outline-secondary d-none" id="pf-project-search-clear" aria-label="Clear selected project">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="btn btn-outline-primary" id="pf-project-search-open" disabled>View total</button>
+                </div>
+                <input type="hidden" id="pf-project-search-id" />
+                <div class="pf-suggestions d-none" id="pf-project-search-suggestions" role="listbox"></div>
             </div>
-            <input type="hidden" id="pf-project-search-id" />
-            <div class="pf-suggestions d-none" id="pf-project-search-suggestions" role="listbox"></div>
             <div class="form-text" id="pf-project-search-status" aria-live="polite"></div>
         </div>
     </section>
 
-    <section class="pf-kpi-grid" aria-label="Proliferation totals">
-        <article class="pf-kpi pf-kpi--primary">
-            <span>Total proliferation</span>
-            <strong>@Model.GrandTotal.ToString("N0")</strong>
-            <small>Approved reported total</small>
-        </article>
-        <article class="pf-kpi">
-            <span>Projects</span>
-            <strong>@Model.ProjectsTotal.ToString("N0")</strong>
-            <small>With reported proliferation</small>
-        </article>
-        <article class="pf-kpi">
-            <span>SDD</span>
-            <strong>@Model.GrandSdd.ToString("N0")</strong>
-            <small>@(Model.GrandTotal > 0 ? ((decimal)Model.GrandSdd / Model.GrandTotal).ToString("P1") : "0%") of total</small>
-        </article>
-        <article class="pf-kpi">
-            <span>515 ABW</span>
-            <strong>@Model.GrandAbw.ToString("N0")</strong>
-            <small>@(Model.GrandTotal > 0 ? ((decimal)Model.GrandAbw / Model.GrandTotal).ToString("P1") : "0%") of total</small>
-        </article>
-    </section>
+    @if (reviewParts.Count > 0)
+    {
+        <p class="pf-review">
+            <span>Data review: @string.Join("; ", reviewParts).</span>
+            @if (Model.CanReviewDataQuality)
+            {
+                <a class="pm-top-alert" asp-area="ProjectOfficeReports" asp-page="/Proliferation/Manage" asp-route-workspace="data-quality">Review @(Model.DataQualityIssueCount == 1 ? "it" : "them")</a>
+            }
+        </p>
+    }
 
-
-    <section class="pf-operational-grid mt-3" aria-label="Recent proliferation and data freshness">
+    <section class="pf-operational-grid" aria-label="Recent proliferation and data freshness">
         <article class="pf-card pf-recent-proliferation-card" aria-labelledby="recent-proliferation-heading">
             <div class="pf-card__header">
                 <div>
@@ -467,6 +457,7 @@
 
 @section Styles {
     <link rel="stylesheet" href="~/css/proliferation.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/components/page-top.css" asp-append-version="true" />
 }
 
 @section Scripts {
