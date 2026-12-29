@@ -1,5 +1,6 @@
 import { NotebookApi, NotebookApiError } from './notebook-api.js';
 import { createChecklistEditor } from './notebook-checklist-editor.js';
+import { canSaveWhileLeaving } from './notebook-editor.js';
 import { reconcileMutation } from './notebook-reconcile.js';
 import { applyNotebookSurfaceColour, initNotebookColourPicker } from './notebook-colour-picker.js';
 import { initNotebookLabelPicker, refreshNotebookLabelCatalog } from './notebook-label-picker.js';
@@ -8,6 +9,7 @@ import { createReminderScheduler, formatReminderSummary, isFutureIstSchedule } f
 
 const QUICK_DRAFT_PREFIX = 'prism.notebook.quickDraft';
 const DRAFT_DEBOUNCE_MS = 250;
+const BROKEN_OFF_MS = 1000;
 
 // SECTION: Expandable notebook composer component
 export function initNotebookComposer(root, board, view, options = {}) {
@@ -157,7 +159,7 @@ export function initNotebookComposer(root, board, view, options = {}) {
     sessionStorage.removeItem(draftKey);
   }
 
-  function writeDraft() {
+  function writeDraft({ isBeingSent = false } = {}) {
     draftTimer = null;
     if (isSaving) return;
     const data = payload();
@@ -175,13 +177,14 @@ export function initNotebookComposer(root, board, view, options = {}) {
       labels: labelPicker?.getValue() || [],
       reminder,
       clientRequestId,
+      isBeingSent,
       savedAtUtc: new Date().toISOString()
     }));
   }
 
   function scheduleDraftSave() {
     if (draftTimer) window.clearTimeout(draftTimer);
-    draftTimer = window.setTimeout(writeDraft, DRAFT_DEBOUNCE_MS);
+    draftTimer = window.setTimeout(() => writeDraft(), DRAFT_DEBOUNCE_MS);
   }
 
   function readStoredDraft() {
@@ -233,6 +236,9 @@ export function initNotebookComposer(root, board, view, options = {}) {
     }
     if (typeof draft.clientRequestId === 'string' && draft.clientRequestId) clientRequestId = draft.clientRequestId;
     setMode(draft.mode === 'checklist' ? 'checklist' : 'note', { persist: false });
+    // The page was left while this was being saved, for example by a click on a link: finish it.
+    // The server knows the request by its id, so nothing is made twice.
+    if (draft.isBeingSent) closeComposer();
     return true;
   }
 
@@ -273,12 +279,12 @@ export function initNotebookComposer(root, board, view, options = {}) {
     labelPicker?.close();
     if (draftTimer) window.clearTimeout(draftTimer);
     draftTimer = null;
-    writeDraft();
+    writeDraft({ isBeingSent: true });
     isSaving = true;
     setDisabled(true);
     setStatus('Saving…');
     try {
-      if (!created) created = await NotebookApi.createItem(data);
+      if (!created) created = await NotebookApi.createItem(data, { keepalive: canSaveWhileLeaving(data) });
       if (!created?.item) {
         throw new NotebookApiError('The create response did not contain the new note.', { code: 'notebook_invalid_mutation_response' });
       }
@@ -303,7 +309,9 @@ export function initNotebookComposer(root, board, view, options = {}) {
       setMode('collapsed', { persist: false });
       return true;
     } catch (error) {
-      scheduleDraftSave();
+      // Leaving the page also breaks the request off. That is no failure: this page is gone before the
+      // draft is written again, it stays marked as being sent, and the next page finishes it.
+      draftTimer = window.setTimeout(() => writeDraft(), BROKEN_OFF_MS);
       setStatus(`Not saved. ${error.message || ''} Press Close to try again.`.replace(/\s+/g, ' '), true);
       return false;
     } finally {
@@ -355,7 +363,15 @@ export function initNotebookComposer(root, board, view, options = {}) {
     refreshBodyLayout();
     scheduleDraftSave();
   });
-  window.addEventListener('beforeunload', writeDraft);
+  // The draft lives only in this tab: closing the tab would lose the text, so ask first.
+  function handleLeaving(event) {
+    writeDraft();
+    if (mode === 'collapsed' || !meaningful(payload())) return;
+    if (isSaving && canSaveWhileLeaving(payload())) return;
+    event.preventDefault();
+    event.returnValue = '';
+  }
+  window.addEventListener('beforeunload', handleLeaving);
 
   // A quick-capture draft survives an accidental refresh in the current browser session.
   if (!restoreDraft()) renderPinState();
@@ -366,7 +382,7 @@ export function initNotebookComposer(root, board, view, options = {}) {
     destroy() {
       if (draftTimer) window.clearTimeout(draftTimer);
       labelPicker?.destroy?.();
-      window.removeEventListener('beforeunload', writeDraft);
+      window.removeEventListener('beforeunload', handleLeaving);
     }
   };
 }

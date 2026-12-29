@@ -1,7 +1,7 @@
 import { NotebookApi, NotebookApiError } from './notebook-api.js';
 import { createChecklistEditor } from './notebook-checklist-editor.js';
 import { reconcileMutation } from './notebook-reconcile.js';
-import { cloneNotebookEditorTemplate, requireEditorElement, EditorSelectors } from './notebook-editor.js';
+import { cloneNotebookEditorTemplate, fitDraftToType, requireEditorElement, EditorSelectors } from './notebook-editor.js';
 import { initNotebookColourPicker, applyNotebookSurfaceColour } from './notebook-colour-picker.js';
 import { initNotebookLabelPicker } from './notebook-label-picker.js';
 import { confirmNotebookAction } from './notebook-confirm-dialog.js';
@@ -454,6 +454,12 @@ export function initNotebookCreateEditor(board, view, options = {}) {
       const previousType = activeDraftType;
       activeDraftType = getCreateTypeUi(elements.type.value).type;
       draftStore.remove(previousType);
+      // Lines become text and text becomes lines, so nothing written disappears with the type.
+      const written = fitDraftToType({ type: previousType, body: elements.body.value, checklistRows: checklist.getRows() }, activeDraftType);
+      if (written.type !== previousType) {
+        elements.body.value = written.body;
+        checklist.setRows(written.checklistRows);
+      }
       applyType(activeDraftType, { preserveDetails: true });
       scheduleDraftSave();
     });

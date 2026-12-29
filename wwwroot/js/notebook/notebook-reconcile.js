@@ -91,9 +91,23 @@ export function classifyReconciliationError(error) {
 
 // A colleague may have changed a shared note since this card was drawn. A tick, a pin or a move to the
 // Archive means the same on the newer version, so it is done there instead of failing until a reload.
-export async function withLatestVersion(card, run, getItem) {
+// Quick clicks on one note go one after the other; each uses the version the one before it made.
+const lastActionOnNote = new Map();
+
+export function withLatestVersion(card, run, getItem) {
+  const id = card.dataset.noteId;
+  const work = (lastActionOnNote.get(id) ?? Promise.resolve()).then(() => runOnLatestVersion(card, run, getItem));
+  const done = work.catch(() => {});
+  lastActionOnNote.set(id, done);
+  done.then(() => { if (lastActionOnNote.get(id) === done) lastActionOnNote.delete(id); });
+  return work;
+}
+
+async function runOnLatestVersion(card, run, getItem) {
   try {
-    return await run(card.dataset.version);
+    const response = await run(card.dataset.version);
+    if (response?.item?.version) card.dataset.version = response.item.version;
+    return response;
   } catch (error) {
     if (error?.status !== 409) throw error;
     const latest = error.currentItem ?? await getItem(card.dataset.noteId);

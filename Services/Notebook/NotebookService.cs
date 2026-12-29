@@ -387,19 +387,22 @@ public sealed class NotebookService : INotebookService
             .ToListAsync(ct);
         var labels = currentLabels.Union(addedLabels, StringComparer.OrdinalIgnoreCase).ToArray();
 
-        // Once the note has been changed in the ordinary way, a late retry must not overwrite it.
-        if (existing.UpdatedAtUtc != existing.CreatedAtUtc)
-        {
-            return MapDetail(existing, ownerId);
-        }
-
         // Something else was written in the same box since. The saved text is nowhere else, so it
         // stays, and the new text becomes a note of its own. Its id comes from the content: repeating
         // this request finds that note instead of making another.
         var saved = new RetryText(existing.Title, existing.BodyMarkdown, NumberRows(existing.ChecklistItems.OrderBy(row => row.SortOrder), row => row.Text).Keys);
         var sent = new RetryText(CleanTitle(input.Title), input.BodyMarkdown, NumberRows(CreateRowsInOrder(input), row => row.Text.Trim()).Keys);
         var hasNewWords = !saved.Contains(sent);
-        if (hasNewWords && !sent.Contains(saved))
+
+        // Once the note has been changed in the ordinary way, a late retry must not overwrite it.
+        // Words it does not hold are kept too, in a note of their own.
+        var changedSince = existing.UpdatedAtUtc != existing.CreatedAtUtc;
+        if (changedSince && !hasNewWords)
+        {
+            return MapDetail(existing, ownerId);
+        }
+
+        if (hasNewWords && (changedSince || !sent.Contains(saved)))
         {
             return await CreateAsync(ownerId, new NotebookCreateInput
             {

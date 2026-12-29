@@ -250,7 +250,7 @@ var init_notebook_api = __esm({
       }
     };
     NotebookApi = {
-      createItem: (payload) => request("/api/notebook/items", jsonRequestOptions("POST", payload)),
+      createItem: (payload, options = {}) => request("/api/notebook/items", jsonRequestOptions("POST", payload, options)),
       getItem: (id, options = {}) => request(`/api/notebook/items/${encodeURIComponent(id)}`, options),
       updateItem: (id, payload) => request(`/api/notebook/items/${encodeURIComponent(id)}`, jsonRequestOptions("PATCH", payload)),
       updateContent: (id, payload, options = {}) => request(`/api/notebook/items/${encodeURIComponent(id)}/content`, jsonRequestOptions("PATCH", payload, options)),
@@ -701,7 +701,10 @@ function createChecklistEditor(root, options = {}) {
       });
       removeStaleRowElements(reconciled);
       rows = reconciled;
-      rows.forEach((row) => root.insertBefore(row.element, ensureAddItemControl()));
+      rows.forEach((row, index) => {
+        const inPlace = root.querySelectorAll("[data-checklist-row]")[index];
+        if (inPlace !== row.element) root.insertBefore(row.element, inPlace || ensureAddItemControl());
+      });
       ensureAddItemControl();
       root.scrollTop = scrollTop;
       restoreFocusState(focusState);
@@ -709,6 +712,52 @@ function createChecklistEditor(root, options = {}) {
     } finally {
       isReconciling = false;
     }
+  }
+  function handlePaste(event) {
+    if (isReconciling || readOnly) return;
+    const input = event.target.closest("[data-checklist-text]");
+    const pasted = event.clipboardData?.getData("text/plain") || "";
+    if (!input || !pasted) return;
+    const before = input.value.slice(0, input.selectionStart ?? input.value.length);
+    const after = input.value.slice(input.selectionEnd ?? input.value.length);
+    if (!/[\r\n]/.test(pasted.trim()) && before.length + pasted.length + after.length <= maxLength) return;
+    event.preventDefault();
+    const lines = pasted.split(/\r?\n|\r/).filter((line) => line.trim()).map(readPastedLine);
+    if (!lines.length) return;
+    lines[0].text = before + lines[0].text;
+    const last = lines[lines.length - 1];
+    const caretFromEnd = after.length;
+    last.text += after;
+    const parts = lines.flatMap((line) => splitToLength(line.text).map((text) => ({ text, isDone: line.isDone })));
+    let element = input.closest("[data-checklist-row]");
+    const first = findRowByElement(element);
+    first.text = parts[0].text;
+    first.isDone = Boolean(element.querySelector("[data-checklist-done]")?.checked) || !before.trim() && !after.trim() && parts[0].isDone;
+    updateRowElement(first);
+    parts.slice(1).forEach((part) => {
+      element = addRow(element, part);
+      resizeTextArea(element.querySelector("[data-checklist-text]"));
+    });
+    const target = element.querySelector("[data-checklist-text]");
+    target.focus();
+    const caret = Math.max(0, target.value.length - caretFromEnd);
+    target.setSelectionRange?.(caret, caret);
+    notify();
+  }
+  function readPastedLine(line) {
+    const match = /^\s*(?:([☐☑✓✔])\s*|[-*•▪◦‣–]\s+)?(.*?)\s*$/u.exec(line);
+    return { text: match[2], isDone: "☑✓✔".includes(match[1] || " ") };
+  }
+  function splitToLength(text) {
+    const parts = [];
+    let rest = text;
+    while (rest.length > maxLength) {
+      const space = rest.lastIndexOf(" ", maxLength);
+      const end = space > maxLength / 2 ? space : maxLength;
+      parts.push(rest.slice(0, end));
+      rest = rest.slice(end).trimStart();
+    }
+    return [...parts, rest];
   }
   function handleInput(event) {
     if (isReconciling || readOnly) return;
@@ -750,6 +799,7 @@ function createChecklistEditor(root, options = {}) {
     root.removeEventListener("change", handleChange);
     root.removeEventListener("click", handleClick);
     root.removeEventListener("keydown", handleKeydown2);
+    root.removeEventListener("paste", handlePaste);
     root.replaceChildren();
     rows = [];
   }
@@ -757,6 +807,7 @@ function createChecklistEditor(root, options = {}) {
   root.addEventListener("change", handleChange);
   root.addEventListener("click", handleClick);
   root.addEventListener("keydown", handleKeydown2);
+  root.addEventListener("paste", handlePaste);
   setReadOnly(readOnly);
   return { setRows, getRows, addRow, removeRow, reconcileRows, forgetMissingRows, setReadOnly, refreshLayout, isReadOnly: () => readOnly, replaceRows: setRows, renderRows: setRows, getFocusedRowState: captureFocusState, restoreFocusedRowState: restoreFocusState, focusFirst: () => {
     if (!readOnly) (root.querySelector("[data-checklist-text]") || ensureAddItemControl())?.focus();
@@ -767,6 +818,112 @@ var init_notebook_checklist_editor = __esm({
   "wwwroot/js/notebook/notebook-checklist-editor.js"() {
     init_notebook_textarea_autosize();
     parseNullableInt = (value) => value ? Number.parseInt(value, 10) : null;
+  }
+});
+
+// wwwroot/js/notebook/notebook-autosave.js
+function isPlainObject(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+function clonePayload(payload) {
+  if (typeof structuredClone === "function") return structuredClone(payload);
+  return JSON.parse(JSON.stringify(payload));
+}
+function assertPayloadObject(payload) {
+  if (!isPlainObject(payload)) throw new TypeError("Autosave payload must be a plain object.");
+}
+function createAutosave({ save, delay = 800, onSaving, onPersisted, onSaveError, onReconcileError, onSaved, onError }) {
+  let timer = null;
+  let activePromise = null;
+  let latestPayload = null;
+  let dirty = false;
+  let stopped = false;
+  let activeController = null;
+  let operationSequence = 0;
+  async function runLoop() {
+    if (activePromise) return activePromise;
+    activePromise = (async () => {
+      while (!stopped && dirty && latestPayload) {
+        const payload = latestPayload;
+        dirty = false;
+        await onSaving?.();
+        let result;
+        try {
+          activeController = typeof AbortController !== "undefined" ? new AbortController() : null;
+          const operation = {
+            sequence: ++operationSequence,
+            signal: activeController?.signal ?? null
+          };
+          result = await save(payload, operation);
+        } catch (error) {
+          const disposition = await (onSaveError || onError)?.(error);
+          dirty = disposition?.retryable === true;
+          if (!dirty) latestPayload = null;
+          throw error;
+        } finally {
+          activeController = null;
+        }
+        try {
+          await (onPersisted || onSaved)?.(result);
+        } catch (error) {
+          await onReconcileError?.(error, result);
+        }
+      }
+    })();
+    try {
+      return await activePromise;
+    } finally {
+      activePromise = null;
+    }
+  }
+  function schedule(payload) {
+    if (stopped) return;
+    assertPayloadObject(payload);
+    latestPayload = clonePayload(payload);
+    dirty = true;
+    if (timer) window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      timer = null;
+      runLoop().catch(() => {
+      });
+    }, delay);
+  }
+  async function flush() {
+    if (timer) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+    if (activePromise) await activePromise;
+    if (dirty) await runLoop();
+  }
+  function cancel({ abortActive = true } = {}) {
+    if (timer) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+    dirty = false;
+    latestPayload = null;
+    if (abortActive) activeController?.abort();
+  }
+  function stop() {
+    stopped = true;
+    cancel();
+  }
+  return {
+    schedule,
+    flush,
+    cancel,
+    stop,
+    hasPending: () => Boolean(timer || activePromise || dirty),
+    // Newer text that can only be sent once the running save has answered.
+    hasQueuedChanges: () => Boolean(activePromise && dirty),
+    hasActiveRequest: () => Boolean(activeController)
+  };
+}
+var init_notebook_autosave = __esm({
+  "wwwroot/js/notebook/notebook-autosave.js"() {
   }
 });
 
@@ -843,9 +1000,22 @@ function classifyReconciliationError(error) {
       return { stage: "card-replacement", code: "notebook_board_reconcile_failed", isRenderFailure: false };
   }
 }
-async function withLatestVersion(card, run, getItem) {
+function withLatestVersion(card, run, getItem) {
+  const id = card.dataset.noteId;
+  const work = (lastActionOnNote.get(id) ?? Promise.resolve()).then(() => runOnLatestVersion(card, run, getItem));
+  const done = work.catch(() => {
+  });
+  lastActionOnNote.set(id, done);
+  done.then(() => {
+    if (lastActionOnNote.get(id) === done) lastActionOnNote.delete(id);
+  });
+  return work;
+}
+async function runOnLatestVersion(card, run, getItem) {
   try {
-    return await run(card.dataset.version);
+    const response = await run(card.dataset.version);
+    if (response?.item?.version) card.dataset.version = response.item.version;
+    return response;
   } catch (error) {
     if (error?.status !== 409) throw error;
     const latest = error.currentItem ?? await getItem(card.dataset.noteId);
@@ -853,10 +1023,12 @@ async function withLatestVersion(card, run, getItem) {
     return run(latest.version);
   }
 }
+var lastActionOnNote;
 var init_notebook_reconcile = __esm({
   "wwwroot/js/notebook/notebook-reconcile.js"() {
     init_notebook_api();
     init_notebook_errors();
+    lastActionOnNote = /* @__PURE__ */ new Map();
   }
 });
 
@@ -1317,6 +1489,129 @@ var init_notebook_label_picker = __esm({
   }
 });
 
+// wwwroot/js/notebook/notebook-confirm-dialog.js
+function initNotebookConfirmDialog(root = document.querySelector("[data-notebook-confirm]")) {
+  if (!root) return null;
+  if (state2.root === root) return createController();
+  disposeNotebookConfirmDialog();
+  state2.root = root;
+  root.querySelectorAll("[data-confirm-cancel]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      if (event.currentTarget.classList.contains("notebook-confirm__backdrop") && state2.active?.options.allowBackdropClose === false) return;
+      resolveActive(false);
+    });
+  });
+  root.querySelector("[data-confirm-accept]")?.addEventListener("click", () => resolveActive(true));
+  state2.keydownHandler = handleKeydown;
+  document.addEventListener("keydown", state2.keydownHandler);
+  return createController();
+}
+function confirmNotebookAction(options = {}) {
+  if (typeof window !== "undefined" && window.PrismConfirm?.show) {
+    const merged2 = { ...DEFAULTS, ...options };
+    return window.PrismConfirm.show({
+      title: merged2.title,
+      message: merged2.message,
+      detail: merged2.detail,
+      confirmText: merged2.confirmText,
+      cancelText: merged2.cancelText,
+      tone: merged2.tone
+    }).then(Boolean);
+  }
+  const root = state2.root ?? document.querySelector("[data-notebook-confirm]");
+  if (!root) return Promise.resolve(false);
+  if (!state2.root) initNotebookConfirmDialog(root);
+  if (state2.active) resolveActive(false);
+  const merged = { ...DEFAULTS, ...options };
+  state2.previousFocus = document.activeElement;
+  applyOptions(merged);
+  root.hidden = false;
+  document.body.classList.add("notebook-confirm-open");
+  return new Promise((resolve) => {
+    state2.active = { resolve, options: merged, settled: false };
+    queueMicrotask(() => root.querySelector("[data-confirm-accept]")?.focus());
+  });
+}
+function disposeNotebookConfirmDialog() {
+  if (state2.active) resolveActive(false);
+  if (state2.keydownHandler) document.removeEventListener("keydown", state2.keydownHandler);
+  state2.root = null;
+  state2.keydownHandler = null;
+  state2.previousFocus = null;
+}
+function createController() {
+  return {
+    confirm: confirmNotebookAction,
+    close: () => resolveActive(false),
+    destroy: disposeNotebookConfirmDialog
+  };
+}
+function applyOptions(options) {
+  const root = state2.root;
+  root.dataset.tone = ["danger", "warning", "primary"].includes(options.tone) ? options.tone : "primary";
+  root.querySelector("[data-confirm-title]").textContent = options.title;
+  root.querySelector("[data-confirm-message]").textContent = options.message;
+  const detail = root.querySelector("[data-confirm-detail]");
+  detail.textContent = options.detail || "";
+  detail.hidden = !options.detail;
+  root.querySelector("[data-confirm-accept]").textContent = options.confirmText;
+  root.querySelectorAll("[data-confirm-cancel]").forEach((button) => {
+    if (!button.classList.contains("notebook-confirm__backdrop") && !button.classList.contains("notebook-confirm__close")) button.textContent = options.cancelText;
+  });
+}
+function resolveActive(value) {
+  const active = state2.active;
+  if (!active || active.settled) return;
+  active.settled = true;
+  state2.active = null;
+  if (state2.root) state2.root.hidden = true;
+  document.body.classList.remove("notebook-confirm-open");
+  const previous = state2.previousFocus;
+  state2.previousFocus = null;
+  active.resolve(Boolean(value));
+  queueMicrotask(() => previous?.isConnected && previous.focus?.());
+}
+function handleKeydown(event) {
+  if (!state2.active || state2.root?.hidden) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    resolveActive(false);
+    return;
+  }
+  if (event.key !== "Tab") return;
+  const focusable = [...state2.root.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((element) => !element.hidden && element.offsetParent !== null);
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable.at(-1);
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+var state2, DEFAULTS;
+var init_notebook_confirm_dialog = __esm({
+  "wwwroot/js/notebook/notebook-confirm-dialog.js"() {
+    state2 = {
+      root: null,
+      active: null,
+      previousFocus: null,
+      keydownHandler: null
+    };
+    DEFAULTS = Object.freeze({
+      title: "Confirm action",
+      message: "",
+      detail: "",
+      confirmText: "Confirm",
+      cancelText: "Cancel",
+      tone: "primary",
+      allowBackdropClose: true
+    });
+  }
+});
+
 // wwwroot/js/notebook/notebook-reminder-scheduler.js
 function pad2(value) {
   return String(value).padStart(2, "0");
@@ -1556,577 +1851,6 @@ var init_notebook_reminder_scheduler = __esm({
     IST_OFFSET_MINUTES = 330;
     MINUTE_MS = 6e4;
     DAY_MS = 24 * 60 * MINUTE_MS;
-  }
-});
-
-// wwwroot/js/notebook/notebook-composer.js
-function initNotebookComposer(root, board, view, options = {}) {
-  if (!root) return null;
-  const collapsed = root.querySelector("[data-composer-collapsed]");
-  const expanded = root.querySelector("[data-composer-expanded]");
-  const title = root.querySelector("[data-composer-title]");
-  const body = root.querySelector("[data-composer-body]");
-  const checklistRoot = root.querySelector("[data-composer-checklist]");
-  const status = root.querySelector("[data-composer-status]");
-  const pin = root.querySelector("[data-composer-pin]");
-  const closeButton = root.querySelector("[data-composer-close]");
-  const checklistButton = root.querySelector("[data-composer-open-checklist]");
-  const colourPickerRoot = root.querySelector("[data-notebook-colour-picker]");
-  const labelPickerRoot = root.querySelector("[data-notebook-label-picker]");
-  const reminderPanel = root.querySelector("[data-composer-reminder-panel]");
-  const reminderToggle = root.querySelector("[data-composer-reminder-toggle]");
-  const reminderChip = root.querySelector("[data-composer-reminder-chip]");
-  const reminderText = root.querySelector("[data-composer-reminder-text]");
-  const showGlobalError = options.showGlobalError || (() => {
-  });
-  const applyCounts = options.applyCounts || (() => {
-  });
-  const currentUserId = root.closest(".notebook-shell")?.dataset.currentUserId || "current";
-  const draftKey = `${QUICK_DRAFT_PREFIX}:${currentUserId}`;
-  let mode = "collapsed";
-  let isPinned = false;
-  let created = null;
-  let isSaving = false;
-  let draftTimer = null;
-  let clientRequestId = crypto.randomUUID();
-  let colourPicker = null;
-  let labelPicker = null;
-  let reminder = null;
-  const checklist = createChecklistEditor(checklistRoot, { onChange: scheduleDraftSave });
-  colourPicker = colourPickerRoot ? initNotebookColourPicker(colourPickerRoot, {
-    value: "",
-    onSelect: (value) => {
-      applyNotebookSurfaceColour(root, value);
-      scheduleDraftSave();
-    }
-  }) : null;
-  labelPicker = labelPickerRoot ? initNotebookLabelPicker(labelPickerRoot, {
-    value: [],
-    onChange: () => scheduleDraftSave(),
-    onError: (error) => showGlobalError(error?.message || "Unable to create the label.")
-  }) : null;
-  const scheduler = reminderPanel ? createReminderScheduler(reminderPanel, {
-    onChange: (value) => {
-      if (value.iso && isFutureIstSchedule(value.date, value.time)) setReminder(value);
-    }
-  }) : null;
-  function renderReminder() {
-    if (reminderChip) reminderChip.hidden = !reminder;
-    if (reminderText) reminderText.textContent = reminder ? formatReminderSummary(reminder.date, reminder.time) : "";
-    reminderToggle?.classList.toggle("is-active", Boolean(reminder));
-  }
-  function setReminder(value) {
-    reminder = { date: value.date, time: value.time, iso: value.iso };
-    renderReminder();
-    scheduleDraftSave();
-  }
-  function setReminderPanelOpen(open) {
-    if (!reminderPanel) return;
-    reminderPanel.hidden = !open;
-    reminderToggle?.setAttribute("aria-expanded", String(open));
-    if (open) scheduler?.updatePresentation();
-  }
-  function clearReminder() {
-    reminder = null;
-    scheduler?.clear();
-    setReminderPanelOpen(false);
-    renderReminder();
-  }
-  const refreshBodyLayout = () => {
-    if (!body || mode === "checklist") return;
-    resizeTextareaToContent(body, { minimumHeight: 56, maximumHeight: 200 });
-  };
-  const setStatus = (text, isError = false) => {
-    if (!status) return;
-    status.textContent = text || "";
-    status.classList.toggle("is-error", isError);
-  };
-  const setDisabled = (disabled) => {
-    title.readOnly = disabled;
-    body.readOnly = disabled;
-    checklist.setReadOnly(disabled);
-    if (closeButton) closeButton.disabled = disabled;
-    if (checklistButton) checklistButton.disabled = disabled;
-    if (pin) pin.disabled = disabled;
-    if (reminderToggle) reminderToggle.disabled = disabled;
-    colourPicker?.setBusy(disabled);
-    labelPicker?.setBusy(disabled);
-  };
-  const renderPinState = () => {
-    if (!pin) return;
-    pin.classList.toggle("is-active", isPinned);
-    pin.setAttribute("aria-pressed", isPinned ? "true" : "false");
-    const label = isPinned ? "Unpin note" : "Pin note";
-    pin.setAttribute("aria-label", label);
-    pin.title = label;
-  };
-  const setMode = (next, { persist = true } = {}) => {
-    mode = next;
-    root.dataset.state = next;
-    collapsed.hidden = next !== "collapsed";
-    expanded.hidden = next === "collapsed";
-    body.hidden = next === "checklist";
-    checklistRoot.hidden = next !== "checklist";
-    if (next === "checklist") checklist.refreshLayout?.();
-    else queueMicrotask(refreshBodyLayout);
-    if (persist) scheduleDraftSave();
-  };
-  const payload = () => ({
-    title: title.value.trim(),
-    body: body.value.trim(),
-    type: mode === "checklist" ? "Checklist" : "Note",
-    priority: "Normal",
-    reminderAtUtc: reminder?.iso ?? null,
-    colorKey: colourPicker?.getValue() || null,
-    isPinned,
-    labels: labelPicker?.getValue() || [],
-    clientRequestId,
-    checklistRows: mode === "checklist" ? checklist.getRows().map((row, index) => ({ id: row.id, text: row.text.trim(), isDone: row.isDone, sortOrder: (index + 1) * 1e3 })).filter((row) => row.text.length > 0) : []
-  });
-  const meaningful = (data) => Boolean(data.title || data.body || data.checklistRows.length);
-  function clearStoredDraft() {
-    sessionStorage.removeItem(draftKey);
-  }
-  function writeDraft() {
-    draftTimer = null;
-    if (isSaving) return;
-    const data = payload();
-    if (!meaningful(data)) {
-      clearStoredDraft();
-      return;
-    }
-    sessionStorage.setItem(draftKey, JSON.stringify({
-      title: title.value,
-      body: body.value,
-      mode: mode === "checklist" ? "checklist" : "note",
-      checklistRows: checklist.getRows(),
-      isPinned,
-      colorKey: colourPicker?.getValue() || null,
-      labels: labelPicker?.getValue() || [],
-      reminder,
-      clientRequestId,
-      savedAtUtc: (/* @__PURE__ */ new Date()).toISOString()
-    }));
-  }
-  function scheduleDraftSave() {
-    if (draftTimer) window.clearTimeout(draftTimer);
-    draftTimer = window.setTimeout(writeDraft, DRAFT_DEBOUNCE_MS);
-  }
-  function readStoredDraft() {
-    const raw = sessionStorage.getItem(draftKey);
-    if (!raw) return null;
-    try {
-      const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== "object") throw new Error("Invalid Notebook draft.");
-      return parsed;
-    } catch {
-      clearStoredDraft();
-      return null;
-    }
-  }
-  const reset = ({ clearDraft = true } = {}) => {
-    if (draftTimer) window.clearTimeout(draftTimer);
-    draftTimer = null;
-    title.value = "";
-    body.value = "";
-    checklist.clear();
-    isPinned = false;
-    colourPicker?.setValue("");
-    labelPicker?.setValue([]);
-    applyNotebookSurfaceColour(root, "");
-    created = null;
-    clientRequestId = crypto.randomUUID();
-    renderPinState();
-    clearReminder();
-    setStatus("");
-    refreshBodyLayout();
-    if (clearDraft) clearStoredDraft();
-  };
-  function restoreDraft() {
-    const draft = readStoredDraft();
-    if (!draft) return false;
-    title.value = String(draft.title || "");
-    body.value = String(draft.body || "");
-    checklist.setRows(Array.isArray(draft.checklistRows) ? draft.checklistRows : []);
-    isPinned = Boolean(draft.isPinned);
-    colourPicker?.setValue(draft.colorKey || "");
-    labelPicker?.setValue(Array.isArray(draft.labels) ? draft.labels : []);
-    applyNotebookSurfaceColour(root, draft.colorKey || "");
-    renderPinState();
-    if (draft.reminder?.date && draft.reminder?.time && isFutureIstSchedule(draft.reminder.date, draft.reminder.time)) {
-      scheduler?.setValue(draft.reminder);
-      setReminder({ ...draft.reminder, iso: scheduler?.getValue().iso ?? draft.reminder.iso });
-    }
-    if (typeof draft.clientRequestId === "string" && draft.clientRequestId) clientRequestId = draft.clientRequestId;
-    setMode(draft.mode === "checklist" ? "checklist" : "note", { persist: false });
-    return true;
-  }
-  async function dismissComposer() {
-    const closed = await closeComposer();
-    const active = document.activeElement;
-    if (closed && (!active || active === document.body || root.contains(active))) root.querySelector("[data-composer-open-note]")?.focus?.();
-    return closed;
-  }
-  async function closeComposer() {
-    let data = payload();
-    if (!meaningful(data)) {
-      reset();
-      setMode("collapsed", { persist: false });
-      return true;
-    }
-    if (isSaving) return false;
-    const entered = scheduler?.getValue();
-    if (entered && (entered.date || entered.time)) {
-      const check = scheduler.validate({ focus: true });
-      if (!check.valid) {
-        setReminderPanelOpen(true);
-        scheduler.validate({ focus: true });
-        setStatus("Fix the reminder time or remove it.", true);
-        return false;
-      }
-      setReminder(scheduler.getValue());
-      data = payload();
-    }
-    colourPicker?.close();
-    labelPicker?.close();
-    if (draftTimer) window.clearTimeout(draftTimer);
-    draftTimer = null;
-    writeDraft();
-    isSaving = true;
-    setDisabled(true);
-    setStatus("Saving…");
-    try {
-      if (!created) created = await NotebookApi.createItem(data);
-      if (!created?.item) {
-        throw new NotebookApiError("The create response did not contain the new note.", { code: "notebook_invalid_mutation_response" });
-      }
-      await reconcileMutation({
-        response: created,
-        board,
-        view: view || "home",
-        getCardHtml: NotebookApi.getCardHtml,
-        applyCounts,
-        preservePosition: false,
-        prepend: true,
-        showGlobalError,
-        renderFailureMessage: "The note was saved, but its card could not be rendered. Reload the page.",
-        reconcileFailureMessage: "The note was saved, but the board could not refresh. Reload the page."
-      });
-      if (data.labels.length > 0) {
-        try {
-          await refreshNotebookLabelCatalog();
-        } catch (error) {
-          console.warn("Notebook label counts could not be refreshed after quick capture.", error);
-        }
-      }
-      reset();
-      setMode("collapsed", { persist: false });
-      return true;
-    } catch (error) {
-      scheduleDraftSave();
-      setStatus(`Not saved. ${error.message || ""} Press Close to try again.`.replace(/\s+/g, " "), true);
-      return false;
-    } finally {
-      isSaving = false;
-      setDisabled(false);
-    }
-  }
-  root.querySelector("[data-composer-open-note]")?.addEventListener("click", () => {
-    if (isSaving) return;
-    setMode("note");
-    body.focus();
-  });
-  checklistButton?.addEventListener("click", () => {
-    if (isSaving) return;
-    setMode("checklist");
-    if (checklist.getRows().length === 0) checklist.setRows([{ text: "" }]);
-    checklist.focusFirst();
-  });
-  closeButton?.addEventListener("click", dismissComposer);
-  reminderToggle?.addEventListener("click", () => setReminderPanelOpen(reminderPanel?.hidden ?? false));
-  root.querySelector("[data-composer-reminder-toggle-chip]")?.addEventListener("click", () => setReminderPanelOpen(true));
-  root.querySelector("[data-composer-reminder-clear]")?.addEventListener("click", () => {
-    clearReminder();
-    scheduleDraftSave();
-  });
-  reminderPanel?.addEventListener("click", (event) => {
-    if (event.target.closest("[data-reminder-preset]") && reminder) setReminderPanelOpen(false);
-  });
-  root.querySelector("[data-composer-open-reminder]")?.addEventListener("click", () => {
-    if (isSaving) return;
-    setMode("note");
-    setReminderPanelOpen(true);
-    title.focus();
-  });
-  document.addEventListener("pointerdown", (event) => {
-    if (mode === "collapsed" || isSaving || root.contains(event.target)) return;
-    if (event.target.closest?.(".notebook-modal, .notebook-toast-region, [data-notebook-label-manager], .notebook-confirm, .modal")) return;
-    closeComposer();
-  });
-  pin?.addEventListener("click", () => {
-    if (isSaving) return;
-    isPinned = !isPinned;
-    renderPinState();
-    scheduleDraftSave();
-  });
-  title?.addEventListener("input", scheduleDraftSave);
-  body?.addEventListener("input", () => {
-    refreshBodyLayout();
-    scheduleDraftSave();
-  });
-  window.addEventListener("beforeunload", writeDraft);
-  if (!restoreDraft()) renderPinState();
-  return {
-    close: dismissComposer,
-    isOpen: () => mode !== "collapsed",
-    destroy() {
-      if (draftTimer) window.clearTimeout(draftTimer);
-      labelPicker?.destroy?.();
-      window.removeEventListener("beforeunload", writeDraft);
-    }
-  };
-}
-var QUICK_DRAFT_PREFIX, DRAFT_DEBOUNCE_MS;
-var init_notebook_composer = __esm({
-  "wwwroot/js/notebook/notebook-composer.js"() {
-    init_notebook_api();
-    init_notebook_checklist_editor();
-    init_notebook_reconcile();
-    init_notebook_colour_picker();
-    init_notebook_label_picker();
-    init_notebook_textarea_autosize();
-    init_notebook_reminder_scheduler();
-    QUICK_DRAFT_PREFIX = "prism.notebook.quickDraft";
-    DRAFT_DEBOUNCE_MS = 250;
-  }
-});
-
-// wwwroot/js/notebook/notebook-autosave.js
-function isPlainObject(value) {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-function clonePayload(payload) {
-  if (typeof structuredClone === "function") return structuredClone(payload);
-  return JSON.parse(JSON.stringify(payload));
-}
-function assertPayloadObject(payload) {
-  if (!isPlainObject(payload)) throw new TypeError("Autosave payload must be a plain object.");
-}
-function createAutosave({ save, delay = 800, onSaving, onPersisted, onSaveError, onReconcileError, onSaved, onError }) {
-  let timer = null;
-  let activePromise = null;
-  let latestPayload = null;
-  let dirty = false;
-  let stopped = false;
-  let activeController = null;
-  let operationSequence = 0;
-  async function runLoop() {
-    if (activePromise) return activePromise;
-    activePromise = (async () => {
-      while (!stopped && dirty && latestPayload) {
-        const payload = latestPayload;
-        dirty = false;
-        await onSaving?.();
-        let result;
-        try {
-          activeController = typeof AbortController !== "undefined" ? new AbortController() : null;
-          const operation = {
-            sequence: ++operationSequence,
-            signal: activeController?.signal ?? null
-          };
-          result = await save(payload, operation);
-        } catch (error) {
-          const disposition = await (onSaveError || onError)?.(error);
-          dirty = disposition?.retryable === true;
-          if (!dirty) latestPayload = null;
-          throw error;
-        } finally {
-          activeController = null;
-        }
-        try {
-          await (onPersisted || onSaved)?.(result);
-        } catch (error) {
-          await onReconcileError?.(error, result);
-        }
-      }
-    })();
-    try {
-      return await activePromise;
-    } finally {
-      activePromise = null;
-    }
-  }
-  function schedule(payload) {
-    if (stopped) return;
-    assertPayloadObject(payload);
-    latestPayload = clonePayload(payload);
-    dirty = true;
-    if (timer) window.clearTimeout(timer);
-    timer = window.setTimeout(() => {
-      timer = null;
-      runLoop().catch(() => {
-      });
-    }, delay);
-  }
-  async function flush() {
-    if (timer) {
-      window.clearTimeout(timer);
-      timer = null;
-    }
-    if (activePromise) await activePromise;
-    if (dirty) await runLoop();
-  }
-  function cancel({ abortActive = true } = {}) {
-    if (timer) {
-      window.clearTimeout(timer);
-      timer = null;
-    }
-    dirty = false;
-    latestPayload = null;
-    if (abortActive) activeController?.abort();
-  }
-  function stop() {
-    stopped = true;
-    cancel();
-  }
-  return {
-    schedule,
-    flush,
-    cancel,
-    stop,
-    hasPending: () => Boolean(timer || activePromise || dirty),
-    // Newer text that can only be sent once the running save has answered.
-    hasQueuedChanges: () => Boolean(activePromise && dirty),
-    hasActiveRequest: () => Boolean(activeController)
-  };
-}
-var init_notebook_autosave = __esm({
-  "wwwroot/js/notebook/notebook-autosave.js"() {
-  }
-});
-
-// wwwroot/js/notebook/notebook-confirm-dialog.js
-function initNotebookConfirmDialog(root = document.querySelector("[data-notebook-confirm]")) {
-  if (!root) return null;
-  if (state2.root === root) return createController();
-  disposeNotebookConfirmDialog();
-  state2.root = root;
-  root.querySelectorAll("[data-confirm-cancel]").forEach((button) => {
-    button.addEventListener("click", (event) => {
-      if (event.currentTarget.classList.contains("notebook-confirm__backdrop") && state2.active?.options.allowBackdropClose === false) return;
-      resolveActive(false);
-    });
-  });
-  root.querySelector("[data-confirm-accept]")?.addEventListener("click", () => resolveActive(true));
-  state2.keydownHandler = handleKeydown;
-  document.addEventListener("keydown", state2.keydownHandler);
-  return createController();
-}
-function confirmNotebookAction(options = {}) {
-  if (typeof window !== "undefined" && window.PrismConfirm?.show) {
-    const merged2 = { ...DEFAULTS, ...options };
-    return window.PrismConfirm.show({
-      title: merged2.title,
-      message: merged2.message,
-      detail: merged2.detail,
-      confirmText: merged2.confirmText,
-      cancelText: merged2.cancelText,
-      tone: merged2.tone
-    }).then(Boolean);
-  }
-  const root = state2.root ?? document.querySelector("[data-notebook-confirm]");
-  if (!root) return Promise.resolve(false);
-  if (!state2.root) initNotebookConfirmDialog(root);
-  if (state2.active) resolveActive(false);
-  const merged = { ...DEFAULTS, ...options };
-  state2.previousFocus = document.activeElement;
-  applyOptions(merged);
-  root.hidden = false;
-  document.body.classList.add("notebook-confirm-open");
-  return new Promise((resolve) => {
-    state2.active = { resolve, options: merged, settled: false };
-    queueMicrotask(() => root.querySelector("[data-confirm-accept]")?.focus());
-  });
-}
-function disposeNotebookConfirmDialog() {
-  if (state2.active) resolveActive(false);
-  if (state2.keydownHandler) document.removeEventListener("keydown", state2.keydownHandler);
-  state2.root = null;
-  state2.keydownHandler = null;
-  state2.previousFocus = null;
-}
-function createController() {
-  return {
-    confirm: confirmNotebookAction,
-    close: () => resolveActive(false),
-    destroy: disposeNotebookConfirmDialog
-  };
-}
-function applyOptions(options) {
-  const root = state2.root;
-  root.dataset.tone = ["danger", "warning", "primary"].includes(options.tone) ? options.tone : "primary";
-  root.querySelector("[data-confirm-title]").textContent = options.title;
-  root.querySelector("[data-confirm-message]").textContent = options.message;
-  const detail = root.querySelector("[data-confirm-detail]");
-  detail.textContent = options.detail || "";
-  detail.hidden = !options.detail;
-  root.querySelector("[data-confirm-accept]").textContent = options.confirmText;
-  root.querySelectorAll("[data-confirm-cancel]").forEach((button) => {
-    if (!button.classList.contains("notebook-confirm__backdrop") && !button.classList.contains("notebook-confirm__close")) button.textContent = options.cancelText;
-  });
-}
-function resolveActive(value) {
-  const active = state2.active;
-  if (!active || active.settled) return;
-  active.settled = true;
-  state2.active = null;
-  if (state2.root) state2.root.hidden = true;
-  document.body.classList.remove("notebook-confirm-open");
-  const previous = state2.previousFocus;
-  state2.previousFocus = null;
-  active.resolve(Boolean(value));
-  queueMicrotask(() => previous?.isConnected && previous.focus?.());
-}
-function handleKeydown(event) {
-  if (!state2.active || state2.root?.hidden) return;
-  if (event.key === "Escape") {
-    event.preventDefault();
-    resolveActive(false);
-    return;
-  }
-  if (event.key !== "Tab") return;
-  const focusable = [...state2.root.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((element) => !element.hidden && element.offsetParent !== null);
-  if (!focusable.length) return;
-  const first = focusable[0];
-  const last = focusable.at(-1);
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault();
-    first.focus();
-  }
-}
-var state2, DEFAULTS;
-var init_notebook_confirm_dialog = __esm({
-  "wwwroot/js/notebook/notebook-confirm-dialog.js"() {
-    state2 = {
-      root: null,
-      active: null,
-      previousFocus: null,
-      keydownHandler: null
-    };
-    DEFAULTS = Object.freeze({
-      title: "Confirm action",
-      message: "",
-      detail: "",
-      confirmText: "Confirm",
-      cancelText: "Cancel",
-      tone: "primary",
-      allowBackdropClose: true
-    });
   }
 });
 
@@ -3015,6 +2739,7 @@ function initNotebookEditor(board, view, options = {}) {
     if (!item?.id || !modal || !hasDirtyChanges()) return;
     const draft = {
       itemId: item.id,
+      userId: currentUserId(),
       type: item.type,
       title: modal.querySelector("[data-modal-title]").value,
       body: modal.querySelector("[data-modal-body]").value,
@@ -3031,6 +2756,9 @@ function initNotebookEditor(board, view, options = {}) {
     } catch {
     }
   }
+  function currentUserId() {
+    return shell?.dataset?.currentUserId || "";
+  }
   function clearStoredDraft(itemId) {
     if (itemId) sessionStorage.removeItem(`notebook-draft:${itemId}`);
   }
@@ -3039,7 +2767,8 @@ function initNotebookEditor(board, view, options = {}) {
     const raw = sessionStorage.getItem(key);
     if (!raw) return null;
     try {
-      return JSON.parse(raw);
+      const draft = JSON.parse(raw);
+      return draft?.userId && draft.userId !== currentUserId() ? null : draft;
     } catch {
       sessionStorage.removeItem(key);
       return null;
@@ -3465,6 +3194,12 @@ function initNotebookEditor(board, view, options = {}) {
       setSaveStatus("Your permission was changed to View only. Unsaved changes were not saved.", SaveState.Forbidden);
       return;
     }
+    if (hasDirtyChanges() && !isConflictBlocked() && item.type === updated.type && draftMatchesItem(item, updated)) {
+      item = updated;
+      draftSourceVersion = updated.version;
+      renderPin();
+      return;
+    }
     if (hasDirtyChanges() || autosave?.hasPending?.() || settingsRunning) {
       activateConflict({ type: ConflictType.ExternalUpdate, pendingServerItem: updated, message: "This note changed elsewhere." });
       return;
@@ -3606,6 +3341,359 @@ var init_notebook_editor = __esm({
     NOTEBOOK_BODY_UNBOUNDED_HEIGHT = 1e6;
     SETTING_TIMEOUT_MS = 3e4;
     guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  }
+});
+
+// wwwroot/js/notebook/notebook-composer.js
+function initNotebookComposer(root, board, view, options = {}) {
+  if (!root) return null;
+  const collapsed = root.querySelector("[data-composer-collapsed]");
+  const expanded = root.querySelector("[data-composer-expanded]");
+  const title = root.querySelector("[data-composer-title]");
+  const body = root.querySelector("[data-composer-body]");
+  const checklistRoot = root.querySelector("[data-composer-checklist]");
+  const status = root.querySelector("[data-composer-status]");
+  const pin = root.querySelector("[data-composer-pin]");
+  const closeButton = root.querySelector("[data-composer-close]");
+  const checklistButton = root.querySelector("[data-composer-open-checklist]");
+  const colourPickerRoot = root.querySelector("[data-notebook-colour-picker]");
+  const labelPickerRoot = root.querySelector("[data-notebook-label-picker]");
+  const reminderPanel = root.querySelector("[data-composer-reminder-panel]");
+  const reminderToggle = root.querySelector("[data-composer-reminder-toggle]");
+  const reminderChip = root.querySelector("[data-composer-reminder-chip]");
+  const reminderText = root.querySelector("[data-composer-reminder-text]");
+  const showGlobalError = options.showGlobalError || (() => {
+  });
+  const applyCounts = options.applyCounts || (() => {
+  });
+  const currentUserId = root.closest(".notebook-shell")?.dataset.currentUserId || "current";
+  const draftKey = `${QUICK_DRAFT_PREFIX}:${currentUserId}`;
+  let mode = "collapsed";
+  let isPinned = false;
+  let created = null;
+  let isSaving = false;
+  let draftTimer = null;
+  let clientRequestId = crypto.randomUUID();
+  let colourPicker = null;
+  let labelPicker = null;
+  let reminder = null;
+  const checklist = createChecklistEditor(checklistRoot, { onChange: scheduleDraftSave });
+  colourPicker = colourPickerRoot ? initNotebookColourPicker(colourPickerRoot, {
+    value: "",
+    onSelect: (value) => {
+      applyNotebookSurfaceColour(root, value);
+      scheduleDraftSave();
+    }
+  }) : null;
+  labelPicker = labelPickerRoot ? initNotebookLabelPicker(labelPickerRoot, {
+    value: [],
+    onChange: () => scheduleDraftSave(),
+    onError: (error) => showGlobalError(error?.message || "Unable to create the label.")
+  }) : null;
+  const scheduler = reminderPanel ? createReminderScheduler(reminderPanel, {
+    onChange: (value) => {
+      if (value.iso && isFutureIstSchedule(value.date, value.time)) setReminder(value);
+    }
+  }) : null;
+  function renderReminder() {
+    if (reminderChip) reminderChip.hidden = !reminder;
+    if (reminderText) reminderText.textContent = reminder ? formatReminderSummary(reminder.date, reminder.time) : "";
+    reminderToggle?.classList.toggle("is-active", Boolean(reminder));
+  }
+  function setReminder(value) {
+    reminder = { date: value.date, time: value.time, iso: value.iso };
+    renderReminder();
+    scheduleDraftSave();
+  }
+  function setReminderPanelOpen(open) {
+    if (!reminderPanel) return;
+    reminderPanel.hidden = !open;
+    reminderToggle?.setAttribute("aria-expanded", String(open));
+    if (open) scheduler?.updatePresentation();
+  }
+  function clearReminder() {
+    reminder = null;
+    scheduler?.clear();
+    setReminderPanelOpen(false);
+    renderReminder();
+  }
+  const refreshBodyLayout = () => {
+    if (!body || mode === "checklist") return;
+    resizeTextareaToContent(body, { minimumHeight: 56, maximumHeight: 200 });
+  };
+  const setStatus = (text, isError = false) => {
+    if (!status) return;
+    status.textContent = text || "";
+    status.classList.toggle("is-error", isError);
+  };
+  const setDisabled = (disabled) => {
+    title.readOnly = disabled;
+    body.readOnly = disabled;
+    checklist.setReadOnly(disabled);
+    if (closeButton) closeButton.disabled = disabled;
+    if (checklistButton) checklistButton.disabled = disabled;
+    if (pin) pin.disabled = disabled;
+    if (reminderToggle) reminderToggle.disabled = disabled;
+    colourPicker?.setBusy(disabled);
+    labelPicker?.setBusy(disabled);
+  };
+  const renderPinState = () => {
+    if (!pin) return;
+    pin.classList.toggle("is-active", isPinned);
+    pin.setAttribute("aria-pressed", isPinned ? "true" : "false");
+    const label = isPinned ? "Unpin note" : "Pin note";
+    pin.setAttribute("aria-label", label);
+    pin.title = label;
+  };
+  const setMode = (next, { persist = true } = {}) => {
+    mode = next;
+    root.dataset.state = next;
+    collapsed.hidden = next !== "collapsed";
+    expanded.hidden = next === "collapsed";
+    body.hidden = next === "checklist";
+    checklistRoot.hidden = next !== "checklist";
+    if (next === "checklist") checklist.refreshLayout?.();
+    else queueMicrotask(refreshBodyLayout);
+    if (persist) scheduleDraftSave();
+  };
+  const payload = () => ({
+    title: title.value.trim(),
+    body: body.value.trim(),
+    type: mode === "checklist" ? "Checklist" : "Note",
+    priority: "Normal",
+    reminderAtUtc: reminder?.iso ?? null,
+    colorKey: colourPicker?.getValue() || null,
+    isPinned,
+    labels: labelPicker?.getValue() || [],
+    clientRequestId,
+    checklistRows: mode === "checklist" ? checklist.getRows().map((row, index) => ({ id: row.id, text: row.text.trim(), isDone: row.isDone, sortOrder: (index + 1) * 1e3 })).filter((row) => row.text.length > 0) : []
+  });
+  const meaningful = (data) => Boolean(data.title || data.body || data.checklistRows.length);
+  function clearStoredDraft() {
+    sessionStorage.removeItem(draftKey);
+  }
+  function writeDraft({ isBeingSent = false } = {}) {
+    draftTimer = null;
+    if (isSaving) return;
+    const data = payload();
+    if (!meaningful(data)) {
+      clearStoredDraft();
+      return;
+    }
+    sessionStorage.setItem(draftKey, JSON.stringify({
+      title: title.value,
+      body: body.value,
+      mode: mode === "checklist" ? "checklist" : "note",
+      checklistRows: checklist.getRows(),
+      isPinned,
+      colorKey: colourPicker?.getValue() || null,
+      labels: labelPicker?.getValue() || [],
+      reminder,
+      clientRequestId,
+      isBeingSent,
+      savedAtUtc: (/* @__PURE__ */ new Date()).toISOString()
+    }));
+  }
+  function scheduleDraftSave() {
+    if (draftTimer) window.clearTimeout(draftTimer);
+    draftTimer = window.setTimeout(() => writeDraft(), DRAFT_DEBOUNCE_MS);
+  }
+  function readStoredDraft() {
+    const raw = sessionStorage.getItem(draftKey);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") throw new Error("Invalid Notebook draft.");
+      return parsed;
+    } catch {
+      clearStoredDraft();
+      return null;
+    }
+  }
+  const reset = ({ clearDraft = true } = {}) => {
+    if (draftTimer) window.clearTimeout(draftTimer);
+    draftTimer = null;
+    title.value = "";
+    body.value = "";
+    checklist.clear();
+    isPinned = false;
+    colourPicker?.setValue("");
+    labelPicker?.setValue([]);
+    applyNotebookSurfaceColour(root, "");
+    created = null;
+    clientRequestId = crypto.randomUUID();
+    renderPinState();
+    clearReminder();
+    setStatus("");
+    refreshBodyLayout();
+    if (clearDraft) clearStoredDraft();
+  };
+  function restoreDraft() {
+    const draft = readStoredDraft();
+    if (!draft) return false;
+    title.value = String(draft.title || "");
+    body.value = String(draft.body || "");
+    checklist.setRows(Array.isArray(draft.checklistRows) ? draft.checklistRows : []);
+    isPinned = Boolean(draft.isPinned);
+    colourPicker?.setValue(draft.colorKey || "");
+    labelPicker?.setValue(Array.isArray(draft.labels) ? draft.labels : []);
+    applyNotebookSurfaceColour(root, draft.colorKey || "");
+    renderPinState();
+    if (draft.reminder?.date && draft.reminder?.time && isFutureIstSchedule(draft.reminder.date, draft.reminder.time)) {
+      scheduler?.setValue(draft.reminder);
+      setReminder({ ...draft.reminder, iso: scheduler?.getValue().iso ?? draft.reminder.iso });
+    }
+    if (typeof draft.clientRequestId === "string" && draft.clientRequestId) clientRequestId = draft.clientRequestId;
+    setMode(draft.mode === "checklist" ? "checklist" : "note", { persist: false });
+    if (draft.isBeingSent) closeComposer();
+    return true;
+  }
+  async function dismissComposer() {
+    const closed = await closeComposer();
+    const active = document.activeElement;
+    if (closed && (!active || active === document.body || root.contains(active))) root.querySelector("[data-composer-open-note]")?.focus?.();
+    return closed;
+  }
+  async function closeComposer() {
+    let data = payload();
+    if (!meaningful(data)) {
+      reset();
+      setMode("collapsed", { persist: false });
+      return true;
+    }
+    if (isSaving) return false;
+    const entered = scheduler?.getValue();
+    if (entered && (entered.date || entered.time)) {
+      const check = scheduler.validate({ focus: true });
+      if (!check.valid) {
+        setReminderPanelOpen(true);
+        scheduler.validate({ focus: true });
+        setStatus("Fix the reminder time or remove it.", true);
+        return false;
+      }
+      setReminder(scheduler.getValue());
+      data = payload();
+    }
+    colourPicker?.close();
+    labelPicker?.close();
+    if (draftTimer) window.clearTimeout(draftTimer);
+    draftTimer = null;
+    writeDraft({ isBeingSent: true });
+    isSaving = true;
+    setDisabled(true);
+    setStatus("Saving…");
+    try {
+      if (!created) created = await NotebookApi.createItem(data, { keepalive: canSaveWhileLeaving(data) });
+      if (!created?.item) {
+        throw new NotebookApiError("The create response did not contain the new note.", { code: "notebook_invalid_mutation_response" });
+      }
+      await reconcileMutation({
+        response: created,
+        board,
+        view: view || "home",
+        getCardHtml: NotebookApi.getCardHtml,
+        applyCounts,
+        preservePosition: false,
+        prepend: true,
+        showGlobalError,
+        renderFailureMessage: "The note was saved, but its card could not be rendered. Reload the page.",
+        reconcileFailureMessage: "The note was saved, but the board could not refresh. Reload the page."
+      });
+      if (data.labels.length > 0) {
+        try {
+          await refreshNotebookLabelCatalog();
+        } catch (error) {
+          console.warn("Notebook label counts could not be refreshed after quick capture.", error);
+        }
+      }
+      reset();
+      setMode("collapsed", { persist: false });
+      return true;
+    } catch (error) {
+      draftTimer = window.setTimeout(() => writeDraft(), BROKEN_OFF_MS);
+      setStatus(`Not saved. ${error.message || ""} Press Close to try again.`.replace(/\s+/g, " "), true);
+      return false;
+    } finally {
+      isSaving = false;
+      setDisabled(false);
+    }
+  }
+  root.querySelector("[data-composer-open-note]")?.addEventListener("click", () => {
+    if (isSaving) return;
+    setMode("note");
+    body.focus();
+  });
+  checklistButton?.addEventListener("click", () => {
+    if (isSaving) return;
+    setMode("checklist");
+    if (checklist.getRows().length === 0) checklist.setRows([{ text: "" }]);
+    checklist.focusFirst();
+  });
+  closeButton?.addEventListener("click", dismissComposer);
+  reminderToggle?.addEventListener("click", () => setReminderPanelOpen(reminderPanel?.hidden ?? false));
+  root.querySelector("[data-composer-reminder-toggle-chip]")?.addEventListener("click", () => setReminderPanelOpen(true));
+  root.querySelector("[data-composer-reminder-clear]")?.addEventListener("click", () => {
+    clearReminder();
+    scheduleDraftSave();
+  });
+  reminderPanel?.addEventListener("click", (event) => {
+    if (event.target.closest("[data-reminder-preset]") && reminder) setReminderPanelOpen(false);
+  });
+  root.querySelector("[data-composer-open-reminder]")?.addEventListener("click", () => {
+    if (isSaving) return;
+    setMode("note");
+    setReminderPanelOpen(true);
+    title.focus();
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (mode === "collapsed" || isSaving || root.contains(event.target)) return;
+    if (event.target.closest?.(".notebook-modal, .notebook-toast-region, [data-notebook-label-manager], .notebook-confirm, .modal")) return;
+    closeComposer();
+  });
+  pin?.addEventListener("click", () => {
+    if (isSaving) return;
+    isPinned = !isPinned;
+    renderPinState();
+    scheduleDraftSave();
+  });
+  title?.addEventListener("input", scheduleDraftSave);
+  body?.addEventListener("input", () => {
+    refreshBodyLayout();
+    scheduleDraftSave();
+  });
+  function handleLeaving(event) {
+    writeDraft();
+    if (mode === "collapsed" || !meaningful(payload())) return;
+    if (isSaving && canSaveWhileLeaving(payload())) return;
+    event.preventDefault();
+    event.returnValue = "";
+  }
+  window.addEventListener("beforeunload", handleLeaving);
+  if (!restoreDraft()) renderPinState();
+  return {
+    close: dismissComposer,
+    isOpen: () => mode !== "collapsed",
+    destroy() {
+      if (draftTimer) window.clearTimeout(draftTimer);
+      labelPicker?.destroy?.();
+      window.removeEventListener("beforeunload", handleLeaving);
+    }
+  };
+}
+var QUICK_DRAFT_PREFIX, DRAFT_DEBOUNCE_MS, BROKEN_OFF_MS;
+var init_notebook_composer = __esm({
+  "wwwroot/js/notebook/notebook-composer.js"() {
+    init_notebook_api();
+    init_notebook_checklist_editor();
+    init_notebook_editor();
+    init_notebook_reconcile();
+    init_notebook_colour_picker();
+    init_notebook_label_picker();
+    init_notebook_textarea_autosize();
+    init_notebook_reminder_scheduler();
+    QUICK_DRAFT_PREFIX = "prism.notebook.quickDraft";
+    DRAFT_DEBOUNCE_MS = 250;
+    BROKEN_OFF_MS = 1e3;
   }
 });
 
@@ -4098,6 +4186,11 @@ function initNotebookCreateEditor(board, view, options = {}) {
       const previousType = activeDraftType;
       activeDraftType = getCreateTypeUi(elements.type.value).type;
       draftStore.remove(previousType);
+      const written = fitDraftToType({ type: previousType, body: elements.body.value, checklistRows: checklist.getRows() }, activeDraftType);
+      if (written.type !== previousType) {
+        elements.body.value = written.body;
+        checklist.setRows(written.checklistRows);
+      }
       applyType(activeDraftType, { preserveDetails: true });
       scheduleDraftSave();
     });
@@ -5485,13 +5578,14 @@ function initNotebookCollaborators(root, options = {}) {
       }
     }, 250);
   });
+  const onLatest = (run) => withLatestVersion({ dataset: { noteId: currentItem.id, version: currentItem.version } }, run, NotebookApi.getItem);
   shareConfirm.addEventListener("click", async () => {
     if (!selectedUser || !currentItem || busy) return;
     busy = true;
     shareConfirm.disabled = true;
     setStatus(`Sharing with ${selectedUser.displayName}…`);
     try {
-      await reconcile(await NotebookApi.addCollaborator(currentItem.id, selectedUser.userId, shareRole.value, currentItem.version));
+      await reconcile(await onLatest((version) => NotebookApi.addCollaborator(currentItem.id, selectedUser.userId, shareRole.value, version)));
       setStatus(`${selectedUser.displayName} now has ${roleLabel(shareRole.value).toLowerCase()} access.`);
       clearSelection();
       search.focus();
@@ -5517,7 +5611,7 @@ function initNotebookCollaborators(root, options = {}) {
     select.disabled = true;
     setStatus("Changing permission…");
     try {
-      await reconcile(await NotebookApi.updateCollaboratorRole(currentItem.id, select.dataset.collaboratorRole, select.value, currentItem.version));
+      await reconcile(await onLatest((version) => NotebookApi.updateCollaboratorRole(currentItem.id, select.dataset.collaboratorRole, select.value, version)));
       setStatus(`Permission changed to ${roleLabel(select.value)}.`);
     } catch (error) {
       select.value = previousRole;
@@ -5543,7 +5637,7 @@ function initNotebookCollaborators(root, options = {}) {
     remove.disabled = true;
     setStatus(`Removing ${name}…`);
     try {
-      await reconcile(await NotebookApi.removeCollaborator(currentItem.id, remove.dataset.removeCollaborator, currentItem.version));
+      await reconcile(await onLatest((version) => NotebookApi.removeCollaborator(currentItem.id, remove.dataset.removeCollaborator, version)));
       setStatus(`${name} no longer has access.`);
     } catch (error) {
       setStatus("");
@@ -6349,8 +6443,8 @@ function initNotebookApp() {
           board.removeCard(response?.removedItemId || id);
           applyCounts(response?.counts);
           syncEmptyTrashButton();
-          const version = () => response?.item?.version || card.dataset.version;
-          offerUndo({ message, id, place, undo: () => undo(version()) });
+          const moved = { dataset: { noteId: id, version: response?.item?.version || card.dataset.version } };
+          offerUndo({ message, id, place, undo: () => onLatestVersion(moved, undo) });
         };
         if (action.dataset.action === "archive-note") await moveOff({ run: () => onLatestVersion(card, (version) => NotebookApi.archiveItem(id, version)), message: "Note archived.", undo: (version) => NotebookApi.restoreItem(id, version) });
         if (action.dataset.action === "complete-note") await moveOff({ run: () => onLatestVersion(card, (version) => NotebookApi.completeItem(id, version)), message: "Marked as done.", undo: (version) => NotebookApi.reopenItem(id, version) });

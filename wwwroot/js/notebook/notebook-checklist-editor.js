@@ -271,7 +271,11 @@ export function createChecklistEditor(root, options = {}) {
 
       removeStaleRowElements(reconciled);
       rows = reconciled;
-      rows.forEach((row) => root.insertBefore(row.element, ensureAddItemControl()));
+      // Only lines that are out of place are moved: moving one under a pressed mouse button loses the click.
+      rows.forEach((row, index) => {
+        const inPlace = root.querySelectorAll('[data-checklist-row]')[index];
+        if (inPlace !== row.element) root.insertBefore(row.element, inPlace || ensureAddItemControl());
+      });
       ensureAddItemControl();
       root.scrollTop = scrollTop;
       restoreFocusState(focusState);
@@ -282,17 +286,68 @@ export function createChecklistEditor(root, options = {}) {
     }
   }
 
+  // Several lines pasted into one become lines of their own; a line too long for one box continues in the next.
+  function handlePaste(event) {
+    if (isReconciling || readOnly) return;
+    const input = event.target.closest('[data-checklist-text]');
+    const pasted = event.clipboardData?.getData('text/plain') || '';
+    if (!input || !pasted) return;
+    const before = input.value.slice(0, input.selectionStart ?? input.value.length);
+    const after = input.value.slice(input.selectionEnd ?? input.value.length);
+    if (!/[\r\n]/.test(pasted.trim()) && before.length + pasted.length + after.length <= maxLength) return;
+    event.preventDefault();
+
+    const lines = pasted.split(/\r?\n|\r/).filter((line) => line.trim()).map(readPastedLine);
+    if (!lines.length) return;
+    lines[0].text = before + lines[0].text;
+    const last = lines[lines.length - 1];
+    const caretFromEnd = after.length;
+    last.text += after;
+    const parts = lines.flatMap((line) => splitToLength(line.text).map((text) => ({ text, isDone: line.isDone })));
+
+    let element = input.closest('[data-checklist-row]');
+    const first = findRowByElement(element);
+    first.text = parts[0].text;
+    first.isDone = Boolean(element.querySelector('[data-checklist-done]')?.checked) || (!before.trim() && !after.trim() && parts[0].isDone);
+    updateRowElement(first);
+    parts.slice(1).forEach((part) => { element = addRow(element, part); resizeTextArea(element.querySelector('[data-checklist-text]')); });
+    const target = element.querySelector('[data-checklist-text]');
+    target.focus();
+    const caret = Math.max(0, target.value.length - caretFromEnd);
+    target.setSelectionRange?.(caret, caret);
+    notify();
+  }
+
+  // "- milk", "• milk", "☐ milk" and "☑ milk" (as PRISM copies a checklist) are the line "milk".
+  function readPastedLine(line) {
+    const match = /^\s*(?:([☐☑✓✔])\s*|[-*•▪◦‣–]\s+)?(.*?)\s*$/u.exec(line);
+    return { text: match[2], isDone: '☑✓✔'.includes(match[1] || ' ') };
+  }
+
+  function splitToLength(text) {
+    const parts = [];
+    let rest = text;
+    while (rest.length > maxLength) {
+      const space = rest.lastIndexOf(' ', maxLength);
+      const end = space > maxLength / 2 ? space : maxLength;
+      parts.push(rest.slice(0, end));
+      rest = rest.slice(end).trimStart();
+    }
+    return [...parts, rest];
+  }
+
   // SECTION: Checklist event wiring
   function handleInput(event) { if (isReconciling || readOnly) return; if (event.target.matches('[data-checklist-text]')) { resizeTextArea(event.target); notify(); } }
   function handleChange(event) { if (isReconciling || readOnly) return; if (event.target.matches('[data-checklist-done]')) notify(); }
   function handleClick(event) { if (isReconciling || readOnly) return; if (event.target.closest('[data-checklist-add]')) { addRow().querySelector('[data-checklist-text]')?.focus(); return; } const button = event.target.closest('[data-checklist-remove]'); if (button) removeRow(button.closest('[data-checklist-row]')); }
   function handleKeydown(event) { if (isReconciling || readOnly) return; const input = event.target.closest('[data-checklist-text]'); if (!input) return; const row = input.closest('[data-checklist-row]'); if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); addRow(row).querySelector('[data-checklist-text]').focus(); notify(); } if (event.key === 'Backspace' && input.value.length === 0 && root.querySelectorAll('[data-checklist-row]').length > 1) { event.preventDefault(); removeRow(row); } }
-  function destroy() { root.removeEventListener('input', handleInput); root.removeEventListener('change', handleChange); root.removeEventListener('click', handleClick); root.removeEventListener('keydown', handleKeydown); root.replaceChildren(); rows = []; }
+  function destroy() { root.removeEventListener('input', handleInput); root.removeEventListener('change', handleChange); root.removeEventListener('click', handleClick); root.removeEventListener('keydown', handleKeydown); root.removeEventListener('paste', handlePaste); root.replaceChildren(); rows = []; }
 
   root.addEventListener('input', handleInput);
   root.addEventListener('change', handleChange);
   root.addEventListener('click', handleClick);
   root.addEventListener('keydown', handleKeydown);
+  root.addEventListener('paste', handlePaste);
   setReadOnly(readOnly);
 
   return { setRows, getRows, addRow, removeRow, reconcileRows, forgetMissingRows, setReadOnly, refreshLayout, isReadOnly: () => readOnly, replaceRows: setRows, renderRows: setRows, getFocusedRowState: captureFocusState, restoreFocusedRowState: restoreFocusState, focusFirst: () => { if (!readOnly) (root.querySelector('[data-checklist-text]') || ensureAddItemControl())?.focus(); }, clear: () => setRows([]), destroy };

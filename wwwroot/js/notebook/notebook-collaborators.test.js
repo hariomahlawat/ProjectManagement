@@ -11,6 +11,7 @@ async function loadCollaboratorsModule(apiSource) {
   fs.writeFileSync(path.join(tempDir, 'notebook-api.mjs'), apiSource);
   fs.writeFileSync(path.join(tempDir, 'notebook-reconcile.mjs'), `
     export async function reconcileMutation() {}
+    export async function withLatestVersion(card, run) { return run(card.dataset.version); }
     export function requireMutationItem(value) { return value?.item ?? value; }
     export function updateCardConcurrencyState(card, item) { if (card && item?.version) card.dataset.version = item.version; }
   `);

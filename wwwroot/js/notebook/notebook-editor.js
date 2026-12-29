@@ -1059,6 +1059,7 @@ export function initNotebookEditor(board, view, options = {}) {
     if (!item?.id || !modal || !hasDirtyChanges()) return;
     const draft = {
       itemId: item.id,
+      userId: currentUserId(),
       type: item.type,
       title: modal.querySelector('[data-modal-title]').value,
       body: modal.querySelector('[data-modal-body]').value,
@@ -1072,6 +1073,10 @@ export function initNotebookEditor(board, view, options = {}) {
     catch { /* storage full or switched off: the text is still in the open note */ }
   }
 
+  function currentUserId() {
+    return shell?.dataset?.currentUserId || '';
+  }
+
   function clearStoredDraft(itemId) {
     if (itemId) sessionStorage.removeItem(`notebook-draft:${itemId}`);
   }
@@ -1081,7 +1086,9 @@ export function initNotebookEditor(board, view, options = {}) {
     const raw = sessionStorage.getItem(key);
     if (!raw) return null;
     try {
-      return JSON.parse(raw);
+      const draft = JSON.parse(raw);
+      // Written by someone else who used this tab before: not for these eyes.
+      return draft?.userId && draft.userId !== currentUserId() ? null : draft;
     } catch {
       sessionStorage.removeItem(key);
       return null;
@@ -1526,6 +1533,13 @@ export function initNotebookEditor(board, view, options = {}) {
       applyAccessMode(updated);
       renderPin();
       setSaveStatus('Your permission was changed to View only. Unsaved changes were not saved.', SaveState.Forbidden);
+      return;
+    }
+    // Shared with someone, for example: the text is the one these words were added to.
+    if (hasDirtyChanges() && !isConflictBlocked() && item.type === updated.type && draftMatchesItem(item, updated)) {
+      item = updated;
+      draftSourceVersion = updated.version;
+      renderPin();
       return;
     }
     if (hasDirtyChanges() || autosave?.hasPending?.() || settingsRunning) {
