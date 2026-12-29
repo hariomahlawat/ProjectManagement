@@ -280,3 +280,23 @@ test('a save whose answer was lost is not taken for somebody else\'s change', as
   assert.equal(t.find('[data-notebook-conflict]').hidden, true);
   assert.equal(t.server.note.body, 'First words and more');
 });
+
+test('words typed while a colour is being saved wait for it and cause no conflict', async () => {
+  const t = await openEditor({
+    beforeAnswer: () => wait(t0.colour ? 0 : 1300),
+    answer: (call, server) => {
+      if (call.body.version !== server.note.version) return { status: 409, json: { code: 'notebook_concurrency_conflict', message: 'Changed', currentVersion: server.note.version, currentItem: server.note } };
+      server.note = { ...server.note, ...call.body, version: call.url.endsWith('/colour') ? V2 : V3 };
+      t0.colour = true;
+      return { status: 200, json: { item: server.note, cardHtml: '<article></article>' } };
+    }
+  });
+  t.find('[data-colour-choice="green"]').click();
+  t.type('[data-modal-body]', 'Typed meanwhile');
+  await wait(1700);
+
+  assert.equal(t.find('[data-notebook-conflict]').hidden, true);
+  assert.equal(t.server.note.body, 'Typed meanwhile');
+  assert.equal(t.server.note.version, V3);
+});
+const t0 = { colour: false };

@@ -88,6 +88,42 @@ public sealed class NotebookLabelsTests
         Assert.NotNull(await db.NotebookItems.FindAsync(item.Id));
     }
 
+    [Fact]
+    public async Task A_shared_note_is_not_listed_under_its_owners_private_label()
+    {
+        var (db, service, item) = await CreateFixtureAsync();
+        await ShareAsync(db, item);
+        await service.SetLabelsAsync("owner-1", item.Id, ["Private"], item.Version);
+
+        var forOwner = await service.GetIndexAsync("owner-1", "home", null, null, "Private", null);
+        var forColleague = await service.GetIndexAsync("user-2", "home", null, null, "Private", null);
+
+        Assert.Single(forOwner.OtherItems);
+        Assert.Empty(forColleague.OtherItems);
+    }
+
+    [Fact]
+    public async Task A_note_restored_from_trash_still_says_with_whom_it_is_shared()
+    {
+        var (db, service, item) = await CreateFixtureAsync();
+        await ShareAsync(db, item);
+        var trashed = await service.MoveToTrashAsync("owner-1", item.Id, item.Version);
+        db.ChangeTracker.Clear();
+
+        var restored = await service.RestoreFromTrashAsync("owner-1", item.Id, trashed.Version);
+
+        Assert.True(restored.IsShared);
+        Assert.Equal("Notebook Owner", restored.OwnerDisplayName);
+        Assert.Contains(restored.Collaborators, person => person.UserId == "user-2");
+    }
+
+    private static async Task ShareAsync(ApplicationDbContext db, NotebookItem item)
+    {
+        db.Users.Add(new ApplicationUser { Id = "user-2", UserName = "user-2", FullName = "Second User" });
+        db.Add(new NotebookItemCollaborator { NotebookItemId = item.Id, UserId = "user-2", AddedByUserId = "owner-1", Role = NotebookCollaborationRole.Viewer });
+        await db.SaveChangesAsync();
+    }
+
     private static async Task<(ApplicationDbContext Db, NotebookService Service, NotebookItem Item)> CreateFixtureAsync()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;

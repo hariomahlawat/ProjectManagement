@@ -1406,7 +1406,7 @@
 
 .notebook-card.is-completed .notebook-card-preview,
 .notebook-card.is-completed .notebook-card-meta {
-    color: #718096;
+    color: var(--pm-text-muted, #5f6673);
 }
 
 @media (max-width: 1100px) {
@@ -2244,6 +2244,9 @@ body.notebook-confirm-open { overflow: hidden; }
     transform: scale(1);
     outline: 2px solid #5b8def;
     outline-offset: 2px;
+    /* On the corner, clear of the title. */
+    top: -12px;
+    left: -12px;
 }
 
 .notebook-card-drag-handle:active,
@@ -3942,12 +3945,12 @@ body.notebook-confirm-open { overflow: hidden; }
 
 @media (pointer: coarse) {
     .notebook-check-toggle {
-        min-height: 28px;
+        min-height: 36px;
     }
 
     .notebook-check-text {
-        padding-top: 4px;
-        padding-bottom: 4px;
+        padding-top: 8px;
+        padding-bottom: 8px;
     }
 }
 
@@ -4197,8 +4200,8 @@ body.notebook-confirm-open { overflow: hidden; }
 
 .notebook-conference-shared-card__officer small {
     flex: 0 0 auto;
-    color: #8b96a8;
-    font-size: .66rem;
+    color: var(--pm-text-muted, #5f6673);
+    font-size: .7rem;
     font-weight: 500;
 }
 
@@ -4241,7 +4244,7 @@ body.notebook-confirm-open { overflow: hidden; }
     max-width: calc(100% - 1rem);
     margin-top: .12rem;
     margin-bottom: 9px;
-    color: #6f7e92;
+    color: var(--pm-text-muted, #5f6673);
 }
 
 .notebook-conference-shared-card__sharing i {
@@ -4820,6 +4823,80 @@ body.notebook-confirm-open { overflow: hidden; }
         justify-content: flex-end;
         padding: 0 8px 4px;
         transform: none;
+    }
+}
+
+/* SECTION: Where the keyboard is, and room for a finger */
+/* One ring round the whole card, also when its own link has nothing to show. */
+@supports selector(:has(a)) {
+    .notebook-card:has(> .notebook-card-body > .notebook-card__open-area:focus-visible) {
+        outline: 2px solid var(--pm-primary);
+        outline-offset: 2px;
+    }
+
+    .notebook-card > .notebook-card-body > .notebook-card__open-area:focus-visible {
+        outline: none;
+    }
+}
+
+.notebook-composer__trigger:focus-visible {
+    outline: none;
+    border-radius: 6px;
+    box-shadow: var(--pm-focus-ring);
+}
+
+.notebook-composer__collapsed .notebook-composer__trigger {
+    margin-left: -8px;
+    padding: 0 8px;
+}
+
+.notebook-composer__top input {
+    padding-left: 6px;
+}
+
+.notebook-composer__footer [data-composer-status].is-error {
+    color: var(--pm-danger);
+}
+
+.notebook-shell [data-empty-notebook-trash]:not(:hover, :active) {
+    color: var(--pm-danger);
+}
+
+.notebook-modal.is-create-mode:not([data-direct-reminder="true"]) .notebook-modal__body {
+    width: calc(100% - 40px);
+    margin: 0 20px;
+    padding: 8px 0 14px;
+}
+
+.notebook-modal.is-create-mode:not([data-direct-reminder="true"]) .notebook-editor-toolbar {
+    padding-left: 12px;
+}
+
+.notebook-collaborators-dialog__header p {
+    text-wrap: pretty;
+}
+
+@media (pointer: coarse) {
+    .notebook-check-toggle {
+        position: relative;
+    }
+
+    /* The box looks the same; the finger may land beside it. */
+    .notebook-check-toggle::before {
+        content: "";
+        position: absolute;
+        inset: 0 -7px 0 -14px;
+    }
+
+    .notebook-checklist-remove,
+    .notebook-view-toggle button,
+    .notebook-composer__tools .notebook-action-icon,
+    .notebook-composer__tools .notebook-toolbar-action,
+    .notebook-composer__tools .notebook-colour-picker__toggle {
+        width: 40px;
+        min-width: 40px;
+        height: 40px;
+        min-height: 40px;
     }
 }
 

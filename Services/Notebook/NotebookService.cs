@@ -77,12 +77,12 @@ public sealed class NotebookService : INotebookService
             ? scopedQuery.Where(item => item.DeletedAtUtc != null)
             : scopedQuery.Where(item => item.DeletedAtUtc == null);
 
-        var filteredBaseQuery = ApplySearch(baseQuery, query);
+        var filteredBaseQuery = ApplySearch(baseQuery, query, ownerId);
 
         if (!string.IsNullOrWhiteSpace(tag))
         {
             filteredBaseQuery = filteredBaseQuery.Where(item => item.Tags.Any(itemTag =>
-                itemTag.NotebookTag != null && itemTag.NotebookTag.NormalizedName == tag));
+                itemTag.NotebookTag != null && itemTag.NotebookTag.OwnerId == ownerId && itemTag.NotebookTag.NormalizedName == tag));
         }
 
         filteredBaseQuery = ApplyTypeFilter(filteredBaseQuery, filter);
@@ -1563,6 +1563,8 @@ public sealed class NotebookService : INotebookService
     {
         if (expectedVersion == Guid.Empty) throw new ArgumentException("A valid notebook version is required.", nameof(expectedVersion));
         var item = await _db.NotebookItems
+            .Include(x => x.Owner)
+            .Include(x => x.Collaborators).ThenInclude(x => x.User)
             .Include(x => x.Tags).ThenInclude(x => x.NotebookTag)
             .Include(x => x.ChecklistItems)
             .Include(x => x.Attachments)
@@ -1816,7 +1818,7 @@ public sealed class NotebookService : INotebookService
     }
 
 
-    private static IQueryable<NotebookItem> ApplySearch(IQueryable<NotebookItem> query, string? rawSearch)
+    private static IQueryable<NotebookItem> ApplySearch(IQueryable<NotebookItem> query, string? rawSearch, string userId)
     {
         if (string.IsNullOrWhiteSpace(rawSearch))
         {
@@ -1828,7 +1830,8 @@ public sealed class NotebookService : INotebookService
         return query.Where(item =>
             EF.Functions.ILike(item.Title, pattern) ||
             (item.BodyMarkdown != null && EF.Functions.ILike(item.BodyMarkdown, pattern)) ||
-            item.Tags.Any(tag => tag.NotebookTag != null && EF.Functions.ILike(tag.NotebookTag.Name, pattern)) ||
+            // Labels are private: a shared note is not found by the label its owner gave it.
+            item.Tags.Any(tag => tag.NotebookTag != null && tag.NotebookTag.OwnerId == userId && EF.Functions.ILike(tag.NotebookTag.Name, pattern)) ||
             item.ChecklistItems.Any(row => EF.Functions.ILike(row.Text, pattern)));
     }
 

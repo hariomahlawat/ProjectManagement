@@ -179,6 +179,7 @@ export function initNotebookEditor(board, view, options = {}) {
   let lastValidationFingerprint = null;
   let conflictGeneration = 0;
   let directSaveSequence = 0;
+  let settingInProgress = null;
   let unansweredSave = null; // what was sent when no answer came back
   let isClosing = false;
   let isLeavingByChoice = false;
@@ -512,10 +513,7 @@ export function initNotebookEditor(board, view, options = {}) {
     if (remove) remove.disabled = true;
     setReminderStatus('Saving…');
     try {
-      await autosave?.flush();
-      const response = await NotebookApi.setReminder(item.id, schedule.iso, priority, item.version);
-      item = requireMutationItem(response, 'The reminder response did not contain the updated note.');
-      draftSourceVersion = item.version;
+      const response = await saveSetting(() => NotebookApi.setReminder(item.id, schedule.iso, priority, item.version), 'The reminder response did not contain the updated note.');
       renderReminderEditor(item);
       setReminderPanelExpanded(false);
       await reconcileMutation({
@@ -551,10 +549,7 @@ export function initNotebookEditor(board, view, options = {}) {
     if (save) save.disabled = true;
     setReminderStatus('Removing…');
     try {
-      await autosave?.flush();
-      const response = await NotebookApi.setReminder(item.id, null, item.priority || 'Normal', item.version);
-      item = requireMutationItem(response, 'The reminder response did not contain the updated note.');
-      draftSourceVersion = item.version;
+      const response = await saveSetting(() => NotebookApi.setReminder(item.id, null, item.priority || 'Normal', item.version), 'The reminder response did not contain the updated note.');
       renderReminderEditor(item);
       setReminderPanelExpanded(false);
       await reconcileMutation({
@@ -658,6 +653,8 @@ export function initNotebookEditor(board, view, options = {}) {
     );
 
     modal.addEventListener('click', (event) => {
+      // The second click of a double click on a card lands here, on the background: not a wish to close.
+      if (event.detail > 1 && event.target.closest('.notebook-modal__backdrop')) return;
       if (event.target.closest('[data-close]')) requestClose();
       if (event.target.closest('[data-editor-label-chip]')) {
         event.stopPropagation();
@@ -726,9 +723,23 @@ export function initNotebookEditor(board, view, options = {}) {
     window.location.reload();
   }
 
+  // A colour, pin, label or reminder also makes a new version. Words typed meanwhile wait for it;
+  // sent at the same time, one of the two would be refused as somebody else's change.
+  async function saveSetting(send, missingItemMessage) {
+    await autosave?.flush();
+    const work = send().then((response) => {
+      item = requireMutationItem(response, missingItemMessage);
+      draftSourceVersion = item.version;
+      return response;
+    });
+    settingInProgress = work.catch(() => {});
+    return work;
+  }
+
   // The answer to the save before this one may have given lines new numbers: read them now, not when typed.
   // When an answer was lost on the way, the "newer version" can be our own text; that is no conflict.
   async function saveLatest(data, operation = {}) {
+    await settingInProgress;
     const latest = () => (item.type === 'Checklist' ? { ...data, checklistRows: checklist.getRows() } : data);
     const itemId = item.id;
     try {
@@ -1285,10 +1296,7 @@ export function initNotebookEditor(board, view, options = {}) {
     colourPicker?.setBusy(true);
     applyNotebookSurfaceColour(modal.querySelector('.notebook-modal__dialog'), colorKey);
     try {
-      await autosave?.flush();
-      const response = await NotebookApi.setColour(item.id, colorKey, item.version);
-      item = requireMutationItem(response, 'The colour response did not contain the updated note.');
-      draftSourceVersion = item.version;
+      const response = await saveSetting(() => NotebookApi.setColour(item.id, colorKey, item.version), 'The colour response did not contain the updated note.');
       colourPicker?.setValue(item.colorKey || '');
       applyNotebookSurfaceColour(modal.querySelector('.notebook-modal__dialog'), item.colorKey || '');
       await reconcileMutation({
@@ -1330,10 +1338,7 @@ export function initNotebookEditor(board, view, options = {}) {
     const nextLabels = normaliseLabels(labels);
     labelPicker?.setBusy(true);
     try {
-      await autosave?.flush();
-      const response = await NotebookApi.setLabels(item.id, nextLabels, item.version);
-      item = requireMutationItem(response, 'The labels response did not contain the updated note.');
-      draftSourceVersion = item.version;
+      const response = await saveSetting(() => NotebookApi.setLabels(item.id, nextLabels, item.version), 'The labels response did not contain the updated note.');
       setEditorLabels((item.labels || []).map((label) => label?.name ?? label));
       await reconcileMutation({
         response, board, view, getCardHtml: NotebookApi.getCardHtml,
@@ -1364,10 +1369,7 @@ export function initNotebookEditor(board, view, options = {}) {
     const button = modal.querySelector('[data-modal-pin]');
     button.disabled = true;
     try {
-      await autosave?.flush();
-      const response = await NotebookApi.setPinned(item.id, !item.isPinned, item.version);
-      item = requireMutationItem(response, 'The pin response did not contain the updated note.');
-      draftSourceVersion = item.version;
+      const response = await saveSetting(() => NotebookApi.setPinned(item.id, !item.isPinned, item.version), 'The pin response did not contain the updated note.');
       renderPin();
       await reconcileMutation({
         response,

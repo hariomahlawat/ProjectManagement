@@ -164,3 +164,14 @@ test('typing on during a save is kept: a space at the end, and the old name type
   assert.equal(first.parentElement.querySelector('[data-label-rename]').hidden, false, 'can be saved again');
   assert.equal(second.value, 'Ideas ');
 });
+
+test('a label that exists already is not reported as created', async () => {
+  const ui = await openManager(LABELS, null, async () => assert.fail('nothing to send'));
+  const box = ui.document.querySelector('[data-label-manager-create-input]');
+  box.value = LABELS[1].name.toUpperCase();
+  ui.document.querySelector('[data-label-manager-create]').click();
+  await settle();
+
+  assert.match(ui.document.querySelector('[data-label-manager-feedback]').textContent, /already exists/);
+  assert.equal(ui.names().length, LABELS.length);
+});
