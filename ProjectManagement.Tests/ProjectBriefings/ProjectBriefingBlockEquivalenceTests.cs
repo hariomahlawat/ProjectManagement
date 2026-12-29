@@ -23,7 +23,8 @@ namespace ProjectManagement.Tests.ProjectBriefings;
 // record it again): for each of a wide sample of setting combinations, every slide's role, project,
 // listed projects and a digest of its XML. The test composes the same combinations now and compares.
 // Re-recorded in PR 7, which changed decks on purpose: the stage-wise distribution replaced the
-// stage summary, its table and the portfolio summary. Any other change to it is a regression.
+// stage summary, its table and the portfolio summary; and on 30 Dec 2026 for the new subtitle of the
+// stage-wise project list. Any other change to it is a regression.
 public sealed class ProjectBriefingBlockEquivalenceTests
 {
     private const string FixtureName = "block-equivalence.json";
