@@ -199,11 +199,16 @@ public sealed class ArppAnalyticsServiceTests
         Assert.Equal(StageCodes.ATP, completed.Projects[0].Detail); // still says where it is
         Assert.Equal(new[] { 0, 0, 1, 3 }, AnalyticsSteps.Arpp(vm).Select(step => step.Count));
         Assert.Equal(8_000_000m, vm.InDevelopmentSupplyOrderValue);
-        Assert.Equal(8_000_000m, vm.DeliveredSupplyOrderValue);
+        Assert.Equal(8_000_000m, vm.CompletedSupplyOrderValue);
         Assert.Equal(vm.ListedExcludingCancelled.Count, vm.StandingBoard.Sum(group => group.Count));
         Assert.Equal(4, vm.ByCfa.Sum(group => group.Count));
-        // The slides and the Dashboard keep the recorded status.
-        Assert.Equal((1, 3, 1), (vm.CompletedCount, vm.SupplyOrderCount, vm.CancelledCount));
+        // The slides and the Dashboard read the same figures.
+        Assert.Equal((3, 1, 1, 1), (vm.CompletedCount, vm.SupplyOrderCount, vm.OngoingCount, vm.CancelledCount));
+        Assert.Equal(
+            new[] { "Accepting", "Done", "Paying" },
+            vm.ProjectLines.Where(line => line.Bucket == ArppProgressBucket.Completed).Select(line => line.ProjectName).OrderBy(name => name).ToArray());
+        // The milestone still says every open project whose order is placed.
+        Assert.Equal(3, vm.MilestoneBoard.Single(group => group.Key == "SO").Count);
     }
 
     [Fact]
@@ -356,7 +361,10 @@ public sealed class ArppAnalyticsServiceTests
         Assert.Equal(new DateOnly(2026, 6, 22), lines["Late devp"].DevelopmentPdc);
         Assert.True(lines["Late devp"].PdcOverdue);
         Assert.False(lines["On time devp"].PdcOverdue);
-        Assert.Null(lines["Paid"].DevelopmentPdc);           // past Development: no PDC shown
+        // Past Development: completed, with its stage in place of a completion date and no PDC.
+        Assert.Equal((ArppProgressBucket.Completed, StageCodes.PAYMENT), (lines["Paid"].Bucket, lines["Paid"].StageCode));
+        Assert.Null(lines["Paid"].DevelopmentPdc);
+        Assert.Null(lines["Paid"].CompletedLabel);
         Assert.Equal(ArppProgressBucket.Completed, lines["Done"].Bucket);
         Assert.Equal("Jan 2026", lines["Done"].CompletedLabel);
         Assert.Equal(ArppProgressBucket.PreAon, lines["Early"].Bucket);

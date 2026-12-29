@@ -12,7 +12,8 @@ namespace ProjectManagement.Services.Analytics;
 
 /// <summary>
 /// The one rule that places a project in a progress band (Pre-AoN, AoN to SO, Under development, Completed),
-/// shared by Analytics › ARPP and the briefing decks' stage-wise distribution so both always agree.
+/// shared by Analytics › ARPP and the briefing decks' stage-wise distribution. The ARPP page, slides and
+/// Dashboard card then count the post-development stages as Completed (owner, 30 Dec 2026).
 /// <list type="bullet">
 /// <item>Past AoN: an AoN date, or the AoN stage Completed or Skipped (with or without its date, owner,
 /// 6 Nov 2026); a workflow with no AoN stage is past AoN once its current stage is beyond the Pre-AoN phase.</item>

@@ -177,9 +177,9 @@ namespace ProjectManagement.Services.Analytics
                 return new AnalyticsBoardGroupVm(key, name, items.Count, ByName(items).Select(ToStandingProject).ToList());
             }
 
-            // On the page development ends the work: the projects in acceptance, payment or transfer of
-            // technology count as completed, each still naming its stage, and the cancelled are not shown
-            // (owner, 29 Dec 2026). The cards, the slides and the Dashboard keep the recorded status.
+            // Development ends the work: the projects in acceptance, payment or transfer of technology count as
+            // completed, each still naming its stage, and the cancelled are not shown (owner, 29 Dec 2026). The
+            // page, the slides and the Dashboard card all read these figures.
             var postDevelopmentCodes = StagePhases.Describe(StagePhase.PostDevelopment).StageCodes;
             var postDevelopment = ongoing.Where(item => postDevelopmentCodes.Contains(item.StageCode, StringComparer.OrdinalIgnoreCase)).ToList();
             var postDevelopmentIds = postDevelopment.Select(item => item.ProjectId).ToHashSet();
@@ -242,11 +242,13 @@ namespace ProjectManagement.Services.Analytics
                 rows.Count(row => row.Category == ArppCategory.CarryForward));
 
             // The bands come from the one shared rule (ProjectProgressBands), as the briefing decks' stage-wise
-            // distribution does.
-            static ArppProgressBucket BucketOf(Standing item) =>
-                ProjectProgressBands.Resolve(item.Lifecycle, item.InWork, item.PastAon, item.SupplyOrderPlaced);
+            // distribution does, but for post-development: that is Completed here.
+            ArppProgressBucket BucketOf(Standing item) => postDevelopmentIds.Contains(item.ProjectId)
+                ? ArppProgressBucket.Completed
+                : ProjectProgressBands.Resolve(item.Lifecycle, item.InWork, item.PastAon, item.SupplyOrderPlaced);
             var pastAon = standings.Where(item => item.PastAon == true && item.Lifecycle != LifecycleAsOf.Cancelled).ToList();
-            var withSo = ongoing.Where(item => BucketOf(item) == ArppProgressBucket.UnderDevelopment).ToList();
+            var underDevelopment = ongoing.Where(item => BucketOf(item) == ArppProgressBucket.UnderDevelopment).ToList();
+            var withSo = ongoing.Where(item => item.InWork && item.SupplyOrderPlaced == true).ToList();
             var beforeSo = ongoing.Where(item => item.InWork && item.SupplyOrderPlaced != true).ToList();
             var preAon = ongoing.Where(item => BucketOf(item) == ArppProgressBucket.PreAon).ToList();
             var aonToSo = ongoing.Where(item => BucketOf(item) == ArppProgressBucket.AonToSupplyOrder).ToList();
@@ -290,8 +292,8 @@ namespace ProjectManagement.Services.Analytics
                         item.Lifecycle == LifecycleAsOf.Active ? Array.IndexOf(StageCodes.All, item.StageCode) : -1,
                         pdc,
                         pdc is { } pdcDate && pdcDate < shownOnDate,
-                        bucket == ArppProgressBucket.Completed ? CompletionLabel(CompletionOf(item)) : null,
-                        bucket == ArppProgressBucket.Completed ? CompletionSort(CompletionOf(item)) : null);
+                        item.Lifecycle == LifecycleAsOf.Completed ? CompletionLabel(CompletionOf(item)) : null,
+                        item.Lifecycle == LifecycleAsOf.Completed ? CompletionSort(CompletionOf(item)) : null);
                 })
                 .ToList();
 
@@ -322,8 +324,8 @@ namespace ProjectManagement.Services.Analytics
                 DelistedIpaValue = position.DelistedIpaValue,
                 AddedByAddendumCount = approved.Count(row => row.SourceKind == ArppIssueKind.Addendum),
                 UnlinkedRowCount = position.TotalUnlinkedDocumentRows,
-                OngoingCount = ongoing.Count,
-                CompletedCount = completed.Count,
+                OngoingCount = ongoing.Count - postDevelopment.Count,
+                CompletedCount = delivered.Count,
                 CancelledCount = cancelled.Count,
                 ListedExcludingCancelled = Listing(counted),
                 NotKnownCount = lifecycleNotKnown.Count,
@@ -345,11 +347,10 @@ namespace ProjectManagement.Services.Analytics
                 ByCostBand = byCostBand,
                 ByParentCategory = byParentCategory,
                 PastAonCount = pastAon.Count,
-                SupplyOrderCount = withSo.Count,
-                SupplyOrderValue = withSo.Sum(item => item.SupplyOrderValue ?? 0m),
+                SupplyOrderCount = underDevelopment.Count,
+                SupplyOrderValue = underDevelopment.Sum(item => item.SupplyOrderValue ?? 0m),
                 InDevelopmentSupplyOrderValue = ongoing.Where(item => string.Equals(item.StageCode, StageCodes.DEVP, StringComparison.OrdinalIgnoreCase)).Sum(item => item.SupplyOrderValue ?? 0m),
-                DeliveredSupplyOrderValue = delivered.Sum(item => item.SupplyOrderValue ?? 0m),
-                CompletedSupplyOrderValue = completed.Sum(item => item.SupplyOrderValue ?? 0m),
+                CompletedSupplyOrderValue = delivered.Sum(item => item.SupplyOrderValue ?? 0m),
                 BeforeSupplyOrderCount = beforeSo.Count,
                 AonToSupplyOrderCount = aonToSo.Count,
                 PreAonCount = preAon.Count,
