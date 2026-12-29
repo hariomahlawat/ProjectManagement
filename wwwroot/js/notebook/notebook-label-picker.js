@@ -65,6 +65,17 @@ export function setNotebookLabelCatalog(labels = [], documentRef = document, opt
   return cloneCatalogue();
 }
 
+// A label was renamed ("to" is the new name) or deleted ("to" is null). Every place that holds the
+// names of labels must follow: a picker still holding the old name would create the label again.
+export function announceNotebookLabelChange(from, to, documentRef = document) {
+  documentRef.dispatchEvent(new CustomEvent('notebook:label-replaced', { detail: { from, to } }));
+}
+
+export function replaceLabelName(values, from, to) {
+  const key = normaliseLabelName(from).toLocaleLowerCase();
+  return normaliseLabels((values || []).map((name) => normaliseLabelName(name).toLocaleLowerCase() === key ? (to || '') : name));
+}
+
 export function hydrateNotebookLabelCatalog(documentRef = document) {
   if (state.initialised) return cloneCatalogue();
 
@@ -270,6 +281,11 @@ export function initNotebookLabelPicker(root, options = {}) {
     closePicker();
   };
   const handleCatalogChanged = () => renderSuggestions();
+  const handleLabelReplaced = (event) => {
+    selected = replaceLabelName(selected, event.detail?.from, event.detail?.to);
+    renderSelected();
+    renderSuggestions();
+  };
 
   toggle?.addEventListener('click', handleToggleClick);
   close?.addEventListener('click', closePicker);
@@ -280,6 +296,7 @@ export function initNotebookLabelPicker(root, options = {}) {
   create?.addEventListener('click', handleCreateClick);
   documentRef.addEventListener('click', handleDocumentClick);
   documentRef.addEventListener('notebook:labels-changed', handleCatalogChanged);
+  documentRef.addEventListener('notebook:label-replaced', handleLabelReplaced);
 
   renderSelected();
   renderSuggestions();
@@ -310,6 +327,7 @@ export function initNotebookLabelPicker(root, options = {}) {
       create?.removeEventListener('click', handleCreateClick);
       documentRef.removeEventListener('click', handleDocumentClick);
       documentRef.removeEventListener('notebook:labels-changed', handleCatalogChanged);
+      documentRef.removeEventListener('notebook:label-replaced', handleLabelReplaced);
       if (floatingHost) floatingHost.hidden = true;
     }
   };

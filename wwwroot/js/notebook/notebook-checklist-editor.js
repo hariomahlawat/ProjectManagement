@@ -216,6 +216,17 @@ export function createChecklistEditor(root, options = {}) {
       .filter((row) => row.text.length > 0);
   }
 
+  // Rows somebody else deleted meanwhile are saved as new rows; the server no longer knows their ids.
+  function forgetMissingRows(serverRows = []) {
+    const known = new Set(serverRows.map((row) => String(row.id)));
+    rows.forEach(readRowElement);
+    rows.filter((row) => row.id !== null && !known.has(String(row.id))).forEach((row) => {
+      row.id = null;
+      row.clientKey = createClientKey();
+      updateRowElement(row);
+    });
+  }
+
   function reconcileRows(serverRows, submittedRows = null) {
     isReconciling = true;
     const focusState = captureFocusState();
@@ -280,5 +291,5 @@ export function createChecklistEditor(root, options = {}) {
   root.addEventListener('keydown', handleKeydown);
   setReadOnly(readOnly);
 
-  return { setRows, getRows, addRow, removeRow, reconcileRows, setReadOnly, refreshLayout, isReadOnly: () => readOnly, replaceRows: setRows, renderRows: setRows, getFocusedRowState: captureFocusState, restoreFocusedRowState: restoreFocusState, focusFirst: () => { if (!readOnly) (root.querySelector('[data-checklist-text]') || ensureAddItemControl())?.focus(); }, clear: () => setRows([]), destroy };
+  return { setRows, getRows, addRow, removeRow, reconcileRows, forgetMissingRows, setReadOnly, refreshLayout, isReadOnly: () => readOnly, replaceRows: setRows, renderRows: setRows, getFocusedRowState: captureFocusState, restoreFocusedRowState: restoreFocusState, focusFirst: () => { if (!readOnly) (root.querySelector('[data-checklist-text]') || ensureAddItemControl())?.focus(); }, clear: () => setRows([]), destroy };
 }

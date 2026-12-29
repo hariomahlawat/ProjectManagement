@@ -1,5 +1,5 @@
 ﻿import { NotebookApi } from './notebook-api.js';
-import { getNotebookLabelCatalog, normaliseLabelName, refreshNotebookLabelCatalog, setNotebookLabelCatalog } from './notebook-label-picker.js';
+import { announceNotebookLabelChange, getNotebookLabelCatalog, normaliseLabelName, refreshNotebookLabelCatalog, setNotebookLabelCatalog } from './notebook-label-picker.js';
 import { confirmNotebookAction } from './notebook-confirm-dialog.js';
 import { showNotebookToast } from './notebook-toast.js';
 
@@ -111,6 +111,8 @@ export function initNotebookLabelManager(root, options = {}) {
         const previousName = row.dataset.originalName;
         const result = await NotebookApi.renameLabel(id, name);
         setNotebookLabelCatalog(result.labels || []);
+        // Renaming to an existing name joins the two; its own spelling is the one that stays.
+        announceNotebookLabelChange(previousName, (result.labels || []).find((label) => label.name.toLocaleLowerCase() === name.toLocaleLowerCase())?.name || name);
         render(result.labels || []);
         setFeedback('Label updated.');
         options.onCatalogChange?.(result.labels || []);
@@ -139,6 +141,7 @@ export function initNotebookLabelManager(root, options = {}) {
         setFeedback('Deleting…');
         const result = await NotebookApi.deleteLabel(id);
         setNotebookLabelCatalog(result.labels || []);
+        announceNotebookLabelChange(row.dataset.originalName, null);
         render(result.labels || []);
         setFeedback('');
         showNotebookToast({ message: 'Label deleted.', tone: 'neutral' });

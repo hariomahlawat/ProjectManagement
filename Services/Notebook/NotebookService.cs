@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -310,7 +313,7 @@ public sealed class NotebookService : INotebookService
 
             if (existing is not null)
             {
-                return MapDetail(existing);
+                return await ApplyRetriedCreateAsync(ownerId, existing, input, ct);
             }
         }
 
@@ -343,7 +346,7 @@ public sealed class NotebookService : INotebookService
             SortOrder = initialSortOrder
         };
 
-        ApplyChecklist(item, input.ChecklistRows.Any() ? input.ChecklistRows : input.ChecklistItems.Select((text, index) => new NotebookChecklistEditRow { Text = text, SortOrder = index }).ToArray(), now);
+        ApplyChecklist(item, CreateRows(input), now);
         _db.NotebookItems.Add(item);
         if (item.OwnerId == ownerId)
         {
@@ -368,6 +371,167 @@ public sealed class NotebookService : INotebookService
         return MapDetail(item, ownerId);
     }
 
+
+    // The note was saved but the answer never reached the browser, so the same request came again.
+    // The person may have written more in between. Repeats can also arrive late and out of order, so
+    // a repeat only ever adds (words, ticks, labels, a reminder, a colour) and takes nothing away.
+    private async Task<NotebookItemDetailVm> ApplyRetriedCreateAsync(string ownerId, NotebookItem existing, NotebookCreateInput input, CancellationToken ct)
+    {
+        // A label renamed or deleted meanwhile must not come back under its old name: the note keeps
+        // the labels it has now, and only labels that still exist are added.
+        var requestedKeys = ValidateLabelNames(input.Tags).Select(NormalizeTag).ToArray();
+        var currentLabels = existing.Tags.Where(tag => tag.NotebookTag is not null).Select(tag => tag.NotebookTag!.Name).ToArray();
+        var addedLabels = await _db.NotebookTags.AsNoTracking()
+            .Where(tag => tag.OwnerId == ownerId && requestedKeys.Contains(tag.NormalizedName))
+            .Select(tag => tag.Name)
+            .ToListAsync(ct);
+        var labels = currentLabels.Union(addedLabels, StringComparer.OrdinalIgnoreCase).ToArray();
+
+        // Once the note has been changed in the ordinary way, a late retry must not overwrite it.
+        if (existing.UpdatedAtUtc != existing.CreatedAtUtc)
+        {
+            return MapDetail(existing, ownerId);
+        }
+
+        // Something else was written in the same box since. The saved text is nowhere else, so it
+        // stays, and the new text becomes a note of its own. Its id comes from the content: repeating
+        // this request finds that note instead of making another.
+        var saved = new RetryText(existing.Title, existing.BodyMarkdown, NumberRows(existing.ChecklistItems.OrderBy(row => row.SortOrder), row => row.Text).Keys);
+        var sent = new RetryText(CleanTitle(input.Title), input.BodyMarkdown, NumberRows(CreateRowsInOrder(input), row => row.Text.Trim()).Keys);
+        var hasNewWords = !saved.Contains(sent);
+        if (hasNewWords && !sent.Contains(saved))
+        {
+            return await CreateAsync(ownerId, new NotebookCreateInput
+            {
+                ClientRequestId = DeriveRequestId(input),
+                Title = input.Title,
+                BodyMarkdown = input.BodyMarkdown,
+                Type = input.Type,
+                Priority = input.Priority,
+                ReminderAtUtc = input.ReminderAtUtc,
+                IsPinned = input.IsPinned,
+                IsFavorite = input.IsFavorite,
+                ColorKey = input.ColorKey,
+                Tags = input.Tags,
+                ChecklistItems = input.ChecklistItems,
+                ChecklistRows = input.ChecklistRows
+            }, ct);
+        }
+
+        var item = await LoadOwnedForUpdate(ownerId, existing.Id, existing.Version, ct);
+        var now = _clock.UtcNow;
+        var requestedRows = CreateRowsInOrder(input);
+        var doneRows = NumberRows(item.ChecklistItems.OrderBy(row => row.SortOrder), row => row.Text).Where(row => row.Value.IsDone).Select(row => row.Key)
+            .Concat(NumberRows(requestedRows, row => row.Text.Trim()).Where(row => row.Value.IsDone).Select(row => row.Key))
+            .ToHashSet();
+        var changed = hasNewWords;
+
+        if (hasNewWords)
+        {
+            ValidateBody(input.BodyMarkdown);
+            item.Title = CleanTitle(input.Title);
+            item.BodyMarkdown = input.BodyMarkdown;
+            item.ChecklistItems.Clear();
+            ApplyChecklist(item, requestedRows, now);
+        }
+
+        foreach (var (key, row) in NumberRows(item.ChecklistItems.OrderBy(row => row.SortOrder), row => row.Text))
+        {
+            if (row.IsDone || !doneRows.Contains(key)) continue;
+            row.IsDone = true;
+            row.CompletedAtUtc = now;
+            changed = true;
+        }
+
+        if (item.Type != NotebookItemType.Checklist && input.Type == NotebookItemType.Checklist)
+        {
+            item.Type = NotebookItemType.Checklist;
+            changed = true;
+        }
+
+        if (item.Priority == NotebookPriority.Normal && input.Priority != NotebookPriority.Normal)
+        {
+            NotebookRules.ValidatePriority(input.Priority);
+            item.Priority = input.Priority;
+            changed = true;
+        }
+
+        if (item.ReminderAtUtc is null && input.ReminderAtUtc is not null)
+        {
+            NotebookRules.ValidateReminder(input.ReminderAtUtc, now, required: true);
+            item.ReminderAtUtc = input.ReminderAtUtc;
+            changed = true;
+        }
+
+        var noColour = NotebookRules.CleanColour(null);
+        if ((item.ColorKey ?? noColour) == noColour && NotebookRules.CleanColour(input.ColorKey) != noColour)
+        {
+            item.ColorKey = NotebookRules.CleanColour(input.ColorKey);
+            changed = true;
+        }
+
+        if (!item.IsPinned && input.IsPinned)
+        {
+            item.SortOrder = await GetTopSortOrderAsync(ownerId, true, ct, item.Id);
+            item.IsPinned = true;
+            changed = true;
+        }
+
+        if (labels.Length != currentLabels.Length)
+        {
+            await SyncTags(item, ownerId, labels, ct);
+            changed = true;
+        }
+
+        if (!changed)
+        {
+            return MapDetail(existing, ownerId);
+        }
+
+        // Still the same creation, so a further retry can bring still later text.
+        item.CreatedAtUtc = now;
+        Touch(item, now);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            throw await CreateConcurrencyExceptionAsync(ownerId, item.Id, existing.Version, ex, ct);
+        }
+
+        await TryWriteAuditAsync("Notebook.Create", ownerId, item.Id, ct);
+        return MapDetail(item, ownerId);
+    }
+
+    private static IReadOnlyList<NotebookChecklistEditRow> CreateRows(NotebookCreateInput input) =>
+        input.ChecklistRows.Any()
+            ? input.ChecklistRows
+            : input.ChecklistItems.Select((text, index) => new NotebookChecklistEditRow { Text = text, SortOrder = index }).ToArray();
+
+    private static IReadOnlyList<NotebookChecklistEditRow> CreateRowsInOrder(NotebookCreateInput input) =>
+        CreateRows(input).Where(row => !string.IsNullOrWhiteSpace(row.Text)).OrderBy(row => row.SortOrder).ToArray();
+
+    // Two rows may hold the same text; the first "Call" and the second "Call" are different rows.
+    private static Dictionary<(string Text, int Number), T> NumberRows<T>(IEnumerable<T> rows, Func<T, string> text) =>
+        rows.GroupBy(text)
+            .SelectMany(group => group.Select((row, index) => (Key: (group.Key, index), Row: row)))
+            .ToDictionary(row => row.Key, row => row.Row);
+
+    // The words of a note, to tell a longer or earlier version of it from another note.
+    private sealed record RetryText(string Title, string? Body, IReadOnlyCollection<(string Text, int Number)> Rows)
+    {
+        public bool Contains(RetryText other) =>
+            (other.Title == CleanTitle(string.Empty) || Title.Contains(other.Title, StringComparison.Ordinal))
+            && (Body ?? string.Empty).Contains((other.Body ?? string.Empty).Trim(), StringComparison.Ordinal)
+            && other.Rows.All(Rows.Contains);
+    }
+
+    private static Guid DeriveRequestId(NotebookCreateInput input)
+    {
+        var content = JsonSerializer.Serialize(new { input.ClientRequestId, input.Title, input.BodyMarkdown, input.Type, Rows = CreateRows(input).Select(row => row.Text) });
+        return new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(content)).AsSpan(0, 16));
+    }
 
     public Task<NotebookItemDetailVm> CreateAsync(string ownerId, NotebookEditInput input, CancellationToken ct = default)
     {
@@ -949,6 +1113,17 @@ public sealed class NotebookService : INotebookService
                 .Select(line => line.Trim())
                 .Where(line => line.Length > 0)
                 .ToArray();
+
+            // Checked here so the note is not turned into a list that can no longer be saved.
+            if (lines.Length > NotebookLimits.MaxChecklistRows)
+            {
+                throw new NotebookValidationException($"This note has {lines.Length:N0} lines. A checklist can have at most {NotebookLimits.MaxChecklistRows} items.");
+            }
+
+            if (lines.Any(line => line.Length > NotebookLimits.ChecklistTextMaxLength))
+            {
+                throw new NotebookValidationException($"A line in this note is longer than {NotebookLimits.ChecklistTextMaxLength} characters, the most a checklist item can hold. Break it into shorter lines first.");
+            }
 
             item.ChecklistItems.Clear();
             var sortOrder = 0;

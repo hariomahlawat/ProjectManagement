@@ -654,6 +654,15 @@ function createChecklistEditor(root, options = {}) {
     rows.forEach(readRowElement);
     return rows.map((row, index) => ({ id: row.id, clientKey: row.clientKey, text: row.text.trim(), isDone: row.isDone, sortOrder: index })).filter((row) => row.text.length > 0);
   }
+  function forgetMissingRows(serverRows = []) {
+    const known = new Set(serverRows.map((row) => String(row.id)));
+    rows.forEach(readRowElement);
+    rows.filter((row) => row.id !== null && !known.has(String(row.id))).forEach((row) => {
+      row.id = null;
+      row.clientKey = createClientKey();
+      updateRowElement(row);
+    });
+  }
   function reconcileRows(serverRows, submittedRows = null) {
     isReconciling = true;
     const focusState = captureFocusState();
@@ -747,7 +756,7 @@ function createChecklistEditor(root, options = {}) {
   root.addEventListener("click", handleClick);
   root.addEventListener("keydown", handleKeydown2);
   setReadOnly(readOnly);
-  return { setRows, getRows, addRow, removeRow, reconcileRows, setReadOnly, refreshLayout, isReadOnly: () => readOnly, replaceRows: setRows, renderRows: setRows, getFocusedRowState: captureFocusState, restoreFocusedRowState: restoreFocusState, focusFirst: () => {
+  return { setRows, getRows, addRow, removeRow, reconcileRows, forgetMissingRows, setReadOnly, refreshLayout, isReadOnly: () => readOnly, replaceRows: setRows, renderRows: setRows, getFocusedRowState: captureFocusState, restoreFocusedRowState: restoreFocusState, focusFirst: () => {
     if (!readOnly) (root.querySelector("[data-checklist-text]") || ensureAddItemControl())?.focus();
   }, clear: () => setRows([]), destroy };
 }
@@ -999,6 +1008,13 @@ function setNotebookLabelCatalog(labels = [], documentRef = document, options = 
   }
   return cloneCatalogue();
 }
+function announceNotebookLabelChange(from, to, documentRef = document) {
+  documentRef.dispatchEvent(new CustomEvent("notebook:label-replaced", { detail: { from, to } }));
+}
+function replaceLabelName(values, from, to) {
+  const key = normaliseLabelName(from).toLocaleLowerCase();
+  return normaliseLabels((values || []).map((name) => normaliseLabelName(name).toLocaleLowerCase() === key ? to || "" : name));
+}
 function hydrateNotebookLabelCatalog(documentRef = document) {
   if (state.initialised) return cloneCatalogue();
   const script = documentRef?.querySelector?.("#notebook-label-catalog");
@@ -1189,6 +1205,11 @@ function initNotebookLabelPicker(root, options = {}) {
     closePicker();
   };
   const handleCatalogChanged = () => renderSuggestions();
+  const handleLabelReplaced = (event) => {
+    selected = replaceLabelName(selected, event.detail?.from, event.detail?.to);
+    renderSelected();
+    renderSuggestions();
+  };
   toggle?.addEventListener("click", handleToggleClick);
   close?.addEventListener("click", closePicker);
   input?.addEventListener("input", handleInput);
@@ -1198,6 +1219,7 @@ function initNotebookLabelPicker(root, options = {}) {
   create?.addEventListener("click", handleCreateClick);
   documentRef.addEventListener("click", handleDocumentClick);
   documentRef.addEventListener("notebook:labels-changed", handleCatalogChanged);
+  documentRef.addEventListener("notebook:label-replaced", handleLabelReplaced);
   renderSelected();
   renderSuggestions();
   return {
@@ -1232,6 +1254,7 @@ function initNotebookLabelPicker(root, options = {}) {
       create?.removeEventListener("click", handleCreateClick);
       documentRef.removeEventListener("click", handleDocumentClick);
       documentRef.removeEventListener("notebook:labels-changed", handleCatalogChanged);
+      documentRef.removeEventListener("notebook:label-replaced", handleLabelReplaced);
       if (floatingHost) floatingHost.hidden = true;
     }
   };
@@ -3003,6 +3026,10 @@ function initNotebookEditor(board, view, options = {}) {
       currentSaveError = null;
       clearValidationBlock();
       if (hasLocalContentChanges || !hasPendingMetadata) {
+        if (latest.type !== item.type) {
+          throw new NotebookApiError("The checkboxes of this note were shown or hidden meanwhile. Copy your changes, then reload the latest version.", { code: "notebook_type_changed" });
+        }
+        if (latest.type === "Checklist") checklist.forgetMissingRows(latest.checklistRows);
         item.version = latest.version;
         draftSourceVersion = latest.version;
         const result = await saveEditorPayload(buildCurrentPayload(), {
@@ -4206,6 +4233,7 @@ function initNotebookLabelManager(root, options = {}) {
         const previousName = row.dataset.originalName;
         const result = await NotebookApi.renameLabel(id, name);
         setNotebookLabelCatalog(result.labels || []);
+        announceNotebookLabelChange(previousName, (result.labels || []).find((label) => label.name.toLocaleLowerCase() === name.toLocaleLowerCase())?.name || name);
         render(result.labels || []);
         setFeedback("Label updated.");
         options.onCatalogChange?.(result.labels || []);
@@ -4235,6 +4263,7 @@ function initNotebookLabelManager(root, options = {}) {
         setFeedback("Deleting…");
         const result = await NotebookApi.deleteLabel(id);
         setNotebookLabelCatalog(result.labels || []);
+        announceNotebookLabelChange(row.dataset.originalName, null);
         render(result.labels || []);
         setFeedback("");
         showNotebookToast({ message: "Label deleted.", tone: "neutral" });
@@ -5213,8 +5242,8 @@ function applySystemCardColour(card, colorKey) {
     choice.setAttribute("aria-checked", String(selected));
   });
 }
-function renderSystemCardTags(card, labels = []) {
-  const root = card?.querySelector?.("[data-system-card-tags]");
+function renderCardTags(card, labels = []) {
+  const root = card?.querySelector?.("[data-system-card-tags], .notebook-card-tags");
   if (!root) return;
   const values = Array.isArray(labels) ? labels.filter(Boolean) : [];
   root.innerHTML = "";
@@ -5267,7 +5296,7 @@ function applySystemPreference(card, preference) {
   card.dataset.systemPreferenceVersion = preference.version || "";
   card.dataset.labels = JSON.stringify(Array.isArray(preference.labels) ? preference.labels : []);
   applySystemCardColour(card, preference.colorKey || "white");
-  renderSystemCardTags(card, preference.labels || []);
+  renderCardTags(card, preference.labels || []);
   const showInHome = Boolean(preference.showInHome);
   const homeState = card.querySelector("[data-system-home-state]");
   if (homeState) homeState.hidden = !showInHome;
@@ -5497,6 +5526,17 @@ function initNotebookApp() {
       }
     }
   );
+  document.addEventListener("notebook:label-replaced", (event) => {
+    const { from, to } = event.detail || {};
+    shell.querySelectorAll("[data-note-id][data-labels]").forEach((card) => {
+      const labels2 = parseCardLabels(card);
+      if (!labels2.some((name) => name.toLocaleLowerCase() === String(from).toLocaleLowerCase())) return;
+      const next = replaceLabelName(labels2, from, to);
+      card.dataset.labels = JSON.stringify(next);
+      renderCardTags(card, next);
+    });
+    shell.querySelector("[data-notebook-board]")?.dispatchEvent(new CustomEvent("notebook:masonry-refresh", { bubbles: true }));
+  });
   document.addEventListener("notebook:labels-changed", async (event) => {
     const nextLabels = Array.isArray(event.detail?.labels) ? event.detail.labels : [];
     renderNotebookLabelNavigation(shell, nextLabels);

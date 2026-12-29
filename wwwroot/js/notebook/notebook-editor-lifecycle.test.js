@@ -88,6 +88,33 @@ test('applying a setting after a conflict keeps the newer text of the note', asy
   assert.equal(t.find('[data-notebook-conflict]').hidden, true);
 });
 
+test('"Use my changes" works when the other person deleted a row, and refuses a changed type', async () => {
+  const rows = [{ id: 1, text: 'Kept', isDone: false }, { id: 2, text: 'Deleted by the other', isDone: true }];
+  const run = async (latest) => {
+    const t = await openEditor({
+      item: { type: 'Checklist', checklistRows: rows },
+      answer: (call, server) => {
+        if (call.body.version !== V1) return null;
+        server.note = { ...server.note, ...latest, version: V2 };
+        return { status: 409, json: { code: 'notebook_concurrency_conflict', message: 'Changed', currentVersion: V2 } };
+      }
+    });
+    t.type('[data-modal-body]', 'Mine');
+    await t.editor.requestClose();
+    t.find('[data-notebook-use-local]').click();
+    await wait(30);
+    return t;
+  };
+
+  const saved = (await run({ checklistRows: [rows[0]] })).server.calls.at(-1).body;
+  assert.equal(saved.version, V2);
+  assert.deepEqual(saved.checklistRows.map((row) => [row.id, row.text, row.isDone]), [[1, 'Kept', false], [null, 'Deleted by the other', true]]);
+
+  const refused = await run({ type: 'Note', checklistRows: [], body: 'Kept' });
+  assert.match(refused.find('[data-notebook-conflict-message]').textContent, /shown or hidden meanwhile/);
+  assert.equal(refused.find('[data-modal-body]').value, 'Mine');
+});
+
 test('leaving the page within the autosave delay sends what was typed', async () => {
   const t = await openEditor({});
   t.type('[data-modal-body]', 'Typed just before leaving');

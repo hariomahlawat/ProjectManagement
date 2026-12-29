@@ -49,7 +49,8 @@ function load(documentRef = createDocument().documentRef) {
     hydrateNotebookLabelCatalog,
     getNotebookLabelCatalog,
     resetNotebookLabelCatalogForTests,
-    initNotebookLabelPicker
+    initNotebookLabelPicker,
+    replaceLabelName
   };`;
   const context = {
     module: { exports: {} },
@@ -132,4 +133,11 @@ test('malformed embedded catalogue hydrates as empty without recursion', () => {
   assert.doesNotThrow(() => api.hydrateNotebookLabelCatalog(documentRef));
   assert.deepEqual(Array.from(api.getNotebookLabelCatalog()), []);
   assert.equal(events.length, 0);
+});
+
+test('a renamed label is followed and a deleted one dropped, whatever the letter case', () => {
+  const { replaceLabelName } = load();
+  assert.deepEqual([...replaceLabelName(['Ops', 'urgent'], 'Urgent', 'Today')], ['Ops', 'Today']);
+  assert.deepEqual([...replaceLabelName(['Ops', 'Urgent'], 'urgent', 'ops')], ['Ops'], 'joined into a label the note already has');
+  assert.deepEqual([...replaceLabelName(['Ops', 'Urgent'], 'Urgent', null)], ['Ops']);
 });
