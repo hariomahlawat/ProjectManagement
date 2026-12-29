@@ -7,10 +7,6 @@
     --pf-analysis-blue-border: rgba(var(--bs-primary-rgb), .28);
 }
 
-.pf-analysis-header {
-    margin-bottom: .85rem;
-}
-
 .pf-analysis-setup {
     overflow: visible;
 }

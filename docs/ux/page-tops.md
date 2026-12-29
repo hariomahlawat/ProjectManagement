@@ -18,6 +18,7 @@ count that a filter button, a list heading or a chart shows is not repeated abov
 | `pm-top-alert` | The part of the sentence that needs action: a link that opens exactly the records it counts. Left out when the count is zero. |
 | `pm-top__actions` | The buttons, main one last. On phones the main button takes the room the others leave. |
 | `pm-module-tabs` | Underlined tabs for the pages or views of one module. |
+| `pm-split`, `pm-split-key` | One bar for the parts of a whole, and a label with its number for each part. The numbers are in the labels, so the bar is hidden from screen readers. |
 
 Do not add a row of figure cards. Where the parts of a whole matter, draw one bar with its labels,
 as Proliferation and Transfer of Technology do.
@@ -27,3 +28,4 @@ as Proliferation and Transfer of Technology do.
 | Page | What the top says |
 | --- | --- |
 | IPR | The filings pending for more than three years, linked to the Action list. |
+| Proliferation | How many projects and years; under it the total, split between SDD and 515 ABW, beside the search for one project (first on phones). Records to check are one line with one link. Its other pages use the same top and tabs. |

@@ -1,0 +1,40 @@
+'use strict';
+
+// The top of a module page (docs/ux/page-tops.md): a title, one sentence, the actions; no row of
+// figure cards that repeats what the page already shows.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..', '..', '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+const reports = 'Areas/ProjectOfficeReports/Pages/';
+const pages = ['Ipr/Index', 'Proliferation/Summary', 'Proliferation/Index', 'Proliferation/Reports', 'Proliferation/Manage', 'Proliferation/Project'];
+
+test('module pages share one top, one width and one stylesheet, loaded after their own', () => {
+  for (const page of pages) {
+    const source = read(`${reports}${page}.cshtml`);
+    assert.match(source, /ViewData\["UseFullWidth"\] = true;/, page);
+    assert.match(source, /<div class="pm-top-page /, page);
+    assert.equal(source.match(/<header class="pm-top">/g)?.length, 1, page);
+    assert.equal(source.match(/<h1/g)?.length, 1, page);
+    const links = [...source.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(match => match[1]);
+    assert.equal(links.at(-1), '~/css/components/page-top.css', page);
+    assert.doesNotMatch(source, /kpi-grid|summary-card/i, page);
+  }
+});
+
+test('the Proliferation overview shows one total split by source, and the project search', () => {
+  const source = read(`${reports}Proliferation/Summary.cshtml`);
+  assert.match(source, /class="pf-total__sum">\s*<strong>@Model\.GrandTotal/);
+  assert.match(source, /style="flex-grow:@Model\.GrandSdd"/);
+  assert.match(source, /style="flex-grow:@Model\.GrandAbw"/);
+  // The script finds the project search by these ids.
+  for (const id of ['', '-clear', '-open', '-id', '-suggestions', '-status']) {
+    assert.ok(source.includes(`id="pf-project-search${id}"`), `pf-project-search${id}`);
+  }
+  // The data review is one line with one link, not a banner.
+  assert.match(source, /class="pf-review"/);
+  assert.doesNotMatch(source, /alert-warning/);
+});

@@ -5,27 +5,18 @@
     ViewData["UseFullWidth"] = true;
 }
 
-<div class="container-xxl py-3 pf-shell"
+<div class="pm-top-page pf-shell"
      data-page="proliferation-manage"
      data-can-approve="@(Model.CanApproveRecords ? "true" : "false")"
      data-initial-workspace="@Model.InitialWorkspace">
-    <nav aria-label="Breadcrumb" class="mb-2">
-        <ol class="breadcrumb mb-0 small">
-            <li class="breadcrumb-item"><a asp-area="" asp-page="/Dashboard/Index">Dashboard</a></li>
-            <li class="breadcrumb-item"><a asp-area="ProjectOfficeReports" asp-page="/Proliferation/Summary">Proliferation</a></li>
-            <li class="breadcrumb-item active" aria-current="page">Manage</li>
-        </ol>
-    </nav>
-
-    <partial name="_ProliferationNav" model="true" />
-
-    <header class="pf-page-header pf-page-header--compact">
-        <div>
-            <h1 class="pf-page-title">Manage proliferation</h1>
-            <p class="pf-page-subtitle mb-0">Add and review records, approve submissions and manage exceptional counting rules.</p>
+    <header class="pm-top">
+        <div class="pm-top__text">
+            <h1>Manage proliferation</h1>
+            <p class="pm-top__say">Add and review records, approve submissions and manage exceptional counting rules.</p>
         </div>
     </header>
 
+    <partial name="_ProliferationNav" model="true" />
     <nav class="pf-workspace-tabs" aria-label="Manage proliferation workspaces" role="tablist">
         <button type="button" class="pf-workspace-tab active" data-workspace="records" data-workspace-panel="records" role="tab" aria-selected="true" aria-controls="pf-workspace-records">
             <i class="bi bi-pencil-square" aria-hidden="true"></i>
@@ -174,4 +165,5 @@
 
 @section Styles {
     <link rel="stylesheet" href="~/css/proliferation.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/components/page-top.css" asp-append-version="true" />
 }

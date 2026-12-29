@@ -15,34 +15,25 @@
             ? "active"
             : string.Empty;
     }
+
+    // One project's page belongs under Overview, but only the page itself is "page".
+    string? Current(string target) => page.EndsWith(target.ToLowerInvariant(), StringComparison.Ordinal) ? "page" : null;
 }
 
-<nav class="pf-module-nav" aria-label="Proliferation module">
-    <a class="pf-module-nav__link @Active("/Proliferation/Summary")"
+<nav class="pm-module-tabs" aria-label="Proliferation module">
+    <a class="@Active("/Proliferation/Summary")" aria-current="@Current("/Proliferation/Summary")"
        asp-area="ProjectOfficeReports"
-       asp-page="/Proliferation/Summary">
-        <i class="bi bi-grid-1x2" aria-hidden="true"></i>
-        <span>Overview</span>
-    </a>
-    <a class="pf-module-nav__link @Active("/Proliferation/Index")"
+       asp-page="/Proliferation/Summary">Overview</a>
+    <a class="@Active("/Proliferation/Index")" aria-current="@Current("/Proliferation/Index")"
        asp-area="ProjectOfficeReports"
-       asp-page="/Proliferation/Index">
-        <i class="bi bi-list-check" aria-hidden="true"></i>
-        <span>Records</span>
-    </a>
-    <a class="pf-module-nav__link @Active("/Proliferation/Reports")"
+       asp-page="/Proliferation/Index">Records</a>
+    <a class="@Active("/Proliferation/Reports")" aria-current="@Current("/Proliferation/Reports")"
        asp-area="ProjectOfficeReports"
-       asp-page="/Proliferation/Reports">
-        <i class="bi bi-file-earmark-bar-graph" aria-hidden="true"></i>
-        <span>Reports</span>
-    </a>
+       asp-page="/Proliferation/Reports">Reports</a>
     @if (Model)
     {
-        <a class="pf-module-nav__link @Active("/Proliferation/Manage")"
+        <a class="@Active("/Proliferation/Manage")" aria-current="@Current("/Proliferation/Manage")"
            asp-area="ProjectOfficeReports"
-           asp-page="/Proliferation/Manage">
-            <i class="bi bi-pencil-square" aria-hidden="true"></i>
-            <span>Manage</span>
-        </a>
+           asp-page="/Proliferation/Manage">Manage</a>
     }
 </nav>

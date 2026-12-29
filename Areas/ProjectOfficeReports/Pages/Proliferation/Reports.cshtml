@@ -5,7 +5,7 @@
     ViewData["UseFullWidth"] = true;
 }
 
-<div class="container-xxl py-3 pf-shell pf-analysis-page"
+<div class="pm-top-page pf-shell pf-analysis-page"
      data-page="proliferation-analysis"
      data-analysis-endpoint="/api/proliferation/reports/analysis"
      data-export-endpoint="/api/proliferation/reports/analysis/export"
@@ -21,22 +21,12 @@
         @Html.AntiForgeryToken()
     </div>
 
-    <nav aria-label="Breadcrumb" class="mb-2">
-        <ol class="breadcrumb mb-0 small">
-            <li class="breadcrumb-item"><a asp-area="" asp-page="/Dashboard/Index">Dashboard</a></li>
-            <li class="breadcrumb-item"><a asp-area="ProjectOfficeReports" asp-page="/Proliferation/Summary">Proliferation</a></li>
-            <li class="breadcrumb-item active" aria-current="page">Reports</li>
-        </ol>
-    </nav>
-
-    <partial name="_ProliferationNav" model="Model.CanManageRecords" />
-
-    <header class="pf-page-header pf-page-header--compact pf-analysis-header">
-        <div>
-            <h1 class="pf-page-title">Reports</h1>
-            <p class="pf-page-subtitle mb-0">Analyse proliferation by period, technical category or selected simulators.</p>
+    <header class="pm-top">
+        <div class="pm-top__text">
+            <h1>Proliferation reports</h1>
+            <p class="pm-top__say">Analyse proliferation by period, technical category or selected simulators.</p>
         </div>
-        <div class="pf-page-actions">
+        <div class="pm-top__actions">
             <button class="btn btn-outline-success"
                     id="pf-analysis-export"
                     type="button"
@@ -48,6 +38,7 @@
         </div>
     </header>
 
+    <partial name="_ProliferationNav" model="Model.CanManageRecords" />
     <section class="pf-card pf-analysis-setup" aria-labelledby="pf-analysis-setup-heading">
         <div class="pf-card__header">
             <div>
@@ -360,6 +351,7 @@
 @section Styles {
     <link rel="stylesheet" href="~/css/proliferation.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/pages/proliferation-reports.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/components/page-top.css" asp-append-version="true" />
 }
 
 @section Scripts {

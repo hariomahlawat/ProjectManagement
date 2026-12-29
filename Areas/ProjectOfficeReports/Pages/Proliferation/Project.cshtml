@@ -23,7 +23,7 @@
     }) ?? $"/api/proliferation/export?projectId={Model.Detail.ProjectId}";
 }
 
-<div class="container-xxl py-3 pf-shell" data-page="proliferation-project" data-project-id="@Model.Detail.ProjectId">
+<div class="pm-top-page pf-shell" data-page="proliferation-project" data-project-id="@Model.Detail.ProjectId">
     <nav aria-label="Breadcrumb" class="mb-2">
         <ol class="breadcrumb mb-0 small">
             <li class="breadcrumb-item"><a asp-area="" asp-page="/Dashboard/Index">Dashboard</a></li>
@@ -32,11 +32,9 @@
         </ol>
     </nav>
 
-    <partial name="_ProliferationNav" model="Model.CanManageRecords" />
-
-    <header class="pf-page-header pf-page-header--compact">
-        <div class="min-w-0">
-            <h1 class="pf-page-title pf-page-title--project">@Model.Detail.ProjectName</h1>
+    <header class="pm-top">
+        <div class="pm-top__text">
+            <h1>@Model.Detail.ProjectName</h1>
             <div class="pf-page-meta">
                 @if (!string.IsNullOrWhiteSpace(Model.Detail.ProjectCode))
                 {
@@ -48,7 +46,7 @@
                 }
             </div>
         </div>
-        <div class="pf-page-actions">
+        <div class="pm-top__actions">
             <a class="btn btn-outline-success" href="@exportUrl">
                 <i class="bi bi-download" aria-hidden="true"></i>
                 Export project data
@@ -74,6 +72,7 @@
         </div>
     </header>
 
+    <partial name="_ProliferationNav" model="Model.CanManageRecords" />
     @if (unresolvedYears.Count > 0)
     {
         <div class="alert alert-warning d-flex align-items-start gap-2" role="alert">
@@ -248,6 +247,7 @@
 
 @section Styles {
     <link rel="stylesheet" href="~/css/proliferation.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/components/page-top.css" asp-append-version="true" />
 }
 
 @section Scripts {
