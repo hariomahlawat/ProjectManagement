@@ -321,6 +321,11 @@ export function initNotebookDragOrder(shell, boardController, options = {}) {
   // mode: mouse movement starts a drag; touch uses a deliberate long-press.
   const isEnabled = () => shell.dataset.boardView === 'grid';
 
+  const isPartialBoard = () => {
+    const query = new URLSearchParams(window.location.search);
+    return ['query', 'filter', 'tag'].some((name) => (query.get(name) || '').trim() !== '');
+  };
+
   const refreshCards = () => {
     shell.querySelectorAll(BOARD_SELECTOR).forEach((board) => {
       board.dataset.reorderEnabled = String(isEnabled());
@@ -346,7 +351,8 @@ export function initNotebookDragOrder(shell, boardController, options = {}) {
         await api.reorderItems(job.section, job.items);
         const mixedCards = directCards(job.board);
         const systemCard = mixedCards.find((card) => card.dataset.notebookSystemHomeCard);
-        if (systemCard) {
+        // Its place is a number counted over the whole board, which a search or filter does not show.
+        if (systemCard && !isPartialBoard()) {
           const position = mixedCards.indexOf(systemCard);
           const key = systemCard.dataset.notebookSystemHomeCard;
           const response = await api.setSystemItemPlacement(key, job.section === 'pinned', position);
@@ -594,6 +600,9 @@ export function initNotebookDragOrder(shell, boardController, options = {}) {
     const before = captureRects(cards);
     const target = cards[nextIndex];
     if (delta < 0) target.before(card); else target.after(card);
+    // Moving the card in the page takes the focus off its handle; without it only one step works.
+    keyboardState.handle.focus({ preventScroll: true });
+    card.scrollIntoView?.({ block: 'nearest' });
     keyboardState.board.dispatchEvent(new CustomEvent('notebook:masonry-refresh', { bubbles: true }));
     playFlip(cards, before);
     announce(`Moved to position ${directCards(keyboardState.board).indexOf(card) + 1} of ${cards.length}.`);

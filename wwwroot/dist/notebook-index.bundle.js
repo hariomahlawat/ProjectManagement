@@ -4532,6 +4532,10 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
     if (liveRegion) liveRegion.textContent = message;
   };
   const isEnabled = () => shell.dataset.boardView === "grid";
+  const isPartialBoard = () => {
+    const query = new URLSearchParams(window.location.search);
+    return ["query", "filter", "tag"].some((name) => (query.get(name) || "").trim() !== "");
+  };
   const refreshCards = () => {
     shell.querySelectorAll(BOARD_SELECTOR).forEach((board) => {
       board.dataset.reorderEnabled = String(isEnabled());
@@ -4556,7 +4560,7 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
         await api.reorderItems(job.section, job.items);
         const mixedCards = directCards(job.board);
         const systemCard = mixedCards.find((card) => card.dataset.notebookSystemHomeCard);
-        if (systemCard) {
+        if (systemCard && !isPartialBoard()) {
           const position = mixedCards.indexOf(systemCard);
           const key = systemCard.dataset.notebookSystemHomeCard;
           const response = await api.setSystemItemPlacement(key, job.section === "pinned", position);
@@ -4782,6 +4786,8 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
     const target = cards[nextIndex];
     if (delta < 0) target.before(card);
     else target.after(card);
+    keyboardState.handle.focus({ preventScroll: true });
+    card.scrollIntoView?.({ block: "nearest" });
     keyboardState.board.dispatchEvent(new CustomEvent("notebook:masonry-refresh", { bubbles: true }));
     playFlip(cards, before);
     announce(`Moved to position ${directCards(keyboardState.board).indexOf(card) + 1} of ${cards.length}.`);
