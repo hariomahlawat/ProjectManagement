@@ -44,7 +44,6 @@ function createDom(state = {}, url = 'http://localhost/ProjectOfficeReports/Ipr?
     .replace(/"/g, '&quot;');
 
   const dom = new JSDOM(`<!doctype html><html><body>
-    <a data-ipr-scope="closed" href="/ProjectOfficeReports/Ipr?tab=records&statuses=Rejected&statuses=Withdrawn">Closed</a>
     <a data-ipr-export href="/ProjectOfficeReports/Ipr?handler=Export">Export</a>
     <nav><a data-ipr-view="records" href="/ProjectOfficeReports/Ipr?tab=records">Register</a><a data-ipr-view="followup" href="/ProjectOfficeReports/Ipr?tab=followup">Action list</a><a data-ipr-view="analytics" href="/ProjectOfficeReports/Ipr?tab=analytics">Insights</a></nav>
     <section data-ipr-register data-ipr-state="${stateJson}" data-ipr-age-bands="${AGE_BANDS}" data-ipr-project-base-url="/Projects/Overview" data-ipr-download-url="/ProjectOfficeReports/Ipr/Download">
@@ -140,15 +139,6 @@ test('view tabs carry the register filters; search and Group by stay with the Re
     assert.equal(url.searchParams.has('query'), false);
     assert.equal(url.searchParams.has('group'), false);
   }
-});
-
-test('summary card filters in place instead of reloading', () => {
-  const dom = createDom();
-  const card = dom.window.document.querySelector('[data-ipr-scope="closed"]');
-  const event = new dom.window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
-  card.dispatchEvent(event);
-  assert.equal(event.defaultPrevented, true);
-  assert.deepEqual(visibleIds(dom), [3]);
 });
 
 test('category, flags and year combine and map to linkage and evidence parameters', () => {

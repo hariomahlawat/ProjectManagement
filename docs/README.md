@@ -58,6 +58,7 @@ The following documents contain useful subsystem detail. Some predate the curren
 | [My account](ux/account-page.md) | The signed-in user's own page and Change password: layout, what each row does, files. |
 | [Confirmation dialogs](ux/confirm-dialogs.md) | The one glass confirmation dialog (`PrismConfirm`): options, wording rules, behaviour and the plan for converting the remaining browser `confirm()` calls. |
 | [Toasts](ux/toasts.md) | The one glass toast (`PrismToast`): server and script use, behaviour, wording rules and the conversion plan. |
+| [The top of a module page](ux/page-tops.md) | The shared title, one-sentence summary, actions and tabs, and the rule for which figures may stand at the top. |
 | [Top bar, Dashboard and workspace headers](ux/app-shell-and-dashboard.md) | What a signed-in user sees first: top-bar fit rules by width, the Dashboard greeting header, workspace page headers and minimum type sizes. |
 | [Photos library](ux/photos-library.md) | The `/Photos` library: review findings of 11 Nov 2026, the approved design (continuous timeline, viewer, selecting, albums, people) and the 12-step build plan. |
 | [Photos library: review fixes](ux/photos-library-review-fixes.md) | The review of 12 Nov 2026 after the redesign shipped (usability 7.5, code 7), its findings and the 10-step fix plan. |

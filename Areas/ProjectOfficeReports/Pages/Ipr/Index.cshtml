@@ -56,36 +56,11 @@
     var isRegister = Model.Tab == "records";
     var exportRouteValues = Model.GetRouteValuesForLinks(includeModeAndId: false);
     var recordsJson = JsonSerializer.Serialize(Model.Records);
-    var patentBreakdown = Model.TypeBreakdown.FirstOrDefault(item => item.Type == IprType.Patent);
-    var copyrightBreakdown = Model.TypeBreakdown.FirstOrDefault(item => item.Type == IprType.Copyright);
-    var patentFiled = patentBreakdown?.Filed ?? 0;
-    var copyrightFiled = copyrightBreakdown?.Filed ?? 0;
-    var patentProtected = patentBreakdown?.Protected ?? 0;
-    var copyrightProtected = copyrightBreakdown?.Protected ?? 0;
-    var closedCount = Model.Kpis.Rejected + Model.Kpis.Withdrawn;
-    var registerTotal = Model.Kpis.Total + closedCount;
-    double Share(int part, int whole) => whole == 0 ? 0 : Math.Round(part * 100d / whole, 1);
-    var registerUrl = Url.Page("./Index", new { tab = "records" });
     // The view tabs carry the Register's filters, so the Action list and Insights show the same
     // scope. Search text applies to the Register only.
     var registerTabRoute = Model.GetRouteValuesForLinks(new { tab = "records", attentionIssue = (string?)null, selectedRecordId = (int?)null }, includeModeAndId: false);
     var actionListTabRoute = Model.GetRouteValuesForLinks(new { tab = "followup", attentionIssue = (string?)null, selectedRecordId = (int?)null, query = (string?)null, group = (string?)null }, includeModeAndId: false);
     var insightsTabRoute = Model.GetRouteValuesForLinks(new { tab = "analytics", attentionIssue = (string?)null, selectedRecordId = (int?)null, query = (string?)null, group = (string?)null }, includeModeAndId: false);
-    var summaryCards = new[]
-    {
-        new { Scope = "counted", Statuses = Array.Empty<string>(), Label = "Filed", Value = Model.Kpis.Total, Unit = "filings",
-              Sub = $"{patentFiled} {(patentFiled == 1 ? "patent" : "patents")} · {copyrightFiled} {(copyrightFiled == 1 ? "copyright" : "copyrights")}",
-              BarA = Share(patentFiled, Model.Kpis.Total), BarAClass = "is-patent", BarB = Share(copyrightFiled, Model.Kpis.Total), BarBClass = "is-copyright" },
-        new { Scope = "Granted", Statuses = new[] { "Granted" }, Label = "Granted", Value = Model.Kpis.Granted, Unit = $"{Model.GrantRatePercent}% of filed",
-              Sub = $"{patentProtected} {(patentProtected == 1 ? "patent" : "patents")} granted · {copyrightProtected} {(copyrightProtected == 1 ? "copyright" : "copyrights")} registered",
-              BarA = Share(Model.Kpis.Granted, Model.Kpis.Total), BarAClass = "is-granted", BarB = 0d, BarBClass = string.Empty },
-        new { Scope = "Filed", Statuses = new[] { "Filed" }, Label = "Pending", Value = Model.Kpis.Filed, Unit = "awaiting outcome",
-              Sub = $"{Model.OverdueAttentionCount} pending for more than 3 years",
-              BarA = Share(Model.Kpis.Filed - Model.OverdueAttentionCount, Model.Kpis.Total), BarAClass = "is-pending", BarB = Share(Model.OverdueAttentionCount, Model.Kpis.Total), BarBClass = "is-overdue" },
-        new { Scope = "closed", Statuses = new[] { "Rejected", "Withdrawn" }, Label = "Closed", Value = closedCount, Unit = "history",
-              Sub = $"{Model.Kpis.Rejected} rejected · {Model.Kpis.Withdrawn} withdrawn · not counted as filed",
-              BarA = Share(closedCount, registerTotal), BarAClass = "is-closed", BarB = 0d, BarBClass = string.Empty }
-    };
     var registerState = JsonSerializer.Serialize(new
     {
         query = Model.Query ?? string.Empty,
@@ -124,16 +99,23 @@
 
 @section Styles {
     <link rel="stylesheet" href="~/css/site-ipr.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/components/page-top.css" asp-append-version="true" />
 }
 
-<div class="ipr-register-page" data-ipr-density-root>
-    <header class="ipr-workspace-header">
-        <div>
-            <span class="ipr-workspace-header__eyebrow">Project office reports</span>
+<div class="pm-top-page ipr-register-page" data-ipr-density-root>
+    @* SECTION: Header. The counts are on the filter buttons; the sentence says only what needs action. *@
+    <header class="pm-top">
+        <div class="pm-top__text">
             <h1>IPR Register</h1>
-            <p>Patents and copyrights filed for SDD projects. Filed counts include granted records.</p>
+            <p class="pm-top__say">
+                Patents and copyrights filed for SDD projects.
+                @if (Model.OverdueAttentionCount > 0)
+                {
+                    <a class="pm-top-alert" asp-page="./Index" asp-route-tab="followup" asp-route-attentionIssue="overdue">@Model.OverdueAttentionCount @(Model.OverdueAttentionCount == 1 ? "has" : "have") been pending for more than three years.</a>
+                }
+            </p>
         </div>
-        <div class="ipr-workspace-header__actions">
+        <div class="pm-top__actions">
             <button type="button"
                     class="btn btn-outline-secondary ipr-guidance-trigger"
                     data-bs-toggle="modal"
@@ -154,28 +136,7 @@
         </div>
     </header>
 
-    <section class="ipr-summary" aria-label="IPR register summary">
-        @foreach (var card in summaryCards)
-        {
-            var cardHref = card.Statuses.Length == 0
-                ? registerUrl
-                : registerUrl + string.Concat(card.Statuses.Select(status => "&statuses=" + status));
-            <a href="@cardHref" class="ipr-summary-card ipr-summary-card--@card.Scope.ToLowerInvariant()" data-ipr-scope="@card.Scope">
-                <span class="ipr-summary-card__label">@card.Label</span>
-                <span class="ipr-summary-card__figure"><strong>@card.Value</strong><span>@card.Unit</span></span>
-                <span class="ipr-summary-card__bar" aria-hidden="true">
-                    <span class="@card.BarAClass" style="width:@(card.BarA.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></span>
-                    @if (card.BarB > 0)
-                    {
-                        <span class="@card.BarBClass" style="width:@(card.BarB.ToString(System.Globalization.CultureInfo.InvariantCulture))%"></span>
-                    }
-                </span>
-                <span class="ipr-summary-card__sub">@card.Sub</span>
-            </a>
-        }
-    </section>
-
-    <nav class="ipr-views" aria-label="IPR views">
+    <nav class="pm-module-tabs ipr-views" aria-label="IPR views">
         <a asp-page="./Index" asp-all-route-data="registerTabRoute" data-ipr-view="records" class="@(isRegister ? "is-active" : string.Empty)" aria-current="@(isRegister ? "page" : null)">Register</a>
         <a asp-page="./Index" asp-all-route-data="actionListTabRoute" data-ipr-view="followup" class="@(Model.Tab == "followup" ? "is-active" : string.Empty)" aria-current="@(Model.Tab == "followup" ? "page" : null)">
             Action list
@@ -214,7 +175,7 @@
                     <button type="button" class="ipr-seg__item" data-ipr-filter-type="Copyright" aria-pressed="false">Copyrights <span data-ipr-count></span></button>
                 </div>
                 <div class="ipr-seg" role="group" aria-label="Status">
-                    <button type="button" class="ipr-seg__item" data-ipr-filter-status="counted" aria-pressed="false">Filed <span data-ipr-count></span></button>
+                    <button type="button" class="ipr-seg__item" data-ipr-filter-status="counted" aria-pressed="false" title="Includes granted records">Filed <span data-ipr-count></span></button>
                     <button type="button" class="ipr-seg__item" data-ipr-filter-status="Filed" aria-pressed="false">Pending <span data-ipr-count></span></button>
                     <button type="button" class="ipr-seg__item" data-ipr-filter-status="Granted" aria-pressed="false">Granted <span data-ipr-count></span></button>
                     <button type="button" class="ipr-seg__item" data-ipr-filter-status="closed" aria-pressed="false">Closed <span data-ipr-count></span></button>

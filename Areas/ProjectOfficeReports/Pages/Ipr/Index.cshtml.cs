@@ -181,8 +181,6 @@ public sealed partial class IndexModel : PageModel
 
     public int MissingAttachmentCount { get; private set; }
 
-    public int GrantRatePercent { get; private set; }
-
     public IReadOnlyList<AttachmentViewModel> Attachments { get; private set; } = Array.Empty<AttachmentViewModel>();
 
     public int TotalCount { get; private set; }

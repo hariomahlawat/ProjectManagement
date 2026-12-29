@@ -14,7 +14,6 @@
     --ipr-muted: #66758d;
     --ipr-subtle: #f7f9fc;
     width: 100%;
-    padding: 20px clamp(18px, 2vw, 32px) 34px;
     color: var(--ipr-navy);
 }
 
@@ -200,7 +199,6 @@
 
 @media (max-width: 768px) {
     
-    .ipr-register-page { padding: 14px 12px 26px; }
     
     
     
@@ -248,7 +246,6 @@
 
 @media (max-width: 768px) {
     .ipr-guidance-comparison { grid-template-columns: 1fr; }
-    .ipr-guidance-trigger { flex: 1 1 100%; }
     
 }
 
@@ -460,36 +457,11 @@
     color: #9aa0a6;
 }
 
-/* Register workspace: header, summary strip, views, instant-filter register and record panel.
+/* Register workspace: instant-filter register and record panel. The header and view tabs are
+   the shared page top (components/page-top.css).
    Colours come from the --ipr-* and --pm-* tokens only, so the dark theme repaints them. */
-.ipr-workspace-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-.ipr-workspace-header__eyebrow { display: block; color: var(--ipr-muted); font-size: .8rem; font-weight: 700; }
-.ipr-workspace-header h1 { margin: 2px 0 0; font-size: 1.85rem; font-weight: 800; letter-spacing: -.01em; }
-.ipr-workspace-header p { margin: 6px 0 0; color: var(--ipr-muted); }
-.ipr-workspace-header__actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
-.ipr-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 22px; }
-.ipr-summary-card { display: flex; flex-direction: column; gap: 6px; min-height: 128px; padding: 18px 20px; border: 1px solid var(--ipr-border); border-radius: 14px; background: var(--pm-card, #fff); color: inherit; text-decoration: none; transition: border-color .15s ease, box-shadow .15s ease; }
-.ipr-summary-card:hover { border-color: var(--ipr-border-strong); color: inherit; }
-.ipr-summary-card:focus-visible { outline: 3px solid color-mix(in srgb, var(--ipr-blue) 35%, transparent); outline-offset: 2px; }
-.ipr-summary-card__label { color: var(--ipr-muted); font-size: .72rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
-.ipr-summary-card__figure { display: flex; align-items: baseline; gap: 10px; }
-.ipr-summary-card__figure strong { font-size: 2.2rem; font-weight: 800; line-height: 1; }
-.ipr-summary-card__figure span { color: var(--ipr-muted); font-weight: 700; }
-.ipr-summary-card__bar { display: flex; height: 6px; margin-top: 4px; overflow: hidden; border-radius: 999px; background: var(--ipr-subtle); }
-.ipr-summary-card__bar > span { display: block; height: 100%; }
-.ipr-summary-card__bar .is-patent { background: var(--ipr-blue); }
-.ipr-summary-card__bar .is-copyright { background: var(--ipr-violet); }
-.ipr-summary-card__bar .is-granted { background: var(--ipr-green); }
-.ipr-summary-card__bar .is-pending { background: color-mix(in srgb, var(--ipr-amber) 70%, var(--pm-card, #fff)); }
-.ipr-summary-card__bar .is-overdue { background: var(--ipr-red); }
-.ipr-summary-card__bar .is-closed { background: var(--ipr-muted); }
-.ipr-summary-card__sub { color: var(--ipr-muted); font-size: .82rem; }
 
-.ipr-views { display: flex; flex-wrap: wrap; gap: 26px; margin-bottom: 18px; border-bottom: 1px solid var(--ipr-border); }
-.ipr-views a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; border-bottom: 3px solid transparent; color: var(--ipr-muted); font-weight: 700; text-decoration: none; }
-.ipr-views a:hover { color: var(--ipr-navy); }
-.ipr-views a.is-active { border-bottom-color: var(--ipr-blue); color: var(--ipr-navy); }
 .ipr-views__badge { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--ipr-red-soft); color: var(--ipr-red); font-size: .74rem; font-weight: 800; }
 
 .ipr-register { position: relative; }
@@ -583,16 +555,9 @@ body.ipr-panel-open { overflow: hidden; }
 .ipr-record-panel--editor .ipr-record-panel__header { position: sticky; top: 0; z-index: 4; border-bottom: 1px solid var(--ipr-border); background: var(--pm-card, #fff); }
 
 @media (max-width: 720px) {
-    .ipr-workspace-header__actions { width: 100%; }
-    .ipr-workspace-header__actions .btn { flex: 1 1 auto; }
     .ipr-filterbar__search { max-width: none; }
     .ipr-filterbar__spacer { display: none; }
     .ipr-record-panel__facts { grid-template-columns: 1fr; }
-    .ipr-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .ipr-summary-card { min-height: 0; padding: 14px; }
-    .ipr-summary-card__figure strong { font-size: 1.7rem; }
-    .ipr-summary-card__figure span,
-    .ipr-summary-card__sub { font-size: .75rem; }
     /* Phones list title and status only; the record panel carries the other facts. */
     .ipr-table { min-width: 0; }
     .ipr-table td:first-child { width: auto; min-width: 0; }
@@ -720,23 +685,21 @@ a.ipr-bars__item:focus-visible { background: var(--ipr-subtle); color: inherit; 
         --cm-site-ipr-6: #1e252f;
         --cm-site-ipr-7: #5b4a1e;
         --cm-site-ipr-8: #2d291c;
-        --cm-site-ipr-9: rgba(63, 110, 232, 0.35);
-        --cm-site-ipr-10: #c3954d;
-        --cm-site-ipr-11: rgba(63, 110, 232, 0.25);
-        --cm-site-ipr-12: rgba(16, 33, 63, 0.14);
-        --cm-site-ipr-13: #f7f9fe;
-        --cm-site-ipr-14: rgba(16, 33, 63, 0.22);
-        --cm-site-ipr-15: #d0ab73;
+        --cm-site-ipr-9: rgba(63, 110, 232, 0.25);
+        --cm-site-ipr-10: rgba(16, 33, 63, 0.14);
+        --cm-site-ipr-11: #f7f9fe;
+        --cm-site-ipr-12: rgba(16, 33, 63, 0.22);
+        --cm-site-ipr-13: #c3954d;
+        --cm-site-ipr-14: #d0ab73;
     }
 
     :root[data-bs-theme="dark"] {
-        --cm-site-ipr-9: rgba(110, 168, 254, 0.35);
-        --cm-site-ipr-10: #b68d21;
-        --cm-site-ipr-11: rgba(110, 168, 254, 0.25);
-        --cm-site-ipr-12: rgba(230, 232, 235, 0.14);
-        --cm-site-ipr-13: #1a1e24;
-        --cm-site-ipr-14: rgba(230, 232, 235, 0.22);
-        --cm-site-ipr-15: #947420;
+        --cm-site-ipr-9: rgba(110, 168, 254, 0.25);
+        --cm-site-ipr-10: rgba(230, 232, 235, 0.14);
+        --cm-site-ipr-11: #1a1e24;
+        --cm-site-ipr-12: rgba(230, 232, 235, 0.22);
+        --cm-site-ipr-13: #b68d21;
+        --cm-site-ipr-14: #947420;
     }
 
     :where([data-bs-theme="dark"]) .ipr-register-page {
@@ -769,41 +732,33 @@ a.ipr-bars__item:focus-visible { background: var(--ipr-subtle); color: inherit; 
         background: var(--cm-site-ipr-1);
     }
 
-    .ipr-summary-card:focus-visible {
+    .ipr-filterbar__search input:focus {
         outline: 3px solid var(--cm-site-ipr-9);
     }
 
-    .ipr-summary-card__bar .is-pending {
-        background: var(--cm-site-ipr-10);
-    }
-
-    .ipr-filterbar__search input:focus {
-        outline: 3px solid var(--cm-site-ipr-11);
-    }
-
     .ipr-seg__item.is-on {
-        box-shadow: 0 1px 2px var(--cm-site-ipr-12);
+        box-shadow: 0 1px 2px var(--cm-site-ipr-10);
     }
 
     .ipr-table tbody tr[data-ipr-row]:hover {
-        background: var(--cm-site-ipr-13);
+        background: var(--cm-site-ipr-11);
     }
 
     .ipr-record-scrim {
-        background: var(--cm-site-ipr-14);
+        background: var(--cm-site-ipr-12);
     }
 
     .ipr-record-panel {
-        box-shadow: -18px 0 40px var(--cm-site-ipr-12);
+        box-shadow: -18px 0 40px var(--cm-site-ipr-10);
     }
 
     .ipr-bars .is-pending,
     .ipr-insights-legend .is-pending {
-        background: var(--cm-site-ipr-10);
+        background: var(--cm-site-ipr-13);
     }
 
     .ipr-hbars__fill--fresh {
-        background: var(--cm-site-ipr-15);
+        background: var(--cm-site-ipr-14);
     }
 
     .ipr-hbars__fill--late {

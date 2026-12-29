@@ -8,7 +8,7 @@ repaints it. Not counted: dark rules, `@media print`, `var()` fallbacks and the 
 definitions in `site.css`. The npm test suite fails if any file gains literals; see
 [the dark theme doc](dark-theme-palette.md) for how to convert a page.
 
-Totals: **6067** stylesheet literals in 71 files, **6** in inline view styles.
+Totals: **5889** stylesheet literals in 71 files, **6** in inline view styles.
 
 ## Wave 0: shell and Project Overview (done in #2700)
 
@@ -16,104 +16,104 @@ Totals: **6067** stylesheet literals in 71 files, **6** in inline view styles.
 
 | Stylesheet | Literals | Dark rules |
 | --- | ---: | ---: |
-| `pages/project-portfolio.css` | 51 | 48 |
-| `navigation-shell.css` | 25 | 16 |
+| `pages/project-portfolio.css` | 51 | 61 |
+| `navigation-shell.css` | 25 | 20 |
 | `projects/timeline.css` | 13 | 6 |
-| `pages/project-lifecycle-actions.css` | 2 | 2 |
+| `pages/project-lifecycle-actions.css` | 2 | 3 |
 
 ## Wave 1: Dashboard, My Workspace, Projects lists, Calendar, shared site.css
 
-1553 literals.
+1515 literals.
 
 | Stylesheet | Literals | Dark rules |
 | --- | ---: | ---: |
-| `site.css` | 282 | 235 |
-| `officer-conference.css` | 201 | 139 |
-| `command-workspace.css` | 192 | 126 |
-| `pages/projects-completed-summary.css` | 186 | 140 |
-| `calendar.css` | 179 | 111 |
-| `workspace.css` | 146 | 98 |
-| `projects/ongoing-conference.css` | 87 | 50 |
-| `projects/index.css` | 66 | 60 |
-| `widgets/project-pulse.css` | 46 | 24 |
-| `projects/create.css` | 44 | 24 |
-| `todo-widget.css` | 39 | 22 |
-| `widgets/ffc-simulator-map.css` | 32 | 19 |
+| `site.css` | 252 | 247 |
+| `officer-conference.css` | 200 | 143 |
+| `command-workspace.css` | 192 | 137 |
+| `pages/projects-completed-summary.css` | 186 | 160 |
+| `calendar.css` | 170 | 122 |
+| `workspace.css` | 146 | 104 |
+| `projects/ongoing-conference.css` | 87 | 59 |
+| `projects/index.css` | 66 | 65 |
+| `projects/create.css` | 46 | 34 |
+| `widgets/project-pulse.css` | 46 | 46 |
+| `todo-widget.css` | 39 | 27 |
+| `widgets/ffc-simulator-map.css` | 32 | 23 |
 | `erp-activity-strip.css` | 22 | 14 |
-| `widgets/media-viewer.css` | 17 | 14 |
-| `widgets/ops-signals.css` | 13 | 6 |
+| `widgets/media-viewer.css` | 17 | 15 |
+| `widgets/ops-signals.css` | 13 | 8 |
 | `components/pm-table.css` | 1 | 1 |
 
 ## Wave 2: Notebook, Photos, Documents, Search
 
-908 literals.
+839 literals.
 
 | Stylesheet | Literals | Dark rules |
 | --- | ---: | ---: |
-| `notebook.css` | 348 | 243 |
-| `pages/photos-people.css` | 180 | 113 |
-| `pages/photos-library.css` | 125 | 85 |
-| `pages/photos-person-profile.css` | 75 | 55 |
-| `pages/photos-curation.css` | 53 | 38 |
-| `pages/photos-reference-readiness.css` | 50 | 39 |
-| `pages/project-photos.css` | 30 | 20 |
-| `pages/project-video-upload.css` | 16 | 8 |
-| `pages/project-document-upload.css` | 15 | 8 |
-| `pages/project-videos.css` | 11 | 8 |
-| `pages/project-documents.css` | 5 | 3 |
+| `notebook.css` | 345 | 275 |
+| `pages/photos-people.css` | 158 | 105 |
+| `pages/photos-library.css` | 90 | 66 |
+| `pages/photos-person-profile.css` | 73 | 57 |
+| `pages/photos-reference-readiness.css` | 50 | 42 |
+| `pages/photos-curation.css` | 46 | 36 |
+| `pages/project-photos.css` | 30 | 23 |
+| `pages/project-video-upload.css` | 16 | 11 |
+| `pages/project-document-upload.css` | 15 | 11 |
+| `pages/project-videos.css` | 11 | 9 |
+| `pages/project-documents.css` | 5 | 5 |
 
 ## Wave 3: Project pages and reports
 
-2165 literals.
+2160 literals.
 
 | Stylesheet | Literals | Dark rules |
 | --- | ---: | ---: |
-| `pages/projects-publications.css` | 1283 | 809 |
-| `project-ideas.css` | 227 | 149 |
-| `pages/project-briefing-decks.css` | 162 | 113 |
-| `project-ideas-board.css` | 124 | 76 |
-| `pages/projects-reports.css` | 87 | 63 |
-| `site-ipr.css` | 78 | 50 |
-| `pages/projects-completed-summary-edit.css` | 66 | 40 |
-| `pages/projects-compendium.css` | 41 | 22 |
-| `pages/project-remarks.css` | 40 | 29 |
+| `pages/projects-publications.css` | 1283 | 874 |
+| `project-ideas.css` | 227 | 172 |
+| `pages/project-briefing-decks.css` | 157 | 116 |
+| `project-ideas-board.css` | 124 | 92 |
+| `pages/projects-reports.css` | 87 | 67 |
+| `site-ipr.css` | 78 | 57 |
+| `pages/projects-completed-summary-edit.css` | 66 | 49 |
+| `pages/projects-compendium.css` | 41 | 27 |
+| `pages/project-remarks.css` | 40 | 32 |
 | `pages/proliferation-reports.css` | 21 | 13 |
-| `progress-review.css` | 21 | 16 |
+| `progress-review.css` | 21 | 18 |
 | `projects/arpp-library.css` | 8 | 8 |
-| `proliferation.css` | 6 | 7 |
+| `proliferation.css` | 6 | 9 |
 | `stage-tracker.css` | 1 | 1 |
 
 ## Wave 4: Action tracker, tasks, office reports, admin and the rest
 
-1350 literals.
+1284 literals.
 
 | Stylesheet | Literals | Dark rules |
 | --- | ---: | ---: |
-| `action-tracker.css` | 219 | 151 |
-| `admin.css` | 166 | 135 |
-| `pages/approvals.css` | 157 | 98 |
-| `social-media.css` | 107 | 86 |
-| `erp-usage.css` | 80 | 58 |
-| `activities/details.css` | 69 | 45 |
-| `pages/industry-partners.css` | 69 | 47 |
-| `activities/index.css` | 53 | 40 |
-| `action-task-workspace.css` | 52 | 43 |
-| `action-task-actions.css` | 51 | 27 |
+| `action-tracker.css` | 219 | 187 |
+| `admin.css` | 166 | 167 |
+| `pages/approvals.css` | 157 | 118 |
+| `social-media.css` | 107 | 92 |
+| `erp-usage.css` | 80 | 67 |
+| `pages/industry-partners.css` | 69 | 53 |
+| `action-task-workspace.css` | 52 | 46 |
+| `action-task-actions.css` | 51 | 32 |
 | `tasks.css` | 50 | 28 |
-| `action-task-details-redesign.css` | 37 | 25 |
-| `project-office-reports/ffc-record-workspace.css` | 35 | 17 |
-| `project-office-reports/arpp.css` | 33 | 36 |
+| `action-task-details-redesign.css` | 37 | 32 |
+| `project-office-reports/ffc-record-workspace.css` | 35 | 19 |
+| `project-office-reports/arpp.css` | 33 | 37 |
+| `activities/index.css` | 29 | 27 |
+| `activities/details.css` | 27 | 21 |
 | `landing.css` | 26 | 1 |
-| `project-office-reports/ffc-powerpoint-export.css` | 26 | 17 |
-| `project-office-reports/arpp-tokens.css` | 24 | 2 |
+| `project-office-reports/ffc-powerpoint-export.css` | 26 | 21 |
+| `project-office-reports/arpp-tokens.css` | 24 | 4 |
 | `project-office-reports/ffc-detailed-table.css` | 24 | 17 |
-| `action-task-peek.css` | 21 | 15 |
-| `project-office-reports/ffc-footprint.css` | 15 | 11 |
-| `pages/media-intelligence.css` | 11 | 5 |
-| `project-office-reports/arpp-workspace.css` | 8 | 10 |
+| `action-task-peek.css` | 21 | 18 |
+| `project-office-reports/ffc-footprint.css` | 15 | 13 |
+| `pages/media-intelligence.css` | 11 | 6 |
+| `project-office-reports/arpp-workspace.css` | 8 | 11 |
 | `pages/media-sources.css` | 5 | 3 |
 | `project-office-reports/ffc-map.css` | 4 | 4 |
-| `project-office-reports/ffc-portfolio.css` | 4 | 4 |
+| `project-office-reports/ffc-portfolio.css` | 4 | 5 |
 | `project-office-reports/visits-details.css` | 4 | 2 |
 
 ## Inline view styles

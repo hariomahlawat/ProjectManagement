@@ -144,11 +144,12 @@ test('IPR entry workflow provides layered patent and copyright guidance', () => 
   assert.match(source, /Patent granted/);
 });
 
-test('IPR workspace shows a four-figure summary and three views without the old Projects tab', () => {
-  assert.match(pageSource, /class="ipr-summary"/);
-  assert.match(pageSource, /data-ipr-scope="@card\.Scope"/);
-  assert.match(pageSource, /Scope = "counted"[\s\S]*Scope = "Granted"[\s\S]*Scope = "Filed"[\s\S]*Scope = "closed"/);
-  assert.match(pageSource, /class="ipr-views"/);
+test('IPR opens with one sentence and three views: no figure cards, no old Projects tab', () => {
+  assert.match(pageSource, /<header class="pm-top">/);
+  // The counts are on the filter buttons; the header says only what needs action, and links to it.
+  assert.doesNotMatch(pageSource, /ipr-summary|data-ipr-scope/);
+  assert.match(pageSource, /class="pm-top-alert"[^>]*asp-route-tab="followup" asp-route-attentionIssue="overdue"/);
+  assert.match(pageSource, /class="pm-module-tabs ipr-views"/);
   assert.match(pageSource, />Register</);
   assert.match(pageSource, /Action list/);
   assert.match(pageSource, />Insights</);
