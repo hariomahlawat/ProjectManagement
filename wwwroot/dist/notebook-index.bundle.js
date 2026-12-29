@@ -1919,6 +1919,8 @@ function createAutosave({ save, delay = 800, onSaving, onPersisted, onSaveError,
     cancel,
     stop,
     hasPending: () => Boolean(timer || activePromise || dirty),
+    // Newer text that can only be sent once the running save has answered.
+    hasQueuedChanges: () => Boolean(activePromise && dirty),
     hasActiveRequest: () => Boolean(activeController)
   };
 }
@@ -2624,7 +2626,7 @@ function initNotebookEditor(board, view, options = {}) {
   }
   function warnBeforeLeaving(event) {
     if (isLeavingByChoice || !hasUnsavedWork()) return;
-    if (!currentSaveError && !isConflictBlocked() && canSaveWhileLeaving(buildCurrentPayload())) return;
+    if (!currentSaveError && !isConflictBlocked() && !autosave?.hasQueuedChanges?.() && canSaveWhileLeaving(buildCurrentPayload())) return;
     event.preventDefault();
     event.returnValue = "";
   }

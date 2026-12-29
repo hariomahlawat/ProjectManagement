@@ -694,10 +694,11 @@ export function initNotebookEditor(board, view, options = {}) {
   }
 
   // Asks only when leaving would lose something: the last save was refused or failed, the note is
-  // in conflict, or the text is too long to be sent while the page closes.
+  // in conflict, the text is too long to be sent while the page closes, or newer text still waits
+  // for a running save to answer (a page that is gone cannot send it any more).
   function warnBeforeLeaving(event) {
     if (isLeavingByChoice || !hasUnsavedWork()) return;
-    if (!currentSaveError && !isConflictBlocked() && canSaveWhileLeaving(buildCurrentPayload())) return;
+    if (!currentSaveError && !isConflictBlocked() && !autosave?.hasQueuedChanges?.() && canSaveWhileLeaving(buildCurrentPayload())) return;
     event.preventDefault();
     event.returnValue = '';
   }
