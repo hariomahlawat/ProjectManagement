@@ -379,7 +379,7 @@ test('a press that drifts past the drag threshold but ends in place opens the no
 function startBoard(url) {
   const dom = new JSDOM(`<div class="notebook-shell" data-view="home" data-board-view="grid"><p data-notebook-reorder-live></p>
     <div data-notebook-board="others">${['a', 'b', 'c'].map((id) => `<article data-note-id="${id}" data-version="v" data-reorderable="true"><button data-notebook-drag-handle></button></article>`).join('')}
-    <article data-notebook-system-home-card="conference" data-reorderable="true"></article></div></div>`, { url });
+    <article data-notebook-system-home-card="conference" data-reorderable="true"><button data-notebook-drag-handle></button></article></div></div>`, { url });
   const { window } = dom;
   let source = fs.readFileSync('wwwroot/js/notebook/notebook-drag-order.js', 'utf8').replace(/export /g, '');
   const context = { module: {}, document: window.document, window, Element: window.Element, MutationObserver: window.MutationObserver, CustomEvent: window.CustomEvent, URLSearchParams, performance, requestAnimationFrame: () => 0 };
@@ -401,10 +401,18 @@ test('with the keyboard a card keeps the focus and moves as far as wanted', asyn
   assert.deepEqual(calls, ['bca', 'system']);
 });
 
-test('a searched board saves its notes but not the place of the PRISM note', async () => {
+test('a searched board saves its notes, and its PRISM note cannot be moved', async () => {
   const { window, calls, press } = startBoard('https://prism.test/Notebook?view=home&filter=&tag=&Query=plan');
   window.document.querySelector('[data-note-id="b"] button').focus();
   ['Enter', 'ArrowLeft', 'Enter'].forEach(press);
   await new Promise((resolve) => setTimeout(resolve, 5));
   assert.deepEqual(calls, ['bac']);
+
+  const handle = window.document.querySelector('[data-notebook-system-home-card] button');
+  assert.equal(handle.hidden, true);
+  handle.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true, button: 0 }));
+  ['Enter', 'ArrowLeft', 'Enter'].forEach((key) => handle.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual(calls, ['bac']);
+  assert.equal(window.document.querySelector('[data-notebook-board]').lastElementChild.dataset.notebookSystemHomeCard, 'conference');
 });
