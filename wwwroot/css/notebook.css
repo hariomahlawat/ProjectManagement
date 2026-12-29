@@ -3338,7 +3338,8 @@ body.notebook-confirm-open { overflow: hidden; }
 }
 
 @media (max-width: 700px) {
-    /* On a phone the list sits at the bottom of the screen, wherever its button is. */
+    /* On a phone the list and the colours sit at the bottom of the screen, wherever their button is. */
+    .notebook-composer .notebook-colour-picker__popover,
     .notebook-composer .notebook-label-picker__popover {
         bottom: 16px;
     }
