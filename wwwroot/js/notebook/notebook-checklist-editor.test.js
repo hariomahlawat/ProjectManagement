@@ -346,3 +346,14 @@ test('a save answer does not move lines that are already in place', async () => 
   editor.reconcileRows([rows[1], rows[0]], editor.getRows());
   assert.deepEqual([...root.querySelectorAll('[data-checklist-text]')].map((input) => input.value), ['two', 'one']);
 });
+
+test('text turned into a checklist keeps every word within the limit of a line', async () => {
+  const built = await require('esbuild').build({ entryPoints: [path.resolve(__dirname, 'notebook-editor.js')], bundle: true, write: false, format: 'cjs' });
+  const module = { exports: {} };
+  new Function('module', 'exports', built.outputFiles[0].text)(module, module.exports);
+  const long = Array.from({ length: 200 }, (_, index) => `word${index}`).join(' ');
+  const { checklistRows } = module.exports.fitDraftToType({ type: 'Note', body: `short\n${long}`, checklistRows: [] }, 'Checklist');
+  assert.equal(checklistRows[0].text, 'short');
+  assert.ok(checklistRows.every((row) => row.text.length <= 500));
+  assert.equal(checklistRows.slice(1).map((row) => row.text).join(' '), long);
+});

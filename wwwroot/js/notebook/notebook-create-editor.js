@@ -1,5 +1,5 @@
 import { NotebookApi, NotebookApiError } from './notebook-api.js';
-import { createChecklistEditor } from './notebook-checklist-editor.js';
+import { createChecklistEditor, MAX_CHECKLIST_LINES } from './notebook-checklist-editor.js';
 import { reconcileMutation } from './notebook-reconcile.js';
 import { cloneNotebookEditorTemplate, fitDraftToType, requireEditorElement, EditorSelectors } from './notebook-editor.js';
 import { initNotebookColourPicker, applyNotebookSurfaceColour } from './notebook-colour-picker.js';
@@ -452,10 +452,16 @@ export function initNotebookCreateEditor(board, view, options = {}) {
 
     elements.type.addEventListener('change', () => {
       const previousType = activeDraftType;
-      activeDraftType = getCreateTypeUi(elements.type.value).type;
-      draftStore.remove(previousType);
+      const nextType = getCreateTypeUi(elements.type.value).type;
       // Lines become text and text becomes lines, so nothing written disappears with the type.
-      const written = fitDraftToType({ type: previousType, body: elements.body.value, checklistRows: checklist.getRows() }, activeDraftType);
+      const written = fitDraftToType({ type: previousType, body: elements.body.value, checklistRows: checklist.getRows() }, nextType);
+      if (nextType === 'Checklist' && written.checklistRows.length > MAX_CHECKLIST_LINES) {
+        elements.type.value = previousType;
+        showToast({ message: `This text has too many lines for a checklist (at most ${MAX_CHECKLIST_LINES}). It stays as it is.`, tone: 'warning' });
+        return;
+      }
+      activeDraftType = nextType;
+      draftStore.remove(previousType);
       if (written.type !== previousType) {
         elements.body.value = written.body;
         checklist.setRows(written.checklistRows);

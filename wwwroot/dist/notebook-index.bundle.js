@@ -481,8 +481,19 @@ function createClientKey() {
   }
   return [Date.now().toString(36), Math.random().toString(36).slice(2), Math.random().toString(36).slice(2)].join("-");
 }
+function splitToLength(text, maxLength = MAX_CHECKLIST_LINE_LENGTH) {
+  const parts = [];
+  let rest = text;
+  while (rest.length > maxLength) {
+    const space = rest.lastIndexOf(" ", maxLength);
+    const end = space > maxLength / 2 ? space : maxLength;
+    parts.push(rest.slice(0, end));
+    rest = rest.slice(end).trimStart();
+  }
+  return [...parts, rest];
+}
 function createChecklistEditor(root, options = {}) {
-  const maxLength = options.maxLength || 500;
+  const maxLength = options.maxLength || MAX_CHECKLIST_LINE_LENGTH;
   const textareaMinimumHeight = options.textareaMinimumHeight || 38;
   const textareaMaximumHeight = options.textareaMaximumHeight || 150;
   let rows = [];
@@ -728,7 +739,7 @@ function createChecklistEditor(root, options = {}) {
     const last = lines[lines.length - 1];
     const caretFromEnd = after.length;
     last.text += after;
-    const parts = lines.flatMap((line) => splitToLength(line.text).map((text) => ({ text, isDone: line.isDone })));
+    const parts = lines.flatMap((line) => splitToLength(line.text, maxLength).map((text) => ({ text, isDone: line.isDone })));
     let element = input.closest("[data-checklist-row]");
     const first = findRowByElement(element);
     first.text = parts[0].text;
@@ -747,17 +758,6 @@ function createChecklistEditor(root, options = {}) {
   function readPastedLine(line) {
     const match = /^\s*(?:([☐☑✓✔])\s*|[-*•▪◦‣–]\s+)?(.*?)\s*$/u.exec(line);
     return { text: match[2], isDone: "☑✓✔".includes(match[1] || " ") };
-  }
-  function splitToLength(text) {
-    const parts = [];
-    let rest = text;
-    while (rest.length > maxLength) {
-      const space = rest.lastIndexOf(" ", maxLength);
-      const end = space > maxLength / 2 ? space : maxLength;
-      parts.push(rest.slice(0, end));
-      rest = rest.slice(end).trimStart();
-    }
-    return [...parts, rest];
   }
   function handleInput(event) {
     if (isReconciling || readOnly) return;
@@ -813,11 +813,13 @@ function createChecklistEditor(root, options = {}) {
     if (!readOnly) (root.querySelector("[data-checklist-text]") || ensureAddItemControl())?.focus();
   }, clear: () => setRows([]), destroy };
 }
-var parseNullableInt;
+var parseNullableInt, MAX_CHECKLIST_LINE_LENGTH, MAX_CHECKLIST_LINES;
 var init_notebook_checklist_editor = __esm({
   "wwwroot/js/notebook/notebook-checklist-editor.js"() {
     init_notebook_textarea_autosize();
     parseNullableInt = (value) => value ? Number.parseInt(value, 10) : null;
+    MAX_CHECKLIST_LINE_LENGTH = 500;
+    MAX_CHECKLIST_LINES = 200;
   }
 });
 
@@ -1898,7 +1900,7 @@ function fitDraftToType(draft, type) {
   if (!draft?.type || !type || draft.type === "Checklist" === (type === "Checklist")) return draft;
   const rows = Array.isArray(draft.checklistRows) ? draft.checklistRows : [];
   if (type === "Checklist") {
-    const lines = String(draft.body ?? "").split(/\r?\n/).filter((text) => text.trim());
+    const lines = String(draft.body ?? "").split(/\r?\n/).filter((text) => text.trim()).flatMap((text) => splitToLength(text.trim()));
     return { ...draft, type, body: "", checklistRows: [...rows, ...lines.map((text) => ({ text, isDone: false }))] };
   }
   const hasText = (text) => String(text ?? "").trim();
@@ -4184,9 +4186,15 @@ function initNotebookCreateEditor(board, view, options = {}) {
     modal.querySelector("[data-notebook-conflict]")?.setAttribute("hidden", "");
     elements.type.addEventListener("change", () => {
       const previousType = activeDraftType;
-      activeDraftType = getCreateTypeUi(elements.type.value).type;
+      const nextType = getCreateTypeUi(elements.type.value).type;
+      const written = fitDraftToType({ type: previousType, body: elements.body.value, checklistRows: checklist.getRows() }, nextType);
+      if (nextType === "Checklist" && written.checklistRows.length > MAX_CHECKLIST_LINES) {
+        elements.type.value = previousType;
+        showToast({ message: `This text has too many lines for a checklist (at most ${MAX_CHECKLIST_LINES}). It stays as it is.`, tone: "warning" });
+        return;
+      }
+      activeDraftType = nextType;
       draftStore.remove(previousType);
-      const written = fitDraftToType({ type: previousType, body: elements.body.value, checklistRows: checklist.getRows() }, activeDraftType);
       if (written.type !== previousType) {
         elements.body.value = written.body;
         checklist.setRows(written.checklistRows);

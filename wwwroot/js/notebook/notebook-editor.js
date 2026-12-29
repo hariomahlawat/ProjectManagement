@@ -1,6 +1,6 @@
 import { NotebookApi, NotebookApiError } from './notebook-api.js';
 import { createAutosave } from './notebook-autosave.js';
-import { createChecklistEditor } from './notebook-checklist-editor.js';
+import { createChecklistEditor, splitToLength } from './notebook-checklist-editor.js';
 import { reconcileMutation, requireMutationItem } from './notebook-reconcile.js';
 import { getFirstValidationMessage, getValidationMessages } from './notebook-errors.js';
 import { initNotebookColourPicker, applyNotebookSurfaceColour } from './notebook-colour-picker.js';
@@ -90,7 +90,7 @@ export function fitDraftToType(draft, type) {
   if (!draft?.type || !type || (draft.type === 'Checklist') === (type === 'Checklist')) return draft;
   const rows = Array.isArray(draft.checklistRows) ? draft.checklistRows : [];
   if (type === 'Checklist') {
-    const lines = String(draft.body ?? '').split(/\r?\n/).filter((text) => text.trim());
+    const lines = String(draft.body ?? '').split(/\r?\n/).filter((text) => text.trim()).flatMap((text) => splitToLength(text.trim()));
     return { ...draft, type, body: '', checklistRows: [...rows, ...lines.map((text) => ({ text, isDone: false }))] };
   }
   const hasText = (text) => String(text ?? '').trim();

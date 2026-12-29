@@ -12,8 +12,24 @@ export function createClientKey() {
   return [Date.now().toString(36), Math.random().toString(36).slice(2), Math.random().toString(36).slice(2)].join('-');
 }
 
+// The same limits as on the server.
+export const MAX_CHECKLIST_LINE_LENGTH = 500;
+export const MAX_CHECKLIST_LINES = 200;
+
+export function splitToLength(text, maxLength = MAX_CHECKLIST_LINE_LENGTH) {
+  const parts = [];
+  let rest = text;
+  while (rest.length > maxLength) {
+    const space = rest.lastIndexOf(' ', maxLength);
+    const end = space > maxLength / 2 ? space : maxLength;
+    parts.push(rest.slice(0, end));
+    rest = rest.slice(end).trimStart();
+  }
+  return [...parts, rest];
+}
+
 export function createChecklistEditor(root, options = {}) {
-  const maxLength = options.maxLength || 500;
+  const maxLength = options.maxLength || MAX_CHECKLIST_LINE_LENGTH;
   const textareaMinimumHeight = options.textareaMinimumHeight || 38;
   const textareaMaximumHeight = options.textareaMaximumHeight || 150;
   let rows = [];
@@ -303,7 +319,7 @@ export function createChecklistEditor(root, options = {}) {
     const last = lines[lines.length - 1];
     const caretFromEnd = after.length;
     last.text += after;
-    const parts = lines.flatMap((line) => splitToLength(line.text).map((text) => ({ text, isDone: line.isDone })));
+    const parts = lines.flatMap((line) => splitToLength(line.text, maxLength).map((text) => ({ text, isDone: line.isDone })));
 
     let element = input.closest('[data-checklist-row]');
     const first = findRowByElement(element);
@@ -322,18 +338,6 @@ export function createChecklistEditor(root, options = {}) {
   function readPastedLine(line) {
     const match = /^\s*(?:([☐☑✓✔])\s*|[-*•▪◦‣–]\s+)?(.*?)\s*$/u.exec(line);
     return { text: match[2], isDone: '☑✓✔'.includes(match[1] || ' ') };
-  }
-
-  function splitToLength(text) {
-    const parts = [];
-    let rest = text;
-    while (rest.length > maxLength) {
-      const space = rest.lastIndexOf(' ', maxLength);
-      const end = space > maxLength / 2 ? space : maxLength;
-      parts.push(rest.slice(0, end));
-      rest = rest.slice(end).trimStart();
-    }
-    return [...parts, rest];
   }
 
   // SECTION: Checklist event wiring
