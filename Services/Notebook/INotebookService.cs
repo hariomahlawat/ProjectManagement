@@ -91,7 +91,7 @@ public interface INotebookService
 
     Task<NotebookItemDetailVm> CompleteAsync(string ownerId, Guid id, bool isComplete, Guid expectedVersion, CancellationToken ct = default);
 
-    Task<NotebookItemDetailVm> ConvertTypeAsync(string ownerId, Guid id, NotebookItemType newType, Guid expectedVersion, CancellationToken ct = default);
+    Task<NotebookItemDetailVm> ConvertTypeAsync(string ownerId, Guid id, NotebookItemType newType, Guid expectedVersion, NotebookConversionContent? restore = null, CancellationToken ct = default);
 
     Task<NotebookItemDetailVm> DuplicateAsync(string ownerId, Guid id, CancellationToken ct = default);
 
@@ -164,6 +164,9 @@ public sealed class NotebookEditInput
 
     public Guid? ClientRequestId { get; set; }
 }
+
+// The exact content to put back when a "Show checkboxes" or "Hide checkboxes" is undone.
+public sealed record NotebookConversionContent(string? Body, IReadOnlyList<NotebookChecklistEditRow> ChecklistRows);
 
 public sealed class NotebookChecklistEditRow
 {

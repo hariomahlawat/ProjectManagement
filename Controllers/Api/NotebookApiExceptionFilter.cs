@@ -21,7 +21,7 @@ public sealed class NotebookApiExceptionFilter : IAsyncExceptionFilter
                 code = "notebook_concurrency_conflict",
                 message = "This note was changed elsewhere. Reload the latest version before continuing.",
                 currentVersion = ex.CurrentVersion.ToString("D"),
-                currentItem = ex.CurrentItem
+                currentItem = ex.CurrentItem is null ? null : NotebookItemResponseMapper.ToResponse(ex.CurrentItem)
             }),
             DbUpdateConcurrencyException => new ConflictObjectResult(new
             {

@@ -730,7 +730,7 @@ public sealed class NotebookService : INotebookService
             var submitted = submittedById[databaseItem.Id];
             if (databaseItem.Version != submitted.Version)
             {
-                throw new NotebookConcurrencyException(databaseItem.Id, submitted.Version, databaseItem.Version, MapDetail(databaseItem));
+                throw new NotebookConcurrencyException(databaseItem.Id, submitted.Version, databaseItem.Version, MapDetail(databaseItem, ownerId));
             }
         }
 
@@ -910,7 +910,7 @@ public sealed class NotebookService : INotebookService
         return MapDetail(item, ownerId);
     }
 
-    public async Task<NotebookItemDetailVm> ConvertTypeAsync(string ownerId, Guid id, NotebookItemType newType, Guid expectedVersion, CancellationToken ct = default)
+    public async Task<NotebookItemDetailVm> ConvertTypeAsync(string ownerId, Guid id, NotebookItemType newType, Guid expectedVersion, NotebookConversionContent? restore = null, CancellationToken ct = default)
     {
         if (newType is not NotebookItemType.Note and not NotebookItemType.Checklist)
         {
@@ -926,7 +926,23 @@ public sealed class NotebookService : INotebookService
         var now = _clock.UtcNow;
         await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
-        if (newType == NotebookItemType.Checklist)
+        if (restore is not null)
+        {
+            // Undo of a conversion: put back the text, the rows and the ticks exactly as they were.
+            ValidateBody(restore.Body);
+            var rows = restore.ChecklistRows
+                .Select((row, index) => new NotebookChecklistEditRow { Text = row.Text, IsDone = row.IsDone, SortOrder = index })
+                .ToArray();
+            if (newType == NotebookItemType.Note && rows.Length > 0)
+            {
+                throw new NotebookValidationException("A note without checkboxes cannot have checklist rows.");
+            }
+
+            item.ChecklistItems.Clear();
+            ApplyChecklist(item, rows, now);
+            item.BodyMarkdown = restore.Body;
+        }
+        else if (newType == NotebookItemType.Checklist)
         {
             var lines = (item.BodyMarkdown ?? string.Empty)
                 .Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
@@ -951,10 +967,19 @@ public sealed class NotebookService : INotebookService
         }
         else if (item.Type == NotebookItemType.Checklist && newType != NotebookItemType.Checklist)
         {
-            item.BodyMarkdown = string.Join(Environment.NewLine, item.ChecklistItems
+            var rowText = string.Join(Environment.NewLine, item.ChecklistItems
                 .OrderBy(row => row.SortOrder)
                 .Select(row => row.Text.Trim())
                 .Where(text => text.Length > 0));
+            // Text written above the checklist stays above the lines that were its rows.
+            var parts = new[] { item.BodyMarkdown?.TrimEnd(), rowText }.Where(part => !string.IsNullOrWhiteSpace(part));
+            var body = string.Join(Environment.NewLine + Environment.NewLine, parts);
+            if (body.Length > NotebookLimits.BodyMaxLength)
+            {
+                throw new NotebookValidationException($"This checklist is too long to turn into plain text. A note can hold {NotebookLimits.BodyMaxLength:N0} characters.");
+            }
+
+            item.BodyMarkdown = body;
             item.ChecklistItems.Clear();
         }
 
@@ -1360,7 +1385,7 @@ public sealed class NotebookService : INotebookService
             .Include(x => x.Attachments)
             .FirstOrDefaultAsync(x => x.Id == id && x.OwnerId == ownerId && x.DeletedAtUtc != null, ct)
             ?? throw new KeyNotFoundException();
-        if (item.Version != expectedVersion) throw new NotebookConcurrencyException(id, expectedVersion, item.Version, MapDetail(item));
+        if (item.Version != expectedVersion) throw new NotebookConcurrencyException(id, expectedVersion, item.Version, MapDetail(item, ownerId));
         return item;
     }
 
@@ -1389,7 +1414,7 @@ public sealed class NotebookService : INotebookService
                 id,
                 expectedVersion,
                 item.Version,
-                MapDetail(item));
+                MapDetail(item, ownerId));
         }
 
         return item;

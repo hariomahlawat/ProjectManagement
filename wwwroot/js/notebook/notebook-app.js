@@ -796,7 +796,28 @@ export function initNotebookApp() {
           syncEmptyTrashButton();
           showNotebookToast({ message: 'Note permanently deleted.' });
         }
-        if (action.dataset.action === 'convert-note') { const response = action.dataset.convertTo === 'Checklist' ? await NotebookApi.showCheckboxes(id, card.dataset.version) : await NotebookApi.hideCheckboxes(id, card.dataset.version); const converted = requireMutationItem(response); updateCardConcurrencyState(card, converted); await reconcileMutation({ response, board, view, getCardHtml: NotebookApi.getCardHtml, applyCounts, preservePosition: true, showGlobalError, existingCard: card }); }
+        if (action.dataset.action === 'convert-note') {
+          const toChecklist = action.dataset.convertTo === 'Checklist';
+          const convert = toChecklist ? NotebookApi.showCheckboxes : NotebookApi.hideCheckboxes;
+          const convertBack = toChecklist ? NotebookApi.hideCheckboxes : NotebookApi.showCheckboxes;
+          // Read first: Undo puts back exactly this text, these rows and these ticks.
+          const before = await NotebookApi.getItem(id);
+          const response = await convert(id, card.dataset.version);
+          const converted = requireMutationItem(response);
+          updateCardConcurrencyState(card, converted);
+          await reconcileMutation({ response, board, view, getCardHtml: NotebookApi.getCardHtml, applyCounts, preservePosition: true, showGlobalError, existingCard: card });
+          const hadTicks = (before.checklistRows || []).some((row) => row.isDone);
+          offerUndo({
+            message: toChecklist ? 'Checkboxes shown.' : hadTicks ? 'Checkboxes hidden. The ticks are not kept.' : 'Checkboxes hidden.',
+            id,
+            place: rememberCardPlace(board.findCard(id)),
+            undo: async () => {
+              const restored = await convertBack(id, converted.version, { body: before.body, checklistRows: before.checklistRows || [] });
+              editor.syncExternalUpdate?.(requireMutationItem(restored));
+              return restored;
+            }
+          });
+        }
       } catch (error) { showGlobalError(error.message || 'Notebook action failed.'); }
       finally { action.disabled = false; }
     }
@@ -818,7 +839,7 @@ export function initNotebookApp() {
     } catch (error) { showGlobalError(error.message || 'Trash could not be emptied.'); button.disabled = false; }
   });
 
-  document.addEventListener('keydown', async (event) => { if (event.key !== 'Escape') return; if (createEditor.isOpen()) { event.preventDefault(); await createEditor.requestClose(); return; } if (editor.isOpen()) { event.preventDefault(); await editor.requestClose(); return; } if (composer?.isOpen()) { event.preventDefault(); await composer.close(); } });
+  document.addEventListener('keydown', async (event) => { if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return; if (createEditor.isOpen()) { event.preventDefault(); await createEditor.requestClose(); return; } if (editor.isOpen()) { event.preventDefault(); await editor.requestClose(); return; } if (composer?.isOpen()) { event.preventDefault(); await composer.close(); } });
   window.addEventListener('popstate', async () => { try { const id = new URL(location.href).searchParams.get('note'); id ? await editor.open(id, { pushHistory: false }) : await editor.requestClose({ fromHistory: true }); } catch (error) { showGlobalError(error.message || 'Unable to open the note.'); } });
   const initialUrl = new URL(location.href);
   if (initialUrl.searchParams.get('mode') === 'new') {

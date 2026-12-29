@@ -1,0 +1,167 @@
+const { test, before, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const esbuild = require('esbuild');
+const { JSDOM } = require('jsdom');
+
+// The real editor with its real modules; only the server is played by the test.
+const root = path.resolve(__dirname, '../../..');
+let code;
+before(async () => {
+  const built = await esbuild.build({ entryPoints: [path.join(__dirname, 'notebook-editor.js')], bundle: true, write: false, format: 'iife', globalName: 'NotebookEditor' });
+  code = built.outputFiles[0].text;
+});
+
+const V1 = '11111111-1111-4111-8111-111111111111';
+const V2 = '22222222-2222-4222-8222-222222222222';
+const V3 = '33333333-3333-4333-8333-333333333333';
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+let current;
+afterEach(() => { current?.window.close(); current = null; });
+
+async function openEditor({ item, answer, confirm = true, storedDraft = null }) {
+  const part = (name) => fs.readFileSync(path.join(root, `Pages/Notebook/${name}.cshtml`), 'utf8');
+  const template = part('_NotebookEditorTemplate')
+    .replace(/<partial name="_NotebookColourPicker"[^>]*>/, '<div data-notebook-colour-picker><button data-colour-picker-toggle></button><div data-colour-picker-popover hidden><button data-colour-choice="green"></button></div></div>')
+    .replace(/<partial name="_NotebookLabelPicker"[^>]*>/, part('_NotebookLabelPicker'));
+  const dom = new JSDOM(`<!doctype html><body><div class="notebook-shell"></div>
+    <div id="notebook-antiforgery-token"><input name="__RequestVerificationToken" value="token"></div>${template}</body>`,
+  { url: 'https://prism.test/Notebook', runScripts: 'outside-only', pretendToBeVisual: true });
+  current = dom;
+  const { window } = dom;
+  const note = {
+    title: 'Plan', body: 'Original text', type: 'Note', version: V1, accessLevel: 'Owner', checklistRows: [], labels: [],
+    updatedAtUtc: '2026-12-29T05:00:00Z', ...item, id: 'note-1'
+  };
+  const server = { note, calls: [], confirms: [] };
+  Object.assign(window, { TextEncoder, Headers, structuredClone });
+  window.PrismConfirm = { show: async (options) => { server.confirms.push(options); return confirm; } };
+  window.fetch = async (url, options = {}) => {
+    const call = { url, method: options.method, body: options.body ? JSON.parse(options.body) : null, keepalive: options.keepalive === true };
+    server.calls.push(call);
+    const reply = (call.method !== 'GET' && answer?.(call, server)) || { status: 200, json: call.method === 'GET' ? server.note : null };
+    if (!reply.json) {
+      server.note = { ...server.note, ...call.body, version: V3 };
+      reply.json = { item: server.note, cardHtml: '<article></article>' };
+    }
+    return new Response(JSON.stringify(reply.json), { status: reply.status, headers: { 'content-type': 'application/json' } });
+  };
+  if (storedDraft) window.sessionStorage.setItem('notebook-draft:note-1', JSON.stringify(storedDraft));
+  window.eval(`${code}; window.NotebookEditor = NotebookEditor;`);
+  const board = { findCard: () => null, upsertCard: () => {} };
+  const editor = window.NotebookEditor.initNotebookEditor(board, 'home', {});
+  await editor.open('note-1');
+  const find = (selector) => window.document.querySelector(`[data-notebook-editor]:not(template *) ${selector}`);
+  const type = (selector, value) => {
+    find(selector).value = value;
+    find(selector).dispatchEvent(new window.Event('input', { bubbles: true }));
+  };
+  const leaving = () => {
+    const event = new window.Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  return { window, editor, server, find, type, leaving, draft: () => JSON.parse(window.sessionStorage.getItem('notebook-draft:note-1')) };
+}
+
+test('applying a setting after a conflict keeps the newer text of the note', async () => {
+  const t = await openEditor({
+    answer: (call, server) => {
+      if (!call.url.endsWith('/colour') || call.body.version !== V1) return null;
+      server.note = { ...server.note, body: 'Text improved by a colleague', version: V2 };
+      // An older server answers with its own field names; the editor must not depend on them.
+      return { status: 409, json: { code: 'notebook_concurrency_conflict', message: 'Changed', currentVersion: V2, currentItem: { id: 'note-1', title: 'Plan', bodyMarkdown: 'Text improved by a colleague', type: 'Note', version: V2, accessLevel: 'Owner' } } };
+    }
+  });
+  t.find('[data-colour-choice="green"]').click();
+  await wait(30);
+  assert.equal(t.find('[data-notebook-conflict]').hidden, false);
+
+  t.find('[data-notebook-use-local]').click();
+  await wait(30);
+
+  assert.equal(t.find('[data-modal-body]').value, 'Text improved by a colleague');
+  assert.equal(t.server.calls.at(-1).body.version, V2);
+  assert.equal(t.find('[data-notebook-conflict]').hidden, true);
+});
+
+test('leaving the page within the autosave delay sends what was typed', async () => {
+  const t = await openEditor({});
+  t.type('[data-modal-body]', 'Typed just before leaving');
+  assert.equal(t.leaving(), false, 'nothing would be lost, so no question');
+  t.window.dispatchEvent(new t.window.Event('pagehide'));
+  await wait(0);
+
+  const save = t.server.calls.at(-1);
+  assert.match(save.url, /\/content$/);
+  assert.equal(save.body.body, 'Typed just before leaving');
+  assert.equal(save.keepalive, true);
+});
+
+test('text too long to send while the page closes asks before leaving', async () => {
+  const t = await openEditor({ item: { type: 'Checklist', checklistRows: [] } });
+  t.type('[data-modal-body]', 'ह'.repeat(19_900)); // 3 bytes a letter
+  assert.equal(t.leaving(), false);
+  t.type('[data-modal-title]', 'ह'.repeat(200));
+  assert.equal(t.leaving(), true);
+});
+
+test('closing after a refused save asks first and keeps the text', async () => {
+  const t = await openEditor({ confirm: false, answer: () => ({ status: 400, json: { code: 'x', message: 'The note was refused.' } }) });
+  t.type('[data-modal-body]', 'Typed but refused');
+  await t.editor.requestClose();
+
+  assert.equal(t.editor.isOpen(), true);
+  assert.equal(t.server.confirms.length, 1);
+  assert.match(t.server.confirms[0].message, /not saved\. The note was refused\./);
+  assert.equal(t.find('[data-modal-body]').value, 'Typed but refused');
+  assert.equal(t.draft().body, 'Typed but refused');
+  assert.equal(t.leaving(), true, 'leaving the page asks as well');
+});
+
+test('closing without saving is possible and keeps the text for the next opening', async () => {
+  const t = await openEditor({ answer: () => ({ status: 404, json: { code: 'x', message: 'Gone' } }) });
+  t.type('[data-modal-body]', 'Typed but refused');
+  await t.editor.requestClose();
+
+  assert.equal(t.editor.isOpen(), false);
+  assert.equal(t.draft().body, 'Typed but refused');
+});
+
+test('Back during a failed save keeps the note open and its address', async () => {
+  const t = await openEditor({ confirm: false, answer: () => ({ status: 400, json: { code: 'x', message: 'No' } }) });
+  t.type('[data-modal-body]', 'Typed');
+  t.window.history.replaceState(null, '', '/Notebook');
+  await t.editor.requestClose({ fromHistory: true });
+
+  assert.equal(t.editor.isOpen(), true);
+  assert.match(t.window.location.search, /note=note-1/);
+});
+
+test('a second Escape while the question shows does not ask twice', async () => {
+  const t = await openEditor({ confirm: false, answer: () => ({ status: 400, json: { code: 'x', message: 'No' } }) });
+  t.type('[data-modal-body]', 'Typed');
+  await Promise.all([t.editor.requestClose(), t.editor.requestClose()]);
+  assert.equal(t.server.confirms.length, 1);
+});
+
+test('a kept draft that did reach the server is dropped without a question', async () => {
+  const t = await openEditor({
+    item: { title: 'Untitled', body: 'Sent while leaving', version: V2 },
+    storedDraft: { title: '', body: 'Sent while leaving ', checklistRows: [], sourceVersion: V1 }
+  });
+  assert.equal(t.server.confirms.length, 0);
+  assert.equal(t.draft(), null);
+});
+
+test('a normal close saves and asks nothing', async () => {
+  const t = await openEditor({ confirm: false });
+  t.type('[data-modal-body]', 'Saved on close');
+  await t.editor.requestClose();
+  assert.equal(t.editor.isOpen(), false);
+  assert.equal(t.server.note.body, 'Saved on close');
+  assert.equal(t.server.confirms.length, 0);
+  assert.equal(t.draft(), null);
+});

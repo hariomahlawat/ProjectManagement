@@ -257,6 +257,81 @@ public sealed class NotebookChecklistPersistenceTests
         Assert.Equal("amber", updated.ColorKey);
     }
 
+    [Fact]
+    public async Task Hiding_checkboxes_keeps_the_text_above_the_list_and_undo_puts_everything_back()
+    {
+        var fixture = await CreateFixtureAsync(withRows: true);
+        await using var db = fixture.Db;
+        var service = CreateService(db, fixture.Clock);
+        var item = await db.NotebookItems.Include(x => x.ChecklistItems).SingleAsync(x => x.Id == fixture.ItemId);
+        item.BodyMarkdown = "Why we need these";
+        item.ChecklistItems.Single(row => row.Text == "Two").IsDone = true;
+        await db.SaveChangesAsync();
+
+        var note = await service.ConvertTypeAsync(fixture.OwnerId, fixture.ItemId, NotebookItemType.Note, fixture.Version);
+
+        Assert.Equal(NotebookItemType.Note, note.Type);
+        Assert.Equal("Why we need these\n\nOne\nTwo", note.BodyMarkdown!.ReplaceLineEndings("\n"));
+        Assert.Empty(note.ChecklistItems);
+
+        var undone = await service.ConvertTypeAsync(
+            fixture.OwnerId,
+            fixture.ItemId,
+            NotebookItemType.Checklist,
+            note.Version,
+            new NotebookConversionContent("Why we need these",
+            [
+                new NotebookChecklistEditRow { Id = 1, Text = "One" },
+                new NotebookChecklistEditRow { Id = 2, Text = "Two", IsDone = true }
+            ]));
+
+        Assert.Equal(NotebookItemType.Checklist, undone.Type);
+        Assert.Equal("Why we need these", undone.BodyMarkdown);
+        Assert.Equal([("One", false), ("Two", true)], undone.ChecklistItems.Select(row => (row.Text, row.IsDone)));
+    }
+
+    [Fact]
+    public async Task Undoing_show_checkboxes_puts_the_text_back_with_its_blank_lines()
+    {
+        var fixture = await CreateFixtureAsync();
+        await using var db = fixture.Db;
+        var service = CreateService(db, fixture.Clock);
+        var item = await db.NotebookItems.SingleAsync(x => x.Id == fixture.ItemId);
+        item.Type = NotebookItemType.Note;
+        item.BodyMarkdown = "First\n\n  Second";
+        await db.SaveChangesAsync();
+
+        var checklist = await service.ConvertTypeAsync(fixture.OwnerId, fixture.ItemId, NotebookItemType.Checklist, fixture.Version);
+        Assert.Equal(["First", "Second"], checklist.ChecklistItems.Select(row => row.Text));
+
+        var undone = await service.ConvertTypeAsync(
+            fixture.OwnerId, fixture.ItemId, NotebookItemType.Note, checklist.Version, new NotebookConversionContent("First\n\n  Second", []));
+
+        Assert.Equal("First\n\n  Second", undone.BodyMarkdown);
+        Assert.Empty(undone.ChecklistItems);
+    }
+
+    [Fact]
+    public async Task Hiding_checkboxes_is_refused_when_the_text_would_not_fit_in_a_note()
+    {
+        var fixture = await CreateFixtureAsync();
+        await using var db = fixture.Db;
+        var service = CreateService(db, fixture.Clock);
+        var item = await db.NotebookItems.Include(x => x.ChecklistItems).SingleAsync(x => x.Id == fixture.ItemId);
+        for (var index = 0; index < 50; index++)
+        {
+            item.ChecklistItems.Add(new NotebookChecklistItem { Text = new string('x', 450), SortOrder = index, CreatedAtUtc = fixture.Clock.UtcNow });
+        }
+
+        await db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<NotebookValidationException>(() =>
+            service.ConvertTypeAsync(fixture.OwnerId, fixture.ItemId, NotebookItemType.Note, fixture.Version));
+
+        Assert.Equal(50, await db.NotebookChecklistItems.CountAsync());
+        Assert.Equal(NotebookItemType.Checklist, (await db.NotebookItems.AsNoTracking().SingleAsync()).Type);
+    }
+
     private static NotebookService CreateService(ApplicationDbContext db, TestClock clock) =>
         new(db, new NoOpAuditService(), clock, NullLogger<NotebookService>.Instance);
 
@@ -264,6 +339,7 @@ public sealed class NotebookChecklistPersistenceTests
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .ConfigureWarnings(warnings => warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning))
             .Options;
         var db = new ApplicationDbContext(options);
         db.Users.Add(new ApplicationUser { Id = "owner-1", UserName = "owner-1", FullName = "Notebook Owner" });
