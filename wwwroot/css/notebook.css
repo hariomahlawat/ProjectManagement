@@ -2178,10 +2178,9 @@ body.notebook-confirm-open { overflow: hidden; }
 .notebook-shell[data-board-view="grid"] .notebook-board[data-layout="grid"],
 .notebook-shell[data-board-view="grid"] .notebook-board[data-layout="masonry"] {
     display: grid !important;
-    grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 280px)) !important;
-    column-gap: 14px !important;
-    row-gap: 12px !important;
-    justify-content: center;
+    grid-template-columns: repeat(auto-fill, minmax(min(264px, 100%), 1fr)) !important;
+    gap: 14px !important;
+    justify-content: stretch;
     align-items: start;
     column-width: auto !important;
     column-count: initial !important;
@@ -2192,9 +2191,11 @@ body.notebook-confirm-open { overflow: hidden; }
     grid-auto-rows: auto;
 }
 
-/* Fine row tracks are reserved exclusively for boards measured by the masonry engine. */
-.notebook-shell[data-board-view="grid"] .notebook-board[data-layout="masonry"] {
-    grid-auto-rows: 8px;
+/* Fine row tracks are reserved exclusively for boards measured by the masonry engine, which adds
+   the space below each card to its span: with a row gap it could only be a multiple of the track. */
+.notebook-shell[data-board-view="grid"] .notebook-board[data-layout="masonry"].is-masonry-ready {
+    grid-auto-rows: 4px;
+    row-gap: 0 !important;
 }
 
 .notebook-shell[data-board-view="grid"] .notebook-board > .notebook-card,
@@ -2323,8 +2324,6 @@ body.notebook-confirm-open { overflow: hidden; }
     .notebook-shell[data-board-view="grid"] .notebook-board,
     .notebook-shell[data-board-view="grid"] .notebook-board[data-layout="masonry"] {
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-        justify-content: stretch;
-        gap: 12px !important;
     }
 
     .notebook-card-preview {
@@ -2335,7 +2334,13 @@ body.notebook-confirm-open { overflow: hidden; }
 @media (max-width: 560px) {
     .notebook-shell[data-board-view="grid"] .notebook-board,
     .notebook-shell[data-board-view="grid"] .notebook-board[data-layout="masonry"] {
-        grid-template-columns: 1fr !important;
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+
+    /* One column needs no measuring: the cards simply follow each other. */
+    .notebook-shell[data-board-view="grid"] .notebook-board[data-layout="masonry"].is-masonry-ready {
+        grid-auto-rows: auto;
+        row-gap: 14px !important;
     }
 
     .notebook-card-preview {
@@ -3040,7 +3045,6 @@ body.notebook-confirm-open { overflow: hidden; }
 
 /* SECTION: Keep-inspired interaction refinement — PRISM visual language */
 .notebook-composer {
-    max-width: 760px;
     margin-inline: 0;
     overflow: visible;
     border-color: rgba(71, 85, 105, .18);
@@ -3266,10 +3270,21 @@ body.notebook-confirm-open { overflow: hidden; }
     padding: 13px 14px 10px;
 }
 
+/* Pin and tick sit beside the title, not on a line of their own; the text keeps clear of them. */
 .notebook-card-topline {
+    position: absolute;
+    top: 13px;
+    right: 14px;
     min-height: 0;
-    margin: 0 0 2px;
-    justify-content: flex-end;
+    margin: 0;
+}
+
+.notebook-card-topline:not([hidden]) + :is(.notebook-card-title, .notebook-card-preview) {
+    padding-right: 46px;
+}
+
+.notebook-card-body:has(.notebook-card-topline:only-child) > .notebook-checklist-preview {
+    padding-right: 46px;
 }
 
 .notebook-card-indicators:empty {
@@ -3280,11 +3295,13 @@ body.notebook-confirm-open { overflow: hidden; }
     margin: 1px 0 5px;
     font-size: .98rem;
     line-height: 1.3;
+    overflow-wrap: anywhere;
 }
 
 .notebook-card-preview {
     color: #3f4c60;
     line-height: 1.4;
+    overflow-wrap: anywhere;
 }
 
 .notebook-card-meta > span {
@@ -3347,7 +3364,6 @@ body.notebook-confirm-open { overflow: hidden; }
 }
 
 .notebook-sharing-summary {
-    max-width: calc(100% - 10rem);
     margin-top: .25rem;
     margin-bottom: 9px;
 }
@@ -3561,10 +3577,6 @@ body.notebook-confirm-open { overflow: hidden; }
 }
 
 @media (max-width: 640px) {
-    .notebook-composer {
-        max-width: none;
-    }
-
     .notebook-composer__footer {
         flex-wrap: wrap;
     }
@@ -3587,10 +3599,6 @@ body.notebook-confirm-open { overflow: hidden; }
     .notebook-card-actions {
         background: transparent !important;
         backdrop-filter: none;
-    }
-
-    .notebook-sharing-summary {
-        max-width: 100%;
     }
 }
 
@@ -3871,9 +3879,7 @@ body.notebook-confirm-open { overflow: hidden; }
 }
 
 .notebook-shell[data-board-view="grid"] .notebook-board.notebook-system-shared-board {
-    grid-template-columns: minmax(min(240px, 100%), 280px) !important;
     grid-auto-rows: auto !important;
-    justify-content: start !important;
 }
 
 .notebook-conference-shared-card {
@@ -4431,9 +4437,14 @@ body.notebook-confirm-open { overflow: hidden; }
 }
 
 .notebook-shell[data-board-view="list"] .notebook-board > [data-note-id] .notebook-card-topline {
+    position: static;
     order: -1;
     flex: 0 0 auto;
-    margin: 0;
+}
+
+.notebook-shell[data-board-view="list"] .notebook-board > [data-note-id] .notebook-card-topline ~ *,
+.notebook-shell[data-board-view="list"] .notebook-board > [data-note-id] .notebook-checklist-preview {
+    padding-right: 0;
 }
 
 .notebook-shell[data-board-view="list"] .notebook-board > [data-note-id] .notebook-card-title {

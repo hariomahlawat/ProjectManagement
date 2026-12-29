@@ -4853,9 +4853,15 @@ function numericStyle(value, fallback) {
   const parsed = Number.parseFloat(value);
   return Number.isFinite(parsed) ? parsed : fallback;
 }
-function calculateMasonrySpan(height, rowHeight = DEFAULT_ROW_HEIGHT, gap = DEFAULT_GAP) {
+function calculateMasonrySpan(height, rowHeight = DEFAULT_ROW_HEIGHT, gap = DEFAULT_GAP, space = gap) {
   if (!Number.isFinite(height) || height <= 0) return 1;
-  return Math.max(1, Math.ceil((height + gap) / (rowHeight + gap)));
+  return Math.max(1, Math.ceil((height + Math.max(gap, space)) / (rowHeight + gap)));
+}
+function clearMasonry(items) {
+  items.forEach((item) => {
+    item.style.removeProperty("grid-row-end");
+    item.style.removeProperty("min-height");
+  });
 }
 function layoutMasonryBoard(board, shell = board?.closest?.(".notebook-shell")) {
   if (!board) return;
@@ -4863,19 +4869,28 @@ function layoutMasonryBoard(board, shell = board?.closest?.(".notebook-shell")) 
   const useMasonry = isGrid && board.dataset.layout === "masonry";
   const items = directItems(board);
   if (!useMasonry) {
-    items.forEach((item) => item.style.removeProperty("grid-row-end"));
+    clearMasonry(items);
     board.classList.remove("is-masonry-ready");
     return;
   }
+  board.classList.add("is-masonry-ready");
   const style = getComputedStyle(board);
+  board.style.minHeight = `${board.getBoundingClientRect().height}px`;
+  layoutMeasuredItems(items, style);
+  board.style.removeProperty("min-height");
+}
+function layoutMeasuredItems(items, style) {
+  clearMasonry(items);
+  if (style.gridAutoRows === "auto") return;
   const rowHeight = numericStyle(style.gridAutoRows, DEFAULT_ROW_HEIGHT);
   const rowGap = numericStyle(style.rowGap, DEFAULT_GAP);
-  items.forEach((item) => {
-    item.style.removeProperty("grid-row-end");
-    const height = item.getBoundingClientRect().height;
-    item.style.gridRowEnd = `span ${calculateMasonrySpan(height, rowHeight, rowGap)}`;
+  const space = Math.max(rowGap, numericStyle(style.columnGap, rowGap));
+  const heights = items.map((item) => item.getBoundingClientRect().height);
+  items.forEach((item, index) => {
+    const span = calculateMasonrySpan(heights[index], rowHeight, rowGap, space);
+    item.style.gridRowEnd = `span ${span}`;
+    if (heights[index] > 0) item.style.minHeight = `${span * (rowHeight + rowGap) - space}px`;
   });
-  board.classList.add("is-masonry-ready");
 }
 function initNotebookMasonryGrid(shell, options = {}) {
   if (!shell) return null;
@@ -4894,7 +4909,10 @@ function initNotebookMasonryGrid(shell, options = {}) {
   const observeCards = () => {
     if (!cardObserver || shell.dataset.boardView === "list") return;
     cardObserver.disconnect();
-    boards().forEach((board) => directItems(board).forEach((item) => cardObserver.observe(item)));
+    boards().forEach((board) => directItems(board).forEach((item) => {
+      cardObserver.observe(item);
+      [...item.children].forEach((child) => cardObserver.observe(child));
+    }));
   };
   if ("ResizeObserver" in windowRef) {
     cardObserver = new windowRef.ResizeObserver(schedule);
