@@ -12,6 +12,7 @@ import { confirmNotebookAction, initNotebookConfirmDialog } from './notebook-con
 import { initNotebookToastRegion, showNotebookToast } from './notebook-toast.js';
 import { initNotebookDragOrder } from './notebook-drag-order.js';
 import { initNotebookMasonryGrid } from './notebook-masonry-grid.js';
+import { initNotebookRailSheet } from './notebook-rail-sheet.js';
 import { initNotebookCollaborators } from './notebook-collaborators.js';
 
 
@@ -345,6 +346,7 @@ export function initNotebookApp() {
     onCatalogChange: (labels) => renderNotebookLabelNavigation(shell, labels)
   });
   document.querySelectorAll('[data-open-label-manager]').forEach((button) => button.addEventListener('click', () => labelManager?.open()));
+  initNotebookRailSheet(shell, { openLabelManager: () => labelManager?.open() });
   if (shell.dataset.openLabelManagerOnLoad === 'true') {
     queueMicrotask(() => labelManager?.open());
   }
