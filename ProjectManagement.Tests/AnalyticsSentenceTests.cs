@@ -15,13 +15,13 @@ using Xunit;
 
 namespace ProjectManagement.Tests;
 
-/// <summary>The Insights mode's headline cards: the three slowest stages and the portfolio median.</summary>
-public sealed class InsightsHeadlinesTests : IDisposable
+/// <summary>The sentence under the Analytics title: Insights (the three slowest stages) and Completed (the total and the yearly rate).</summary>
+public sealed class AnalyticsSentenceTests : IDisposable
 {
     private readonly SqliteConnection _connection;
     private readonly ApplicationDbContext _db;
 
-    public InsightsHeadlinesTests()
+    public AnalyticsSentenceTests()
     {
         _connection = new SqliteConnection("Filename=:memory:");
         _connection.Open();
@@ -32,43 +32,80 @@ public sealed class InsightsHeadlinesTests : IDisposable
     private IndexModel Page(params (string Code, double MedianDays, int Projects)[] stages) =>
         new(_db, new StubInsights(stages), new PortfolioAnalyticsService(_db, new WorkflowStageMetadataProvider()));
 
+    private static string Text(IndexModel page) => string.Concat(page.Say.Select(part => part.Text));
+
     [Fact]
-    public async Task Headlines_AreTheThreeSlowestStagesAndThePortfolioMedian()
+    public async Task Sentence_NamesTheThreeSlowestStages()
     {
         var page = Page((StageCodes.DEVP, 75, 12), (StageCodes.AON, 36, 30), (StageCodes.SOW, 24, 2), (StageCodes.FS, 21, 40), (StageCodes.SO, 6, 9));
 
         await page.OnGetAsync("insights", CancellationToken.None);
 
-        Assert.Equal(new[] { "Slowest stage", "Second slowest", "Third slowest", "Portfolio median" }, page.Headlines.Select(f => f.Label));
-        Assert.Equal(new[] { "Development", "Acceptance of Necessity", "SOW Vetting", "24" }, page.Headlines.Select(f => f.Value));
-        // Portfolio median is the median of the five stage medians (24), so Development is 3.1× it.
-        Assert.Equal("75 days median · 3.1× portfolio median · 12 projects", page.Headlines[0].Hint);
-        Assert.Equal("24 days median · 1.0× portfolio median · 2 projects, small sample", page.Headlines[2].Hint);
-        Assert.Equal("days per stage, across 5 stages measured", page.Headlines[3].Hint);
+        // A figure resting on one or two projects says so.
+        Assert.Equal("Development takes longest, typically 75 days. Next are Acceptance of Necessity, 36 days, and SOW Vetting, 24 days (only 2 projects).", Text(page));
+        Assert.Equal(new[] { "Development", "Acceptance of Necessity", "SOW Vetting" }, page.Say.Where(part => part.Strong).Select(part => part.Text));
+        Assert.Empty(page.Headlines);
+        Assert.Equal(24, page.Insights!.PortfolioMedianDays); // the dashed line on the chart
     }
 
     [Fact]
-    public async Task Headlines_FillMissingRanksWithADash()
+    public async Task Sentence_WithOneOrTwoStages_SaysNoMoreThanItHas()
     {
-        var page = Page((StageCodes.DEVP, 75, 12));
+        var one = Page((StageCodes.DEVP, 1, 12));
+        await one.OnGetAsync("insights", CancellationToken.None);
+        Assert.Equal("Development typically takes 1 day.", Text(one));
 
-        await page.OnGetAsync("insights", CancellationToken.None);
-
-        Assert.Equal(new[] { "Development", "—", "—", "75" }, page.Headlines.Select(f => f.Value));
-        Assert.Null(page.Headlines[1].Hint);
-        Assert.Equal("days per stage, across 1 stage measured", page.Headlines[3].Hint);
+        var two = Page((StageCodes.DEVP, 75, 12), (StageCodes.AON, 36, 1));
+        await two.OnGetAsync("insights", CancellationToken.None);
+        Assert.Equal("Development takes longest, typically 75 days. Next is Acceptance of Necessity, 36 days (only 1 project).", Text(two));
     }
 
     [Fact]
-    public async Task Headlines_WithNoFinishedStages_SayNothingIsMeasuredYet()
+    public async Task Sentence_WithNoFinishedStages_SaysNothingIsMeasuredYet()
     {
         var page = Page();
 
         await page.OnGetAsync("insights", CancellationToken.None);
 
-        Assert.Equal(new[] { "—", "—", "—", "—" }, page.Headlines.Select(f => f.Value));
-        Assert.Equal("no finished stages yet", page.Headlines[3].Hint);
+        Assert.Equal("No stage has been finished yet, so there is no time to measure.", Text(page));
     }
+
+    [Theory]
+    [InlineData(158, 7, "158 projects completed, 7 of them this year. The five years to 2025 averaged 12.2 a year, up from 7.6 in the five before.")]
+    [InlineData(1, 0, "1 project completed, none of them this year. The five years to 2025 averaged 12.2 a year, up from 7.6 in the five before.")]
+    [InlineData(0, 0, "No projects are completed yet.")]
+    public void CompletedSentence_SaysTheTotalAndTheYearlyRate(int total, int thisYear, string expected)
+    {
+        var vm = Completed(total, thisYear, new CompletedYearlyAverageVm(2021, 2025, 61, 12.2), new CompletedYearlyAverageVm(2016, 2020, 38, 7.6));
+
+        Assert.Equal(expected, string.Concat(AnalyticsSentence.Completed(vm).Select(part => part.Text)));
+    }
+
+    [Fact]
+    public void CompletedSentence_ComparesTheRatesAsPrinted_AndShorterHistoriesByTheirYears()
+    {
+        string Say(CompletedYearlyAverageVm? recent, CompletedYearlyAverageVm? previous) =>
+            string.Concat(AnalyticsSentence.Completed(Completed(9, 2, recent, previous)).Select(part => part.Text));
+
+        Assert.EndsWith(" averaged 7.6 a year, the same as the five before.", Say(new(2021, 2025, 38, 7.61), new(2016, 2020, 38, 7.58)));
+        Assert.EndsWith(" averaged 2.0 a year, down from 4.0 in the two before.", Say(new(2021, 2025, 10, 2), new(2019, 2020, 8, 4)));
+        Assert.EndsWith(" averaged 2.0 a year, down from 4.0 in the year before.", Say(new(2021, 2025, 10, 2), new(2020, 2020, 4, 4)));
+        Assert.Equal("9 projects completed, 2 of them this year. The year 2025 had 7.", Say(new(2025, 2025, 7, 7), null));
+        Assert.Equal("9 projects completed, 2 of them this year.", Say(null, null));
+    }
+
+    private static CompletedAnalyticsVm Completed(int total, int thisYear, CompletedYearlyAverageVm? recent, CompletedYearlyAverageVm? previous) => new()
+    {
+        ByCategory = Array.Empty<AnalyticsCategoryCountPoint>(),
+        ByTechnical = Array.Empty<AnalyticsCategoryCountPoint>(),
+        PerYear = Array.Empty<CompletedPerYearPoint>(),
+        PerYearByParentCategory = Array.Empty<CompletedPerYearByParentCategoryPoint>(),
+        YearBoard = Array.Empty<CompletedYearBoardItemVm>(),
+        TotalCompletedProjects = total,
+        CompletedThisYear = thisYear,
+        RecentYearlyAverage = recent,
+        PreviousYearlyAverage = previous
+    };
 
     public void Dispose()
     {

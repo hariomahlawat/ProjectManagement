@@ -24,12 +24,9 @@
         ? $"where they stood on {asOf:d MMM yyyy}, the end of that year"
         : "where they stand today";
 
-    // One line under the title says what the active mode covers; the figures below it do the talking.
+    // The modes that still open with figure cards say what they cover; the others have Model.Say.
     var scope = Model.ActiveTab switch
     {
-        AnalyticsTab.Completed => $"{Model.CompletedCount} completed projects by year, category and technical category",
-        AnalyticsTab.Coe => "Centre of Excellence (AR/VR) projects by stage, sub-category and lifecycle",
-        AnalyticsTab.Insights => "How long each workflow stage takes, from finished stages across ongoing and completed projects",
         AnalyticsTab.Arpp => Model.Arpp is { HasData: true }
             ? $"The {Model.Arpp.ListedCount} projects listed in the FY {Model.Arpp.FinancialYearDisplay} ARPP and {arppStanding}"
             : "Projects listed in the year's ARPP and where they stand today",
@@ -38,18 +35,27 @@
             : $"Where the {Model.OngoingCount} ongoing projects stand, by phase, stage and parent category"
     };
 
+    // Built as one piece of content: markup inside a Razor loop would put a space before the punctuation.
+    var say = new Microsoft.AspNetCore.Html.HtmlContentBuilder();
+    foreach (var part in Model.Say)
+    {
+        if (part.Strong) { say.AppendHtml("<strong>").Append(part.Text).AppendHtml("</strong>"); }
+        else { say.Append(part.Text); }
+    }
+
     var modes = new[]
     {
-        (Tab: AnalyticsTab.Ongoing, Label: "Ongoing", Count: Model.OngoingCount.ToString(), Route: "Ongoing"),
-        (Tab: AnalyticsTab.Completed, Label: "Completed", Count: Model.CompletedCount.ToString(), Route: "Completed"),
-        (Tab: AnalyticsTab.Coe, Label: "CoE (AR/VR)", Count: Model.CoeCount.ToString(), Route: "Coe"),
-        (Tab: AnalyticsTab.Insights, Label: "Insights", Count: "Cycle time", Route: "Insights"),
-        (Tab: AnalyticsTab.Arpp, Label: "ARPP", Count: Model.Arpp is not null ? $"FY {Model.Arpp.FinancialYearDisplay}" : "By year", Route: "Arpp")
+        (Tab: AnalyticsTab.Ongoing, Label: "Ongoing", Count: (int?)Model.OngoingCount, Route: "Ongoing"),
+        (Tab: AnalyticsTab.Completed, Label: "Completed", Count: (int?)Model.CompletedCount, Route: "Completed"),
+        (Tab: AnalyticsTab.Coe, Label: "CoE (AR/VR)", Count: (int?)Model.CoeCount, Route: "Coe"),
+        (Tab: AnalyticsTab.Insights, Label: "Insights", Count: (int?)null, Route: "Insights"),
+        (Tab: AnalyticsTab.Arpp, Label: "ARPP", Count: (int?)null, Route: "Arpp")
     }.Where(mode => mode.Tab != AnalyticsTab.Arpp || Model.CanViewArpp).ToList();
 }
 
 @section Styles {
     <link rel="stylesheet" href="~/css/analytics.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/components/page-top.css" asp-append-version="true" />
 }
 
 <section class="analytics-page" data-analytics-tab="@Model.ActiveTab">
@@ -64,46 +70,52 @@
     data-categories='@Html.Raw(Json(categories))'
     data-technical-categories='@Html.Raw(Json(technicalCategories))'
   >
-    <!-- SECTION: Page header (same pattern as the Dashboard: title, one-line scope, date, spectrum hairline) -->
-    <header class="analytics-header">
-      <div class="analytics-header__title">
+    <!-- SECTION: Page top (docs/ux/page-tops.md): title, one sentence, date and downloads -->
+    <header class="pm-top">
+      <div class="pm-top__text">
         <h1>Analytics</h1>
-        <p class="analytics-header__scope">@scope</p>
+        @if (Model.Say.Count > 0)
+        {
+          <p class="pm-top__say">@say</p>
+        }
+        else
+        {
+          <p class="pm-top__say">@scope</p>
+        }
       </div>
-      <div class="analytics-header__aside">
+      <div class="pm-top__actions">
+        <span class="analytics-asof" title="Figures read at @Model.AsOfIst.ToString("HH:mm") IST">As of @Model.AsOfIst.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)</span>
         @if (Model.ActiveTab == AnalyticsTab.Coe && Model.Coe is { HasCoeProjects: true })
         {
-          <a class="analytics-header__download" asp-page="./Index" asp-page-handler="CoeSlides" download
+          <a class="btn btn-outline-secondary" asp-page="./Index" asp-page-handler="CoeSlides" download
              title="Two slides: the CoE (AR/VR) roadmap, and AR/VR completed projects, proliferation and user training (PowerPoint)">
             <i class="bi bi-filetype-pptx" aria-hidden="true"></i><span>Download slides</span>
           </a>
         }
         @if (Model.ActiveTab == AnalyticsTab.Arpp && Model.Arpp is { HasData: true } arppSlides)
         {
-          @* The ARPP progress slides cover the whole mode (cards, chart, every project), so they sit with the page,
+          @* The ARPP progress slides cover the whole mode (chart and every project), so they sit with the page,
              not in the chart card; they follow the year and the On 31 Mar / Today view on screen. *@
-          <a class="analytics-header__download" download
+          <a class="btn btn-outline-secondary" download
              href="@Url.Page("/Analytics/Index", "ArppSlides", new { financialYearStart = arppSlides.FinancialYearStart, view = arppSlides.ShowsToday ? "today" : null })"
              title="The FY @arppSlides.FinancialYearDisplay progress: headline cards and stage chart, then every project by where it stands (PowerPoint)">
             <i class="bi bi-filetype-pptx" aria-hidden="true"></i><span>Download slides</span>
           </a>
         }
-        <span class="analytics-header__date" title="Figures read at @Model.AsOfIst.ToString("HH:mm") IST">As of @Model.AsOfIst.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)</span>
       </div>
     </header>
     <!-- END SECTION -->
 
-    <!-- SECTION: Mode switcher -->
-    <nav class="analytics-modes" aria-label="Analytics views">
+    <!-- SECTION: Modes -->
+    <nav class="pm-module-tabs" aria-label="Analytics views" data-analytics-modes>
       @foreach (var mode in modes)
       {
         var isActive = Model.ActiveTab == mode.Tab;
         <a asp-page="./Index"
            asp-route-tab="@mode.Route"
-           class="analytics-modes__item @(isActive ? "is-active" : null)"
+           class="@(isActive ? "is-active" : null)"
            aria-current="@(isActive ? "page" : null)">
-          <span class="analytics-modes__label">@mode.Label</span>
-          <span class="analytics-modes__count">@mode.Count</span>
+          <span data-mode-label>@mode.Label</span>@if (mode.Count is { } count) { <span class="analytics-tabcount">@count</span> }
         </a>
       }
     </nav>
@@ -115,11 +127,10 @@
       <section class="analytics-headlines @(Model.Headlines.Count == 5 ? "analytics-headlines--5" : null)" aria-label="Headline figures">
         @foreach (var figure in Model.Headlines)
         {
-          var valueClass = figure.Value.Length > 7 ? "analytics-figure__value analytics-figure__value--text" : "analytics-figure__value";
           if (!string.IsNullOrEmpty(figure.DrillStageCodes))
           {
             <button type="button" class="analytics-figure analytics-figure--link" data-phase-drill="@figure.DrillStageCodes" title="Show these projects by stage">
-              <span class="@valueClass">@figure.Value</span>
+              <span class="analytics-figure__value">@figure.Value</span>
               <span class="analytics-figure__label">@figure.Label</span>
               @if (!string.IsNullOrEmpty(figure.Hint)) { <span class="analytics-figure__hint">@figure.Hint</span> }
             </button>
@@ -127,7 +138,7 @@
           else if (!string.IsNullOrEmpty(figure.Href))
           {
             <a class="analytics-figure analytics-figure--link" href="@figure.Href">
-              <span class="@valueClass">@figure.Value</span>
+              <span class="analytics-figure__value">@figure.Value</span>
               <span class="analytics-figure__label">@figure.Label</span>
               @if (!string.IsNullOrEmpty(figure.Hint)) { <span class="analytics-figure__hint">@figure.Hint</span> }
             </a>
@@ -135,7 +146,7 @@
           else
           {
             <div class="analytics-figure">
-              <span class="@valueClass">@figure.Value</span>
+              <span class="analytics-figure__value">@figure.Value</span>
               <span class="analytics-figure__label">@figure.Label</span>
               @if (!string.IsNullOrEmpty(figure.Hint)) { <span class="analytics-figure__hint">@figure.Hint</span> }
             </div>

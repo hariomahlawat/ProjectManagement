@@ -25,6 +25,23 @@ test('module pages share one top, one width and one stylesheet, loaded after the
   }
 });
 
+test('Analytics uses the same top, says one sentence and marks the Insights chart', () => {
+  const source = read('Pages/Analytics/Index.cshtml');
+  assert.equal(source.match(/<header class="pm-top">/g)?.length, 1);
+  assert.match(source, /<nav class="pm-module-tabs"/);
+  assert.match(source, /<p class="pm-top__say">@say<\/p>/);
+  const links = [...source.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(links.at(-1), '~/css/components/page-top.css');
+  const script = read('wwwroot/js/analytics-projects.js');
+  assert.match(script, /slowestColors\(values, tokens\)/);
+  // The downloaded picture grows the line with everything else.
+  assert.match(script, /exportConfig\.options\.plugins\.pmTypicalStage = \{ \.\.\.exportConfig/);
+  // The caption of a downloaded chart names the open mode from the tabs.
+  assert.match(source, /<span data-mode-label>@mode\.Label/);
+  assert.match(script, /\[data-analytics-modes\] \[aria-current="page"\] \[data-mode-label\]/);
+  assert.match(read('Pages/Analytics/Partials/_ProjectManagementInsights.cshtml'), /data-typical-days=/);
+});
+
 test('the Proliferation overview shows one total split by source, and the project search', () => {
   const source = read(`${reports}Proliferation/Summary.cshtml`);
   assert.match(source, /class="pf-total__sum">\s*<strong>@Model\.GrandTotal/);

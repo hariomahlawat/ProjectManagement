@@ -22,7 +22,7 @@
     <header class="analytics-card__head">
       <div class="analytics-card__text">
         <h2 class="analytics-card__title">Stage cycle time</h2>
-        <p class="analytics-card__meta">Days a finished stage took, across ongoing and completed projects. Stages still running are not counted.</p>
+        <p class="analytics-card__meta">Days a finished stage took, across ongoing and completed projects. Stages still running are not counted.@(portfolioMedian > 0 ? $" The three slowest are darker; on Median, the dashed line is the typical stage, {Math.Round(portfolioMedian)} {(Math.Round(portfolioMedian) == 1 ? "day" : "days")}." : "")</p>
       </div>
       <div class="analytics-card__actions">
         <form method="get" asp-page="./Index" class="analytics-filter-form" aria-label="Filter by project category">
@@ -68,6 +68,7 @@
               data-empty-message="Not enough finished stages yet to measure cycle time."
               data-rows='@Html.Raw(JsonSerializer.Serialize(Model.StageCycleTime.Rows, json))'
               data-category-rows='@Html.Raw(JsonSerializer.Serialize(Model.StageCycleTime.CategoryRows, json))'
+              data-typical-days="@(portfolioMedian > 0 ? portfolioMedian.ToString(System.Globalization.CultureInfo.InvariantCulture) : null)"
               data-points='@Html.Raw(JsonSerializer.Serialize(Model.StageHotspots.Points, json))'></canvas>
     </div>
     @if (hasData)

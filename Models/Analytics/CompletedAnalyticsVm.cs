@@ -18,8 +18,6 @@ public sealed class CompletedAnalyticsVm
     public CompletedYearlyAverageVm? RecentYearlyAverage { get; init; }
     /// <summary>The same figure for the five complete years before that window; null when nothing was completed that early.</summary>
     public CompletedYearlyAverageVm? PreviousYearlyAverage { get; init; }
-    /// <summary>Median calendar days from the first stage start to completion; null when no project has both dates.</summary>
-    public double? MedianDaysToComplete { get; init; }
     // END SECTION
 
     // SECTION: In-page drill-downs for the category and technical-category charts

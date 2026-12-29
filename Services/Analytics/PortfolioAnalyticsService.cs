@@ -351,7 +351,6 @@ namespace ProjectManagement.Services.Analytics
             // SECTION: Headline figures (this year, yearly average, median time to complete)
             var currentYear = referenceDateIst.Year;
             var (recentAverage, previousAverage) = BuildYearlyAverages(perYear, currentYear);
-            var medianDaysToComplete = await BuildMedianDaysToCompleteAsync(completedQuery, cancellationToken);
             var (categoryBoard, technicalBoard) = await BuildCompletedGroupBoardsAsync(completedQuery, cancellationToken);
             // END SECTION
 
@@ -367,7 +366,6 @@ namespace ProjectManagement.Services.Analytics
                 CompletedThisYear = perYear.FirstOrDefault(point => point.Year == currentYear)?.Count ?? 0,
                 RecentYearlyAverage = recentAverage,
                 PreviousYearlyAverage = previousAverage,
-                MedianDaysToComplete = medianDaysToComplete,
                 CategoryBoard = categoryBoard,
                 TechnicalBoard = technicalBoard
             };
@@ -502,47 +500,6 @@ namespace ProjectManagement.Services.Analytics
                 .ToList();
 
             return (Group(row => row.CategoryId, row => row.CategoryName), Group(row => row.TechnicalCategoryId, row => row.TechnicalName));
-        }
-        // END SECTION
-
-        // SECTION: Median time to complete (first stage start to completion)
-        private async Task<double?> BuildMedianDaysToCompleteAsync(
-            IQueryable<Project> completedQuery,
-            CancellationToken cancellationToken)
-        {
-            var rows = await completedQuery
-                .Where(project => project.CompletedOn.HasValue)
-                .Select(project => new
-                {
-                    project.Id,
-                    project.CompletedOn,
-                    Stages = project.ProjectStages
-                        .Select(stage => new StageSnapshot(
-                            stage.StageCode,
-                            stage.Status,
-                            stage.SortOrder,
-                            stage.ActualStart,
-                            stage.CompletedOn))
-                        .ToList()
-                })
-                .ToListAsync(cancellationToken);
-
-            // The first start is the earliest recorded or inferred stage start, as every stage figure uses.
-            var starts = await ResolveStageStartsAsync(
-                rows.ToDictionary(row => row.Id, row => (IReadOnlyList<StageSnapshot>)row.Stages),
-                cancellationToken);
-
-            var spans = rows
-                .Select(row => (
-                    row.CompletedOn,
-                    FirstStart: starts.TryGetValue(row.Id, out var projectStarts) && projectStarts.Count > 0
-                        ? projectStarts.Values.Min(start => start.Date)
-                        : (DateOnly?)null))
-                .Where(row => row.FirstStart.HasValue && row.CompletedOn.HasValue && row.CompletedOn.Value >= row.FirstStart.Value)
-                .Select(row => (double)StageDurationCalculator.InclusiveCalendarDays(row.FirstStart!.Value, row.CompletedOn!.Value))
-                .ToList();
-
-            return spans.Count == 0 ? null : AnalyticsAggregation.CalculateMedian(spans);
         }
         // END SECTION
 
