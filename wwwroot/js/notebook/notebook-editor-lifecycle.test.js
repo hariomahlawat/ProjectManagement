@@ -21,7 +21,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let current;
 afterEach(() => { current?.window.close(); current = null; });
 
-async function openEditor({ item, answer, confirm = true, storedDraft = null }) {
+async function openEditor({ item, answer, beforeAnswer, confirm = true, storedDraft = null }) {
   const part = (name) => fs.readFileSync(path.join(root, `Pages/Notebook/${name}.cshtml`), 'utf8');
   const template = part('_NotebookEditorTemplate')
     .replace(/<partial name="_NotebookColourPicker"[^>]*>/, '<div data-notebook-colour-picker><button data-colour-picker-toggle></button><div data-colour-picker-popover hidden><button data-colour-choice="green"></button></div></div>')
@@ -41,6 +41,7 @@ async function openEditor({ item, answer, confirm = true, storedDraft = null }) 
   window.fetch = async (url, options = {}) => {
     const call = { url, method: options.method, body: options.body ? JSON.parse(options.body) : null, keepalive: options.keepalive === true };
     server.calls.push(call);
+    if (call.method !== 'GET') await beforeAnswer?.();
     const reply = (call.method !== 'GET' && answer?.(call, server)) || { status: 200, json: call.method === 'GET' ? server.note : null };
     if (!reply.json) {
       server.note = { ...server.note, ...call.body, version: V3 };
@@ -125,6 +126,23 @@ test('leaving the page within the autosave delay sends what was typed', async ()
   assert.match(save.url, /\/content$/);
   assert.equal(save.body.body, 'Typed just before leaving');
   assert.equal(save.keepalive, true);
+});
+
+test('text typed while an earlier save is still running asks before leaving', async () => {
+  let answerNow;
+  const held = new Promise((resolve) => { answerNow = resolve; });
+  const t = await openEditor({ beforeAnswer: () => held });
+  t.type('[data-modal-body]', 'First');
+  t.window.dispatchEvent(new t.window.Event('pagehide'));
+  await wait(0);
+  assert.equal(t.leaving(), false, 'the running save carries everything');
+  t.type('[data-modal-body]', 'First and second');
+  assert.equal(t.leaving(), true, 'the second part has to wait');
+
+  answerNow();
+  await wait(900);
+  assert.equal(t.server.note.body, 'First and second');
+  assert.equal(t.leaving(), false);
 });
 
 test('text too long to send while the page closes asks before leaving', async () => {

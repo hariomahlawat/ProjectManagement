@@ -89,6 +89,8 @@ export function createAutosave({ save, delay = 800, onSaving, onPersisted, onSav
     cancel,
     stop,
     hasPending: () => Boolean(timer || activePromise || dirty),
+    // Newer text that can only be sent once the running save has answered.
+    hasQueuedChanges: () => Boolean(activePromise && dirty),
     hasActiveRequest: () => Boolean(activeController)
   };
 }
