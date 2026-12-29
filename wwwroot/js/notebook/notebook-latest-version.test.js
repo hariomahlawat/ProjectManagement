@@ -33,3 +33,15 @@ test('it is tried again only once, and only for a changed note', async () => {
   await assert.rejects(withLatestVersion(cardOf(), async () => { runs += 1; throw refusal(403); }), /refused/);
   assert.equal(runs, 1);
 });
+
+test('quick actions on one note go one after the other, each on the version before it', async () => {
+  const card = cardOf();
+  const versions = [];
+  const act = (next) => withLatestVersion(card, async (version) => {
+    versions.push(version);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return { item: { version: next } };
+  });
+  await Promise.all([act('v1'), act('v2'), act('v3')]);
+  assert.deepEqual(versions, ['old', 'v1', 'v2']);
+});

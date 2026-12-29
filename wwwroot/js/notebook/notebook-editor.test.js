@@ -11,7 +11,7 @@ async function loadEditorModule() {
   fs.writeFileSync(path.join(tempDir, 'package.json'), '{"type":"module"}');
   fs.writeFileSync(path.join(tempDir, 'notebook-api.mjs'), "export class NotebookApiError extends Error { constructor(message, options = {}) { super(message); Object.assign(this, options); } } export const NotebookApi = {};\n");
   fs.writeFileSync(path.join(tempDir, 'notebook-autosave.mjs'), 'export function createAutosave() { return {}; }\n');
-  fs.writeFileSync(path.join(tempDir, 'notebook-checklist-editor.mjs'), 'export function createChecklistEditor() { return {}; }\n');
+  fs.writeFileSync(path.join(tempDir, 'notebook-checklist-editor.mjs'), 'export function createChecklistEditor() { return {}; }\nexport function splitToLength(text) { return [text]; }\n');
   fs.writeFileSync(path.join(tempDir, 'notebook-reconcile.mjs'), 'export function reconcileMutation() {} export function requireMutationItem(value) { return value?.item ?? value; }\n');
   fs.writeFileSync(path.join(tempDir, 'notebook-errors.mjs'), fs.readFileSync(path.resolve(__dirname, 'notebook-errors.js'), 'utf8'));
   fs.writeFileSync(path.join(tempDir, 'notebook-colour-picker.mjs'), fs.readFileSync(path.resolve(__dirname, 'notebook-colour-picker.js'), 'utf8'));

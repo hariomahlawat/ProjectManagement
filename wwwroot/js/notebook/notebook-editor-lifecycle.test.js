@@ -432,3 +432,19 @@ test('words typed while the text before them waits are not taken as sent', async
   await t.editor.requestClose();
   assert.ok(t.server.note.body === 'first second' || t.server.confirms.length === 1, 'saved, or asked before closing');
 });
+
+test('a draft of another person who used this tab is not offered', async () => {
+  const t = await openEditor({ storedDraft: { itemId: 'note-1', userId: 'someone-else', type: 'Note', title: 'Plan', body: 'Their words', sourceVersion: V1 } });
+  assert.equal(t.server.confirms.length, 0);
+  assert.equal(t.find('[data-modal-body]').value, 'Original text');
+});
+
+test('sharing the open note while words are typed is no conflict', async () => {
+  const t = await openEditor({ answer: strictServer() });
+  t.type('[data-modal-body]', 'My words');
+  t.server.note = { ...t.server.note, isShared: true, version: V2 };
+  t.editor.syncExternalUpdate(t.server.note);
+  await wait(900);
+  assert.equal(t.server.note.body, 'My words');
+  assert.equal(t.find('[data-notebook-conflict]').hidden, true);
+});

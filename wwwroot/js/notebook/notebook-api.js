@@ -219,7 +219,7 @@ export async function request(url, options = {}) {
 
 // SECTION: Notebook API commands
 export const NotebookApi = {
-  createItem: (payload) => request('/api/notebook/items', jsonRequestOptions('POST', payload)),
+  createItem: (payload, options = {}) => request('/api/notebook/items', jsonRequestOptions('POST', payload, options)),
   getItem: (id, options = {}) => request(`/api/notebook/items/${encodeURIComponent(id)}`, options),
   updateItem: (id, payload) => request(`/api/notebook/items/${encodeURIComponent(id)}`, jsonRequestOptions('PATCH', payload)),
   updateContent: (id, payload, options = {}) => request(`/api/notebook/items/${encodeURIComponent(id)}/content`, jsonRequestOptions('PATCH', payload, options)),

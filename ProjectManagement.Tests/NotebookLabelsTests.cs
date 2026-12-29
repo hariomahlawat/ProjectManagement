@@ -117,6 +117,28 @@ public sealed class NotebookLabelsTests
         Assert.Contains(restored.Collaborators, person => person.UserId == "user-2");
     }
 
+    [Fact]
+    public async Task New_words_sent_again_after_a_lost_answer_are_kept_when_the_note_was_changed_meanwhile()
+    {
+        var (db, service, _) = await CreateFixtureAsync();
+        var requestId = Guid.NewGuid();
+        NotebookCreateInput Request(string body) => new() { ClientRequestId = requestId, Title = "Box", BodyMarkdown = body, Type = NotebookItemType.Note, Priority = NotebookPriority.Normal };
+        var first = await service.CreateAsync("owner-1", Request("First thought"));
+        var entity = await db.NotebookItems.SingleAsync(x => x.Id == first.Id);
+        entity.UpdatedAtUtc = entity.UpdatedAtUtc.AddMinutes(1);
+        await db.SaveChangesAsync();
+
+        var same = await service.CreateAsync("owner-1", Request("First thought"));
+        var other = await service.CreateAsync("owner-1", Request("Another thought"));
+        var again = await service.CreateAsync("owner-1", Request("Another thought"));
+
+        Assert.Equal(first.Id, same.Id);
+        Assert.NotEqual(first.Id, other.Id);
+        Assert.Equal(other.Id, again.Id);
+        Assert.Equal("First thought", (await db.NotebookItems.SingleAsync(x => x.Id == first.Id)).BodyMarkdown);
+        Assert.Equal("Another thought", (await db.NotebookItems.SingleAsync(x => x.Id == other.Id)).BodyMarkdown);
+    }
+
     private static async Task ShareAsync(ApplicationDbContext db, NotebookItem item)
     {
         db.Users.Add(new ApplicationUser { Id = "user-2", UserName = "user-2", FullName = "Second User" });

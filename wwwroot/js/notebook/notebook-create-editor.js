@@ -1,7 +1,7 @@
 import { NotebookApi, NotebookApiError } from './notebook-api.js';
-import { createChecklistEditor } from './notebook-checklist-editor.js';
+import { createChecklistEditor, MAX_CHECKLIST_LINES } from './notebook-checklist-editor.js';
 import { reconcileMutation } from './notebook-reconcile.js';
-import { cloneNotebookEditorTemplate, requireEditorElement, EditorSelectors } from './notebook-editor.js';
+import { cloneNotebookEditorTemplate, fitDraftToType, requireEditorElement, EditorSelectors } from './notebook-editor.js';
 import { initNotebookColourPicker, applyNotebookSurfaceColour } from './notebook-colour-picker.js';
 import { initNotebookLabelPicker } from './notebook-label-picker.js';
 import { confirmNotebookAction } from './notebook-confirm-dialog.js';
@@ -9,6 +9,7 @@ import { createNotebookCreateDraftStore, hasMeaningfulCreateDraft } from './note
 import { createReminderScheduler, isFutureIstSchedule, toIstIsoFromParts } from './notebook-reminder-scheduler.js';
 
 const ALLOWED_TYPES = new Set(['Note', 'Checklist', 'Reminder']);
+const MAX_BODY_LENGTH = 20_000; // the same limit as on the server
 const DRAFT_SAVE_DELAY_MS = 300;
 const FOCUSABLE_SELECTOR = 'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
@@ -431,7 +432,7 @@ export function initNotebookCreateEditor(board, view, options = {}) {
     modal.classList.add('is-create-mode');
     document.body.appendChild(modal);
     const elements = getElements();
-    checklist = createChecklistEditor(elements.checklistRoot, { onChange: scheduleDraftSave });
+    checklist = createChecklistEditor(elements.checklistRoot, { onChange: scheduleDraftSave, onRefused: (message) => showToast({ message, tone: 'warning' }) });
     scheduler = createReminderScheduler(elements.schedulerRoot, { nowProvider, onChange: scheduleDraftSave });
     colourPicker = initNotebookColourPicker(elements.colourPickerRoot, {
       value: '',
@@ -452,8 +453,23 @@ export function initNotebookCreateEditor(board, view, options = {}) {
 
     elements.type.addEventListener('change', () => {
       const previousType = activeDraftType;
-      activeDraftType = getCreateTypeUi(elements.type.value).type;
+      const nextType = getCreateTypeUi(elements.type.value).type;
+      // Lines become text and text becomes lines, so nothing written disappears with the type.
+      const written = fitDraftToType({ type: previousType, body: elements.body.value, checklistRows: checklist.getRows() }, nextType);
+      const tooLong = nextType === 'Checklist'
+        ? written.checklistRows.length > MAX_CHECKLIST_LINES && `This text has too many lines for a checklist (at most ${MAX_CHECKLIST_LINES}). It stays as it is.`
+        : String(written.body ?? '').trim().length > MAX_BODY_LENGTH && `This checklist is too long for a note (at most ${MAX_BODY_LENGTH.toLocaleString('en-IN')} characters). It stays as it is.`;
+      if (tooLong) {
+        elements.type.value = previousType;
+        showToast({ message: tooLong, tone: 'warning' });
+        return;
+      }
+      activeDraftType = nextType;
       draftStore.remove(previousType);
+      if (written.type !== previousType) {
+        elements.body.value = written.body;
+        checklist.setRows(written.checklistRows);
+      }
       applyType(activeDraftType, { preserveDetails: true });
       scheduleDraftSave();
     });

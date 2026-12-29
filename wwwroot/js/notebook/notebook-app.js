@@ -828,8 +828,9 @@ export function initNotebookApp() {
           board.removeCard(response?.removedItemId || id);
           applyCounts(response?.counts);
           syncEmptyTrashButton();
-          const version = () => response?.item?.version || card.dataset.version;
-          offerUndo({ message, id, place, undo: () => undo(version()) });
+          // The way back changes no text either, so a colleague's change in between does not stop it.
+          const moved = { dataset: { noteId: id, version: response?.item?.version || card.dataset.version } };
+          offerUndo({ message, id, place, undo: () => onLatestVersion(moved, undo) });
         };
         if (action.dataset.action === 'archive-note') await moveOff({ run: () => onLatestVersion(card, (version) => NotebookApi.archiveItem(id, version)), message: 'Note archived.', undo: (version) => NotebookApi.restoreItem(id, version) });
         if (action.dataset.action === 'complete-note') await moveOff({ run: () => onLatestVersion(card, (version) => NotebookApi.completeItem(id, version)), message: 'Marked as done.', undo: (version) => NotebookApi.reopenItem(id, version) });

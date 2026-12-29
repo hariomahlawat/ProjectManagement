@@ -1,5 +1,5 @@
 import { NotebookApi } from './notebook-api.js';
-import { reconcileMutation, requireMutationItem, updateCardConcurrencyState } from './notebook-reconcile.js';
+import { reconcileMutation, requireMutationItem, updateCardConcurrencyState, withLatestVersion } from './notebook-reconcile.js';
 import { confirmNotebookAction } from './notebook-confirm-dialog.js';
 
 const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
@@ -197,13 +197,16 @@ export function initNotebookCollaborators(root, options = {}) {
     }, 250);
   });
 
+  // Sharing changes no text: words saved since this window opened do not stand in its way.
+  const onLatest = (run) => withLatestVersion({ dataset: { noteId: currentItem.id, version: currentItem.version } }, run, NotebookApi.getItem);
+
   shareConfirm.addEventListener('click', async () => {
     if (!selectedUser || !currentItem || busy) return;
     busy = true;
     shareConfirm.disabled = true;
     setStatus(`Sharing with ${selectedUser.displayName}…`);
     try {
-      await reconcile(await NotebookApi.addCollaborator(currentItem.id, selectedUser.userId, shareRole.value, currentItem.version));
+      await reconcile(await onLatest((version) => NotebookApi.addCollaborator(currentItem.id, selectedUser.userId, shareRole.value, version)));
       setStatus(`${selectedUser.displayName} now has ${roleLabel(shareRole.value).toLowerCase()} access.`);
       clearSelection();
       search.focus();
@@ -232,7 +235,7 @@ export function initNotebookCollaborators(root, options = {}) {
     select.disabled = true;
     setStatus('Changing permission…');
     try {
-      await reconcile(await NotebookApi.updateCollaboratorRole(currentItem.id, select.dataset.collaboratorRole, select.value, currentItem.version));
+      await reconcile(await onLatest((version) => NotebookApi.updateCollaboratorRole(currentItem.id, select.dataset.collaboratorRole, select.value, version)));
       setStatus(`Permission changed to ${roleLabel(select.value)}.`);
     } catch (error) {
       select.value = previousRole;
@@ -260,7 +263,7 @@ export function initNotebookCollaborators(root, options = {}) {
     remove.disabled = true;
     setStatus(`Removing ${name}…`);
     try {
-      await reconcile(await NotebookApi.removeCollaborator(currentItem.id, remove.dataset.removeCollaborator, currentItem.version));
+      await reconcile(await onLatest((version) => NotebookApi.removeCollaborator(currentItem.id, remove.dataset.removeCollaborator, version)));
       setStatus(`${name} no longer has access.`);
     } catch (error) {
       setStatus('');

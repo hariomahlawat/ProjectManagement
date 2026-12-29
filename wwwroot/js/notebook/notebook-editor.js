@@ -1,6 +1,6 @@
 import { NotebookApi, NotebookApiError } from './notebook-api.js';
 import { createAutosave } from './notebook-autosave.js';
-import { createChecklistEditor } from './notebook-checklist-editor.js';
+import { createChecklistEditor, splitToLength } from './notebook-checklist-editor.js';
 import { reconcileMutation, requireMutationItem } from './notebook-reconcile.js';
 import { getFirstValidationMessage, getValidationMessages } from './notebook-errors.js';
 import { initNotebookColourPicker, applyNotebookSurfaceColour } from './notebook-colour-picker.js';
@@ -90,7 +90,7 @@ export function fitDraftToType(draft, type) {
   if (!draft?.type || !type || (draft.type === 'Checklist') === (type === 'Checklist')) return draft;
   const rows = Array.isArray(draft.checklistRows) ? draft.checklistRows : [];
   if (type === 'Checklist') {
-    const lines = String(draft.body ?? '').split(/\r?\n/).filter((text) => text.trim());
+    const lines = String(draft.body ?? '').split(/\r?\n/).filter((text) => text.trim()).flatMap((text) => splitToLength(text.trim()));
     return { ...draft, type, body: '', checklistRows: [...rows, ...lines.map((text) => ({ text, isDone: false }))] };
   }
   const hasText = (text) => String(text ?? '').trim();
@@ -630,6 +630,7 @@ export function initNotebookEditor(board, view, options = {}) {
     const pinButton = requireEditorElement(modal, EditorSelectors.pin);
 
     checklist = createChecklistEditor(checklistRoot, {
+      onRefused: (message) => options.showGlobalError?.(message),
       onChange: () => {
         markChanged('checklist');
         scheduleAutosave();
@@ -1059,6 +1060,7 @@ export function initNotebookEditor(board, view, options = {}) {
     if (!item?.id || !modal || !hasDirtyChanges()) return;
     const draft = {
       itemId: item.id,
+      userId: currentUserId(),
       type: item.type,
       title: modal.querySelector('[data-modal-title]').value,
       body: modal.querySelector('[data-modal-body]').value,
@@ -1072,6 +1074,10 @@ export function initNotebookEditor(board, view, options = {}) {
     catch { /* storage full or switched off: the text is still in the open note */ }
   }
 
+  function currentUserId() {
+    return shell?.dataset?.currentUserId || '';
+  }
+
   function clearStoredDraft(itemId) {
     if (itemId) sessionStorage.removeItem(`notebook-draft:${itemId}`);
   }
@@ -1081,7 +1087,9 @@ export function initNotebookEditor(board, view, options = {}) {
     const raw = sessionStorage.getItem(key);
     if (!raw) return null;
     try {
-      return JSON.parse(raw);
+      const draft = JSON.parse(raw);
+      // Written by someone else who used this tab before: not for these eyes.
+      return draft?.userId && draft.userId !== currentUserId() ? null : draft;
     } catch {
       sessionStorage.removeItem(key);
       return null;
@@ -1526,6 +1534,13 @@ export function initNotebookEditor(board, view, options = {}) {
       applyAccessMode(updated);
       renderPin();
       setSaveStatus('Your permission was changed to View only. Unsaved changes were not saved.', SaveState.Forbidden);
+      return;
+    }
+    // Shared with someone, for example: the text is the one these words were added to.
+    if (hasDirtyChanges() && !isConflictBlocked() && item.type === updated.type && draftMatchesItem(item, updated)) {
+      item = updated;
+      draftSourceVersion = updated.version;
+      renderPin();
       return;
     }
     if (hasDirtyChanges() || autosave?.hasPending?.() || settingsRunning) {

@@ -302,3 +302,80 @@ test('an empty line put between others stays there when the note is saved', asyn
 
   assert.deepEqual(editor.getRows().map((row) => row.text), ['a', 'between', 'and after it', 'b']);
 });
+
+async function paste(value, text, { selection } = {}) {
+  const { editor, root, dom } = await createEditor();
+  editor.setRows([{ id: 1, text: value, isDone: false }, { id: 2, text: 'last', isDone: false }]);
+  const input = root.querySelector('[data-checklist-text]');
+  input.setSelectionRange(...(selection || [value.length, value.length]));
+  const event = new dom.window.Event('paste', { bubbles: true, cancelable: true });
+  event.clipboardData = { getData: () => text };
+  input.dispatchEvent(event);
+  return { rows: editor.getRows(), handled: event.defaultPrevented };
+}
+
+test('a pasted list becomes one line for each of its lines, with its ticks', async () => {
+  const { rows } = await paste('', '- milk\r\n\r\n• bread\n☑ eggs\n2. tea');
+  assert.deepEqual(rows.map((row) => [row.text, row.isDone]), [['milk', false], ['bread', false], ['eggs', true], ['2. tea', false], ['last', false]]);
+  assert.equal(rows[0].id, 1);
+});
+
+test('text around the place of pasting stays, and an ordinary paste is left to the browser', async () => {
+  const { rows } = await paste('buy now', 'milk\nbread', { selection: [4, 4] });
+  assert.deepEqual(rows.map((row) => row.text), ['buy milk', 'breadnow', 'last']);
+  assert.equal((await paste('buy ', 'milk')).handled, false);
+});
+
+test('a pasted line longer than one box loses no word', async () => {
+  const words = Array.from({ length: 200 }, (_, index) => `word${index}`).join(' ');
+  const { rows } = await paste('', words);
+  assert.ok(rows.length > 2);
+  assert.ok(rows.every((row) => row.text.length <= 500));
+  assert.equal(rows.slice(0, -1).map((row) => row.text).join(' '), words);
+});
+
+test('a save answer does not move lines that are already in place', async () => {
+  const { editor, root } = await createEditor();
+  const rows = [{ id: 1, text: 'one', isDone: false }, { id: 2, text: 'two', isDone: false }];
+  editor.setRows(rows);
+  let moved = 0;
+  const original = root.insertBefore.bind(root);
+  root.insertBefore = (...args) => { moved += 1; return original(...args); };
+  editor.reconcileRows(rows, editor.getRows());
+  assert.equal(moved, 0);
+  editor.reconcileRows([rows[1], rows[0]], editor.getRows());
+  assert.deepEqual([...root.querySelectorAll('[data-checklist-text]')].map((input) => input.value), ['two', 'one']);
+});
+
+test('text turned into a checklist keeps every word within the limit of a line', async () => {
+  const built = await require('esbuild').build({ entryPoints: [path.resolve(__dirname, 'notebook-editor.js')], bundle: true, write: false, format: 'cjs' });
+  const module = { exports: {} };
+  new Function('module', 'exports', built.outputFiles[0].text)(module, module.exports);
+  const long = Array.from({ length: 200 }, (_, index) => `word${index}`).join(' ');
+  const { checklistRows } = module.exports.fitDraftToType({ type: 'Note', body: `short\n${long}`, checklistRows: [] }, 'Checklist');
+  assert.equal(checklistRows[0].text, 'short');
+  assert.ok(checklistRows.every((row) => row.text.length <= 500));
+  assert.equal(checklistRows.slice(1).map((row) => row.text).join(' '), long);
+});
+
+test('pasting more lines than a checklist can have changes nothing and says why', async () => {
+  const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true });
+  global.window = dom.window;
+  global.document = dom.window.document;
+  const { createChecklistEditor } = await loadChecklistModule();
+  const root = document.getElementById('root');
+  const refused = [];
+  const editor = createChecklistEditor(root, { onRefused: (message) => refused.push(message) });
+  editor.setRows([{ id: 1, text: 'keep', isDone: false }, { id: null, text: '', isDone: false }]);
+  const pasteLines = (count) => {
+    const event = new dom.window.Event('paste', { bubbles: true, cancelable: true });
+    event.clipboardData = { getData: () => Array.from({ length: count }, (_, index) => `line ${index}`).join('\n') };
+    root.querySelectorAll('[data-checklist-text]')[1].dispatchEvent(event);
+  };
+  pasteLines(200);
+  assert.match(refused[0], /at most 200/);
+  assert.deepEqual(editor.getRows().map((row) => row.text), ['keep']);
+  pasteLines(199);
+  assert.equal(editor.getRows().length, 200);
+  assert.equal(refused.length, 1);
+});
