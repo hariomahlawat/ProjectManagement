@@ -38,15 +38,16 @@ the page; only the ARPP mode checks a further policy.
   users with the ViewArpp policy). On a phone the open tab is scrolled into view. The content takes the
   full width; there is no side rail.
 - **What each mode opens with**:
-  - Ongoing: one card per workflow phase, Pre-AoN (FS to AoN), Procurement (Bid to SO),
-    Development (Devp) and Post-development (ATP to ToT), each with its project count and how many
-    of those have sat in one stage past 180 days. The phase follows the project's current stage
-    (the stage after the last completed one); a project with no stage at all is Pre-AoN. The one
-    mapping is `Models/Stages/StagePhases.cs`; the chart draws the same four phases as brackets
-    under its stage axis, and a card opens that phase's rows in the stage board. The total is the
-    switcher badge and the header line (which says "n of N" when a parent-category filter is on).
-    All four follow the parent-category filter (selecting every category is no filter); only the
-    switcher badge stays the portfolio total. Days in stage are measured against the IST "as of" day.
+  - Ongoing: the sentence leads with the projects that have been in their current stage for more than
+    180 days; that part is a link that opens the list of exactly those projects on the page (by stage,
+    longest first, each with its days). The four phases, Pre-AoN (FS to AoN), Procurement (Bid to SO),
+    Development (Devp) and Post-development (ATP to ToT), stand **above the chart, each over its own
+    stages**, with their project count and how many are past 180 days; a phase opens its rows in the
+    stage board. The phase follows the project's current stage (the stage after the last completed one);
+    a project with no stage at all is Pre-AoN. The one mapping is `Models/Stages/StagePhases.cs`.
+    Everything follows the parent-category filter (selecting every category is no filter; the sentence
+    then says "n of the N"); only the tab's count stays the portfolio total. Days in stage are measured
+    against the IST "as of" day.
   - Completed: the sentence gives the total, this year, and average completions a year over the last
     five complete calendar years (the partial current year is left out; a year with none counts as zero;
     a shorter history averages over what it has) against the five years before it. The median time to
@@ -77,11 +78,20 @@ the page; only the ARPP mode checks a further policy.
     A project filed straight under a CoE parent category (a CoE category whose own parent is not
     one) reads "<parent> (no sub-category)" in the chart and the board, and is not counted as a
     sub-category.
-  - ARPP (five cards): listed projects (IPA value, New / CL / CF split, delisted), completed (their
-    supply-order value), supply orders placed (ongoing projects, their value), "AoN to SO stage"
-    (ongoing, AoN completed, no supply order yet) and "Pre-AoN stage" (ongoing, AoN not yet
-    completed). Cancelled projects are in no card; the standing board lists them. On two columns
-    the Listed card takes the full row.
+  - ARPP: the sentence gives the listed projects, their IPA and how many were delisted (and, for a past
+    year, the date the figures stand for). The steps above the chart are Before AoN, AoN to supply order
+    (the Supply Order stage included: being at it is not yet an order), Development and Completed, the last
+    two with their order values. **After Development there is one bar, Completed: it counts the completed
+    projects and those in a post-development stage (ATP, Payment, ToT), and cancelled projects are not
+    shown anywhere on the tab** (owner, 29 Dec 2026). In the list below, a project still in a
+    post-development stage names that stage. The slides and the Dashboard card keep the recorded status,
+    so their Completed figure is smaller and the Dashboard's listed total includes the cancelled. Each
+    step counts the rows it opens, by current stage, so a project whose order date is recorded while it is
+    still at an earlier stage stays with that stage.
+  - The steps are built in `Services/Analytics/AnalyticsSteps.cs` and drawn by `_ChartSteps.cshtml`; the
+    script places them from the chart's own layout. When a bar's slot is under 90px (small laptops,
+    tablets, phones) they sit in a plain row, or two rows on a phone. A downloaded picture shows the same
+    steps as brackets under the axis.
   - Insights: the sentence names the three slowest stages with their median days (and says so when a
     figure rests on one or two projects). In the chart those three bars are darker, and a dashed line
     marks the typical stage, the median of the stage medians (only with All projects and Median, the
@@ -119,7 +129,7 @@ the page; only the ARPP mode checks a further policy.
 - **Downloaded charts** (the Download button on every chart card): a 1920 × 1080 PNG drawn by
   `exportChartAsPngFullHd` in `wwwroot/js/analytics-projects.js`. It uses the chart's own value
   labels (`pmValueLabels`, so the same number format and fit rules as the page) at twice their
-  screen size, with bars 1.6 times as thick and phase names under the Ongoing stage axis grown
+  screen size, with bars 1.6 times as thick and the steps of Ongoing and ARPP under the stage axis grown
   to match. A label that does not fit is left out rather than spilling: a segment value too wide
   for its bar, the inside label of a one-segment stack (the total already says it), and the
   smaller of two side-by-side values that would collide. A doughnut adds each slice's value on
@@ -133,9 +143,9 @@ the page; only the ARPP mode checks a further policy.
   where each project stands today (for a past year: where it stood on 31 March, the last day of that
   year, worked out by `ProjectPositionAsOfService`, with a Today switch beside the year). A Financial year chip picks the year; the page opens on the
   current financial year when it has a published ARPP, else on the latest published year with a
-  note. Cards: where the projects stand (ongoing by stage, stacked by parent category like the Ongoing
+  note. Cards: where the projects stand (the listed projects by stage, stacked by parent category like the Ongoing
   chart, with a legend that names only the categories present in that year's ARPP, in their own sort
-  order; the Completed / stage / Not known / Cancelled rows carry the same category chips and list their
+  order; the Completed / stage / Not known rows carry the same category chips and list their
   projects under each),
   by sanctioning authority (CFA), by category and IPA cost band, milestones (past AoN, supply
   orders placed, and the supply-order amounts beside the listed IPA, no percentage), and fund,
@@ -165,7 +175,7 @@ stage codes) are the organisation's own and stay as they are. The owner's decisi
 - **Cards**: Listed · Completed · Supply order placed · AoN to SO stage · **Pre-AoN stage**. "AoN to
   SO stage" counts only projects with AoN completed and no supply order; Pre-AoN is FS, IPA, SoW and
   the AoN stage itself (AoN not yet granted). Cancelled projects stay out of the cards (the standing
-  list shows them). A listed project cannot be archived while active, so archived projects need no
+  list leaves them out too since 29 Dec 2026). A listed project cannot be archived while active, so archived projects need no
   card.
 - **Supply-order value**: PNC/L1 is the order value once the supply order is placed (no change).
   The amounts stay ("₹2.66 Cr ongoing · ₹1.42 Cr completed, of IPA ₹203.85 Cr listed"); the
@@ -222,7 +232,7 @@ margins, palette, the crest left and SDD insignia right over a navy rule, headin
 "Generated by PRISM ERP on <date>" in every footer), on the Briefing Studio template, with no handling
 marking:
 
-- **Slide 1:** the five headline cards (`ArppHeadlines`, the same builder as the page; the supply-order
+- **Slide 1:** the five headline cards (`ArppHeadlines`, slides only since 29 Dec 2026; the supply-order
   card reads "Under development") and the stage chart stacked by parent category, its legend naming only
   the categories present. The chart is banded as the cards group projects (owner, 7 Nov 2026): Pre-AoN,
   AoN to SO and Under development, each band holding the stages its projects stand at, with the group's

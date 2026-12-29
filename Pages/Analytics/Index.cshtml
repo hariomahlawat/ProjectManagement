@@ -18,28 +18,20 @@
     var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     string Json(object value) => JsonSerializer.Serialize(value, json);
 
-    // Worked out on its own line, not as a string nested inside the sentence below: the Razor
-    // compiler in .NET SDK 11 loses track of the code block on a nested interpolated string.
-    var arppStanding = Model.Arpp?.AsOfDate is DateOnly asOf
-        ? $"where they stood on {asOf:d MMM yyyy}, the end of that year"
-        : "where they stand today";
-
-    // The modes that still open with figure cards say what they cover; the others have Model.Say.
-    var scope = Model.ActiveTab switch
-    {
-        AnalyticsTab.Arpp => Model.Arpp is { HasData: true }
-            ? $"The {Model.Arpp.ListedCount} projects listed in the FY {Model.Arpp.FinancialYearDisplay} ARPP and {arppStanding}"
-            : "Projects listed in the year's ARPP and where they stand today",
-        _ => Model.IsOngoingFiltered
-            ? $"Where {Model.Ongoing?.TotalOngoingProjects ?? 0} of the {Model.OngoingCount} ongoing projects (selected parent categories) stand, by phase and stage"
-            : $"Where the {Model.OngoingCount} ongoing projects stand, by phase, stage and parent category"
-    };
-
     // Built as one piece of content: markup inside a Razor loop would put a space before the punctuation.
     var say = new Microsoft.AspNetCore.Html.HtmlContentBuilder();
     foreach (var part in Model.Say)
     {
-        if (part.Strong) { say.AppendHtml("<strong>").Append(part.Text).AppendHtml("</strong>"); }
+        if (part.DrillKey is not null)
+        {
+            var link = new Microsoft.AspNetCore.Mvc.Rendering.TagBuilder("a");
+            link.AddCssClass("pm-top-alert");
+            link.Attributes["href"] = $"#drill-{part.DrillKey}";
+            link.Attributes["data-open-drill"] = part.DrillKey;
+            link.InnerHtml.Append(part.Text);
+            say.AppendHtml(link);
+        }
+        else if (part.Strong) { say.AppendHtml("<strong>").Append(part.Text).AppendHtml("</strong>"); }
         else { say.Append(part.Text); }
     }
 
@@ -74,14 +66,7 @@
     <header class="pm-top">
       <div class="pm-top__text">
         <h1>Analytics</h1>
-        @if (Model.Say.Count > 0)
-        {
-          <p class="pm-top__say">@say</p>
-        }
-        else
-        {
-          <p class="pm-top__say">@scope</p>
-        }
+        <p class="pm-top__say">@say</p>
       </div>
       <div class="pm-top__actions">
         <span class="analytics-asof" title="Figures read at @Model.AsOfIst.ToString("HH:mm") IST">As of @Model.AsOfIst.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)</span>
@@ -119,41 +104,6 @@
         </a>
       }
     </nav>
-    <!-- END SECTION -->
-
-    <!-- SECTION: Headline figures -->
-    @if (Model.Headlines.Count > 0)
-    {
-      <section class="analytics-headlines @(Model.Headlines.Count == 5 ? "analytics-headlines--5" : null)" aria-label="Headline figures">
-        @foreach (var figure in Model.Headlines)
-        {
-          if (!string.IsNullOrEmpty(figure.DrillStageCodes))
-          {
-            <button type="button" class="analytics-figure analytics-figure--link" data-phase-drill="@figure.DrillStageCodes" title="Show these projects by stage">
-              <span class="analytics-figure__value">@figure.Value</span>
-              <span class="analytics-figure__label">@figure.Label</span>
-              @if (!string.IsNullOrEmpty(figure.Hint)) { <span class="analytics-figure__hint">@figure.Hint</span> }
-            </button>
-          }
-          else if (!string.IsNullOrEmpty(figure.Href))
-          {
-            <a class="analytics-figure analytics-figure--link" href="@figure.Href">
-              <span class="analytics-figure__value">@figure.Value</span>
-              <span class="analytics-figure__label">@figure.Label</span>
-              @if (!string.IsNullOrEmpty(figure.Hint)) { <span class="analytics-figure__hint">@figure.Hint</span> }
-            </a>
-          }
-          else
-          {
-            <div class="analytics-figure">
-              <span class="analytics-figure__value">@figure.Value</span>
-              <span class="analytics-figure__label">@figure.Label</span>
-              @if (!string.IsNullOrEmpty(figure.Hint)) { <span class="analytics-figure__hint">@figure.Hint</span> }
-            </div>
-          }
-        }
-      </section>
-    }
     <!-- END SECTION -->
 
     <div class="analytics-content" data-role="analytics-main">

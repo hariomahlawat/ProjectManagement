@@ -74,7 +74,10 @@ public sealed class ArppAnalyticsVm
     public IReadOnlyDictionary<string, IReadOnlyList<ArppStandingCategoryVm>> StandingCategories { get; init; } =
         new Dictionary<string, IReadOnlyList<ArppStandingCategoryVm>>();
 
-    /// <summary>Completed, then each stage with projects, then cancelled: the in-page drill-down.</summary>
+    /// <summary>
+    /// Completed (post-development included), then each earlier stage with projects, then not known. The
+    /// cancelled are not shown: the in-page drill-down and chart.
+    /// </summary>
     public IReadOnlyList<AnalyticsBoardGroupVm> StandingBoard { get; init; } = Array.Empty<AnalyticsBoardGroupVm>();
 
     // Composition
@@ -92,6 +95,10 @@ public sealed class ArppAnalyticsVm
     public int SupplyOrderCount { get; init; }
     /// <summary>Their recorded supply-order value.</summary>
     public decimal SupplyOrderValue { get; init; }
+    /// <summary>The recorded supply-order value of the projects at the Development stage: the page's "Development" step.</summary>
+    public decimal InDevelopmentSupplyOrderValue { get; init; }
+    /// <summary>The same for completed projects and those in a post-development stage: the page's "Completed" step.</summary>
+    public decimal DeliveredSupplyOrderValue { get; init; }
     /// <summary>The recorded supply-order value of the completed listed projects, reported on its own.</summary>
     public decimal CompletedSupplyOrderValue { get; init; }
     public decimal TotalSupplyOrderValue => SupplyOrderValue + CompletedSupplyOrderValue;

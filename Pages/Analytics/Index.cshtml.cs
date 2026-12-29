@@ -122,15 +122,12 @@ namespace ProjectManagement.Pages.Analytics
         /// <summary>The sentence under the title: what the active mode says.</summary>
         public IReadOnlyList<AnalyticsSayPart> Say { get; private set; } = Array.Empty<AnalyticsSayPart>();
 
-        public IReadOnlyList<HeadlineFigure> Headlines { get; private set; } = Array.Empty<HeadlineFigure>();
 
         /// <summary>Workflow stages in order, so every stage chart draws the same axis.</summary>
         public IReadOnlyList<WorkflowStageOption> WorkflowStages { get; } = StageCodes.All
             .Select(code => new WorkflowStageOption(code, StageCodes.DisplayNameOf(code)))
             .ToList();
 
-        /// <param name="DrillStageCodes">When set, the figure is a button that opens those stages' rows in the board on the page.</param>
-        public sealed record HeadlineFigure(string Label, string Value, string? Hint = null, string? Href = null, string? DrillStageCodes = null);
         public sealed record WorkflowStageOption(string Code, string Name);
         // END SECTION
 
@@ -271,7 +268,6 @@ namespace ProjectManagement.Pages.Analytics
             // END SECTION
 
             Say = BuildSay();
-            Headlines = BuildHeadlines();
             return Page();
         }
 
@@ -330,36 +326,11 @@ namespace ProjectManagement.Pages.Analytics
             return result.Succeeded;
         }
 
-        // SECTION: Headline figures
-        private IReadOnlyList<HeadlineFigure> BuildHeadlines()
-        {
-            switch (ActiveTab)
-            {
-                case AnalyticsTab.Ongoing when Ongoing is not null:
-                    // One card per workflow phase; the total is the switcher badge and the header line.
-                    // A card opens that phase's stage rows in the board (data-phase-drill).
-                    return Ongoing.Phases
-                        .Select(phase => new HeadlineFigure(
-                            phase.Name,
-                            phase.Count.ToString(),
-                            $"{phase.Span} · {(phase.PastThresholdCount == 0 ? "none" : phase.PastThresholdCount.ToString())} past {OngoingAnalyticsVm.LongStageThresholdDays} days",
-                            DrillStageCodes: string.Join(",", phase.StageCodes)))
-                        .ToList();
-
-                case AnalyticsTab.Arpp when Arpp is not null && Arpp.HasData:
-                    // The same five cards as the progress slides (ArppHeadlines).
-                    return ArppHeadlines.Build(Arpp)
-                        .Select(card => new HeadlineFigure(card.Label, card.Value, card.Hint))
-                        .ToArray();
-
-                default:
-                    return Array.Empty<HeadlineFigure>();
-            }
-        }
-
-        /// <summary>The sentence under the title; the modes that still open with figure cards keep a line saying what they cover.</summary>
+        // SECTION: The sentence under the title
         private IReadOnlyList<AnalyticsSayPart> BuildSay() => ActiveTab switch
         {
+            AnalyticsTab.Ongoing when Ongoing is not null => AnalyticsSentence.Ongoing(Ongoing, OngoingCount, IsOngoingFiltered),
+            AnalyticsTab.Arpp when Arpp is not null => AnalyticsSentence.Arpp(Arpp),
             AnalyticsTab.Completed when Completed is not null => AnalyticsSentence.Completed(Completed),
             AnalyticsTab.Coe when Coe is not null => AnalyticsSentence.Coe(Coe),
             AnalyticsTab.Insights when Insights is not null => AnalyticsSentence.Insights(

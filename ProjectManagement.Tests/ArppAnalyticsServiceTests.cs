@@ -81,7 +81,7 @@ public sealed class ArppAnalyticsServiceTests
         Assert.Equal(1, vm.CommittedLiabilityCount);
         Assert.Equal(1, vm.CarryForwardCount);
 
-        Assert.Equal(new[] { "lt1", "1to5", "5to20", "ge20" }, vm.ByCostBand.Select(group => group.Key).ToArray());
+        Assert.Equal(new[] { "lt1", "1to5", "ge20" }, vm.ByCostBand.Select(group => group.Key).ToArray());
         Assert.All(vm.ByCostBand, group => Assert.Equal(1, group.Count));
 
         Assert.Equal(2, vm.OngoingCount);
@@ -90,8 +90,8 @@ public sealed class ArppAnalyticsServiceTests
         // The slides' listing leaves the cancelled project (Large, CF, 15 Cr) out.
         Assert.Equal(new ArppListingVm(3, 435_000_000m, 2, 1, 0), vm.ListedExcludingCancelled);
 
-        // Standing board: Completed first, then stages (Development, then Unassigned for the one without a stage), then Cancelled.
-        Assert.Equal(new[] { "COMPLETED", StageCodes.DEVP, "UNASSIGNED", "CANCELLED" }, vm.StandingBoard.Select(group => group.Key).ToArray());
+        // Standing board: Completed first, then stages (Development, then Unassigned for the one without a stage); the cancelled one is not shown.
+        Assert.Equal(new[] { "COMPLETED", StageCodes.DEVP, "UNASSIGNED" }, vm.StandingBoard.Select(group => group.Key).ToArray());
         Assert.Equal(1, vm.ByStage.Single(stage => stage.StageCode == StageCodes.DEVP).Count);
     }
 
@@ -118,6 +118,12 @@ public sealed class ArppAnalyticsServiceTests
         Assert.Equal(8_000_000m, vm.SupplyOrderValue); // only the dated order carries an amount
         Assert.Equal(5_000_000m, vm.CompletedSupplyOrderValue);
         Assert.Equal(13_000_000m, vm.TotalSupplyOrderValue);
+        // The page's steps count the rows they open: "Dated" has an order date but is still at the AoN stage,
+        // so it is under Before AoN, and its value is not Development's.
+        var steps = AnalyticsSteps.Arpp(vm);
+        Assert.Equal(new[] { 2, 2, 1, 1 }, steps.Select(step => step.Count));
+        Assert.All(steps, step => Assert.Equal(step.Count, vm.StandingBoard.Where(group => step.StageCodes.Contains(group.Key)).Sum(group => group.Projects.Count)));
+        Assert.Equal(0m, vm.InDevelopmentSupplyOrderValue);
         // The rest: ongoing without a supply order ("At SO", "Amount only", "Early"); the cancelled one is in no card.
         // No AoN stage rows here, so the stage decides: SO and PNC are past AoN, SoW is not.
         Assert.Equal(3, vm.BeforeSupplyOrderCount);
@@ -166,6 +172,38 @@ public sealed class ArppAnalyticsServiceTests
         Assert.Equal(3, vm.AonToSupplyOrderCount);
         Assert.Equal(2, vm.PreAonCount);
         Assert.Equal(vm.OngoingCount, vm.SupplyOrderCount + vm.AonToSupplyOrderCount + vm.PreAonCount);
+    }
+
+    [Fact]
+    public async Task BuildAsync_OnThePage_PostDevelopmentCountsAsCompleted_AndCancelledIsNowhere()
+    {
+        await using var db = CreateDb();
+        var library = new FakeLibrary(2026,
+            Row(1, "Building", ArppCategory.New, 10_000_000m),
+            Row(2, "Accepting", ArppCategory.New, 10_000_000m),
+            Row(3, "Paying", ArppCategory.New, 10_000_000m),
+            Row(4, "Done", ArppCategory.New, 10_000_000m),
+            Row(5, "Dropped", ArppCategory.New, 10_000_000m));
+        var fy = new FakeFyUpdate(new[] { 2026 },
+            Update(1, "Building", ProjectLifecycleStatus.Active, StageCodes.DEVP, supplyOrderDate: new DateOnly(2026, 6, 1), supplyOrderAmount: 8_000_000m),
+            Update(2, "Accepting", ProjectLifecycleStatus.Active, StageCodes.ATP, supplyOrderDate: new DateOnly(2026, 6, 1), supplyOrderAmount: 3_000_000m),
+            Update(3, "Paying", ProjectLifecycleStatus.Active, StageCodes.PAYMENT),
+            Update(4, "Done", ProjectLifecycleStatus.Completed, null, supplyOrderAmount: 5_000_000m),
+            Update(5, "Dropped", ProjectLifecycleStatus.Cancelled, StageCodes.DEVP, supplyOrderAmount: 4_000_000m));
+
+        var vm = await new ArppAnalyticsService(db, library, fy).BuildAsync(2026, Today);
+
+        Assert.Equal(new[] { "COMPLETED", StageCodes.DEVP }, vm.StandingBoard.Select(group => group.Key).ToArray());
+        var completed = vm.StandingBoard[0];
+        Assert.Equal(new[] { "Accepting", "Done", "Paying" }, completed.Projects.Select(project => project.ProjectName).ToArray());
+        Assert.Equal(StageCodes.ATP, completed.Projects[0].Detail); // still says where it is
+        Assert.Equal(new[] { 0, 0, 1, 3 }, AnalyticsSteps.Arpp(vm).Select(step => step.Count));
+        Assert.Equal(8_000_000m, vm.InDevelopmentSupplyOrderValue);
+        Assert.Equal(8_000_000m, vm.DeliveredSupplyOrderValue);
+        Assert.Equal(vm.ListedExcludingCancelled.Count, vm.StandingBoard.Sum(group => group.Count));
+        Assert.Equal(4, vm.ByCfa.Sum(group => group.Count));
+        // The slides and the Dashboard keep the recorded status.
+        Assert.Equal((1, 3, 1), (vm.CompletedCount, vm.SupplyOrderCount, vm.CancelledCount));
     }
 
     [Fact]

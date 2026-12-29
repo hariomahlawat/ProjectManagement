@@ -1,0 +1,14 @@
+@model IReadOnlyList<ProjectManagement.Models.Analytics.AnalyticsStepVm>
+@* Each step stands over its own stages; analytics-projects.js sets the positions from the chart. Without
+   room for that (phones, small tablets) the steps sit in a plain row or two. *@
+<div class="analytics-steps" data-chart-steps>
+  @foreach (var step in Model)
+  {
+    <button type="button" class="analytics-steps__item" data-step-stages="@string.Join(",", step.StageCodes)" data-step-also="@step.AlsoOpens" disabled="@(step.Count == 0)" title="Show these projects">
+      <strong>@step.Count</strong>
+      <b>@step.Name</b>
+      <span class="analytics-steps__long">@step.Hint</span>
+      <span class="analytics-steps__short">@step.ShortHint</span>
+    </button>
+  }
+</div>

@@ -93,7 +93,7 @@ const stageShortLabels = {
   FS: 'FS', IPA: 'IPA', SOW: 'SoW', AON: 'AoN', BID: 'Bid', TEC: 'TEC', BM: 'BM', COB: 'COB',
   PNC: 'PNC', EAS: 'EAS', SO: 'SO', DEVP: 'Devp', ATP: 'ATP', PAYMENT: 'Pay', TOT: 'ToT',
   // Buckets that are not workflow stages.
-  UNASSIGNED: 'Unassigned', NOT_KNOWN: 'Not known'
+  UNASSIGNED: 'Unassigned', NOT_KNOWN: 'Not known', COMPLETED: 'Completed'
 };
 
 function workflowStages() {
@@ -141,9 +141,10 @@ function paintCategoryDots(scope) {
 
 // END SECTION
 
-// SECTION: Workflow phases (brackets under the stage axis; the phase cards open the same stages)
-// The phases come from the server (Models/Stages/StagePhases.cs) through data-phases; the chart
-// only draws them. Space for the brackets is layout padding below the axis.
+// SECTION: Steps above a stage chart (Ongoing phases, ARPP progress)
+// The steps and their stages come from the server (AnalyticsSteps.cs) through data-phases and the
+// buttons above the chart. On the page the buttons stand over their stages; a downloaded picture has
+// no buttons, so there the same steps are drawn as brackets under the axis.
 const PHASE_BRACKET_HEIGHT = 42;
 
 function phaseBracketsPlugin(axis, phases) {
@@ -152,7 +153,7 @@ function phaseBracketsPlugin(axis, phases) {
     id: 'pmPhaseBrackets',
     afterDraw(chart, _args, options) {
       const x = chart.scales?.x;
-      if (!x || !phases.length || axis.length === 0) return;
+      if (!options?.display || !x || !phases.length || axis.length === 0) return;
       const scale = Number(options?.scale) || 1;
       const t = chartTokens();
       const ctx = chart.ctx;
@@ -179,7 +180,7 @@ function phaseBracketsPlugin(axis, phases) {
         ctx.lineTo(x1, top + 5 * scale);
         ctx.lineTo(x1, top);
         ctx.stroke();
-        const name = String(phase.name ?? '');
+        const name = `${phase.name ?? ''} · ${ensureNumber(phase.count)}`;
         const fits = ctx.measureText(name).width <= x1 - x0;
         const row = fits ? 1 : (previousOverflowRow === 2 ? 1 : 2);
         if (!fits) previousOverflowRow = row;
@@ -193,14 +194,44 @@ function phaseBracketsPlugin(axis, phases) {
   };
 }
 
-// A phase card opens every stage row of that phase in the board and scrolls to the first.
-function enablePhaseCards(panel) {
-  document.querySelectorAll('[data-phase-drill]').forEach((card) => {
-    card.addEventListener('click', () => {
-      const codes = String(card.dataset.phaseDrill ?? '').split(',').map((code) => code.trim()).filter(Boolean);
-      const rows = codes
-        .map((code) => panel.querySelector(`[data-drill-key="${CSS.escape(`stage:${code}`)}"]`))
-        .filter(Boolean);
+// Stands each step over its stages. It follows the chart's own layout, so it is right at any width;
+// when the bars are too close for the names, the steps fall back to a plain row.
+const STEP_MIN_SLOT = 90;
+
+function stepsPlugin(panel, axis) {
+  const band = panel.querySelector('[data-chart-steps]');
+  const indexOf = new Map(axis.map((stage, index) => [stage.code.toUpperCase(), index]));
+  return {
+    id: 'pmSteps',
+    afterLayout(chart) {
+      const x = chart.scales?.x;
+      // The PNG export draws a copy of the chart on its own canvas: leave the page alone.
+      if (!band || !x || !band.parentElement?.contains(chart.canvas)) return;
+      const slot = (x.right - x.left) / Math.max(1, axis.length);
+      const fits = slot >= STEP_MIN_SLOT;
+      band.classList.toggle('is-aligned', fits);
+      if (!fits) return;
+      const shift = chart.canvas.getBoundingClientRect().left - band.getBoundingClientRect().left;
+      band.querySelectorAll('[data-step-stages]').forEach((step) => {
+        const indexes = step.dataset.stepStages.split(',').map((code) => indexOf.get(code.toUpperCase())).filter((i) => i !== undefined);
+        if (!indexes.length) return;
+        const first = Math.min(...indexes);
+        const last = Math.max(...indexes);
+        step.style.setProperty('--step-left', `${shift + x.left + first * slot + 3}px`);
+        step.style.setProperty('--step-width', `${(last - first + 1) * slot - 6}px`);
+        step.classList.toggle('is-narrow', first === last);
+      });
+    }
+  };
+}
+
+// A step opens every row of its stages in the board and scrolls to the first.
+function enableSteps(panel) {
+  panel.querySelectorAll('[data-step-stages]').forEach((step) => {
+    const rows = [...step.dataset.stepStages.split(','), step.dataset.stepAlso ?? '']
+      .map((code) => panel.querySelector(`[data-drill-key="${CSS.escape(`stage:${code.trim()}`)}"]`))
+      .filter(Boolean);
+    step.addEventListener('click', () => {
       rows.forEach((row) => { row.open = true; });
       rows[0]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
@@ -212,7 +243,7 @@ function enablePhaseCards(panel) {
 function initOngoing(panel) {
   initOngoingStageFilterPopover(panel);
   paintCategoryDots(panel);
-  enablePhaseCards(panel);
+  enableSteps(panel);
 
   const canvas = panel.querySelector('#ongoing-by-stage-chart');
   const points = readJson(canvas, 'series', []);
@@ -227,7 +258,7 @@ function initOngoing(panel) {
   const axis = stageAxis(points.map((p) => p.stageCode), stageNames);
   const categories = orderCategories(points.map((p) => p.categoryName ?? 'Unassigned'));
 
-  sizeChartHost(canvas.parentElement, { min: 300 + PHASE_BRACKET_HEIGHT, max: 340 + PHASE_BRACKET_HEIGHT });
+  sizeChartHost(canvas.parentElement, { min: 300, max: 340 });
   mount(canvas, () => {
     const tokens = chartTokens();
     const datasets = categories.map((category) => ({
@@ -243,10 +274,9 @@ function initOngoing(panel) {
       data: { labels: axis.map((stage) => stage.short), datasets },
       options: {
         interaction: { mode: 'index', intersect: true },
-        layout: { padding: { bottom: PHASE_BRACKET_HEIGHT } },
         scales: barScales({ stacked: true }),
         plugins: {
-          pmPhaseBrackets: { scale: 1 },
+          pmPhaseBrackets: { display: false },
           tooltip: {
             callbacks: {
               title: stageTooltipTitle(axis),
@@ -256,7 +286,7 @@ function initOngoing(panel) {
           }
         }
       },
-      plugins: [phaseBracketsPlugin(axis, phases)]
+      plugins: [phaseBracketsPlugin(axis, phases), stepsPlugin(panel, axis)]
     });
     renderLegend(panel.querySelector('[data-legend="ongoing-by-stage-chart"]'), chart, datasets.map((dataset, index) => ({
       label: dataset.label,
@@ -812,18 +842,22 @@ function initCoe(panel) {
 // SECTION: ARPP mode (one financial year's listed projects)
 function initArpp(panel) {
   paintCategoryDots(panel);
+  enableSteps(panel);
 
-  // Where they stand: ongoing listed projects by stage, same axis as every stage chart, stacked by parent
-  // category like the Ongoing chart. The series carries only the categories present in the year's ARPP, so
+  // Where they stand: the stages to Development, then one Completed bar (always there, for its step),
+  // stacked by parent category. The series carries only the categories present in the year's ARPP, so
   // the legend never names an empty one.
   const stageCanvas = panel.querySelector('#arpp-by-stage-chart');
   const stageSeries = readJson(stageCanvas, 'series', []);
+  const steps = readJson(stageCanvas, 'phases', []);
   if (stageCanvas) {
     if (!stageSeries.some((p) => ensureNumber(p.count) > 0)) {
       renderEmptyState(stageCanvas);
     } else {
-      const names = new Map(stageSeries.map((p) => [p.stageCode, p.stageName]));
-      const axis = stageAxis(stageSeries.map((p) => p.stageCode), names);
+      const names = new Map([['COMPLETED', 'Completed'], ...stageSeries.map((p) => [p.stageCode, p.stageName])]);
+      // Post-development stages have no bar of their own: the server counts them in Completed.
+      const folded = new Set(readJson(stageCanvas, 'folded', []));
+      const axis = stageAxis(['COMPLETED', ...stageSeries.map((p) => p.stageCode)], names).filter((stage) => !folded.has(stage.code));
       // The server's order (each category's own sort order), shared with the row chips.
       const present = new Set(stageSeries.filter((p) => ensureNumber(p.count) > 0).map((p) => p.categoryName ?? 'Uncategorized'));
       const served = readJson(stageCanvas, 'categories', []).filter((name) => present.has(name));
@@ -846,6 +880,7 @@ function initArpp(panel) {
             interaction: { mode: 'index', intersect: true },
             scales: barScales({ stacked: true }),
             plugins: {
+              pmPhaseBrackets: { display: false },
               tooltip: {
                 callbacks: {
                   title: stageTooltipTitle(axis),
@@ -854,7 +889,8 @@ function initArpp(panel) {
                 }
               }
             }
-          }
+          },
+          plugins: [phaseBracketsPlugin(axis, steps), stepsPlugin(panel, axis)]
         });
         renderLegend(panel.querySelector('[data-legend="arpp-by-stage-chart"]'), chart, datasets.map((dataset, index) => ({
           label: dataset.label,
@@ -1115,7 +1151,20 @@ function showActiveMode() {
   tabs.scrollLeft += active.getBoundingClientRect().left - tabs.getBoundingClientRect().left - 40;
 }
 
+// A link in the sentence opens its row on the page.
+function enableDrillLinks() {
+  document.querySelectorAll('[data-open-drill]').forEach((link) => {
+    const open = drillAction(document, link.dataset.openDrill);
+    if (!open) return;
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      open();
+    });
+  });
+}
+
 function boot() {
+  enableDrillLinks();
   showActiveMode();
   if (!document.getElementById('analytics-root') || !window.Chart) return;
   applyPmChartDefaults(window.Chart);
@@ -1350,7 +1399,7 @@ function applyExportChartOverrides(exportConfig, dpr = EXPORT_PROFILE.dpr) {
     };
   }
   if (exportConfig.options.plugins.pmPhaseBrackets) {
-    exportConfig.options.plugins.pmPhaseBrackets = { scale: labelScale };
+    exportConfig.options.plugins.pmPhaseBrackets = { display: true, scale: labelScale };
     exportConfig.options.layout.padding.bottom += PHASE_BRACKET_HEIGHT * labelScale;
   }
   if (exportConfig.options.plugins.pmBandMarks) {

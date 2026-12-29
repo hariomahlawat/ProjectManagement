@@ -23,12 +23,15 @@ public sealed class OngoingAnalyticsVm
     public int ProjectsPastThreshold { get; init; }
     public const int LongStageThresholdDays = 180;
 
+    /// <summary>Those projects by stage, each with its days in the stage: the list the sentence opens.</summary>
+    public IReadOnlyList<AnalyticsBoardGroupVm> LongStageBoard { get; init; } = Array.Empty<AnalyticsBoardGroupVm>();
+
     /// <summary>The four workflow phases (Pre-AoN, Procurement, Development, Post-development) in order, with how many of the selected projects stand in each.</summary>
     public IReadOnlyList<OngoingPhaseVm> Phases { get; init; } = Array.Empty<OngoingPhaseVm>();
     // END SECTION
 }
 
-/// <summary>One phase card: the stages it spans (workflow order), its project count and how many of those have sat in one stage past the threshold.</summary>
+/// <summary>One phase: the stages it spans (workflow order), its project count and how many of those have sat in one stage past the threshold.</summary>
 public sealed record OngoingPhaseVm(
     string Key,
     string Name,

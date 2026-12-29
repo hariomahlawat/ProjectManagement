@@ -8,8 +8,8 @@ namespace ProjectManagement.Services.Analytics;
 public sealed record ArppHeadline(string Key, string Label, string Value, string Hint);
 
 /// <summary>
-/// The five ARPP headline cards, built once from <see cref="ArppAnalyticsVm"/> so the Analytics page and the
-/// progress slides always say the same thing. Listed, then where the projects stand: completed, supply
+/// The five ARPP headline cards of the progress slides, built from <see cref="ArppAnalyticsVm"/>; the page shows
+/// the same groups as the steps above its chart (<see cref="AnalyticsSteps"/>). Listed, then where the projects stand: completed, supply
 /// order placed, then the rest split by AoN (AoN to SO stage, Pre-AoN stage). Cancelled projects are in no
 /// card; the standing board lists them. The slides also leave them out of Listed (owner, 7 Nov 2026).
 /// </summary>

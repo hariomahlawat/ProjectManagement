@@ -23,7 +23,7 @@ test('analytics resolves project categories through the recursive hierarchy help
   assert.match(analytics, /ProjectCategoryHierarchyResolver\.ResolveRoot\s*\(/);
 });
 
-test('analytics phase cards and chart brackets take the phases from the one server-side mapping', () => {
+test('the steps above the stage charts take the phases from the one server-side mapping', () => {
   const phases = read('Models/Stages/StagePhases.cs');
   const service = read('Services/Analytics/PortfolioAnalyticsService.cs');
   const partial = read('Pages/Analytics/Partials/_OngoingAnalytics.cshtml');
@@ -33,6 +33,12 @@ test('analytics phase cards and chart brackets take the phases from the one serv
   assert.match(service, /StagePhases\.Of\s*\(/);
   assert.match(partial, /data-phases=/);
   assert.match(analyticsJs, /readJson\(canvas, 'phases'/);
+  const steps = read('Services/Analytics/AnalyticsSteps.cs');
+  assert.match(steps, /StagePhases\.Describe\(phase\)/);
+  assert.match(read('Pages/Analytics/Partials/_ArppAnalytics.cshtml'), /data-phases=/);
+  // The buttons stand over the bars on the page; only a downloaded picture draws brackets.
+  assert.equal(analyticsJs.match(/pmPhaseBrackets: \{ display: false \}/g)?.length, 2);
+  assert.match(analyticsJs, /pmPhaseBrackets = \{ display: true, scale: labelScale \}/);
   // No stage-to-phase table in the script: it draws what the server sends.
   assert.doesNotMatch(analyticsJs, /['"]AON['"]\s*[,\]]\s*[,\]]?[\s\S]{0,40}phase/i);
 });
