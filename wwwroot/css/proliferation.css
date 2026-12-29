@@ -2359,6 +2359,8 @@
 .pf-total__control .form-control {
     min-width: 0;
     height: 3rem;
+    border-color: var(--pm-border-strong);
+    background: var(--pm-surface-bg);
 }
 
 /* The list opens under the box, as wide as the box. */
