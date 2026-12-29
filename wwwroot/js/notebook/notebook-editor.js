@@ -179,6 +179,7 @@ export function initNotebookEditor(board, view, options = {}) {
   let lastValidationFingerprint = null;
   let conflictGeneration = 0;
   let directSaveSequence = 0;
+  let unansweredSave = null; // what was sent when no answer came back
   let isClosing = false;
   let isLeavingByChoice = false;
 
@@ -433,7 +434,7 @@ export function initNotebookEditor(board, view, options = {}) {
     autosave = null;
     if (!canEditContent()) return;
     autosave = createAutosave({
-      save: saveEditorPayload,
+      save: saveLatest,
       onSaving: () => {
         if (!isConflictBlocked()) setSaveStatus('Saving…', SaveState.Saving);
       },
@@ -725,6 +726,29 @@ export function initNotebookEditor(board, view, options = {}) {
     window.location.reload();
   }
 
+  // The answer to the save before this one may have given lines new numbers: read them now, not when typed.
+  // When an answer was lost on the way, the "newer version" can be our own text; that is no conflict.
+  async function saveLatest(data, operation = {}) {
+    const latest = () => (item.type === 'Checklist' ? { ...data, checklistRows: checklist.getRows() } : data);
+    const itemId = item.id;
+    try {
+      const result = await saveEditorPayload(latest(), operation);
+      unansweredSave = null;
+      return result;
+    } catch (error) {
+      const current = error?.currentItem;
+      if (error?.status === 409 && item?.id === itemId && current?.version && current.type === item.type
+        && unansweredSave?.itemId === itemId && draftMatchesItem(unansweredSave.data, current)) {
+        unansweredSave = null;
+        item = { ...item, version: current.version, checklistRows: current.checklistRows };
+        if (item.type === 'Checklist') checklist.forgetMissingRows(current.checklistRows);
+        return saveEditorPayload(latest(), operation);
+      }
+      if (!error?.status) unansweredSave = { itemId, data: structuredCloneSafe(latest()) };
+      throw error;
+    }
+  }
+
   async function saveEditorPayload(data, operation = {}) {
     if (!canEditContent()) {
       throw new NotebookApiError('This note is shared with you in view-only mode.', { status: 403, code: 'notebook_view_only' });
@@ -978,7 +1002,10 @@ export function initNotebookEditor(board, view, options = {}) {
     modal.querySelector('[data-modal-title]').value = storedDraft.title || '';
     modal.querySelector('[data-modal-body]').value = storedDraft.body || '';
     refreshEditorLayout();
-    if (item.type === 'Checklist') checklist.setRows(storedDraft.checklistRows || []);
+    if (item.type === 'Checklist') {
+      checklist.setRows(storedDraft.checklistRows || []);
+      checklist.forgetMissingRows(item.checklistRows);
+    }
     draftSourceVersion = storedDraft.sourceVersion || item.version;
     markChanged('title');
     markChanged('body');
@@ -1490,15 +1517,18 @@ export function structuredCloneSafe(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+// After a refused save nothing is sent again until something really changed: any word, line or tick counts.
 export function validationFingerprint(payload) {
   return JSON.stringify({
-    titleLength: typeof payload?.title === 'string' ? payload.title.length : null,
-    bodyLength: typeof payload?.body === 'string' ? payload.body.length : null,
+    title: payload?.title ?? null,
+    body: payload?.body ?? null,
     type: payload?.type,
     priority: payload?.priority,
     reminderAtUtc: payload?.reminderAtUtc,
     labelsIsArray: Array.isArray(payload?.labels),
-    checklistRowsIsArray: Array.isArray(payload?.checklistRows)
+    checklistRows: Array.isArray(payload?.checklistRows)
+      ? payload.checklistRows.map((row) => [row?.id ?? null, row?.text ?? '', Boolean(row?.isDone)])
+      : null
   });
 }
 

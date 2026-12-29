@@ -218,3 +218,65 @@ test('a normal close saves and asks nothing', async () => {
   assert.equal(t.server.confirms.length, 0);
   assert.equal(t.draft(), null);
 });
+
+const checklistServer = (rows) => {
+  let nextId = 10;
+  let version = 0;
+  const versions = [V2, V3, '44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555'];
+  return (call, server) => {
+    const known = new Set(server.note.checklistRows.map((row) => row.id));
+    if (call.body.checklistRows.some((row) => row.id !== null && !known.has(row.id))) return { status: 400, json: { code: 'notebook_validation_failed', message: 'Checklist row ids must belong to the notebook item.' } };
+    if (!call.body.title && !call.body.checklistRows.length) return { status: 400, json: { code: 'notebook_validation_failed', message: 'Enter a title, note or at least one checklist item.' } };
+    server.note = { ...server.note, title: call.body.title, version: versions[version++], checklistRows: call.body.checklistRows.map((row) => ({ ...row, id: row.id ?? nextId++ })) };
+    return { status: 200, json: { item: server.note, cardHtml: '<article></article>' } };
+  };
+};
+const typeRow = (t, index, text) => {
+  const box = t.window.document.querySelectorAll('[data-notebook-editor]:not(template *) [data-checklist-text]')[index];
+  box.value = text;
+  box.dispatchEvent(new t.window.Event('input', { bubbles: true }));
+};
+const three = () => [{ id: 1, text: 'one', isDone: false }, { id: 2, text: 'two', isDone: false }, { id: 3, text: 'three', isDone: false }];
+
+test('a checklist line emptied and typed again is saved, also when it is typed during the save', async () => {
+  for (const during of [false, true]) {
+    let release;
+    const t = await openEditor({ item: { type: 'Checklist', body: '', checklistRows: three() }, answer: checklistServer(), beforeAnswer: () => (during && !release ? new Promise((resolve) => { release = resolve; }) : null) });
+    typeRow(t, 1, '');
+    await wait(900);
+    if (!during) await wait(50);
+    typeRow(t, 1, 'new words');
+    release?.();
+    await wait(1000);
+    assert.deepEqual(t.server.note.checklistRows.map((row) => row.text), ['one', 'new words', 'three'], during ? 'during the save' : 'after the save');
+    t.window.close();
+  }
+});
+
+test('after a refused checklist save, a corrected line is saved without more ado', async () => {
+  const t = await openEditor({ item: { type: 'Checklist', title: 'Untitled', body: '', checklistRows: [{ id: 1, text: 'only', isDone: false }] }, answer: checklistServer() });
+  typeRow(t, 0, '');
+  await wait(900);
+  assert.equal(t.server.note.checklistRows[0].text, 'only', 'refused');
+  typeRow(t, 0, 'better');
+  await wait(900);
+  assert.equal(t.server.note.checklistRows[0].text, 'better');
+});
+
+test('a save whose answer was lost is not taken for somebody else\'s change', async () => {
+  let lost = false;
+  const t = await openEditor({
+    answer: (call, server) => {
+      if (!lost) { lost = true; server.note = { ...server.note, ...call.body, version: V2 }; throw new TypeError('Failed to fetch'); }
+      if (call.body.version !== server.note.version) return { status: 409, json: { code: 'notebook_concurrency_conflict', message: 'Changed', currentVersion: V2, currentItem: server.note } };
+      return null;
+    }
+  });
+  t.type('[data-modal-body]', 'First words');
+  await wait(900);
+  t.type('[data-modal-body]', 'First words and more');
+  await wait(900);
+
+  assert.equal(t.find('[data-notebook-conflict]').hidden, true);
+  assert.equal(t.server.note.body, 'First words and more');
+});
