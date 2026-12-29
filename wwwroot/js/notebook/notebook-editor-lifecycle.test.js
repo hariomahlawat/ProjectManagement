@@ -201,6 +201,14 @@ test('a kept draft that did reach the server is dropped without a question', asy
   assert.equal(t.draft(), null);
 });
 
+test('a kept checklist draft of a note that is plain text now comes back as lines of text', async () => {
+  const t = await openEditor({
+    item: { body: 'Old text', version: V2 },
+    storedDraft: { title: 'Plan', type: 'Checklist', body: '', checklistRows: [{ text: 'Milk', isDone: true }, { text: 'Bread' }], sourceVersion: V1 }
+  });
+  assert.equal(t.find('[data-modal-body]').value, 'Milk\nBread');
+});
+
 test('a normal close saves and asks nothing', async () => {
   const t = await openEditor({ confirm: false });
   t.type('[data-modal-body]', 'Saved on close');

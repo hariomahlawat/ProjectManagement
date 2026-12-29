@@ -399,6 +399,8 @@ test('two drags of the same event, one after the other, are both kept; Undo leav
   // The first move is still being saved when the second is made.
   calls.saveTakes = 1500;
   await drag(page, await middle(eventBox(page, 1)), await slot(page, '2026-12-29', '14:00:00'));
+  // Shown in its new place before it is taken again, or on a slow computer the second drag misses it.
+  await expect(page.locator('.fc-timegrid-col[data-date="2026-12-29"] .fc-event')).toBeVisible();
   await drag(page, await middle(eventBox(page, 1)), await slot(page, '2026-12-31', '14:00:00'));
   expect(istTimes(calls.stored(1))[0].slice(0, 10), 'the first move was already saved').toBe('2026-12-28');
   await expect.poll(() => istTimes(calls.stored(1))[0].slice(0, 10)).toBe('2026-12-31');

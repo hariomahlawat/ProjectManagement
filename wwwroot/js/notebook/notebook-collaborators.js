@@ -28,6 +28,7 @@ export function initNotebookCollaborators(root, options = {}) {
   const shareConfirm = dialog.querySelector('[data-share-confirm]');
 
   let activeCard = null;
+  let opener = null;
   let currentItem = null;
   let selectedUser = null;
   let searchTimer = 0;
@@ -50,11 +51,22 @@ export function initNotebookCollaborators(root, options = {}) {
     if (!preserveSearch) search.value = '';
   }
 
+  // Back to the button that opened this window; if the card was drawn again meanwhile, to that card.
+  function returnFocus() {
+    if (opener?.isConnected && !opener.closest('details:not([open])')) opener.focus();
+    if (opener && document.activeElement === opener) return;
+    const id = activeCard?.dataset?.noteId;
+    const card = id ? [...document.querySelectorAll('[data-notebook-card-id]')].find((item) => item.dataset.notebookCardId === id) : null;
+    card?.querySelector('[data-action="open-note"]')?.focus();
+  }
+
   function close() {
     clearTimeout(searchTimer);
     searchController?.abort();
     dialog.hidden = true;
     document.body.classList.remove('notebook-dialog-open');
+    returnFocus();
+    opener = null;
     clearSearchResults();
     clearSelection();
     setStatus('');
@@ -102,6 +114,7 @@ export function initNotebookCollaborators(root, options = {}) {
 
   async function open(card) {
     activeCard = card;
+    opener = document.activeElement;
     dialog.hidden = false;
     document.body.classList.add('notebook-dialog-open');
     panel.focus?.();

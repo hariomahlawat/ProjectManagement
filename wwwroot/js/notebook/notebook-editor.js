@@ -84,6 +84,21 @@ export function shouldTreatDraftAsConflict(draft, currentItem) {
   return Boolean(draft?.sourceVersion && currentItem?.version && draft.sourceVersion !== currentItem.version);
 }
 
+// The note may have become a checklist, or plain text, since the draft was kept. Its words are then
+// shown in the form the note has now; without this the editor would show an empty box.
+export function fitDraftToType(draft, type) {
+  if (!draft?.type || !type || (draft.type === 'Checklist') === (type === 'Checklist')) return draft;
+  const rows = Array.isArray(draft.checklistRows) ? draft.checklistRows : [];
+  if (type === 'Checklist') {
+    const lines = String(draft.body ?? '').split(/\r?\n/).filter((text) => text.trim());
+    return { ...draft, type, body: '', checklistRows: [...rows, ...lines.map((text) => ({ text, isDone: false }))] };
+  }
+  const hasText = (text) => String(text ?? '').trim();
+  // The text first, an empty line, then the rows: as the server does when check boxes are hidden.
+  const parts = [draft.body, rows.map((row) => row?.text).filter(hasText).join('\n')].filter(hasText);
+  return { ...draft, type, body: parts.join('\n\n'), checklistRows: [] };
+}
+
 // A draft that already matches the saved note needs no question: the last save simply arrived after
 // the page was left. Spaces at the ends and row numbers differ between the two and do not count.
 export function draftMatchesItem(draft, currentItem) {
@@ -940,7 +955,7 @@ export function initNotebookEditor(board, view, options = {}) {
 
   async function restoreStoredDraftIfNeeded() {
     if (!canEditContent()) return;
-    const storedDraft = readStoredDraft(item.id);
+    const storedDraft = fitDraftToType(readStoredDraft(item.id), item.type);
     if (!storedDraft) return;
 
     if (draftMatchesItem(storedDraft, item)) {
@@ -1068,7 +1083,7 @@ export function initNotebookEditor(board, view, options = {}) {
       if (openedByPushState) history.back();
       else history.replaceState(history.state, '', buildNoteUrl(null));
     }
-    (board.findCard(closedId) || trigger)?.focus?.();
+    (board.findCard(closedId)?.querySelector?.('[data-action="open-note"]') || trigger)?.focus?.({ preventScroll: true });
   }
 
   async function discardChangesAndClose() {
