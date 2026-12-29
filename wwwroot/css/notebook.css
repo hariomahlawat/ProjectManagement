@@ -3279,7 +3279,10 @@ body.notebook-confirm-open { overflow: hidden; }
     margin: 0;
 }
 
-.notebook-card-topline:not([hidden]) + :is(.notebook-card-title, .notebook-card-preview),
+.notebook-card-topline:not([hidden]) + :is(.notebook-card-title, .notebook-card-preview) {
+    padding-right: 46px;
+}
+
 .notebook-card-body:has(.notebook-card-topline:only-child) > .notebook-checklist-preview {
     padding-right: 46px;
 }
