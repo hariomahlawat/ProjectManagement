@@ -93,8 +93,10 @@ export function fitDraftToType(draft, type) {
     const lines = String(draft.body ?? '').split(/\r?\n/).filter((text) => text.trim());
     return { ...draft, type, body: '', checklistRows: [...rows, ...lines.map((text) => ({ text, isDone: false }))] };
   }
-  const lines = [draft.body, ...rows.map((row) => row?.text)].filter((text) => String(text ?? '').trim());
-  return { ...draft, type, body: lines.join('\n'), checklistRows: [] };
+  const hasText = (text) => String(text ?? '').trim();
+  // The text first, an empty line, then the rows: as the server does when check boxes are hidden.
+  const parts = [draft.body, rows.map((row) => row?.text).filter(hasText).join('\n')].filter(hasText);
+  return { ...draft, type, body: parts.join('\n\n'), checklistRows: [] };
 }
 
 // A draft that already matches the saved note needs no question: the last save simply arrived after

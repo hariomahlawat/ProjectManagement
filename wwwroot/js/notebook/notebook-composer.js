@@ -232,7 +232,9 @@ export function initNotebookComposer(root, board, view, options = {}) {
   // Closed by its button or Escape: the cursor goes back to "Take a note".
   async function dismissComposer() {
     const closed = await closeComposer();
-    if (closed) root.querySelector('[data-composer-open-note]')?.focus?.();
+    // Saving takes a moment: someone who is already typing elsewhere keeps the cursor there.
+    const active = document.activeElement;
+    if (closed && (!active || active === document.body || root.contains(active))) root.querySelector('[data-composer-open-note]')?.focus?.();
     return closed;
   }
 

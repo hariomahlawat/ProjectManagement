@@ -187,6 +187,9 @@ export function initNotebookLabelPicker(root, options = {}) {
   async function commit(next) {
     if (busy || destroyed) return;
     const previous = selected;
+    const active = documentRef.activeElement;
+    const tickedName = active?.dataset?.toggleLabel;
+    const inList = Boolean(active && popover?.contains?.(active));
     selected = normaliseLabels(next);
     renderSelected();
     renderSuggestions();
@@ -200,6 +203,11 @@ export function initNotebookLabelPicker(root, options = {}) {
       throw error;
     } finally {
       setBusy(false);
+      // The rows are drawn again on every tick; the cursor stays on the one that was ticked.
+      if (inList && !popover.hidden && !popover.contains(documentRef.activeElement)) {
+        const row = [...suggestions.querySelectorAll('[data-toggle-label]')].find((button) => button.dataset.toggleLabel === tickedName);
+        (row || close)?.focus?.();
+      }
     }
   }
 
@@ -309,6 +317,8 @@ export function initNotebookLabelPicker(root, options = {}) {
   };
   const handleDocumentClick = (event) => {
     if (destroyed || !popover || popover.hidden) return;
+    // A ticked row has just been drawn again: the old one is gone, but the click was inside.
+    if (event.target.isConnected === false) return;
     if (root.contains(event.target) || floatingHost?.contains(event.target)) return;
     closePicker();
   };

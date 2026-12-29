@@ -13,30 +13,78 @@ export function initNotebookLabelManager(root, options = {}) {
   const createButton = root.querySelector('[data-label-manager-create]');
   let busy = false;
   let opener = null;
-  let renaming = Promise.resolve();
+  let queue = Promise.resolve();
+  let shownLabel;
 
   const setFeedback = (text = '', error = false) => {
     feedback.textContent = text;
     feedback.hidden = !text;
     feedback.classList.toggle('is-error', error);
+    feedback.setAttribute('role', error ? 'alert' : 'status');
   };
 
-  function render(labels = getNotebookLabelCatalog()) {
-    list.innerHTML = '';
-    empty.hidden = labels.length !== 0;
-    labels.forEach((label) => {
-      const row = document.createElement('div');
-      row.className = 'notebook-label-manager__row';
-      row.dataset.labelId = String(label.id);
-      row.dataset.originalName = label.name;
-      row.innerHTML = `
+  // One change at a time, so an earlier answer never overwrites the result of a later change.
+  function inTurn(work) {
+    queue = queue.then(work);
+    return queue;
+  }
+
+  function createRow(label) {
+    const row = document.createElement('div');
+    row.className = 'notebook-label-manager__row';
+    row.dataset.labelId = String(label.id);
+    row.dataset.originalName = label.name;
+    row.innerHTML = `
         <i class="bi bi-tag" aria-hidden="true"></i>
-        <input value="${escapeHtml(label.name)}" maxlength="60" aria-label="Label name ${escapeHtml(label.name)}" />
-        <span title="${label.count} labelled items">${label.count}</span>
-        <button type="button" data-label-rename hidden aria-label="Save ${escapeHtml(label.name)}"><i class="bi bi-check-lg"></i></button>
-        <button type="button" data-label-delete aria-label="Delete ${escapeHtml(label.name)}"><i class="bi bi-trash"></i></button>`;
-      list.appendChild(row);
+        <input value="${escapeHtml(label.name)}" maxlength="60" />
+        <span></span>
+        <button type="button" data-label-rename hidden><i class="bi bi-check-lg"></i></button>
+        <button type="button" data-label-delete><i class="bi bi-trash"></i></button>`;
+    return row;
+  }
+
+  // Rows stay in place: only what changed is touched, so a name being typed is never lost.
+  function render(labels = getNotebookLabelCatalog()) {
+    empty.hidden = labels.length !== 0;
+    const rows = new Map([...list.children].map((row) => [row.dataset.labelId, row]));
+    let next = null;
+    [...labels].reverse().forEach((label) => {
+      let row = rows.get(String(label.id));
+      rows.delete(String(label.id));
+      if (!row) {
+        row = createRow(label);
+        list.insertBefore(row, next);
+      }
+      next = row;
+      const input = row.querySelector('input');
+      if (typedName(row) === row.dataset.originalName) input.value = label.name;
+      row.dataset.originalName = label.name;
+      input.setAttribute('aria-label', `Label name ${label.name}`);
+      const count = row.querySelector('span');
+      count.textContent = label.count;
+      count.title = `${label.count} labelled items`;
+      row.querySelector('[data-label-rename]').setAttribute('aria-label', `Save ${label.name}`);
+      row.querySelector('[data-label-delete]').setAttribute('aria-label', `Delete ${label.name}`);
+      showWhetherChanged(row);
     });
+    rows.forEach((row) => {
+      const hadFocus = row.contains(document.activeElement);
+      row.remove();
+      if (hadFocus) createInput.focus();
+    });
+  }
+
+  // The page behind may show the notes of a label that has a new name or is gone. It is loaded again
+  // only once this window is closed and everything is saved.
+  function followShownLabel(from, to) {
+    const shown = shownLabel === undefined ? new URL(location.href).searchParams.get('tag') : shownLabel;
+    if (shown && shown.toLocaleLowerCase() === from.toLocaleLowerCase()) shownLabel = to;
+    if (root.hidden) leaveIfNeeded();
+  }
+
+  function leaveIfNeeded() {
+    if (shownLabel === undefined) return;
+    location.assign(shownLabel ? `/Notebook?view=labels&tag=${encodeURIComponent(shownLabel)}` : '/Notebook?view=home');
   }
 
   async function load() {
@@ -58,39 +106,44 @@ export function initNotebookLabelManager(root, options = {}) {
       if (!name) { setFeedback('Enter a label name.', true); createInput.focus(); }
       return;
     }
-    try {
-      busy = true;
-      createButton.disabled = true;
-      setFeedback('Creating…');
-      const result = await NotebookApi.createLabel(name);
-      setNotebookLabelCatalog(result.labels || []);
-      render(result.labels || []);
-      createInput.value = '';
-      setFeedback('Label created.');
-      options.onCatalogChange?.(result.labels || []);
-      createInput.focus();
-    } catch (error) {
-      setFeedback(error.message || 'Unable to create the label.', true);
-    } finally {
-      busy = false;
-      createButton.disabled = false;
-    }
+    busy = true;
+    createButton.disabled = true;
+    await inTurn(async () => {
+      try {
+        setFeedback('Creating…');
+        const result = await NotebookApi.createLabel(name);
+        setNotebookLabelCatalog(result.labels || []);
+        render(result.labels || []);
+        createInput.value = '';
+        setFeedback('Label created.');
+        options.onCatalogChange?.(result.labels || []);
+      } catch (error) {
+        setFeedback(error.message || 'Unable to create the label.', true);
+      }
+    });
+    busy = false;
+    createButton.disabled = false;
+    if (!root.hidden && !list.contains(document.activeElement)) createInput.focus();
   }
 
   const typedName = (row) => normaliseLabelName(row.querySelector('input').value);
-  const showWhetherChanged = (row) => { row.querySelector('[data-label-rename]').hidden = typedName(row) === row.dataset.originalName; };
+  const showWhetherChanged = (row) => {
+    const tick = row.querySelector('[data-label-rename]');
+    const hadFocus = document.activeElement === tick;
+    tick.hidden = typedName(row) === row.dataset.originalName;
+    if (hadFocus && tick.hidden) row.querySelector('[data-label-delete]').focus();
+  };
 
   // A new name is saved on Enter and on leaving its box, so "Done" never throws it away.
-  function saveName(row) {
-    renaming = renaming.then(() => renameRow(row));
-    return renaming;
-  }
+  const saveName = (row) => inTurn(() => renameRow(row));
 
   async function renameRow(row) {
+    // The label was joined with another one, or deleted, in the meantime.
+    if (!row.isConnected) return;
     const input = row.querySelector('input');
     const previousName = row.dataset.originalName;
     const name = typedName(row);
-    if (!row.isConnected || name === previousName) { showWhetherChanged(row); return; }
+    if (name === previousName) { showWhetherChanged(row); return; }
     if (!name) {
       input.value = previousName;
       showWhetherChanged(row);
@@ -105,27 +158,15 @@ export function initNotebookLabelManager(root, options = {}) {
       // Renaming to an existing name joins the two; its own spelling is the one that stays.
       const saved = labels.find((label) => label.name.toLocaleLowerCase() === name.toLocaleLowerCase());
       announceNotebookLabelChange(previousName, saved?.name || name);
-      if (saved && String(saved.id) === row.dataset.labelId) {
-        // Only this row changes: the person may already be typing in the next one.
-        row.dataset.originalName = saved.name;
-        if (typedName(row) === name) input.value = saved.name;
-        input.setAttribute('aria-label', `Label name ${saved.name}`);
-        row.querySelector('[data-label-rename]').setAttribute('aria-label', `Save ${saved.name}`);
-        row.querySelector('[data-label-delete]').setAttribute('aria-label', `Delete ${saved.name}`);
-        showWhetherChanged(row);
-      } else {
-        render(labels);
-        if (!root.contains(document.activeElement) && !root.hidden) createInput.focus();
-      }
+      if (typedName(row) === name) row.dataset.originalName = name;
+      render(labels);
       setFeedback(root.hidden ? '' : 'Label updated.');
       if (root.hidden) showNotebookToast({ message: 'Label updated.', tone: 'neutral' });
       options.onCatalogChange?.(labels);
-      const currentTag = new URL(location.href).searchParams.get('tag');
-      if (currentTag && currentTag.toLocaleLowerCase() === previousName.toLocaleLowerCase()) {
-        location.assign(`/Notebook?view=labels&tag=${encodeURIComponent(name)}`);
-      }
+      followShownLabel(previousName, saved?.name || name);
     } catch (error) {
-      input.value = previousName;
+      // Words typed since then stay.
+      if (typedName(row) === name) input.value = previousName;
       showWhetherChanged(row);
       const message = error.message || 'Unable to rename the label.';
       setFeedback(message, true);
@@ -138,8 +179,8 @@ export function initNotebookLabelManager(root, options = {}) {
     root.hidden = false;
     document.body.classList.add('notebook-modal-open');
     setFeedback('');
-    await load();
-    queueMicrotask(() => createInput.focus());
+    await inTurn(load);
+    if (!root.hidden && !list.contains(document.activeElement)) createInput.focus();
   };
 
   const close = () => {
@@ -150,6 +191,7 @@ export function initNotebookLabelManager(root, options = {}) {
     setFeedback('');
     if (opener?.isConnected) opener.focus();
     opener = null;
+    inTurn(() => { if (root.hidden) leaveIfNeeded(); });
   };
 
   createButton.addEventListener('click', createLabel);
@@ -197,25 +239,24 @@ export function initNotebookLabelManager(root, options = {}) {
         tone: 'danger'
       });
       if (!confirmed) return;
-      try {
-        busy = true;
-        await renaming;
-        setFeedback('Deleting…');
-        const result = await NotebookApi.deleteLabel(id);
-        setNotebookLabelCatalog(result.labels || []);
-        announceNotebookLabelChange(row.dataset.originalName, null);
-        render(result.labels || []);
-        createInput.focus();
-        setFeedback('');
-        showNotebookToast({ message: 'Label deleted.', tone: 'neutral' });
-        options.onCatalogChange?.(result.labels || []);
-        const currentTag = new URL(location.href).searchParams.get('tag');
-        if (currentTag && currentTag.toLocaleLowerCase() === row.dataset.originalName.toLocaleLowerCase()) {
-          location.assign('/Notebook?view=home');
+      busy = true;
+      await inTurn(async () => {
+        try {
+          setFeedback('Deleting…');
+          const result = await NotebookApi.deleteLabel(id);
+          setNotebookLabelCatalog(result.labels || []);
+          announceNotebookLabelChange(row.dataset.originalName, null);
+          render(result.labels || []);
+          setFeedback('');
+          showNotebookToast({ message: 'Label deleted.', tone: 'neutral' });
+          options.onCatalogChange?.(result.labels || []);
+          if (!root.hidden && !list.contains(document.activeElement)) createInput.focus();
+          followShownLabel(row.dataset.originalName, null);
+        } catch (error) {
+          setFeedback(error.message || 'Unable to delete the label.', true);
         }
-      } catch (error) {
-        setFeedback(error.message || 'Unable to delete the label.', true);
-      } finally { busy = false; }
+      });
+      busy = false;
     }
   });
 
@@ -226,7 +267,7 @@ export function initNotebookLabelManager(root, options = {}) {
     close();
   });
   render(getNotebookLabelCatalog());
-  return { open, close, reload: load, render };
+  return { open, close, reload: () => inTurn(load), render };
 }
 
 function escapeHtml(value) {

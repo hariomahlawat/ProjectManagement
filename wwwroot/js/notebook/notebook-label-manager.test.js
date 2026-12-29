@@ -7,7 +7,7 @@ const { JSDOM } = require('jsdom');
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
-async function openManager(labels, renameLabel) {
+async function openManager(labels, renameLabel, createLabel) {
   const markup = fs.readFileSync(path.resolve(__dirname, '../../../Pages/Notebook/_NotebookLabelManager.cshtml'), 'utf8').replace(/^.*@model.*$/m, '');
   const { window } = new JSDOM(`<button id="opener"></button>${markup}<dialog></dialog>`, { url: 'https://prism.test/Notebook' });
   const { document } = window;
@@ -17,7 +17,7 @@ async function openManager(labels, renameLabel) {
     .replace(/^\uFEFF/, '').replace(/^import .*$/gm, '').replace('export function', 'function');
   const context = vm.createContext({
     document, window, location: window.location, URL, queueMicrotask, Promise, module: {},
-    NotebookApi: { renameLabel: (id, name) => { calls.push([id, name]); return renameLabel(id, name); } },
+    NotebookApi: { createLabel, renameLabel: (id, name) => { calls.push([id, name]); return renameLabel(id, name); } },
     announceNotebookLabelChange() {}, confirmNotebookAction: async () => true, showNotebookToast: (toast) => toasts.push(toast.message),
     getNotebookLabelCatalog: () => labels, refreshNotebookLabelCatalog: async () => labels, setNotebookLabelCatalog() {},
     normaliseLabelName: (value) => String(value ?? '').trim().replace(/\s+/g, ' ')
@@ -108,4 +108,40 @@ test('Tab stays inside the window', async () => {
   stops.at(-1).focus();
   ui.press(stops.at(-1), 'Tab');
   assert.equal(ui.document.activeElement, stops[0]);
+});
+
+test('joining two labels keeps the name being typed in another row, and that name is still saved', async () => {
+  const three = [...LABELS, { id: 3, name: 'Visits', count: 4 }];
+  const ui = await openManager(three, async (id, name) => (id === 1
+    ? { labels: [{ id: 2, name: 'Ideas', count: 3 }, three[2]] }
+    : { labels: [{ id: 2, name: 'Ideas', count: 3 }, { id: 3, name, count: 4 }] }));
+  const [first, , third] = ui.names();
+  ui.type(first, 'ideas');
+  ui.leave(first);
+  ui.type(third, 'Visits 2027');
+  ui.leave(third);
+  await settle();
+
+  assert.deepEqual(ui.calls, [[1, 'ideas'], [3, 'Visits 2027']]);
+  assert.deepEqual(ui.names().map((input) => input.value), ['Ideas', 'Visits 2027']);
+  assert.equal(ui.names()[0].parentElement.querySelector('span').textContent, '3');
+});
+
+test('a label created while another is being renamed does not bring the old name back', async () => {
+  let release;
+  const wait = new Promise((resolve) => { release = resolve; });
+  const server = LABELS.map((label) => ({ ...label }));
+  const ui = await openManager(LABELS,
+    async (id, name) => { await wait; server.find((label) => label.id === id).name = name; return { labels: server.map((label) => ({ ...label })) }; },
+    async (name) => { server.push({ id: 9, name, count: 0 }); return { labels: server.map((label) => ({ ...label })) }; });
+  const [first] = ui.names();
+  ui.type(first, 'Office');
+  ui.leave(first);
+  ui.document.querySelector('[data-label-manager-create-input]').value = 'New one';
+  ui.document.querySelector('[data-label-manager-create]').click();
+  await settle();
+  release();
+  await settle();
+
+  assert.deepEqual(ui.names().map((input) => input.value), ['Office', 'Ideas', 'New one']);
 });

@@ -1111,6 +1111,9 @@ function initNotebookLabelPicker(root, options = {}) {
   async function commit(next) {
     if (busy || destroyed) return;
     const previous = selected;
+    const active = documentRef.activeElement;
+    const tickedName = active?.dataset?.toggleLabel;
+    const inList = Boolean(active && popover?.contains?.(active));
     selected = normaliseLabels(next);
     renderSelected();
     renderSuggestions();
@@ -1124,6 +1127,10 @@ function initNotebookLabelPicker(root, options = {}) {
       throw error;
     } finally {
       setBusy(false);
+      if (inList && !popover.hidden && !popover.contains(documentRef.activeElement)) {
+        const row = [...suggestions.querySelectorAll("[data-toggle-label]")].find((button) => button.dataset.toggleLabel === tickedName);
+        (row || close)?.focus?.();
+      }
     }
   }
   function positionFloating(anchor) {
@@ -1223,6 +1230,7 @@ function initNotebookLabelPicker(root, options = {}) {
   };
   const handleDocumentClick = (event) => {
     if (destroyed || !popover || popover.hidden) return;
+    if (event.target.isConnected === false) return;
     if (root.contains(event.target) || floatingHost?.contains(event.target)) return;
     closePicker();
   };
@@ -1738,7 +1746,8 @@ function initNotebookComposer(root, board, view, options = {}) {
   }
   async function dismissComposer() {
     const closed = await closeComposer();
-    if (closed) root.querySelector("[data-composer-open-note]")?.focus?.();
+    const active = document.activeElement;
+    if (closed && (!active || active === document.body || root.contains(active))) root.querySelector("[data-composer-open-note]")?.focus?.();
     return closed;
   }
   async function closeComposer() {
@@ -2148,11 +2157,12 @@ function fitDraftToType(draft, type) {
   if (!draft?.type || !type || draft.type === "Checklist" === (type === "Checklist")) return draft;
   const rows = Array.isArray(draft.checklistRows) ? draft.checklistRows : [];
   if (type === "Checklist") {
-    const lines2 = String(draft.body ?? "").split(/\r?\n/).filter((text) => text.trim());
-    return { ...draft, type, body: "", checklistRows: [...rows, ...lines2.map((text) => ({ text, isDone: false }))] };
+    const lines = String(draft.body ?? "").split(/\r?\n/).filter((text) => text.trim());
+    return { ...draft, type, body: "", checklistRows: [...rows, ...lines.map((text) => ({ text, isDone: false }))] };
   }
-  const lines = [draft.body, ...rows.map((row) => row?.text)].filter((text) => String(text ?? "").trim());
-  return { ...draft, type, body: lines.join("\n"), checklistRows: [] };
+  const hasText = (text) => String(text ?? "").trim();
+  const parts = [draft.body, rows.map((row) => row?.text).filter(hasText).join("\n")].filter(hasText);
+  return { ...draft, type, body: parts.join("\n\n"), checklistRows: [] };
 }
 function draftMatchesItem(draft, currentItem) {
   const title = (value) => {
@@ -4168,28 +4178,68 @@ function initNotebookLabelManager(root, options = {}) {
   const createButton = root.querySelector("[data-label-manager-create]");
   let busy = false;
   let opener = null;
-  let renaming = Promise.resolve();
+  let queue = Promise.resolve();
+  let shownLabel;
   const setFeedback = (text = "", error = false) => {
     feedback.textContent = text;
     feedback.hidden = !text;
     feedback.classList.toggle("is-error", error);
+    feedback.setAttribute("role", error ? "alert" : "status");
   };
-  function render(labels = getNotebookLabelCatalog()) {
-    list.innerHTML = "";
-    empty.hidden = labels.length !== 0;
-    labels.forEach((label) => {
-      const row = document.createElement("div");
-      row.className = "notebook-label-manager__row";
-      row.dataset.labelId = String(label.id);
-      row.dataset.originalName = label.name;
-      row.innerHTML = `
+  function inTurn(work) {
+    queue = queue.then(work);
+    return queue;
+  }
+  function createRow(label) {
+    const row = document.createElement("div");
+    row.className = "notebook-label-manager__row";
+    row.dataset.labelId = String(label.id);
+    row.dataset.originalName = label.name;
+    row.innerHTML = `
         <i class="bi bi-tag" aria-hidden="true"></i>
-        <input value="${escapeHtml2(label.name)}" maxlength="60" aria-label="Label name ${escapeHtml2(label.name)}" />
-        <span title="${label.count} labelled items">${label.count}</span>
-        <button type="button" data-label-rename hidden aria-label="Save ${escapeHtml2(label.name)}"><i class="bi bi-check-lg"></i></button>
-        <button type="button" data-label-delete aria-label="Delete ${escapeHtml2(label.name)}"><i class="bi bi-trash"></i></button>`;
-      list.appendChild(row);
+        <input value="${escapeHtml2(label.name)}" maxlength="60" />
+        <span></span>
+        <button type="button" data-label-rename hidden><i class="bi bi-check-lg"></i></button>
+        <button type="button" data-label-delete><i class="bi bi-trash"></i></button>`;
+    return row;
+  }
+  function render(labels = getNotebookLabelCatalog()) {
+    empty.hidden = labels.length !== 0;
+    const rows = new Map([...list.children].map((row) => [row.dataset.labelId, row]));
+    let next = null;
+    [...labels].reverse().forEach((label) => {
+      let row = rows.get(String(label.id));
+      rows.delete(String(label.id));
+      if (!row) {
+        row = createRow(label);
+        list.insertBefore(row, next);
+      }
+      next = row;
+      const input = row.querySelector("input");
+      if (typedName(row) === row.dataset.originalName) input.value = label.name;
+      row.dataset.originalName = label.name;
+      input.setAttribute("aria-label", `Label name ${label.name}`);
+      const count = row.querySelector("span");
+      count.textContent = label.count;
+      count.title = `${label.count} labelled items`;
+      row.querySelector("[data-label-rename]").setAttribute("aria-label", `Save ${label.name}`);
+      row.querySelector("[data-label-delete]").setAttribute("aria-label", `Delete ${label.name}`);
+      showWhetherChanged(row);
     });
+    rows.forEach((row) => {
+      const hadFocus = row.contains(document.activeElement);
+      row.remove();
+      if (hadFocus) createInput.focus();
+    });
+  }
+  function followShownLabel(from, to) {
+    const shown = shownLabel === void 0 ? new URL(location.href).searchParams.get("tag") : shownLabel;
+    if (shown && shown.toLocaleLowerCase() === from.toLocaleLowerCase()) shownLabel = to;
+    if (root.hidden) leaveIfNeeded();
+  }
+  function leaveIfNeeded() {
+    if (shownLabel === void 0) return;
+    location.assign(shownLabel ? `/Notebook?view=labels&tag=${encodeURIComponent(shownLabel)}` : "/Notebook?view=home");
   }
   async function load() {
     loading.hidden = false;
@@ -4212,37 +4262,39 @@ function initNotebookLabelManager(root, options = {}) {
       }
       return;
     }
-    try {
-      busy = true;
-      createButton.disabled = true;
-      setFeedback("Creating…");
-      const result = await NotebookApi.createLabel(name);
-      setNotebookLabelCatalog(result.labels || []);
-      render(result.labels || []);
-      createInput.value = "";
-      setFeedback("Label created.");
-      options.onCatalogChange?.(result.labels || []);
-      createInput.focus();
-    } catch (error) {
-      setFeedback(error.message || "Unable to create the label.", true);
-    } finally {
-      busy = false;
-      createButton.disabled = false;
-    }
+    busy = true;
+    createButton.disabled = true;
+    await inTurn(async () => {
+      try {
+        setFeedback("Creating…");
+        const result = await NotebookApi.createLabel(name);
+        setNotebookLabelCatalog(result.labels || []);
+        render(result.labels || []);
+        createInput.value = "";
+        setFeedback("Label created.");
+        options.onCatalogChange?.(result.labels || []);
+      } catch (error) {
+        setFeedback(error.message || "Unable to create the label.", true);
+      }
+    });
+    busy = false;
+    createButton.disabled = false;
+    if (!root.hidden && !list.contains(document.activeElement)) createInput.focus();
   }
   const typedName = (row) => normaliseLabelName(row.querySelector("input").value);
   const showWhetherChanged = (row) => {
-    row.querySelector("[data-label-rename]").hidden = typedName(row) === row.dataset.originalName;
+    const tick = row.querySelector("[data-label-rename]");
+    const hadFocus = document.activeElement === tick;
+    tick.hidden = typedName(row) === row.dataset.originalName;
+    if (hadFocus && tick.hidden) row.querySelector("[data-label-delete]").focus();
   };
-  function saveName(row) {
-    renaming = renaming.then(() => renameRow(row));
-    return renaming;
-  }
+  const saveName = (row) => inTurn(() => renameRow(row));
   async function renameRow(row) {
+    if (!row.isConnected) return;
     const input = row.querySelector("input");
     const previousName = row.dataset.originalName;
     const name = typedName(row);
-    if (!row.isConnected || name === previousName) {
+    if (name === previousName) {
       showWhetherChanged(row);
       return;
     }
@@ -4259,26 +4311,14 @@ function initNotebookLabelManager(root, options = {}) {
       setNotebookLabelCatalog(labels);
       const saved = labels.find((label) => label.name.toLocaleLowerCase() === name.toLocaleLowerCase());
       announceNotebookLabelChange(previousName, saved?.name || name);
-      if (saved && String(saved.id) === row.dataset.labelId) {
-        row.dataset.originalName = saved.name;
-        if (typedName(row) === name) input.value = saved.name;
-        input.setAttribute("aria-label", `Label name ${saved.name}`);
-        row.querySelector("[data-label-rename]").setAttribute("aria-label", `Save ${saved.name}`);
-        row.querySelector("[data-label-delete]").setAttribute("aria-label", `Delete ${saved.name}`);
-        showWhetherChanged(row);
-      } else {
-        render(labels);
-        if (!root.contains(document.activeElement) && !root.hidden) createInput.focus();
-      }
+      if (typedName(row) === name) row.dataset.originalName = name;
+      render(labels);
       setFeedback(root.hidden ? "" : "Label updated.");
       if (root.hidden) showNotebookToast({ message: "Label updated.", tone: "neutral" });
       options.onCatalogChange?.(labels);
-      const currentTag = new URL(location.href).searchParams.get("tag");
-      if (currentTag && currentTag.toLocaleLowerCase() === previousName.toLocaleLowerCase()) {
-        location.assign(`/Notebook?view=labels&tag=${encodeURIComponent(name)}`);
-      }
+      followShownLabel(previousName, saved?.name || name);
     } catch (error) {
-      input.value = previousName;
+      if (typedName(row) === name) input.value = previousName;
       showWhetherChanged(row);
       const message = error.message || "Unable to rename the label.";
       setFeedback(message, true);
@@ -4290,8 +4330,8 @@ function initNotebookLabelManager(root, options = {}) {
     root.hidden = false;
     document.body.classList.add("notebook-modal-open");
     setFeedback("");
-    await load();
-    queueMicrotask(() => createInput.focus());
+    await inTurn(load);
+    if (!root.hidden && !list.contains(document.activeElement)) createInput.focus();
   };
   const close = () => {
     if (list.contains(document.activeElement)) document.activeElement.blur();
@@ -4300,6 +4340,9 @@ function initNotebookLabelManager(root, options = {}) {
     setFeedback("");
     if (opener?.isConnected) opener.focus();
     opener = null;
+    inTurn(() => {
+      if (root.hidden) leaveIfNeeded();
+    });
   };
   createButton.addEventListener("click", createLabel);
   createInput.addEventListener("keydown", (event) => {
@@ -4361,27 +4404,24 @@ function initNotebookLabelManager(root, options = {}) {
         tone: "danger"
       });
       if (!confirmed) return;
-      try {
-        busy = true;
-        await renaming;
-        setFeedback("Deleting…");
-        const result = await NotebookApi.deleteLabel(id);
-        setNotebookLabelCatalog(result.labels || []);
-        announceNotebookLabelChange(row.dataset.originalName, null);
-        render(result.labels || []);
-        createInput.focus();
-        setFeedback("");
-        showNotebookToast({ message: "Label deleted.", tone: "neutral" });
-        options.onCatalogChange?.(result.labels || []);
-        const currentTag = new URL(location.href).searchParams.get("tag");
-        if (currentTag && currentTag.toLocaleLowerCase() === row.dataset.originalName.toLocaleLowerCase()) {
-          location.assign("/Notebook?view=home");
+      busy = true;
+      await inTurn(async () => {
+        try {
+          setFeedback("Deleting…");
+          const result = await NotebookApi.deleteLabel(id);
+          setNotebookLabelCatalog(result.labels || []);
+          announceNotebookLabelChange(row.dataset.originalName, null);
+          render(result.labels || []);
+          setFeedback("");
+          showNotebookToast({ message: "Label deleted.", tone: "neutral" });
+          options.onCatalogChange?.(result.labels || []);
+          if (!root.hidden && !list.contains(document.activeElement)) createInput.focus();
+          followShownLabel(row.dataset.originalName, null);
+        } catch (error) {
+          setFeedback(error.message || "Unable to delete the label.", true);
         }
-      } catch (error) {
-        setFeedback(error.message || "Unable to delete the label.", true);
-      } finally {
-        busy = false;
-      }
+      });
+      busy = false;
     }
   });
   document.addEventListener("keydown", (event) => {
@@ -4390,7 +4430,7 @@ function initNotebookLabelManager(root, options = {}) {
     close();
   });
   render(getNotebookLabelCatalog());
-  return { open, close, reload: load, render };
+  return { open, close, reload: () => inTurn(load), render };
 }
 function escapeHtml2(value) {
   return String(value).replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[character]);
@@ -4483,6 +4523,8 @@ function groupVisualRows(cards) {
   return rows;
 }
 function isSingleColumn(board) {
+  const columns = getComputedStyle(board).gridTemplateColumns;
+  if (/\dpx/.test(columns || "")) return columns.trim().split(/\s+/).length === 1;
   const items = [...directCards(board), ...directChildrenMatching(board, ".notebook-card-placeholder")];
   if (items.length < 2) return false;
   const left = items[0].getBoundingClientRect().left;
