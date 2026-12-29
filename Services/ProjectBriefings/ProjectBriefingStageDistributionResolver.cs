@@ -120,12 +120,13 @@ internal sealed class ProjectBriefingStageDistributionResolver
             var stageCode = inWork && !string.IsNullOrWhiteSpace(project.PresentStageCode) ? project.PresentStageCode.Trim() : null;
             var pastAon = ProjectProgressBands.IsPastAon(fact.AonDate, fact.AonStageStatuses, inWork, stageCode);
             var supplyOrderPlaced = inWork && ProjectProgressBands.HasSupplyOrderEvidence(fact.SupplyOrderDate, project.LifecycleStatus, stageCode);
-            var band = ProjectProgressBands.Resolve(lifecycle, inWork, pastAon, supplyOrderPlaced);
+            var band = ProjectProgressBands.Resolve(lifecycle, inWork, pastAon, supplyOrderPlaced, stageCode);
 
             var atDevelopment = band == ArppProgressBucket.UnderDevelopment
                 && string.Equals(stageCode, StageCodes.DEVP, StringComparison.OrdinalIgnoreCase);
             var pdc = atDevelopment ? fact.DevelopmentPdcDate : null;
-            var completed = band == ArppProgressBucket.Completed;
+            // A project past development but not yet closed has no completion date: the slide shows its stage.
+            var completed = lifecycle == Services.Stages.LifecycleAsOf.Completed;
             lines.Add(new ArppProjectLineVm(
                 project.ProjectId,
                 project.ProjectName,

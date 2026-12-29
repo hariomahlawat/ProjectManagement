@@ -180,8 +180,7 @@ namespace ProjectManagement.Services.Analytics
             // Development ends the work: the projects in acceptance, payment or transfer of technology count as
             // completed, each still naming its stage, and the cancelled are not shown (owner, 29 Dec 2026). The
             // page, the slides and the Dashboard card all read these figures.
-            var postDevelopmentCodes = StagePhases.Describe(StagePhase.PostDevelopment).StageCodes;
-            var postDevelopment = ongoing.Where(item => postDevelopmentCodes.Contains(item.StageCode, StringComparer.OrdinalIgnoreCase)).ToList();
+            var postDevelopment = ongoing.Where(item => ProjectProgressBands.IsPastDevelopment(item.StageCode)).ToList();
             var postDevelopmentIds = postDevelopment.Select(item => item.ProjectId).ToHashSet();
             var delivered = completed.Concat(postDevelopment.Select(item => item with { Detail = item.StageName })).ToList();
 
@@ -242,10 +241,9 @@ namespace ProjectManagement.Services.Analytics
                 rows.Count(row => row.Category == ArppCategory.CarryForward));
 
             // The bands come from the one shared rule (ProjectProgressBands), as the briefing decks' stage-wise
-            // distribution does, but for post-development: that is Completed here.
-            ArppProgressBucket BucketOf(Standing item) => postDevelopmentIds.Contains(item.ProjectId)
-                ? ArppProgressBucket.Completed
-                : ProjectProgressBands.Resolve(item.Lifecycle, item.InWork, item.PastAon, item.SupplyOrderPlaced);
+            // distribution does.
+            static ArppProgressBucket BucketOf(Standing item) =>
+                ProjectProgressBands.Resolve(item.Lifecycle, item.InWork, item.PastAon, item.SupplyOrderPlaced, item.StageCode);
             var pastAon = standings.Where(item => item.PastAon == true && item.Lifecycle != LifecycleAsOf.Cancelled).ToList();
             var underDevelopment = ongoing.Where(item => BucketOf(item) == ArppProgressBucket.UnderDevelopment).ToList();
             var withSo = ongoing.Where(item => item.InWork && item.SupplyOrderPlaced == true).ToList();

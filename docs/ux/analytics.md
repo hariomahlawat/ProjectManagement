@@ -84,9 +84,9 @@ the page; only the ARPP mode checks a further policy.
     two with their order values. **After Development there is one bar, Completed: it counts the completed
     projects and those in a post-development stage (ATP, Payment, ToT), and cancelled projects are not
     shown anywhere on the tab** (owner, 29 Dec 2026). In the list below, a project still in a
-    post-development stage names that stage. The slides and the Dashboard card count the
-    same way (owner, 30 Dec 2026). The briefing decks' stage-wise slide still shows post-development under
-    Under development. Each
+    post-development stage names that stage. The slides, the Dashboard card and the
+    briefing decks' stage-wise slides count the same way (owner, 30 Dec 2026), by the one rule in
+    `ProjectProgressBands`. Each
     step counts the rows it opens, by current stage, so a project whose order date is recorded while it is
     still at an earlier stage stays with that stage.
   - The steps are built in `Services/Analytics/AnalyticsSteps.cs` and drawn by `_ChartSteps.cshtml`; the

@@ -10,7 +10,8 @@ namespace ProjectManagement.Services.ProjectBriefings.Presentation;
 /// Analytics › ARPP for the deck's own projects (table row only projects count). Slide 1: the stages grouped
 /// as Pre-AoN, AoN to SO, Under development and Completed, each bar split by parent category. Slide 2 (and
 /// continuations): every project in those four columns, the stage before the supply order, the PDC at
-/// Development (red when overdue) and the completion month and year. Bands, PDCs and completion come from
+/// Development (red when overdue) and the completion month and year, or the stage of a project past development
+/// but not yet closed. Bands, PDCs and completion come from
 /// <see cref="ProjectBriefingPresentationData.StageDistribution"/>; nothing is worked out here. The ARPP headline
 /// cards (IPA, listed, delisted) are left out. Cancelled projects are counted nowhere and named in the subtitle
 /// count only, as on the ARPP slides.
@@ -172,25 +173,17 @@ public sealed partial class ProjectBriefingSlideComposer
 
             var last = slots.FindLastIndex(item => item.Band == band);
             var count = slots.Where(item => item.Band == band).Sum(item => item.Lines.Count);
+            var bandWidth = ((last - first + 1) * slotWidth) - .06;
             canvas.AddTextShape(
                 DistributionPlotLeft + (first * slotWidth) + .03,
                 DistributionPlotTop - .40,
-                ((last - first + 1) * slotWidth) - .06,
+                bandWidth,
                 DistributionPlotBottom - DistributionPlotTop + 1.20,
                 StageDistributionBandFill(canvas, band),
                 null,
                 0,
                 "rect",
-                new[]
-                {
-                    new RichTextParagraph(
-                        new[]
-                        {
-                            new RichTextRun(title, BandTitleSize, canvas.Theme.TextPrimary, Bold: true),
-                            new RichTextRun($" · {count.ToString(CultureInfo.InvariantCulture)}", BandTitleSize, canvas.Theme.TextSecondary, Bold: true)
-                        },
-                        Align: "ctr")
-                },
+                BandTitle(canvas, band, title, count, bandWidth),
                 $"{title} band",
                 verticalAnchor: "b",
                 leftInset: .04,
@@ -248,6 +241,44 @@ public sealed partial class ProjectBriefingSlideComposer
     }
 
     private const double BandTitleSize = 11;
+    private const double BandTitleMinimumSize = 9;
+
+    /// <summary>
+    /// A band's title and count at its foot. A band over a single bar is narrow: its count then goes on a second
+    /// line, and "Under development" becomes "Development", so the title never wraps onto the stage label.
+    /// </summary>
+    private static RichTextParagraph[] BandTitle(SlideCanvas canvas, ArppProgressBucket band, string title, int count, double width)
+    {
+        // The largest size, up to the usual one, at which this many bold characters fit across the band.
+        double SizeFor(int characters) => Math.Min(BandTitleSize, Math.Floor((width - .1) * 72 / (characters * .56) * 2) / 2);
+        var number = count.ToString(CultureInfo.InvariantCulture);
+        var size = SizeFor(title.Length + number.Length + 3);
+        if (size >= BandTitleMinimumSize)
+        {
+            return new[]
+            {
+                new RichTextParagraph(
+                    new[]
+                    {
+                        new RichTextRun(title, size, canvas.Theme.TextPrimary, Bold: true),
+                        new RichTextRun($" · {number}", size, canvas.Theme.TextSecondary, Bold: true)
+                    },
+                    Align: "ctr")
+            };
+        }
+
+        if (band == ArppProgressBucket.UnderDevelopment && SizeFor(title.Length) < BandTitleMinimumSize)
+        {
+            title = "Development";
+        }
+
+        size = Math.Max(7, SizeFor(title.Length));
+        return new[]
+        {
+            new RichTextParagraph(new[] { new RichTextRun(title, size, canvas.Theme.TextPrimary, Bold: true) }, Align: "ctr"),
+            new RichTextParagraph(new[] { new RichTextRun(number, size, canvas.Theme.TextSecondary, Bold: true) }, Align: "ctr")
+        };
+    }
 
     private static string StageDistributionStageLabel(string code) =>
         string.IsNullOrWhiteSpace(code) ? "Stage not set" : StageCodes.ShortLabelOf(code);
@@ -512,12 +543,13 @@ public sealed partial class ProjectBriefingSlideComposer
 
     /// <summary>
     /// What follows a project's name: its stage before the supply order, the PDC at Development (overdue when
-    /// past) and the completion month and year. Development rows without a PDC carry nothing.
+    /// past) and the completion month and year, or the stage while acceptance, payment or transfer of technology is
+    /// open. Development rows without a PDC carry nothing.
     /// </summary>
     private static (string Text, bool Overdue)? StageDistributionTag(ArppProjectLineVm line, ArppProgressBucket band) => band switch
     {
         ArppProgressBucket.Completed when line.CompletedLabel is { } label => (label, false),
-        ArppProgressBucket.PreAon or ArppProgressBucket.AonToSupplyOrder when line.StageCode is { } code => (StageCodes.ShortLabelOf(code), false),
+        ArppProgressBucket.PreAon or ArppProgressBucket.AonToSupplyOrder or ArppProgressBucket.Completed when line.StageCode is { } code => (StageCodes.ShortLabelOf(code), false),
         ArppProgressBucket.UnderDevelopment when line.DevelopmentPdc is { } pdc => line.PdcOverdue
             ? ($"PDC {AnalyticsSlideFrame.Date(pdc)}, overdue", true)
             : ($"PDC {AnalyticsSlideFrame.Date(pdc)}", false),
@@ -534,8 +566,8 @@ public sealed partial class ProjectBriefingSlideComposer
     {
         var title = isFirst ? StageDistributionListTitle : $"{StageDistributionListTitle} (continued)";
         var subtitle = pages > 1
-            ? $"PDC for projects at Development, red when overdue; completion month for completed · page {page.ToString(CultureInfo.InvariantCulture)} of {pages.ToString(CultureInfo.InvariantCulture)}"
-            : "PDC for projects at Development, red when overdue; completion month for completed";
+            ? $"PDC for projects at Development, red when overdue; completion month, or the stage reached, for completed · page {page.ToString(CultureInfo.InvariantCulture)} of {pages.ToString(CultureInfo.InvariantCulture)}"
+            : "PDC for projects at Development, red when overdue; completion month, or the stage reached, for completed";
         AddSlideTitle(canvas, title, subtitle);
 
         var x = DistributionColumnLeft;

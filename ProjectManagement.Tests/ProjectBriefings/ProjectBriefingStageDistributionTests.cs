@@ -72,7 +72,10 @@ public sealed class ProjectBriefingStageDistributionTests
         Assert.Equal(ArppProgressBucket.AonToSupplyOrder, BandOf(6));
         Assert.Equal(ArppProgressBucket.UnderDevelopment, BandOf(7));
         Assert.Equal(ArppProgressBucket.UnderDevelopment, BandOf(8));
-        Assert.Equal(ArppProgressBucket.UnderDevelopment, BandOf(9));
+        // After development a project counts as completed, with its stage in place of a completion month.
+        Assert.Equal(ArppProgressBucket.Completed, BandOf(9));
+        var accepting = data.Lines.Single(line => line.ProjectId == 9);
+        Assert.Equal((StageCodes.ATP, null), (accepting.StageCode, accepting.CompletedLabel));
         Assert.Equal(ArppProgressBucket.Completed, BandOf(10));
         Assert.Equal(ArppProgressBucket.Cancelled, BandOf(11));
 
@@ -240,9 +243,13 @@ public sealed class ProjectBriefingStageDistributionTests
         Assert.Contains("Where the projects stand", slides[0], StringComparison.Ordinal);
         foreach (var band in new[] { "Pre-AoN", "AoN to SO", "Under development", "Completed" })
         {
-            Assert.Contains(band, slides[0], StringComparison.Ordinal);
+            // Over its single bar the chart shortens "Under development", so it does not wrap onto the stage label.
+            Assert.Contains(band == "Under development" ? "Development" : band, slides[0], StringComparison.Ordinal);
             Assert.Contains(band, slides[1], StringComparison.Ordinal);
         }
+        // The stages after development have no bar of their own; the list names them.
+        Assert.DoesNotContain("ATP", slides[0], StringComparison.Ordinal);
+        Assert.Contains("ATP", string.Concat(slides.Skip(1)), StringComparison.Ordinal);
         // Cancelled projects are counted nowhere; the subtitle says so.
         Assert.Contains("1 cancelled, not shown", slides[0], StringComparison.Ordinal);
         Assert.DoesNotContain(string.Concat(slides.Skip(1)), "Withdrawn trainer", StringComparison.Ordinal);
@@ -414,7 +421,7 @@ public sealed class ProjectBriefingStageDistributionTests
                 < 8 => Line(id, names[index], ArppProgressBucket.PreAon, new[] { StageCodes.FS, StageCodes.IPA, StageCodes.SOW, StageCodes.AON }[index % 4], category),
                 < 20 => Line(id, names[index], ArppProgressBucket.AonToSupplyOrder, new[] { StageCodes.BID, StageCodes.TEC, StageCodes.BM, StageCodes.COB, StageCodes.PNC, StageCodes.SO }[index % 6], category),
                 < 32 => index % 4 == 3
-                    ? Line(id, names[index], ArppProgressBucket.UnderDevelopment, StageCodes.ATP, category)
+                    ? Line(id, names[index], ArppProgressBucket.Completed, StageCodes.ATP, category)
                     : Line(id, names[index], ArppProgressBucket.UnderDevelopment, StageCodes.DEVP, category,
                         pdc: AsOf.AddDays((index - 25) * 37)),
                 < 48 => Line(id, names[index], ArppProgressBucket.Completed, null, category,
