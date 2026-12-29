@@ -59,7 +59,6 @@
 
     @{
         var position = Model.Position;
-        var notLong = position.NotStarted - position.LongWaiting;
     }
     <section class="tot-overview" aria-labelledby="tot-position-heading">
         <h2 class="visually-hidden" id="tot-position-heading">Position</h2>
@@ -72,7 +71,8 @@
                     (Count: position.Completed, Key: "completed"),
                     (Count: position.InProgress, Key: "inprogress"),
                     (Count: position.LongWaiting, Key: "long"),
-                    (Count: notLong, Key: "notstarted"),
+                    (Count: position.NotStartedRecent, Key: "notstarted"),
+                    (Count: position.NotStartedNoYear, Key: "noyear"),
                     (Count: position.NotKnown, Key: "notknown")
                 }.Where(part => part.Count > 0))
                 {
@@ -94,9 +94,13 @@
                             {
                                 <a asp-page="./Index" asp-route-LongWaiting="true"><i class="tot-part--long" aria-hidden="true"></i>@position.LongWaiting over five years</a>
                             }
-                            @if (notLong > 0)
+                            @if (position.NotStartedRecent > 0)
                             {
-                                <span><i class="tot-part--notstarted" aria-hidden="true"></i>@notLong up to five years</span>
+                                <span><i class="tot-part--notstarted" aria-hidden="true"></i>@position.NotStartedRecent up to five years</span>
+                            }
+                            @if (position.NotStartedNoYear > 0)
+                            {
+                                <span><i class="tot-part--noyear" aria-hidden="true"></i>@position.NotStartedNoYear with no completion year</span>
                             }
                         </span>
                     </li>

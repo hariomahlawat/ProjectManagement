@@ -200,6 +200,26 @@ public sealed class ProjectTotRegisterFactsTests
             NeedTot: 119, Completed: 65, InProgress: 1, NotStarted: 53, NotRequired: 21,
             WaitingForDecision: 1, LongWaiting: 23), register.Position);
         Assert.Equal(55, register.Position.CompletedPercent);
+        Assert.Equal(30, register.Position.NotStartedRecent);
+    }
+
+    // A not-started project with no recorded completion year is never reported as "up to five years".
+    [Fact]
+    public void Position_CountsNotStartedWithNoCompletionYearApart()
+    {
+        var register = ProjectTotRegisterFactsBuilder.Build(new[]
+        {
+            Row(ProjectTotStatus.NotStarted, projectCompletedYear: 2010),
+            Row(ProjectTotStatus.NotStarted, projectCompletedYear: Today.Year),
+            Row(ProjectTotStatus.NotStarted),
+            Row(null),
+            Row(ProjectTotStatus.InProgress)
+        }, Today);
+
+        Assert.Equal(4, register.Position.NotStarted);
+        Assert.Equal(1, register.Position.LongWaiting);
+        Assert.Equal(1, register.Position.NotStartedRecent);
+        Assert.Equal(2, register.Position.NotStartedNoYear);
     }
 
     [Fact]

@@ -53,9 +53,14 @@ public sealed record ProjectTotPosition(
     int NotRequired,
     int WaitingForDecision,
     int LongWaiting,
-    int NotKnown = 0)
+    int NotKnown = 0,
+    int NotStartedNoYear = 0)
 {
     public static ProjectTotPosition Empty { get; } = new(0, 0, 0, 0, 0, 0, 0);
+
+    /// <summary>Not started, and the project was completed at most five years ago. A project with no
+    /// recorded completion year is not here: how long it has waited is unknown.</summary>
+    public int NotStartedRecent => NotStarted - LongWaiting - NotStartedNoYear;
 
     /// <summary>Completed as a whole percentage of Need ToT; null when nothing needs ToT.</summary>
     public int? CompletedPercent => NeedTot == 0
@@ -136,7 +141,8 @@ public static class ProjectTotRegisterFactsBuilder
             NotRequired: notRequired,
             WaitingForDecision: projects.Count(p => p.Pending is not null),
             LongWaiting: projects.Count(p => p.IsLongWaiting),
-            NotKnown: projects.Count(p => p.Status == ProjectTotStatus.NotKnown));
+            NotKnown: projects.Count(p => p.Status == ProjectTotStatus.NotKnown),
+            NotStartedNoYear: projects.Count(p => p.Status == ProjectTotStatus.NotStarted && p.YearsSinceProjectCompleted is null));
     }
 
     /// <summary>
