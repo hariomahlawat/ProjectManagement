@@ -145,3 +145,22 @@ test('a label created while another is being renamed does not bring the old name
 
   assert.deepEqual(ui.names().map((input) => input.value), ['Office', 'Ideas', 'New one']);
 });
+
+test('typing on during a save is kept: a space at the end, and the old name typed back', async () => {
+  let release;
+  const wait = new Promise((resolve) => { release = resolve; });
+  const ui = await openManager(LABELS, async (id, name) => { await wait; return { labels: [{ id: 1, name, count: 1 }, { ...LABELS[1] }] }; });
+  const [first, second] = ui.names();
+  const oldName = first.value;
+  ui.type(first, 'Office');
+  ui.leave(first);
+  await settle();
+  ui.type(first, oldName);
+  ui.type(second, 'Ideas ');
+  release();
+  await settle();
+
+  assert.equal(first.value, oldName);
+  assert.equal(first.parentElement.querySelector('[data-label-rename]').hidden, false, 'can be saved again');
+  assert.equal(second.value, 'Ideas ');
+});

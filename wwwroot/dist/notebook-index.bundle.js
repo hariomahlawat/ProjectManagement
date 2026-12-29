@@ -4216,7 +4216,7 @@ function initNotebookLabelManager(root, options = {}) {
       }
       next = row;
       const input = row.querySelector("input");
-      if (typedName(row) === row.dataset.originalName) input.value = label.name;
+      if (label.name !== row.dataset.originalName && typedName(row) === row.dataset.originalName) input.value = label.name;
       row.dataset.originalName = label.name;
       input.setAttribute("aria-label", `Label name ${label.name}`);
       const count = row.querySelector("span");
@@ -4235,7 +4235,6 @@ function initNotebookLabelManager(root, options = {}) {
   function followShownLabel(from, to) {
     const shown = shownLabel === void 0 ? new URL(location.href).searchParams.get("tag") : shownLabel;
     if (shown && shown.toLocaleLowerCase() === from.toLocaleLowerCase()) shownLabel = to;
-    if (root.hidden) leaveIfNeeded();
   }
   function leaveIfNeeded() {
     if (shownLabel === void 0) return;
@@ -4246,6 +4245,7 @@ function initNotebookLabelManager(root, options = {}) {
     empty.hidden = true;
     try {
       const labels = await refreshNotebookLabelCatalog();
+      if (!list.contains(document.activeElement) && [...list.children].every((row) => typedName(row) === row.dataset.originalName)) list.replaceChildren();
       render(labels);
     } catch (error) {
       setFeedback(error.message || "Unable to load labels.", true);
@@ -4311,7 +4311,11 @@ function initNotebookLabelManager(root, options = {}) {
       setNotebookLabelCatalog(labels);
       const saved = labels.find((label) => label.name.toLocaleLowerCase() === name.toLocaleLowerCase());
       announceNotebookLabelChange(previousName, saved?.name || name);
-      if (typedName(row) === name) row.dataset.originalName = name;
+      const own = labels.find((label) => String(label.id) === row.dataset.labelId);
+      if (own) {
+        if (typedName(row) === name && own.name !== name) input.value = own.name;
+        row.dataset.originalName = own.name;
+      }
       render(labels);
       setFeedback(root.hidden ? "" : "Label updated.");
       if (root.hidden) showNotebookToast({ message: "Label updated.", tone: "neutral" });
