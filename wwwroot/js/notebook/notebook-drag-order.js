@@ -519,6 +519,8 @@ export function initNotebookDragOrder(shell, boardController, options = {}) {
     } else {
       restoreOrder(board, originalKeys);
       announce('Rearrangement cancelled.');
+      // Putting the cards back takes the focus off the handle.
+      handle.focus({ preventScroll: true });
     }
     keyboardState = null;
   };

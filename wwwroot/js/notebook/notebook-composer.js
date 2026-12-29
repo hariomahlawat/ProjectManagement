@@ -229,6 +229,13 @@ export function initNotebookComposer(root, board, view, options = {}) {
   }
 
   // SECTION: Mutation and reconciliation lifecycle
+  // Closed by its button or Escape: the cursor goes back to "Take a note".
+  async function dismissComposer() {
+    const closed = await closeComposer();
+    if (closed) root.querySelector('[data-composer-open-note]')?.focus?.();
+    return closed;
+  }
+
   async function closeComposer() {
     let data = payload();
     if (!meaningful(data)) {
@@ -306,7 +313,7 @@ export function initNotebookComposer(root, board, view, options = {}) {
     if (checklist.getRows().length === 0) checklist.setRows([{ text: '' }]);
     checklist.focusFirst();
   });
-  closeButton?.addEventListener('click', closeComposer);
+  closeButton?.addEventListener('click', dismissComposer);
   reminderToggle?.addEventListener('click', () => setReminderPanelOpen(reminderPanel?.hidden ?? false));
   root.querySelector('[data-composer-reminder-toggle-chip]')?.addEventListener('click', () => setReminderPanelOpen(true));
   root.querySelector('[data-composer-reminder-clear]')?.addEventListener('click', () => { clearReminder(); scheduleDraftSave(); });
@@ -344,7 +351,7 @@ export function initNotebookComposer(root, board, view, options = {}) {
   if (!restoreDraft()) renderPinState();
 
   return {
-    close: closeComposer,
+    close: dismissComposer,
     isOpen: () => mode !== 'collapsed',
     destroy() {
       if (draftTimer) window.clearTimeout(draftTimer);

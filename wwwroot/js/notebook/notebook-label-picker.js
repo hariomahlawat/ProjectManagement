@@ -125,17 +125,22 @@ export function initNotebookLabelPicker(root, options = {}) {
   const floatingHost = root.closest('[data-notebook-card-label-host]');
   let selected = normaliseLabels(options.value || []);
   let busy = false;
+  let returnFocus = null;
+  let restoreInput = false;
   let onChange = options.onChange;
   let destroyed = false;
 
   function setBusy(value) {
     if (destroyed) return;
+    // Disabling the box takes the cursor away; it comes back when the work is done.
+    if (value && !busy) restoreInput = Boolean(input) && (documentRef.activeElement === input || documentRef.activeElement === create);
     busy = Boolean(value);
     if (toggle) toggle.disabled = busy;
     if (input) input.disabled = busy;
     suggestions?.querySelectorAll('button').forEach((button) => { button.disabled = busy; });
     if (create) create.disabled = busy;
     root.classList.toggle('is-busy', busy);
+    if (!busy && restoreInput && popover && !popover.hidden) input.focus?.();
   }
 
   function renderSelected() {
@@ -223,8 +228,9 @@ export function initNotebookLabelPicker(root, options = {}) {
     popover.classList.toggle('is-below', popover.getBoundingClientRect().height + 16 > above && below > above);
   }
 
-  function open(anchor = null) {
+  function open(anchor = null, openOptions = {}) {
     if (busy || destroyed || !popover) return;
+    returnFocus = openOptions.returnFocus || (() => toggle?.focus?.());
     if (floatingHost) {
       floatingHost.hidden = false;
       positionFloating(anchor);
@@ -246,10 +252,22 @@ export function initNotebookLabelPicker(root, options = {}) {
     if (floatingHost) floatingHost.hidden = true;
   }
 
+  // Closed by the person from inside the list: the cursor goes back to where it was opened from.
+  function dismiss() {
+    closePicker();
+    returnFocus?.();
+  }
+
+  // Escape closes only this list, wherever the cursor is, never the note underneath as well.
+  const handleDocumentKeydown = (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !popover || popover.hidden) return;
+    event.preventDefault();
+    dismiss();
+  };
+
   const handleToggleClick = () => popover?.hidden ? open(toggle) : closePicker();
   const handleInput = () => renderSuggestions();
   const handleInputKeydown = (event) => {
-    if (event.key === 'Escape') { event.preventDefault(); closePicker(); }
     if (event.key === 'Enter') {
       event.preventDefault();
       const first = suggestions?.querySelector('[data-toggle-label]');
@@ -302,13 +320,14 @@ export function initNotebookLabelPicker(root, options = {}) {
   };
 
   toggle?.addEventListener('click', handleToggleClick);
-  close?.addEventListener('click', closePicker);
+  close?.addEventListener('click', dismiss);
   input?.addEventListener('input', handleInput);
   input?.addEventListener('keydown', handleInputKeydown);
   suggestions?.addEventListener('click', handleSuggestionClick);
   selectedRoot?.addEventListener('click', handleSelectedClick);
   create?.addEventListener('click', handleCreateClick);
   documentRef.addEventListener('click', handleDocumentClick);
+  documentRef.addEventListener('keydown', handleDocumentKeydown, true);
   documentRef.addEventListener('notebook:labels-changed', handleCatalogChanged);
   documentRef.addEventListener('notebook:label-replaced', handleLabelReplaced);
 
@@ -333,13 +352,14 @@ export function initNotebookLabelPicker(root, options = {}) {
       if (destroyed) return;
       destroyed = true;
       toggle?.removeEventListener('click', handleToggleClick);
-      close?.removeEventListener('click', closePicker);
+      close?.removeEventListener('click', dismiss);
       input?.removeEventListener('input', handleInput);
       input?.removeEventListener('keydown', handleInputKeydown);
       suggestions?.removeEventListener('click', handleSuggestionClick);
       selectedRoot?.removeEventListener('click', handleSelectedClick);
       create?.removeEventListener('click', handleCreateClick);
       documentRef.removeEventListener('click', handleDocumentClick);
+      documentRef.removeEventListener('keydown', handleDocumentKeydown, true);
       documentRef.removeEventListener('notebook:labels-changed', handleCatalogChanged);
       documentRef.removeEventListener('notebook:label-replaced', handleLabelReplaced);
       if (floatingHost) floatingHost.hidden = true;

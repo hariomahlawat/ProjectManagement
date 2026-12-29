@@ -1937,7 +1937,7 @@
 .notebook-label-picker__create { display:block; color:#2563eb; }
 .notebook-label-manager[hidden] { display:none; }
 .notebook-label-manager { position:fixed; inset:0; z-index:2000; display:grid; place-items:center; }
-.notebook-label-manager__backdrop { position:absolute; inset:0; background:rgba(15,23,42,.46); }
+.notebook-label-manager button.notebook-label-manager__backdrop { position:absolute; inset:0; background:rgba(15,23,42,.46); }
 .notebook-label-manager__dialog { position:relative; width:min(520px,calc(100vw - 32px)); max-height:calc(100vh - 64px); overflow:auto; border-radius:16px; background:var(--pm-card, #fff); box-shadow:0 24px 70px rgba(15,23,42,.28); }
 .notebook-label-manager__dialog header,.notebook-label-manager__dialog footer { display:flex; align-items:center; justify-content:space-between; padding:14px 16px; border-bottom:1px solid #e5eaf1; }
 .notebook-label-manager__dialog footer { border-top:1px solid #e5eaf1; border-bottom:0; justify-content:flex-end; }
@@ -1945,7 +1945,7 @@
 .notebook-label-manager__row { display:grid; grid-template-columns:auto 1fr auto auto auto; gap:8px; align-items:center; padding:7px 0; }
 .notebook-label-manager__row input { min-width:0; height:38px; border:1px solid transparent; border-radius:8px; padding:0 8px; }
 .notebook-label-manager__row input:focus { border-color:#8db0ff; outline:0; }
-.notebook-label-manager__feedback { margin:10px 16px 0; padding:9px 10px; border-radius:8px; background:#eef6ff; color:#2456a6; }
+.notebook-label-manager__feedback { flex:0 1 auto; min-width:0; margin:0 12px 0 0; padding:3px 10px; font-size:.82rem; border-radius:8px; background:#eef6ff; color:#2456a6; }
 .notebook-label-manager__feedback.is-error { background:#fff1f2; color:#b42318; }
 @media (max-width:700px){
   .notebook-label-picker__popover{position:fixed;left:16px;right:16px;bottom:16px;width:auto}
@@ -2054,6 +2054,18 @@
 
 .notebook-label-manager__empty .bi {
   font-size: 1.5rem;
+}
+
+/* The names can be edited: a line under each says so. The tick shows only for a changed name. */
+.notebook-label-manager .notebook-label-manager__row input:not(:focus) {
+  border-bottom-color: var(--pm-border, #e5e7eb);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.notebook-label-manager__row [data-label-rename][hidden] {
+  display: inline-block;
+  visibility: hidden;
 }
 
 .notebook-label-manager__row button {
@@ -5239,7 +5251,7 @@ body.notebook-confirm-open { overflow: hidden; }
     color: #6ea8fe;
 }
 
-:where([data-bs-theme="dark"]) .notebook-label-manager__backdrop {
+:where([data-bs-theme="dark"]) .notebook-label-manager button.notebook-label-manager__backdrop {
     background: rgba(255, 255, 255, 0.12);
 }
 

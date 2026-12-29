@@ -1054,10 +1054,13 @@ function initNotebookLabelPicker(root, options = {}) {
   const floatingHost = root.closest("[data-notebook-card-label-host]");
   let selected = normaliseLabels(options.value || []);
   let busy = false;
+  let returnFocus = null;
+  let restoreInput = false;
   let onChange = options.onChange;
   let destroyed = false;
   function setBusy(value) {
     if (destroyed) return;
+    if (value && !busy) restoreInput = Boolean(input) && (documentRef.activeElement === input || documentRef.activeElement === create);
     busy = Boolean(value);
     if (toggle) toggle.disabled = busy;
     if (input) input.disabled = busy;
@@ -1066,6 +1069,7 @@ function initNotebookLabelPicker(root, options = {}) {
     });
     if (create) create.disabled = busy;
     root.classList.toggle("is-busy", busy);
+    if (!busy && restoreInput && popover && !popover.hidden) input.focus?.();
   }
   function renderSelected() {
     if (destroyed || !selectedRoot) return;
@@ -1144,8 +1148,9 @@ function initNotebookLabelPicker(root, options = {}) {
     const below = view.innerHeight - button.bottom;
     popover.classList.toggle("is-below", popover.getBoundingClientRect().height + 16 > above && below > above);
   }
-  function open(anchor = null) {
+  function open(anchor = null, openOptions = {}) {
     if (busy || destroyed || !popover) return;
+    returnFocus = openOptions.returnFocus || (() => toggle?.focus?.());
     if (floatingHost) {
       floatingHost.hidden = false;
       positionFloating(anchor);
@@ -1165,13 +1170,18 @@ function initNotebookLabelPicker(root, options = {}) {
     renderSuggestions();
     if (floatingHost) floatingHost.hidden = true;
   }
+  function dismiss() {
+    closePicker();
+    returnFocus?.();
+  }
+  const handleDocumentKeydown = (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented || !popover || popover.hidden) return;
+    event.preventDefault();
+    dismiss();
+  };
   const handleToggleClick = () => popover?.hidden ? open(toggle) : closePicker();
   const handleInput = () => renderSuggestions();
   const handleInputKeydown = (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closePicker();
-    }
     if (event.key === "Enter") {
       event.preventDefault();
       const first = suggestions?.querySelector("[data-toggle-label]");
@@ -1223,13 +1233,14 @@ function initNotebookLabelPicker(root, options = {}) {
     renderSuggestions();
   };
   toggle?.addEventListener("click", handleToggleClick);
-  close?.addEventListener("click", closePicker);
+  close?.addEventListener("click", dismiss);
   input?.addEventListener("input", handleInput);
   input?.addEventListener("keydown", handleInputKeydown);
   suggestions?.addEventListener("click", handleSuggestionClick);
   selectedRoot?.addEventListener("click", handleSelectedClick);
   create?.addEventListener("click", handleCreateClick);
   documentRef.addEventListener("click", handleDocumentClick);
+  documentRef.addEventListener("keydown", handleDocumentKeydown, true);
   documentRef.addEventListener("notebook:labels-changed", handleCatalogChanged);
   documentRef.addEventListener("notebook:label-replaced", handleLabelReplaced);
   renderSelected();
@@ -1258,13 +1269,14 @@ function initNotebookLabelPicker(root, options = {}) {
       if (destroyed) return;
       destroyed = true;
       toggle?.removeEventListener("click", handleToggleClick);
-      close?.removeEventListener("click", closePicker);
+      close?.removeEventListener("click", dismiss);
       input?.removeEventListener("input", handleInput);
       input?.removeEventListener("keydown", handleInputKeydown);
       suggestions?.removeEventListener("click", handleSuggestionClick);
       selectedRoot?.removeEventListener("click", handleSelectedClick);
       create?.removeEventListener("click", handleCreateClick);
       documentRef.removeEventListener("click", handleDocumentClick);
+      documentRef.removeEventListener("keydown", handleDocumentKeydown, true);
       documentRef.removeEventListener("notebook:labels-changed", handleCatalogChanged);
       documentRef.removeEventListener("notebook:label-replaced", handleLabelReplaced);
       if (floatingHost) floatingHost.hidden = true;
@@ -1724,6 +1736,11 @@ function initNotebookComposer(root, board, view, options = {}) {
     setMode(draft.mode === "checklist" ? "checklist" : "note", { persist: false });
     return true;
   }
+  async function dismissComposer() {
+    const closed = await closeComposer();
+    if (closed) root.querySelector("[data-composer-open-note]")?.focus?.();
+    return closed;
+  }
   async function closeComposer() {
     let data = payload();
     if (!meaningful(data)) {
@@ -1799,7 +1816,7 @@ function initNotebookComposer(root, board, view, options = {}) {
     if (checklist.getRows().length === 0) checklist.setRows([{ text: "" }]);
     checklist.focusFirst();
   });
-  closeButton?.addEventListener("click", closeComposer);
+  closeButton?.addEventListener("click", dismissComposer);
   reminderToggle?.addEventListener("click", () => setReminderPanelOpen(reminderPanel?.hidden ?? false));
   root.querySelector("[data-composer-reminder-toggle-chip]")?.addEventListener("click", () => setReminderPanelOpen(true));
   root.querySelector("[data-composer-reminder-clear]")?.addEventListener("click", () => {
@@ -1834,7 +1851,7 @@ function initNotebookComposer(root, board, view, options = {}) {
   window.addEventListener("beforeunload", writeDraft);
   if (!restoreDraft()) renderPinState();
   return {
-    close: closeComposer,
+    close: dismissComposer,
     isOpen: () => mode !== "collapsed",
     destroy() {
       if (draftTimer) window.clearTimeout(draftTimer);
@@ -2126,6 +2143,16 @@ function cloneNotebookEditorTemplate(documentRef = document) {
 }
 function shouldTreatDraftAsConflict(draft, currentItem) {
   return Boolean(draft?.sourceVersion && currentItem?.version && draft.sourceVersion !== currentItem.version);
+}
+function fitDraftToType(draft, type) {
+  if (!draft?.type || !type || draft.type === "Checklist" === (type === "Checklist")) return draft;
+  const rows = Array.isArray(draft.checklistRows) ? draft.checklistRows : [];
+  if (type === "Checklist") {
+    const lines2 = String(draft.body ?? "").split(/\r?\n/).filter((text) => text.trim());
+    return { ...draft, type, body: "", checklistRows: [...rows, ...lines2.map((text) => ({ text, isDone: false }))] };
+  }
+  const lines = [draft.body, ...rows.map((row) => row?.text)].filter((text) => String(text ?? "").trim());
+  return { ...draft, type, body: lines.join("\n"), checklistRows: [] };
 }
 function draftMatchesItem(draft, currentItem) {
   const title = (value) => {
@@ -2873,7 +2900,7 @@ function initNotebookEditor(board, view, options = {}) {
   }
   async function restoreStoredDraftIfNeeded() {
     if (!canEditContent()) return;
-    const storedDraft = readStoredDraft(item.id);
+    const storedDraft = fitDraftToType(readStoredDraft(item.id), item.type);
     if (!storedDraft) return;
     if (draftMatchesItem(storedDraft, item)) {
       clearStoredDraft(item.id);
@@ -2990,7 +3017,7 @@ function initNotebookEditor(board, view, options = {}) {
       if (openedByPushState) history.back();
       else history.replaceState(history.state, "", buildNoteUrl(null));
     }
-    (board.findCard(closedId) || trigger)?.focus?.();
+    (board.findCard(closedId)?.querySelector?.('[data-action="open-note"]') || trigger)?.focus?.({ preventScroll: true });
   }
   async function discardChangesAndClose() {
     const confirmed = await confirmNotebookAction({ title: "Discard unsaved changes?", message: "Your unsaved changes will be lost and the note will close.", confirmText: "Discard changes", tone: "danger" });
@@ -4140,6 +4167,8 @@ function initNotebookLabelManager(root, options = {}) {
   const createInput = root.querySelector("[data-label-manager-create-input]");
   const createButton = root.querySelector("[data-label-manager-create]");
   let busy = false;
+  let opener = null;
+  let renaming = Promise.resolve();
   const setFeedback = (text = "", error = false) => {
     feedback.textContent = text;
     feedback.hidden = !text;
@@ -4157,7 +4186,7 @@ function initNotebookLabelManager(root, options = {}) {
         <i class="bi bi-tag" aria-hidden="true"></i>
         <input value="${escapeHtml2(label.name)}" maxlength="60" aria-label="Label name ${escapeHtml2(label.name)}" />
         <span title="${label.count} labelled items">${label.count}</span>
-        <button type="button" data-label-rename aria-label="Save ${escapeHtml2(label.name)}"><i class="bi bi-check-lg"></i></button>
+        <button type="button" data-label-rename hidden aria-label="Save ${escapeHtml2(label.name)}"><i class="bi bi-check-lg"></i></button>
         <button type="button" data-label-delete aria-label="Delete ${escapeHtml2(label.name)}"><i class="bi bi-trash"></i></button>`;
       list.appendChild(row);
     });
@@ -4201,7 +4230,63 @@ function initNotebookLabelManager(root, options = {}) {
       createButton.disabled = false;
     }
   }
+  const typedName = (row) => normaliseLabelName(row.querySelector("input").value);
+  const showWhetherChanged = (row) => {
+    row.querySelector("[data-label-rename]").hidden = typedName(row) === row.dataset.originalName;
+  };
+  function saveName(row) {
+    renaming = renaming.then(() => renameRow(row));
+    return renaming;
+  }
+  async function renameRow(row) {
+    const input = row.querySelector("input");
+    const previousName = row.dataset.originalName;
+    const name = typedName(row);
+    if (!row.isConnected || name === previousName) {
+      showWhetherChanged(row);
+      return;
+    }
+    if (!name) {
+      input.value = previousName;
+      showWhetherChanged(row);
+      setFeedback("A label needs a name. The old name is kept.", true);
+      return;
+    }
+    try {
+      setFeedback("Saving…");
+      const result = await NotebookApi.renameLabel(Number(row.dataset.labelId), name);
+      const labels = result.labels || [];
+      setNotebookLabelCatalog(labels);
+      const saved = labels.find((label) => label.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+      announceNotebookLabelChange(previousName, saved?.name || name);
+      if (saved && String(saved.id) === row.dataset.labelId) {
+        row.dataset.originalName = saved.name;
+        if (typedName(row) === name) input.value = saved.name;
+        input.setAttribute("aria-label", `Label name ${saved.name}`);
+        row.querySelector("[data-label-rename]").setAttribute("aria-label", `Save ${saved.name}`);
+        row.querySelector("[data-label-delete]").setAttribute("aria-label", `Delete ${saved.name}`);
+        showWhetherChanged(row);
+      } else {
+        render(labels);
+        if (!root.contains(document.activeElement) && !root.hidden) createInput.focus();
+      }
+      setFeedback(root.hidden ? "" : "Label updated.");
+      if (root.hidden) showNotebookToast({ message: "Label updated.", tone: "neutral" });
+      options.onCatalogChange?.(labels);
+      const currentTag = new URL(location.href).searchParams.get("tag");
+      if (currentTag && currentTag.toLocaleLowerCase() === previousName.toLocaleLowerCase()) {
+        location.assign(`/Notebook?view=labels&tag=${encodeURIComponent(name)}`);
+      }
+    } catch (error) {
+      input.value = previousName;
+      showWhetherChanged(row);
+      const message = error.message || "Unable to rename the label.";
+      setFeedback(message, true);
+      if (root.hidden) showNotebookToast({ message, tone: "error" });
+    }
+  }
   const open = async () => {
+    if (root.hidden) opener = document.activeElement;
     root.hidden = false;
     document.body.classList.add("notebook-modal-open");
     setFeedback("");
@@ -4209,9 +4294,12 @@ function initNotebookLabelManager(root, options = {}) {
     queueMicrotask(() => createInput.focus());
   };
   const close = () => {
+    if (list.contains(document.activeElement)) document.activeElement.blur();
     root.hidden = true;
     document.body.classList.remove("notebook-modal-open");
     setFeedback("");
+    if (opener?.isConnected) opener.focus();
+    opener = null;
   };
   createButton.addEventListener("click", createLabel);
   createInput.addEventListener("keydown", (event) => {
@@ -4220,7 +4308,35 @@ function initNotebookLabelManager(root, options = {}) {
       createLabel();
     }
     if (event.key === "Escape" && createInput.value) {
+      event.preventDefault();
       createInput.value = "";
+    }
+  });
+  list.addEventListener("input", (event) => showWhetherChanged(event.target.closest("[data-label-id]")));
+  list.addEventListener("change", (event) => saveName(event.target.closest("[data-label-id]")));
+  list.addEventListener("keydown", (event) => {
+    const row = event.target.matches("input") ? event.target.closest("[data-label-id]") : null;
+    if (!row) return;
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      saveName(row);
+    }
+    if (event.key === "Escape" && typedName(row) !== row.dataset.originalName) {
+      event.preventDefault();
+      event.target.value = row.dataset.originalName;
+      showWhetherChanged(row);
+    }
+  });
+  root.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const stops = [...root.querySelectorAll("section input, section button")].filter((element) => !element.hidden && !element.disabled);
+    const last = stops[stops.length - 1];
+    if (event.shiftKey && (document.activeElement === stops[0] || !stops.includes(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      stops[0].focus();
     }
   });
   root.addEventListener("click", async (event) => {
@@ -4230,37 +4346,12 @@ function initNotebookLabelManager(root, options = {}) {
     }
     const row = event.target.closest("[data-label-id]");
     if (!row || busy) return;
+    if (event.target.closest("[data-label-rename]")) {
+      saveName(row);
+      return;
+    }
     const id = Number(row.dataset.labelId);
     const input = row.querySelector("input");
-    if (event.target.closest("[data-label-rename]")) {
-      const name = normaliseLabelName(input.value);
-      if (!name) {
-        setFeedback("Enter a label name.", true);
-        input.focus();
-        return;
-      }
-      try {
-        busy = true;
-        setFeedback("Saving…");
-        const previousName = row.dataset.originalName;
-        const result = await NotebookApi.renameLabel(id, name);
-        setNotebookLabelCatalog(result.labels || []);
-        announceNotebookLabelChange(previousName, (result.labels || []).find((label) => label.name.toLocaleLowerCase() === name.toLocaleLowerCase())?.name || name);
-        render(result.labels || []);
-        setFeedback("Label updated.");
-        options.onCatalogChange?.(result.labels || []);
-        const currentTag = new URL(location.href).searchParams.get("tag");
-        if (currentTag && currentTag.toLocaleLowerCase() === previousName.toLocaleLowerCase()) {
-          location.assign(`/Notebook?view=labels&tag=${encodeURIComponent(name)}`);
-          return;
-        }
-      } catch (error) {
-        input.value = row.dataset.originalName;
-        setFeedback(error.message || "Unable to rename the label.", true);
-      } finally {
-        busy = false;
-      }
-    }
     if (event.target.closest("[data-label-delete]")) {
       const confirmed = await confirmNotebookAction({
         title: "Delete label?",
@@ -4272,11 +4363,13 @@ function initNotebookLabelManager(root, options = {}) {
       if (!confirmed) return;
       try {
         busy = true;
+        await renaming;
         setFeedback("Deleting…");
         const result = await NotebookApi.deleteLabel(id);
         setNotebookLabelCatalog(result.labels || []);
         announceNotebookLabelChange(row.dataset.originalName, null);
         render(result.labels || []);
+        createInput.focus();
         setFeedback("");
         showNotebookToast({ message: "Label deleted.", tone: "neutral" });
         options.onCatalogChange?.(result.labels || []);
@@ -4292,7 +4385,9 @@ function initNotebookLabelManager(root, options = {}) {
     }
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !root.hidden) close();
+    if (event.key !== "Escape" || event.defaultPrevented || root.hidden || document.querySelector("dialog[open]")) return;
+    event.preventDefault();
+    close();
   });
   render(getNotebookLabelCatalog());
   return { open, close, reload: load, render };
@@ -4724,6 +4819,7 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
     } else {
       restoreOrder(board, originalKeys);
       announce("Rearrangement cancelled.");
+      handle.focus({ preventScroll: true });
     }
     keyboardState = null;
   };
@@ -5078,6 +5174,7 @@ function initNotebookCollaborators(root, options = {}) {
   const shareRole = dialog.querySelector("[data-share-role]");
   const shareConfirm = dialog.querySelector("[data-share-confirm]");
   let activeCard = null;
+  let opener = null;
   let currentItem = null;
   let selectedUser = null;
   let searchTimer = 0;
@@ -5098,11 +5195,20 @@ function initNotebookCollaborators(root, options = {}) {
     shareRole.value = "Viewer";
     if (!preserveSearch) search.value = "";
   }
+  function returnFocus() {
+    if (opener?.isConnected && !opener.closest("details:not([open])")) opener.focus();
+    if (opener && document.activeElement === opener) return;
+    const id = activeCard?.dataset?.noteId;
+    const card = id ? [...document.querySelectorAll("[data-notebook-card-id]")].find((item) => item.dataset.notebookCardId === id) : null;
+    card?.querySelector('[data-action="open-note"]')?.focus();
+  }
   function close() {
     clearTimeout(searchTimer);
     searchController?.abort();
     dialog.hidden = true;
     document.body.classList.remove("notebook-dialog-open");
+    returnFocus();
+    opener = null;
     clearSearchResults();
     clearSelection();
     setStatus("");
@@ -5138,6 +5244,7 @@ function initNotebookCollaborators(root, options = {}) {
   }
   async function open(card) {
     activeCard = card;
+    opener = document.activeElement;
     dialog.hidden = false;
     document.body.classList.add("notebook-dialog-open");
     panel.focus?.();
@@ -5808,6 +5915,18 @@ function initNotebookApp() {
     closeNotebookMenus();
     closeCardColourPickers();
   });
+  const keepKeyboardPlace = (event, card, selector = '[data-action="open-note"]') => {
+    if (event.detail !== 0 || !card?.dataset.noteId) return () => {
+    };
+    const id = card.dataset.noteId;
+    const neighbours = [card.nextElementSibling, card.previousElementSibling];
+    return () => {
+      const active = document.activeElement;
+      if (active && active !== document.body && !active.disabled) return;
+      const place = board.findCard(id) || neighbours.find((item) => item?.isConnected);
+      (place?.querySelector(selector) || place?.querySelector('[data-action="open-note"]'))?.focus({ preventScroll: true });
+    };
+  };
   document.addEventListener("click", async (event) => {
     const cardColourToggle = event.target.closest(".notebook-card [data-colour-picker-toggle]");
     if (cardColourToggle) {
@@ -5835,6 +5954,7 @@ function initNotebookApp() {
       if (!card2) return;
       const picker = cardColourChoice.closest("[data-notebook-colour-picker]");
       const colorKey = normaliseNotebookColour(cardColourChoice.dataset.colourChoice);
+      const keepPlace = keepKeyboardPlace(event, card2);
       cardColourChoice.disabled = true;
       try {
         if (isNotebookSystemCard(card2)) {
@@ -5884,6 +6004,7 @@ function initNotebookApp() {
       } finally {
         cardColourChoice.disabled = false;
         closeCardColourPickers();
+        keepPlace();
       }
       return;
     }
@@ -5919,7 +6040,8 @@ function initNotebookApp() {
       closeCardColourPickers();
       activeLabelCard = actionCard;
       cardLabelPicker?.configure({ value: parseCardLabels(actionCard) });
-      cardLabelPicker?.open(action);
+      const labelledId = actionCard.dataset.noteId;
+      cardLabelPicker?.open(action, { returnFocus: () => (labelledId ? board.findCard(labelledId)?.querySelector('[data-action="open-note"]') : actionCard.querySelector('[data-action="label-note"]'))?.focus?.() });
       return;
     }
     if (systemCard && ["system-add-home", "system-remove-home", "system-pin-note"].includes(action.dataset.action)) {
@@ -6010,6 +6132,7 @@ function initNotebookApp() {
     }
     if (action.dataset.action === "toggle-checklist" && card) {
       event.preventDefault();
+      const keepPlace = keepKeyboardPlace(event, card, `[data-action="toggle-checklist"][data-row-id="${action.dataset.rowId}"]`);
       action.disabled = true;
       try {
         const response = await NotebookApi.toggleChecklistItem(card.dataset.noteId, action.dataset.rowId, action.dataset.isDone !== "true", card.dataset.version);
@@ -6021,10 +6144,12 @@ function initNotebookApp() {
         showGlobalError(error.message || "Checklist update failed.");
       } finally {
         action.disabled = false;
+        keepPlace();
       }
     }
     if (["pin-note", "archive-note", "complete-note", "reopen-note", "restore-note", "duplicate-note", "delete-note", "convert-note", "restore-trash-note", "delete-permanently"].includes(action.dataset.action) && id) {
       event.preventDefault();
+      const keepPlace = keepKeyboardPlace(event, card);
       action.disabled = true;
       try {
         if (action.dataset.action === "pin-note") {
@@ -6096,6 +6221,7 @@ function initNotebookApp() {
         showGlobalError(error.message || "Notebook action failed.");
       } finally {
         action.disabled = false;
+        keepPlace();
       }
     }
   });

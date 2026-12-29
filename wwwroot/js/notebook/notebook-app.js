@@ -578,6 +578,20 @@ export function initNotebookApp() {
     closeCardColourPickers();
   });
 
+  // An action by keyboard (a click without a pointer) can redraw or remove its card. The cursor then
+  // stays with the card, or with its neighbour, instead of jumping to the top of the page.
+  const keepKeyboardPlace = (event, card, selector = '[data-action="open-note"]') => {
+    if (event.detail !== 0 || !card?.dataset.noteId) return () => {};
+    const id = card.dataset.noteId;
+    const neighbours = [card.nextElementSibling, card.previousElementSibling];
+    return () => {
+      const active = document.activeElement;
+      if (active && active !== document.body && !active.disabled) return;
+      const place = board.findCard(id) || neighbours.find((item) => item?.isConnected);
+      (place?.querySelector(selector) || place?.querySelector('[data-action="open-note"]'))?.focus({ preventScroll: true });
+    };
+  };
+
   document.addEventListener('click', async (event) => {
     const cardColourToggle = event.target.closest('.notebook-card [data-colour-picker-toggle]');
     if (cardColourToggle) {
@@ -606,6 +620,7 @@ export function initNotebookApp() {
       if (!card) return;
       const picker = cardColourChoice.closest('[data-notebook-colour-picker]');
       const colorKey = normaliseNotebookColour(cardColourChoice.dataset.colourChoice);
+      const keepPlace = keepKeyboardPlace(event, card);
       cardColourChoice.disabled = true;
       try {
         if (isNotebookSystemCard(card)) {
@@ -644,6 +659,7 @@ export function initNotebookApp() {
       } finally {
         cardColourChoice.disabled = false;
         closeCardColourPickers();
+        keepPlace();
       }
       return;
     }
@@ -678,7 +694,8 @@ export function initNotebookApp() {
       closeCardColourPickers();
       activeLabelCard = actionCard;
       cardLabelPicker?.configure({ value: parseCardLabels(actionCard) });
-      cardLabelPicker?.open(action);
+      const labelledId = actionCard.dataset.noteId;
+      cardLabelPicker?.open(action, { returnFocus: () => (labelledId ? board.findCard(labelledId)?.querySelector('[data-action="open-note"]') : actionCard.querySelector('[data-action="label-note"]'))?.focus?.() });
       return;
     }
     if (systemCard && ['system-add-home', 'system-remove-home', 'system-pin-note'].includes(action.dataset.action)) {
@@ -757,7 +774,9 @@ export function initNotebookApp() {
       return;
     }
     if (action.dataset.action === 'toggle-checklist' && card) {
-      event.preventDefault(); action.disabled = true;
+      event.preventDefault();
+      const keepPlace = keepKeyboardPlace(event, card, `[data-action="toggle-checklist"][data-row-id="${action.dataset.rowId}"]`);
+      action.disabled = true;
       try {
         const response = await NotebookApi.toggleChecklistItem(card.dataset.noteId, action.dataset.rowId, action.dataset.isDone !== 'true', card.dataset.version);
         const updated = requireMutationItem(response);
@@ -765,10 +784,12 @@ export function initNotebookApp() {
         await reconcileMutation({ response, board, view, getCardHtml: NotebookApi.getCardHtml, applyCounts, preservePosition: true, showGlobalError, existingCard: card });
         editor.syncExternalUpdate?.(updated);
       } catch (error) { showGlobalError(error.message || 'Checklist update failed.'); }
-      finally { action.disabled = false; }
+      finally { action.disabled = false; keepPlace(); }
     }
     if (['pin-note','archive-note','complete-note','reopen-note','restore-note','duplicate-note','delete-note','convert-note','restore-trash-note','delete-permanently'].includes(action.dataset.action) && id) {
-      event.preventDefault(); action.disabled = true;
+      event.preventDefault();
+      const keepPlace = keepKeyboardPlace(event, card);
+      action.disabled = true;
       try {
         if (action.dataset.action === 'pin-note') {
           const response = await NotebookApi.setPinned(id, card.dataset.isPinned !== 'true', card.dataset.version);
@@ -833,7 +854,7 @@ export function initNotebookApp() {
           });
         }
       } catch (error) { showGlobalError(error.message || 'Notebook action failed.'); }
-      finally { action.disabled = false; }
+      finally { action.disabled = false; keepPlace(); }
     }
   });
   document.querySelector('[data-empty-notebook-trash]')?.addEventListener('click', async (event) => {
