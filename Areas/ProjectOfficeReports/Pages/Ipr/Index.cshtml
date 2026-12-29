@@ -95,6 +95,10 @@
         .Distinct()
         .OrderByDescending(year => year)
         .ToList();
+    // "16 patents and 6 copyrights"; a type with no grant is left out.
+    var grantedParts = string.Join(" and ", Model.TypeBreakdown
+        .Where(row => row.Protected > 0)
+        .Select(row => $"{row.Protected} {row.TypeLabel.ToLowerInvariant()}{(row.Protected == 1 ? string.Empty : "s")}"));
 }
 
 @section Styles {
@@ -136,6 +140,7 @@
         </div>
     </header>
 
+    <div class="ipr-tabline">
     <nav class="pm-module-tabs ipr-views" aria-label="IPR views">
         <a asp-page="./Index" asp-all-route-data="registerTabRoute" data-ipr-view="records" class="@(isRegister ? "is-active" : string.Empty)" aria-current="@(isRegister ? "page" : null)">Register</a>
         <a asp-page="./Index" asp-all-route-data="actionListTabRoute" data-ipr-view="followup" class="@(Model.Tab == "followup" ? "is-active" : string.Empty)" aria-current="@(Model.Tab == "followup" ? "page" : null)">
@@ -147,6 +152,21 @@
         </a>
         <a asp-page="./Index" asp-all-route-data="insightsTabRoute" data-ipr-view="analytics" class="@(Model.Tab == "analytics" ? "is-active" : string.Empty)" aria-current="@(Model.Tab == "analytics" ? "page" : null)">Insights</a>
     </nav>
+
+    @* The granted total is an achievement, so it stands here with its emblem (docs/ux/page-tops.md).
+       It counts the whole register, whatever the filters, and opens exactly those records. *@
+    @if (Model.Kpis.Granted > 0)
+    {
+        <a class="ipr-granted" asp-page="./Index" asp-route-tab="records" asp-route-statuses="Granted">
+            <img src="~/img/ipr/granted-emblem.svg" width="58" height="75" alt="" asp-append-version="true" />
+            <strong class="ipr-granted__total">@Model.Kpis.Granted</strong>
+            <span>
+                <span class="ipr-granted__label">IPR granted</span>
+                <span class="ipr-granted__parts">@grantedParts</span>
+            </span>
+        </a>
+    }
+    </div>
 
     @if (!isRegister)
     {

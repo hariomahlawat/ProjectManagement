@@ -51,3 +51,13 @@ test('Visits: one line of filters, larger photos, and no empty tile for a visit 
   // The photo's width stays, so names line up with and without a photo.
   assert.match(css, /\.visit-entry__thumb--none \{\s*height: 0;\s*visibility: hidden;/);
 });
+
+test('IPR: the granted total stands beside the tabs with its emblem and opens those records', () => {
+  const source = read(`${reports}Ipr/Index.cshtml`);
+  assert.match(source, /@if \(Model\.Kpis\.Granted > 0\)/);
+  assert.match(source, /class="ipr-granted" asp-page="\.\/Index" asp-route-tab="records" asp-route-statuses="Granted"/);
+  assert.match(source, /class="ipr-granted__total">@Model\.Kpis\.Granted</);
+  const emblem = read('wwwroot/img/ipr/granted-emblem.svg');
+  assert.match(emblem, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 200 260"/);
+  assert.doesNotMatch(emblem, /<script|https?:\/\/(?!www\.w3\.org)/);
+});
