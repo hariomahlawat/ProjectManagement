@@ -64,6 +64,21 @@ test('the space between cards is exact and a single column is left to the page',
   assert.equal(card.getAttribute('style') || '', '');
 });
 
+test('the board keeps its height while its cards are measured', () => {
+  const dom = new JSDOM('<div class="notebook-shell" data-board-view="grid"><div id="b" data-notebook-board data-layout="masonry"><article data-note-id="a"></article></div></div>');
+  const document = dom.window.document;
+  const board = document.querySelector('#b');
+  board.getBoundingClientRect = () => ({ height: 2400 });
+  let heldAt = '';
+  document.querySelector('[data-note-id]').getBoundingClientRect = () => { heldAt = board.style.minHeight; return { height: 101 }; };
+  Object.defineProperty(dom.window, 'getComputedStyle', { value: () => ({ gridAutoRows: '4px', rowGap: '0px', columnGap: '14px' }) });
+
+  load(document).layoutMasonryBoard(board, document.querySelector('.notebook-shell'));
+
+  assert.equal(heldAt, '2400px');
+  assert.equal(board.style.minHeight, '');
+});
+
 test('list mode clears masonry spans', () => {
   const dom = new JSDOM('<div class="notebook-shell" data-board-view="list"><div id="b" data-notebook-board data-layout="masonry"><article data-note-id="a" style="grid-row-end:span 5"></article></div></div>');
   const document = dom.window.document;

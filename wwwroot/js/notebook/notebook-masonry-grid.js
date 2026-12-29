@@ -44,6 +44,13 @@ export function layoutMasonryBoard(board, shell = board?.closest?.('.notebook-sh
 
   board.classList.add('is-masonry-ready');
   const style = getComputedStyle(board);
+  // The board keeps its height meanwhile: a page that gets short for a moment scrolls to the top.
+  board.style.minHeight = `${board.getBoundingClientRect().height}px`;
+  layoutMeasuredItems(items, style);
+  board.style.removeProperty('min-height');
+}
+
+function layoutMeasuredItems(items, style) {
   // Old values off, then measure everything, then write: one layout for the board, not one per card.
   clearMasonry(items);
   if (style.gridAutoRows === 'auto') return; // one column on a phone
@@ -80,7 +87,11 @@ export function initNotebookMasonryGrid(shell, options = {}) {
   const observeCards = () => {
     if (!cardObserver || shell.dataset.boardView === 'list') return;
     cardObserver.disconnect();
-    boards().forEach((board) => directItems(board).forEach((item) => cardObserver.observe(item)));
+    boards().forEach((board) => directItems(board).forEach((item) => {
+      cardObserver.observe(item);
+      // A card holds its height once laid out, so only its content shows that it got shorter.
+      [...item.children].forEach((child) => cardObserver.observe(child));
+    }));
   };
 
   if ('ResizeObserver' in windowRef) {

@@ -4870,6 +4870,11 @@ function layoutMasonryBoard(board, shell = board?.closest?.(".notebook-shell")) 
   }
   board.classList.add("is-masonry-ready");
   const style = getComputedStyle(board);
+  board.style.minHeight = `${board.getBoundingClientRect().height}px`;
+  layoutMeasuredItems(items, style);
+  board.style.removeProperty("min-height");
+}
+function layoutMeasuredItems(items, style) {
   clearMasonry(items);
   if (style.gridAutoRows === "auto") return;
   const rowHeight = numericStyle(style.gridAutoRows, DEFAULT_ROW_HEIGHT);
@@ -4899,7 +4904,10 @@ function initNotebookMasonryGrid(shell, options = {}) {
   const observeCards = () => {
     if (!cardObserver || shell.dataset.boardView === "list") return;
     cardObserver.disconnect();
-    boards().forEach((board) => directItems(board).forEach((item) => cardObserver.observe(item)));
+    boards().forEach((board) => directItems(board).forEach((item) => {
+      cardObserver.observe(item);
+      [...item.children].forEach((child) => cardObserver.observe(child));
+    }));
   };
   if ("ResizeObserver" in windowRef) {
     cardObserver = new windowRef.ResizeObserver(schedule);
