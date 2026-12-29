@@ -4535,8 +4535,7 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
   };
   const isEnabled = () => shell.dataset.boardView === "grid";
   const isPartialBoard = () => {
-    const query = new URLSearchParams(window.location.search);
-    return ["query", "filter", "tag"].some((name) => (query.get(name) || "").trim() !== "");
+    return [...new URLSearchParams(window.location.search)].some(([name, value]) => ["query", "filter", "tag"].includes(name.toLowerCase()) && value.trim() !== "");
   };
   const refreshCards = () => {
     shell.querySelectorAll(BOARD_SELECTOR).forEach((board) => {
