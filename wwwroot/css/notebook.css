@@ -396,6 +396,91 @@
     margin-top: .6rem;
 }
 
+/* The whole menu as a sheet, for screens where the rail is a strip. */
+.notebook-rail__more,
+.notebook-rail-sheet:not([open]) {
+    display: none;
+}
+
+.notebook-rail-sheet {
+    width: 100%;
+    max-width: 32rem;
+    max-height: 85dvh;
+    margin: auto auto 0;
+    padding: .9rem .9rem 1.1rem;
+    overflow-y: auto;
+    border: 0;
+    border-radius: 18px 18px 0 0;
+    background: var(--pm-card, #fff);
+    color: var(--pm-text-strong, #0f172a);
+}
+
+.notebook-rail-sheet::backdrop {
+    background: color-mix(in srgb, var(--bs-dark) 46%, transparent);
+}
+
+.notebook-rail-sheet__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 .3rem .3rem .7rem;
+}
+
+.notebook-rail-sheet__header h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.notebook-rail-sheet__header button {
+    min-width: 44px;
+    min-height: 44px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--pm-primary, #2d6cdf);
+    font-weight: 700;
+}
+
+.notebook-rail-sheet__header--labels {
+    margin-top: .4rem;
+}
+
+.notebook-rail-sheet__header--labels h2 {
+    color: var(--pm-text-muted, #6b7280);
+    font-size: .76rem;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+}
+
+.notebook-rail-sheet .notebook-rail__item {
+    display: grid;
+    grid-template-columns: 1.3rem minmax(0, 1fr) auto;
+    gap: .8rem;
+    width: 100%;
+    min-height: 44px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    font-size: .95rem;
+}
+
+.notebook-rail-sheet .notebook-rail__item > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.notebook-rail-sheet .notebook-rail__item.is-active {
+    background: var(--pm-primary-soft, #e0edff);
+    color: var(--pm-primary, #2d6cdf);
+}
+
+.notebook-rail-sheet hr {
+    margin: .5rem .7rem;
+    border-color: var(--pm-border, #e5e7eb);
+}
+
 /* Below 900px the rail becomes a horizontally scrolling strip of pills so notes
    start near the top of the screen instead of below a full-height menu. */
 @media (max-width: 900px) {
@@ -431,6 +516,29 @@
 
     .notebook-rail__item > b:empty {
         display: none;
+    }
+
+    /* Stays at the end of the strip however far it is scrolled. */
+    .notebook-rail__more {
+        position: sticky;
+        right: -.75rem;
+        display: flex;
+        flex: 0 0 auto;
+        margin: -.25rem -.75rem -.6rem 0;
+        padding: .25rem .75rem .6rem .5rem;
+        background: var(--pm-page-bg, #f4f6fb);
+    }
+
+    .notebook-rail__more button {
+        min-height: 2.25rem;
+        padding: .3rem .85rem;
+        border: 1px solid var(--pm-border, #e5e7eb);
+        border-radius: 999px;
+        background: var(--pm-card, #fff);
+        color: var(--pm-primary, #2d6cdf);
+        font-size: .84rem;
+        font-weight: 700;
+        white-space: nowrap;
     }
 
     .notebook-rail__separator,
@@ -1817,7 +1925,7 @@
 .notebook-label-picker { position:relative; }
 .notebook-label-picker__popover { position:absolute; left:0; bottom:calc(100% + 8px); z-index:1100; width:min(320px,calc(100vw - 32px)); padding:12px; border:1px solid var(--notebook-border,#d7deea); border-radius:12px; background:var(--pm-card, #fff); box-shadow:0 16px 40px rgba(15,23,42,.18); }
 .notebook-label-picker__header { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
-.notebook-label-picker__header button,.notebook-label-manager button { border:0; background:transparent; }
+.notebook-label-picker__header button,.notebook-label-manager button:not(.btn) { border:0; background:transparent; }
 .notebook-label-picker__selected { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
 .notebook-label-chip,.notebook-tag-chip { display:inline-flex; align-items:center; gap:4px; border:0; border-radius:999px; padding:4px 8px; background:var(--pm-surface-porcelain, #eef2f7); color:#344054; font-size:.78rem; text-decoration:none; }
 .notebook-label-chip:hover,.notebook-tag-chip:hover { background:#e1e7ef; color:#1f2937; }
@@ -2041,7 +2149,32 @@ body.notebook-confirm-open { overflow: hidden; }
 .notebook-shell[data-view="trash"] .notebook-card { opacity: .86; }
 .notebook-shell[data-view="trash"] .notebook-card:hover { opacity: 1; }
 .notebook-actions [data-action="restore-trash-note"] { display: inline-flex; align-items: center; gap: .35rem; }
-@media (max-width: 640px) { [data-empty-notebook-trash] { width: 100%; justify-content: center; } }
+.notebook-shell .notebook-actions .notebook-action-button[data-action="restore-trash-note"] {
+    min-height: 34px;
+    padding: 0 .9rem;
+    border: 1px solid var(--pm-border, #e5e7eb);
+    border-radius: 999px;
+    background: var(--pm-card, #fff);
+    color: var(--pm-primary, #2d6cdf);
+    font-size: .85rem;
+    font-weight: 700;
+}
+@media (max-width: 640px) {
+    /* Search and layout share the first line; Empty trash gets its own. */
+    .notebook-shell[data-view="trash"] .notebook-command-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    [data-empty-notebook-trash] {
+        grid-column: 1 / -1;
+        order: 1;
+        justify-self: start;
+        min-height: 40px;
+        padding-inline: 1rem;
+        border-radius: 999px;
+    }
+}
 
 /* SECTION: Keep-style direct note rearrangement */
 .notebook-board[data-sortable="true"] {
@@ -3603,9 +3736,52 @@ body.notebook-confirm-open { overflow: hidden; }
 }
 
 @media (hover: none) {
+    /* Buttons large enough for a finger, spread over the foot of the card. */
     .notebook-card-actions {
         position: static;
+        padding: 0 6px;
+        border-top: 1px solid var(--pm-border, #e5e7eb);
         border-radius: 0;
+        background: transparent !important;
+        backdrop-filter: none;
+    }
+
+    .notebook-card-actions .notebook-actions {
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .notebook-shell[data-view="trash"] .notebook-card-actions .notebook-actions {
+        justify-content: flex-start;
+        gap: .4rem;
+    }
+
+    .notebook-card-actions .notebook-colour-picker,
+    .notebook-card-actions .notebook-card-more {
+        display: flex;
+    }
+
+    .notebook-card-actions .notebook-action-icon,
+    .notebook-card-actions .notebook-card-more summary,
+    .notebook-card-actions .notebook-colour-picker__toggle {
+        width: 44px;
+        height: 44px;
+        min-width: 30px;
+        font-size: 1.05rem;
+    }
+
+    .notebook-card-actions .notebook-action-done,
+    .notebook-shell .notebook-actions .notebook-action-button[data-action="restore-trash-note"] {
+        min-height: 40px;
+    }
+
+    /* The pin button below already shows that the note is pinned. */
+    .notebook-card:has([data-action="pin-note"]) .notebook-card-pin-indicator {
+        display: none;
+    }
+
+    .notebook-card:has([data-action="pin-note"]) .notebook-card-topline:not(:has(.notebook-card-completed-indicator)) {
+        display: none;
     }
 }
 
@@ -5699,32 +5875,37 @@ body.notebook-confirm-open { overflow: hidden; }
    after it, so it still wins. */
 @supports not (color: color-mix(in srgb, currentColor 50%, transparent)) {
     :root {
-        --cm-notebook-1: rgba(244, 246, 251, 0.84);
-        --cm-notebook-2: #1d242d;
-        --cm-notebook-3: #30435f;
-        --cm-notebook-4: #265339;
-        --cm-notebook-5: #1b2a24;
-        --cm-notebook-6: #342e1c;
-        --cm-notebook-7: #1b2c25;
-        --cm-notebook-8: #281f22;
-        --cm-notebook-9: #5a3335;
-        --cm-notebook-10: #2f2a1c;
-        --cm-notebook-11: #5b4a1e;
-        --cm-notebook-12: #212b39;
-        --cm-notebook-13: #3d341d;
-        --cm-notebook-14: #1d3228;
-        --cm-notebook-15: #2d2124;
-        --cm-notebook-16: #2b271c;
-        --cm-notebook-17: #1a2823;
-        --cm-notebook-18: #1e252f;
+        --cm-notebook-1: rgba(33, 37, 41, 0.46);
+        --cm-notebook-2: rgba(244, 246, 251, 0.84);
+        --cm-notebook-3: #1d242d;
+        --cm-notebook-4: #30435f;
+        --cm-notebook-5: #265339;
+        --cm-notebook-6: #1b2a24;
+        --cm-notebook-7: #342e1c;
+        --cm-notebook-8: #1b2c25;
+        --cm-notebook-9: #281f22;
+        --cm-notebook-10: #5a3335;
+        --cm-notebook-11: #2f2a1c;
+        --cm-notebook-12: #5b4a1e;
+        --cm-notebook-13: #212b39;
+        --cm-notebook-14: #3d341d;
+        --cm-notebook-15: #1d3228;
+        --cm-notebook-16: #2d2124;
+        --cm-notebook-17: #2b271c;
+        --cm-notebook-18: #1a2823;
+        --cm-notebook-19: #1e252f;
     }
 
     :root[data-bs-theme="dark"] {
-        --cm-notebook-1: rgba(22, 24, 27, 0.84);
+        --cm-notebook-2: rgba(22, 24, 27, 0.84);
+    }
+
+    .notebook-rail-sheet::backdrop {
+        background: var(--cm-notebook-1);
     }
 
     .notebook-card-actions {
-        background: var(--cm-notebook-1) !important;
+        background: var(--cm-notebook-2) !important;
     }
 
     @media (max-width: 640px) {
@@ -5733,138 +5914,144 @@ body.notebook-confirm-open { overflow: hidden; }
         }
     }
 
+    @media (hover: none) {
+        .notebook-card-actions {
+            background: transparent !important;
+        }
+    }
+
     :where([data-bs-theme="dark"]) .notebook-label-chips a:hover,
     :where([data-bs-theme="dark"]) .notebook-label-chips a.is-active {
-        background: var(--cm-notebook-2);
-        border-color: var(--cm-notebook-3);
+        background: var(--cm-notebook-3);
+        border-color: var(--cm-notebook-4);
     }
 
     :where([data-bs-theme="dark"]) .notebook-action-done {
-        border: 1px solid var(--cm-notebook-4);
-        background: var(--cm-notebook-5);
-    }
-
-    :where([data-bs-theme="dark"]) .notebook-card-color-blue {
-        background: var(--cm-notebook-2);
-        border-color: var(--cm-notebook-3);
-    }
-
-    :where([data-bs-theme="dark"]) .notebook-card-color-amber {
+        border: 1px solid var(--cm-notebook-5);
         background: var(--cm-notebook-6);
     }
 
-    :where([data-bs-theme="dark"]) .notebook-card-color-green {
+    :where([data-bs-theme="dark"]) .notebook-card-color-blue {
+        background: var(--cm-notebook-3);
+        border-color: var(--cm-notebook-4);
+    }
+
+    :where([data-bs-theme="dark"]) .notebook-card-color-amber {
         background: var(--cm-notebook-7);
     }
 
-    :where([data-bs-theme="dark"]) .notebook-card-color-rose {
+    :where([data-bs-theme="dark"]) .notebook-card-color-green {
         background: var(--cm-notebook-8);
-        border-color: var(--cm-notebook-9);
+    }
+
+    :where([data-bs-theme="dark"]) .notebook-card-color-rose {
+        background: var(--cm-notebook-9);
+        border-color: var(--cm-notebook-10);
     }
 
     :where([data-bs-theme="dark"]) .notebook-editor-primary {
-        border: 1px solid var(--cm-notebook-3);
+        border: 1px solid var(--cm-notebook-4);
     }
 
     :where([data-bs-theme="dark"]) .notebook-conflict {
-        background: var(--cm-notebook-10);
-        border: 1px solid var(--cm-notebook-11);
+        background: var(--cm-notebook-11);
+        border: 1px solid var(--cm-notebook-12);
     }
 
     :where([data-bs-theme="dark"]) .notebook-composer__pin.is-active,
     :where([data-bs-theme="dark"]) .notebook-composer__pin[aria-pressed="true"] {
-        background: var(--cm-notebook-2);
+        background: var(--cm-notebook-3);
     }
 
     :where([data-bs-theme="dark"]) .notebook-create-feedback {
-        background: var(--cm-notebook-2);
+        background: var(--cm-notebook-3);
     }
 
     :where([data-bs-theme="dark"]) .notebook-create-feedback.is-error {
-        background: var(--cm-notebook-8);
+        background: var(--cm-notebook-9);
     }
 
     :where([data-bs-theme="dark"]) .notebook-colour-swatch--blue {
-        background: var(--cm-notebook-12);
+        background: var(--cm-notebook-13);
     }
 
     :where([data-bs-theme="dark"]) .notebook-colour-swatch--amber {
-        background: var(--cm-notebook-13);
+        background: var(--cm-notebook-14);
     }
 
     :where([data-bs-theme="dark"]) .notebook-colour-swatch--green {
-        background: var(--cm-notebook-14);
+        background: var(--cm-notebook-15);
     }
 
     :where([data-bs-theme="dark"]) .notebook-colour-swatch--rose {
-        background: var(--cm-notebook-15);
+        background: var(--cm-notebook-16);
     }
 
     :where([data-bs-theme="dark"]) .notebook-colour-choice--blue .notebook-colour-choice__swatch {
-        background: var(--cm-notebook-12);
-    }
-
-    :where([data-bs-theme="dark"]) .notebook-colour-choice--amber .notebook-colour-choice__swatch {
         background: var(--cm-notebook-13);
     }
 
-    :where([data-bs-theme="dark"]) .notebook-colour-choice--green .notebook-colour-choice__swatch {
+    :where([data-bs-theme="dark"]) .notebook-colour-choice--amber .notebook-colour-choice__swatch {
         background: var(--cm-notebook-14);
     }
 
-    :where([data-bs-theme="dark"]) .notebook-colour-choice--rose .notebook-colour-choice__swatch {
+    :where([data-bs-theme="dark"]) .notebook-colour-choice--green .notebook-colour-choice__swatch {
         background: var(--cm-notebook-15);
     }
 
+    :where([data-bs-theme="dark"]) .notebook-colour-choice--rose .notebook-colour-choice__swatch {
+        background: var(--cm-notebook-16);
+    }
+
     :where([data-bs-theme="dark"]) .notebook-surface-colour-blue {
-        background: var(--cm-notebook-2) !important;
+        background: var(--cm-notebook-3) !important;
     }
 
     :where([data-bs-theme="dark"]) .notebook-surface-colour-amber {
-        background: var(--cm-notebook-16) !important;
-    }
-
-    :where([data-bs-theme="dark"]) .notebook-surface-colour-green {
         background: var(--cm-notebook-17) !important;
     }
 
+    :where([data-bs-theme="dark"]) .notebook-surface-colour-green {
+        background: var(--cm-notebook-18) !important;
+    }
+
     :where([data-bs-theme="dark"]) .notebook-surface-colour-rose {
-        background: var(--cm-notebook-8) !important;
+        background: var(--cm-notebook-9) !important;
     }
 
     :where([data-bs-theme="dark"]) .notebook-label-manager__row input:focus {
-        border-color: var(--cm-notebook-3);
+        border-color: var(--cm-notebook-4);
     }
 
     :where([data-bs-theme="dark"]) .notebook-label-manager__feedback {
-        background: var(--cm-notebook-2);
+        background: var(--cm-notebook-3);
     }
 
     :where([data-bs-theme="dark"]) .notebook-label-manager__feedback.is-error {
-        background: var(--cm-notebook-8);
+        background: var(--cm-notebook-9);
     }
 
     :where([data-bs-theme="dark"]) .notebook-label-picker__suggestion[aria-selected="true"] {
-        background: var(--cm-notebook-2);
+        background: var(--cm-notebook-3);
     }
 
     :where([data-bs-theme="dark"]) .notebook-collaborator-avatar {
-        background: var(--cm-notebook-18);
+        background: var(--cm-notebook-19);
     }
 
     :where([data-bs-theme="dark"]) .notebook-reminder-scheduler__zone {
-        background: var(--cm-notebook-18);
+        background: var(--cm-notebook-19);
     }
 
     :where([data-bs-theme="dark"]) .notebook-reminder-presets button:hover,
     :where([data-bs-theme="dark"]) .notebook-reminder-presets button:focus-visible {
-        border-color: var(--cm-notebook-3);
-        background: var(--cm-notebook-2);
+        border-color: var(--cm-notebook-4);
+        background: var(--cm-notebook-3);
     }
 
     :where([data-bs-theme="dark"]) .notebook-create-discard:hover,
     :where([data-bs-theme="dark"]) .notebook-create-discard:focus-visible {
-        background: var(--cm-notebook-8);
+        background: var(--cm-notebook-9);
     }
 }
 /* END GENERATED: color-mix() fallbacks */
