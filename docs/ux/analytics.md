@@ -85,9 +85,9 @@ the page; only the ARPP mode checks a further policy.
     projects and those in a post-development stage (ATP, Payment, ToT), and cancelled projects are not
     shown anywhere on the tab** (owner, 29 Dec 2026). In the list below, a project still in a
     post-development stage names that stage. The slides and the Dashboard card keep the recorded status,
-    so their Completed figure is smaller and the Dashboard's listed total includes the cancelled. A step's
-    count follows the group rule, so a project whose order date is recorded while its Supply Order stage is
-    still open counts under Development though its bar is at SO.
+    so their Completed figure is smaller and the Dashboard's listed total includes the cancelled. Each
+    step counts the rows it opens, by current stage, so a project whose order date is recorded while it is
+    still at an earlier stage stays with that stage.
   - The steps are built in `Services/Analytics/AnalyticsSteps.cs` and drawn by `_ChartSteps.cshtml`; the
     script places them from the chart's own layout. When a bar's slot is under 90px (small laptops,
     tablets, phones) they sit in a plain row, or two rows on a phone. A downloaded picture shows the same

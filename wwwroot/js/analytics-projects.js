@@ -228,7 +228,7 @@ function stepsPlugin(panel, axis) {
 // A step opens every row of its stages in the board and scrolls to the first.
 function enableSteps(panel) {
   panel.querySelectorAll('[data-step-stages]').forEach((step) => {
-    const rows = step.dataset.stepStages.split(',')
+    const rows = [...step.dataset.stepStages.split(','), step.dataset.stepAlso ?? '']
       .map((code) => panel.querySelector(`[data-drill-key="${CSS.escape(`stage:${code.trim()}`)}"]`))
       .filter(Boolean);
     step.addEventListener('click', () => {

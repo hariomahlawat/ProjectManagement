@@ -95,11 +95,9 @@ public sealed class ArppAnalyticsVm
     public int SupplyOrderCount { get; init; }
     /// <summary>Their recorded supply-order value.</summary>
     public decimal SupplyOrderValue { get; init; }
-    /// <summary>Of those, the ones not yet past development: the page counts post-development as completed.</summary>
-    public int InDevelopmentCount { get; init; }
+    /// <summary>The recorded supply-order value of the projects at the Development stage: the page's "Development" step.</summary>
     public decimal InDevelopmentSupplyOrderValue { get; init; }
-    /// <summary>Completed projects and those in a post-development stage: the page's "Completed" step.</summary>
-    public int DeliveredCount { get; init; }
+    /// <summary>The same for completed projects and those in a post-development stage: the page's "Completed" step.</summary>
     public decimal DeliveredSupplyOrderValue { get; init; }
     /// <summary>The recorded supply-order value of the completed listed projects, reported on its own.</summary>
     public decimal CompletedSupplyOrderValue { get; init; }

@@ -118,6 +118,12 @@ public sealed class ArppAnalyticsServiceTests
         Assert.Equal(8_000_000m, vm.SupplyOrderValue); // only the dated order carries an amount
         Assert.Equal(5_000_000m, vm.CompletedSupplyOrderValue);
         Assert.Equal(13_000_000m, vm.TotalSupplyOrderValue);
+        // The page's steps count the rows they open: "Dated" has an order date but is still at the AoN stage,
+        // so it is under Before AoN, and its value is not Development's.
+        var steps = AnalyticsSteps.Arpp(vm);
+        Assert.Equal(new[] { 2, 2, 1, 1 }, steps.Select(step => step.Count));
+        Assert.All(steps, step => Assert.Equal(step.Count, vm.StandingBoard.Where(group => step.StageCodes.Contains(group.Key)).Sum(group => group.Projects.Count)));
+        Assert.Equal(0m, vm.InDevelopmentSupplyOrderValue);
         // The rest: ongoing without a supply order ("At SO", "Amount only", "Early"); the cancelled one is in no card.
         // No AoN stage rows here, so the stage decides: SO and PNC are past AoN, SoW is not.
         Assert.Equal(3, vm.BeforeSupplyOrderCount);
@@ -191,8 +197,9 @@ public sealed class ArppAnalyticsServiceTests
         var completed = vm.StandingBoard[0];
         Assert.Equal(new[] { "Accepting", "Done", "Paying" }, completed.Projects.Select(project => project.ProjectName).ToArray());
         Assert.Equal(StageCodes.ATP, completed.Projects[0].Detail); // still says where it is
-        Assert.Equal((1, 8_000_000m), (vm.InDevelopmentCount, vm.InDevelopmentSupplyOrderValue));
-        Assert.Equal((3, 8_000_000m), (vm.DeliveredCount, vm.DeliveredSupplyOrderValue));
+        Assert.Equal(new[] { 0, 0, 1, 3 }, AnalyticsSteps.Arpp(vm).Select(step => step.Count));
+        Assert.Equal(8_000_000m, vm.InDevelopmentSupplyOrderValue);
+        Assert.Equal(8_000_000m, vm.DeliveredSupplyOrderValue);
         Assert.Equal(vm.ListedExcludingCancelled.Count, vm.StandingBoard.Sum(group => group.Count));
         Assert.Equal(4, vm.ByCfa.Sum(group => group.Count));
         // The slides and the Dashboard keep the recorded status.

@@ -4,7 +4,7 @@
 <div class="analytics-steps" data-chart-steps>
   @foreach (var step in Model)
   {
-    <button type="button" class="analytics-steps__item" data-step-stages="@string.Join(",", step.StageCodes)" disabled="@(step.Count == 0)" title="Show these projects">
+    <button type="button" class="analytics-steps__item" data-step-stages="@string.Join(",", step.StageCodes)" data-step-also="@step.AlsoOpens" disabled="@(step.Count == 0)" title="Show these projects">
       <strong>@step.Count</strong>
       <b>@step.Name</b>
       <span class="analytics-steps__long">@step.Hint</span>

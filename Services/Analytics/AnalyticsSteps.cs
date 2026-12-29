@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using ProjectManagement.Models.Analytics;
@@ -11,6 +12,7 @@ public static class AnalyticsSteps
 {
     /// <summary>The ARPP chart's bars, and drill-down rows, that are not workflow stages.</summary>
     public const string CompletedKey = "COMPLETED";
+    public const string UnassignedKey = "UNASSIGNED";
     public const string NotKnownKey = "NOT_KNOWN";
 
     public static IReadOnlyList<AnalyticsStepVm> Ongoing(OngoingAnalyticsVm ongoing) => ongoing.Phases
@@ -23,7 +25,9 @@ public static class AnalyticsSteps
                 phase.Count,
                 $"{past} past {OngoingAnalyticsVm.LongStageThresholdDays} days",
                 $"{past} past {OngoingAnalyticsVm.LongStageThresholdDays} d",
-                phase.StageCodes);
+                phase.StageCodes,
+                // A project with no stage at all counts as Pre-AoN but has its own row and bar.
+                phase.Key == StagePhases.Describe(StagePhase.PreAon).Key ? UnassignedKey : null);
         })
         .ToList();
 
@@ -36,22 +40,29 @@ public static class AnalyticsSteps
     /// </summary>
     public static IReadOnlyList<AnalyticsStepVm> Arpp(ArppAnalyticsVm arpp)
     {
-        IReadOnlyList<string> Stages(params StagePhase[] phases) =>
-            phases.SelectMany(phase => StagePhases.Describe(phase).StageCodes).ToList();
-        string? Money(decimal value) => value > 0 ? IndianCurrencyFormatter.FormatCompact(value) : null;
-        var placed = Money(arpp.InDevelopmentSupplyOrderValue);
-        var done = Money(arpp.DeliveredSupplyOrderValue);
-
-        static string NoValue(int count) => count == 0 ? "none" : "value not recorded";
+        // Counted from the rows the step opens, so a step, its bars and its list always say the same.
+        int At(IReadOnlyList<string> keys) => arpp.StandingBoard
+            .Where(group => keys.Contains(group.Key, StringComparer.OrdinalIgnoreCase))
+            .Sum(group => group.Count);
+        AnalyticsStepVm Stages(string key, string name, StagePhase phase)
+        {
+            var definition = StagePhases.Describe(phase);
+            return new AnalyticsStepVm(key, name, At(definition.StageCodes), definition.Span, definition.Span, definition.StageCodes);
+        }
+        AnalyticsStepVm WithOrders(AnalyticsStepVm step, decimal value)
+        {
+            var orders = value > 0 ? IndianCurrencyFormatter.FormatCompact(value) : null;
+            var without = step.Count == 0 ? "none" : "value not recorded";
+            return step with { Hint = orders is null ? without : $"orders {orders}", ShortHint = orders ?? without };
+        }
+        var completed = new[] { CompletedKey };
 
         return new[]
         {
-            new AnalyticsStepVm("pre-aon", "Before AoN", arpp.PreAonCount, "AoN not yet completed", "AoN not completed", Stages(StagePhase.PreAon)),
-            new AnalyticsStepVm("aon-to-so", "AoN to supply order", arpp.AonToSupplyOrderCount, "order not yet placed", "not yet placed", Stages(StagePhase.Procurement)),
-            new AnalyticsStepVm("development", "Development", arpp.InDevelopmentCount,
-                placed is null ? NoValue(arpp.InDevelopmentCount) : $"orders {placed}", placed ?? NoValue(arpp.InDevelopmentCount), Stages(StagePhase.Development)),
-            new AnalyticsStepVm("completed", "Completed", arpp.DeliveredCount,
-                done is null ? NoValue(arpp.DeliveredCount) : $"orders {done}", done ?? NoValue(arpp.DeliveredCount), new[] { CompletedKey })
+            Stages("pre-aon", "Before AoN", StagePhase.PreAon),
+            Stages("aon-to-so", "AoN to supply order", StagePhase.Procurement),
+            WithOrders(Stages("development", "Development", StagePhase.Development), arpp.InDevelopmentSupplyOrderValue),
+            WithOrders(new AnalyticsStepVm("completed", "Completed", At(completed), "", "", completed), arpp.DeliveredSupplyOrderValue)
         };
     }
 

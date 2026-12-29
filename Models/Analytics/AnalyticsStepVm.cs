@@ -5,6 +5,7 @@ namespace ProjectManagement.Models.Analytics;
 /// <summary>
 /// One step printed above a stage chart, over the stages it spans: how many projects stand in it, its name
 /// and a line beneath. The short hint is for a step as narrow as one bar, and for phones.
+/// AlsoOpens names a row the step counts although its bar stands elsewhere.
 /// </summary>
 public sealed record AnalyticsStepVm(
     string Key,
@@ -12,4 +13,5 @@ public sealed record AnalyticsStepVm(
     int Count,
     string Hint,
     string ShortHint,
-    IReadOnlyList<string> StageCodes);
+    IReadOnlyList<string> StageCodes,
+    string? AlsoOpens = null);

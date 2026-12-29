@@ -119,11 +119,7 @@ public sealed class AnalyticsSentenceTests : IDisposable
             CancelledCount = 1,
             DelistedCount = delisted,
             AsOfDate = asOf,
-            PreAonCount = 7,
-            AonToSupplyOrderCount = 2,
-            InDevelopmentCount = 10,
             InDevelopmentSupplyOrderValue = orders,
-            DeliveredCount = 4,
             StandingBoard = board.Select(item => new AnalyticsBoardGroupVm(item.Item1, item.Item1, item.Item2, Array.Empty<AnalyticsBoardProjectVm>())).ToList(),
             StandingCategories = board.ToDictionary(
                 item => item.Item1,

@@ -34,7 +34,7 @@ test('the steps above the stage charts take the phases from the one server-side 
   assert.match(partial, /data-phases=/);
   assert.match(analyticsJs, /readJson\(canvas, 'phases'/);
   const steps = read('Services/Analytics/AnalyticsSteps.cs');
-  assert.match(steps, /StagePhases\.Describe\(phase\)\.StageCodes/);
+  assert.match(steps, /StagePhases\.Describe\(phase\)/);
   assert.match(read('Pages/Analytics/Partials/_ArppAnalytics.cshtml'), /data-phases=/);
   // The buttons stand over the bars on the page; only a downloaded picture draws brackets.
   assert.equal(analyticsJs.match(/pmPhaseBrackets: \{ display: false \}/g)?.length, 2);
