@@ -261,10 +261,12 @@ export function createChecklistEditor(root, options = {}) {
         appendReconciledRow(reconciled, localRow, seenRows, seenIdentities);
       });
 
-      if (hasSubmittedSnapshot) originalLocalRows.forEach((localRow) => {
-        if (wasAddedAfterDispatch(localRow, submittedById, submittedByClientKey)) {
-          appendReconciledRow(reconciled, localRow, seenRows, seenIdentities);
-        }
+      // Lines the save did not carry (still empty, or typed meanwhile) stay where the person put them.
+      if (hasSubmittedSnapshot) originalLocalRows.forEach((localRow, index) => {
+        if (!wasAddedAfterDispatch(localRow, submittedById, submittedByClientKey) || seenRows.has(localRow)) return;
+        const before = originalLocalRows.slice(0, index).reverse().find((row) => seenRows.has(row));
+        seenRows.add(localRow);
+        reconciled.splice(before ? reconciled.indexOf(before) + 1 : 0, 0, localRow);
       });
 
       removeStaleRowElements(reconciled);
@@ -273,6 +275,8 @@ export function createChecklistEditor(root, options = {}) {
       ensureAddItemControl();
       root.scrollTop = scrollTop;
       restoreFocusState(focusState);
+      // A line that was emptied is gone on the server; words typed in it again make a new line.
+      if (hasSubmittedSnapshot) forgetMissingRows(serverRows || []);
     } finally {
       isReconciling = false;
     }

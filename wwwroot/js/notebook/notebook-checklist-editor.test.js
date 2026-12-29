@@ -271,3 +271,34 @@ test('Enter creates the next checklist row while Shift+Enter remains available f
   assert.equal(root.querySelectorAll('[data-checklist-row]').length, 2);
   assert.equal(document.activeElement, root.querySelectorAll('[data-checklist-text]')[1]);
 });
+
+test('a line that was emptied and saved is a new line when words are typed in it again', async () => {
+  const { editor, root } = await createEditor();
+  const all = [{ id: 1, text: 'one' }, { id: 2, text: 'two' }, { id: 3, text: 'three' }];
+  editor.setRows(all);
+  const second = root.querySelectorAll('[data-checklist-text]')[1];
+  second.focus();
+  second.value = '';
+
+  editor.reconcileRows([all[0], all[2]], editor.getRows());
+  assert.equal(document.activeElement, second, 'the cursor stays in the line');
+  second.value = 'new words';
+
+  const rows = editor.getRows();
+  assert.deepEqual(rows.map((row) => [row.id, row.text]), [[1, 'one'], [null, 'new words'], [3, 'three']]);
+  assert.ok(rows[1].clientKey);
+});
+
+test('an empty line put between others stays there when the note is saved', async () => {
+  const { editor, root } = await createEditor();
+  const all = [{ id: 1, text: 'a' }, { id: 2, text: 'b' }];
+  editor.setRows(all);
+  const added = editor.addRow(root.querySelector('[data-checklist-row]'));
+  const first = editor.addRow(added);
+
+  editor.reconcileRows(all, editor.getRows());
+  added.querySelector('[data-checklist-text]').value = 'between';
+  first.querySelector('[data-checklist-text]').value = 'and after it';
+
+  assert.deepEqual(editor.getRows().map((row) => row.text), ['a', 'between', 'and after it', 'b']);
+});

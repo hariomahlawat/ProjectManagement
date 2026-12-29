@@ -693,10 +693,11 @@ function createChecklistEditor(root, options = {}) {
         updateRowElement(localRow);
         appendReconciledRow(reconciled, localRow, seenRows, seenIdentities);
       });
-      if (hasSubmittedSnapshot) originalLocalRows.forEach((localRow) => {
-        if (wasAddedAfterDispatch(localRow, submittedById, submittedByClientKey)) {
-          appendReconciledRow(reconciled, localRow, seenRows, seenIdentities);
-        }
+      if (hasSubmittedSnapshot) originalLocalRows.forEach((localRow, index) => {
+        if (!wasAddedAfterDispatch(localRow, submittedById, submittedByClientKey) || seenRows.has(localRow)) return;
+        const before = originalLocalRows.slice(0, index).reverse().find((row) => seenRows.has(row));
+        seenRows.add(localRow);
+        reconciled.splice(before ? reconciled.indexOf(before) + 1 : 0, 0, localRow);
       });
       removeStaleRowElements(reconciled);
       rows = reconciled;
@@ -704,6 +705,7 @@ function createChecklistEditor(root, options = {}) {
       ensureAddItemControl();
       root.scrollTop = scrollTop;
       restoreFocusState(focusState);
+      if (hasSubmittedSnapshot) forgetMissingRows(serverRows || []);
     } finally {
       isReconciling = false;
     }
@@ -2223,6 +2225,7 @@ function initNotebookEditor(board, view, options = {}) {
   let lastValidationFingerprint = null;
   let conflictGeneration = 0;
   let directSaveSequence = 0;
+  let unansweredSave = null;
   let isClosing = false;
   let isLeavingByChoice = false;
   const conflictState = {
@@ -2437,7 +2440,7 @@ function initNotebookEditor(board, view, options = {}) {
     autosave = null;
     if (!canEditContent()) return;
     autosave = createAutosave({
-      save: saveEditorPayload,
+      save: saveLatest,
       onSaving: () => {
         if (!isConflictBlocked()) setSaveStatus("Saving…", SaveState.Saving);
       },
@@ -2707,6 +2710,25 @@ function initNotebookEditor(board, view, options = {}) {
     isLeavingByChoice = true;
     window.location.reload();
   }
+  async function saveLatest(data, operation = {}) {
+    const latest = () => item.type === "Checklist" ? { ...data, checklistRows: checklist.getRows() } : data;
+    const itemId = item.id;
+    try {
+      const result = await saveEditorPayload(latest(), operation);
+      unansweredSave = null;
+      return result;
+    } catch (error) {
+      const current = error?.currentItem;
+      if (error?.status === 409 && item?.id === itemId && current?.version && current.type === item.type && unansweredSave?.itemId === itemId && draftMatchesItem(unansweredSave.data, current)) {
+        unansweredSave = null;
+        item = { ...item, version: current.version, checklistRows: current.checklistRows };
+        if (item.type === "Checklist") checklist.forgetMissingRows(current.checklistRows);
+        return saveEditorPayload(latest(), operation);
+      }
+      if (!error?.status) unansweredSave = { itemId, data: structuredCloneSafe(latest()) };
+      throw error;
+    }
+  }
   async function saveEditorPayload(data, operation = {}) {
     if (!canEditContent()) {
       throw new NotebookApiError("This note is shared with you in view-only mode.", { status: 403, code: "notebook_view_only" });
@@ -2928,7 +2950,10 @@ function initNotebookEditor(board, view, options = {}) {
     modal.querySelector("[data-modal-title]").value = storedDraft.title || "";
     modal.querySelector("[data-modal-body]").value = storedDraft.body || "";
     refreshEditorLayout();
-    if (item.type === "Checklist") checklist.setRows(storedDraft.checklistRows || []);
+    if (item.type === "Checklist") {
+      checklist.setRows(storedDraft.checklistRows || []);
+      checklist.forgetMissingRows(item.checklistRows);
+    }
     draftSourceVersion = storedDraft.sourceVersion || item.version;
     markChanged("title");
     markChanged("body");
@@ -3408,13 +3433,13 @@ function structuredCloneSafe(value) {
 }
 function validationFingerprint(payload) {
   return JSON.stringify({
-    titleLength: typeof payload?.title === "string" ? payload.title.length : null,
-    bodyLength: typeof payload?.body === "string" ? payload.body.length : null,
+    title: payload?.title ?? null,
+    body: payload?.body ?? null,
     type: payload?.type,
     priority: payload?.priority,
     reminderAtUtc: payload?.reminderAtUtc,
     labelsIsArray: Array.isArray(payload?.labels),
-    checklistRowsIsArray: Array.isArray(payload?.checklistRows)
+    checklistRows: Array.isArray(payload?.checklistRows) ? payload.checklistRows.map((row) => [row?.id ?? null, row?.text ?? "", Boolean(row?.isDone)]) : null
   });
 }
 function describeUpdatePayload(payload) {
