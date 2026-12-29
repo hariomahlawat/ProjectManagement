@@ -111,6 +111,10 @@ body .modal-backdrop {
     background: var(--pm-warning-soft-border);
 }
 
+.tot-part--noyear {
+    background: var(--pm-border-strong);
+}
+
 .tot-part--notknown {
     background: var(--pm-chart-cat-neutral);
 }
