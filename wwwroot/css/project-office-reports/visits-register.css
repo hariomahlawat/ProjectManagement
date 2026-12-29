@@ -60,6 +60,7 @@
 .visit-find .form-select {
     min-height: 2.6rem;
     border-color: var(--pm-border-strong);
+    background-color: var(--pm-surface-bg);
 }
 
 .visit-find .input-group > .btn {
@@ -709,6 +710,19 @@
 
     .visit-table__type {
         width: auto;
+    }
+}
+
+/* Tablets: a smaller photo leaves room for the visitor's name. */
+@media (max-width: 991.98px) {
+    .visit-entry__thumb {
+        flex-basis: 5.5rem;
+        width: 5.5rem;
+        height: 3.75rem;
+    }
+
+    .visit-entry__thumb--none {
+        height: 0;
     }
 }
 
