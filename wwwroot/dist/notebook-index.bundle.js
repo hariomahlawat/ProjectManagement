@@ -4653,11 +4653,17 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
   };
   const isEnabled = () => shell.dataset.boardView === "grid";
   const isPartialBoard = () => {
-    return [...new URLSearchParams(window.location.search)].some(([name, value]) => ["query", "filter", "tag"].includes(name.toLowerCase()) && value.trim() !== "");
+    return [...new window.URLSearchParams(window.location.search)].some(([name, value]) => ["query", "filter", "tag"].includes(name.toLowerCase()) && value.trim() !== "");
   };
   const refreshCards = () => {
     shell.querySelectorAll(BOARD_SELECTOR).forEach((board) => {
       board.dataset.reorderEnabled = String(isEnabled());
+      if (isPartialBoard()) {
+        board.querySelectorAll(":scope > [data-notebook-system-home-card]").forEach((card) => {
+          card.dataset.reorderable = "false";
+          card.querySelector("[data-notebook-drag-handle]")?.setAttribute("hidden", "");
+        });
+      }
       directCards(board).forEach((card) => {
         card.draggable = false;
         card.querySelectorAll("a, img").forEach((node) => {
@@ -4679,7 +4685,7 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
         await api.reorderItems(job.section, job.items);
         const mixedCards = directCards(job.board);
         const systemCard = mixedCards.find((card) => card.dataset.notebookSystemHomeCard);
-        if (systemCard && !isPartialBoard()) {
+        if (systemCard) {
           const position = mixedCards.indexOf(systemCard);
           const key = systemCard.dataset.notebookSystemHomeCard;
           const response = await api.setSystemItemPlacement(key, job.section === "pinned", position);
@@ -4800,7 +4806,7 @@ function initNotebookDragOrder(shell, boardController, options = {}) {
     boardController.refreshSectionVisibility();
   };
   const beginKeyboard = (handle, card) => {
-    const board = card.parentElement;
+    const board = card?.parentElement;
     if (!isEnabled() || !board?.matches(BOARD_SELECTOR)) return;
     keyboardState = { handle, card, board, originalKeys: allCards(board).map(cardKey) };
     card.classList.add("is-keyboard-dragging");
