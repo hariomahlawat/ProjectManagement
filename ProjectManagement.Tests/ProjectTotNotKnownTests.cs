@@ -187,7 +187,7 @@ public sealed class ProjectTotNotKnownTests
     }
 
     [Fact]
-    public void Overview_CountsNotKnownAsApplicableAndNamesIt()
+    public void Overview_CountsNotKnownAsApplicable()
     {
         var register = ProjectTotRegisterFactsBuilder.Build(
             new[]
@@ -201,7 +201,7 @@ public sealed class ProjectTotNotKnownTests
 
         Assert.Equal(3, register.Position.NeedTot);
         Assert.Equal(1, register.Position.NotKnown);
-        Assert.Contains("for 1 it is not known", ProjectTotOverview.Narrative(register.Position));
+        Assert.Equal("33% of the 3 completed projects that need it have finished.", ProjectTotOverview.Narrative(register.Position));
     }
 
     [Fact]

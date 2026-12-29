@@ -60,36 +60,22 @@ public sealed class TotTrackerSummaryTests
         Assert.Equal(0, summary.PendingApprovals);
     }
 
-    [Fact]
-    public void Narrative_CountsOnlyApplicableProjects_AndNamesNotRequiredApart()
+    [Theory]
+    [InlineData(118, 65, "55% of the 118 completed projects that need it have finished.")]
+    [InlineData(300, 299, "99% of the 300 completed projects that need it have finished.")]
+    [InlineData(300, 1, "1% of the 300 completed projects that need it have finished.")]
+    [InlineData(10, 10, "All 10 completed projects that need it have finished.")]
+    [InlineData(10, 0, "None of the 10 completed projects that need it has finished.")]
+    [InlineData(1, 1, "The one completed project that needs it has finished.")]
+    [InlineData(1, 0, "The one completed project that needs it has not finished.")]
+    [InlineData(0, 0, "No completed project needs Transfer of Technology yet.")]
+    public void Narrative_GivesTheShareOfTheProjectsThatNeedTot(int needTot, int completed, string expected)
     {
         var position = new ProjectTotPosition(
-            NeedTot: 118, Completed: 65, InProgress: 0, NotStarted: 53, NotRequired: 21,
-            WaitingForDecision: 0, LongWaiting: 23);
+            NeedTot: needTot, Completed: completed, InProgress: 0, NotStarted: needTot - completed,
+            NotRequired: 21, WaitingForDecision: 0, LongWaiting: 0);
 
-        Assert.Equal(
-            "65 of 118 completed projects have completed Transfer of Technology (55%). 53 have not started. A further 21 projects do not require it.",
-            ProjectTotOverview.Narrative(position));
-    }
-
-    [Fact]
-    public void Narrative_ListsEveryOpenState()
-    {
-        var position = new ProjectTotPosition(
-            NeedTot: 10, Completed: 1, InProgress: 2, NotStarted: 3, NotRequired: 0,
-            WaitingForDecision: 0, LongWaiting: 0, NotKnown: 4);
-
-        Assert.Equal(
-            "1 of 10 completed projects has completed Transfer of Technology (10%). 2 are in progress, 3 have not started and for 4 it is not known.",
-            ProjectTotOverview.Narrative(position));
-    }
-
-    [Fact]
-    public void Narrative_WhenNothingNeedsToT()
-    {
-        Assert.Equal(
-            "No completed project needs Transfer of Technology yet. A further 1 project does not require it.",
-            ProjectTotOverview.Narrative(new ProjectTotPosition(0, 0, 0, 0, 1, 0, 0)));
+        Assert.Equal(expected, ProjectTotOverview.Narrative(position));
     }
 
     [Theory]

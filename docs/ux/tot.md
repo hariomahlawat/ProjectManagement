@@ -105,6 +105,11 @@ keep working: `/Tot`, `/Tot/Summary`, `SelectedProjectId`, the filter parameters
 | 9 | Register table | `_TotRegister` partial: status buttons with counts (All, Need ToT, Completed, In progress, Not started, Not known when any, Waiting for decision, Not required; counted over the other filters, search included); every filter in use as a removable chip with Clear all; a table with sortable Project, ToT status, ToT completed and Project completed columns, Started / MET / Request only when some listed project has data, and a Note ("3 years after completion", "Waiting 21 years", "Waiting for a decision"). Live search refreshes the partial in place (`?handler=Register`, `tot-register.js`). The filter pop-up keeps only the rarer filters (latest request Approved / Rejected, MET completed) as *More filters*. Export already carries every filter. The search and More filters / Export dialogs follow the live search; Waiting for decision never combines with a latest-request filter. | Merged (#2900) |
 | 10 | Phone and clean-up | Below 576 px: two counts (Completed, Not started; the sentence gives the rest), no per-year chart (a year axis that narrow cannot be read), a full-width search, one scrolling row of status buttons, and a card per project built from the same table cells (`data-label`; empty values drop out; the sortable headers become a "sort by" row). The old tracker, detail panel, summary page and workspace styles are removed: `tot.css` keeps only what the page uses, and `site.css` no longer has any `.tot-` rules (its old `.tot-table` rules were leaking into the new table). | Merged (#2903) |
 
+**Since 29 Dec 2026** the overview has the shared page top ([page-tops.md](page-tops.md)) in place of the
+five counts of step 7: the sentence gives the share that has finished, and one bar shows completed,
+in progress, not started (over five years, up to five years, no completion year recorded) and not known. Its labels open those
+projects in the register and leave out a part with nothing in it. Phones show the same labels.
+
 ### Register facts (`Areas/ProjectOfficeReports/Application/ProjectTotRegisterFacts.cs`)
 
 `ProjectTotRegisterFactsService.GetAsync(filter)` reads the tracker rows once

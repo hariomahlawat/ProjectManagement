@@ -10,45 +10,34 @@
 {
     <link rel="stylesheet" href="~/css/tot.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/pages/project-tot-drawer.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/components/page-top.css" asp-append-version="true" />
 }
 
 @{
     ViewData["Title"] = "Transfer of Technology";
+    ViewData["UseFullWidth"] = true;
 
     var completedFromValue = Model.CompletedFrom?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
     var completedToValue = Model.CompletedTo?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 }
 
-<div class="tot-shell">
-    <nav aria-label="Breadcrumb" class="mb-2">
-        <ol class="breadcrumb small mb-0">
-            <li class="breadcrumb-item">
-                <a asp-area="" asp-page="/Dashboard/Index">Dashboard</a>
-            </li>
-            <li class="breadcrumb-item active" aria-current="page">
-                Transfer of Technology
-            </li>
-        </ol>
-    </nav>
-
-    <!-- top toolbar -->
-    <div class="tot-toolbar">
-        <div class="tot-toolbar-title">
-            <h1 class="mb-1">Transfer of Technology</h1>
-            <p class="tot-overview__lede mb-0">@Model.Narrative</p>
+<div class="pm-top-page tot-shell">
+    <header class="pm-top">
+        <div class="pm-top__text">
+            <h1>Transfer of Technology</h1>
+            <p class="pm-top__say">@Model.Narrative</p>
         </div>
-        <div class="tot-toolbar-actions">
+        <div class="pm-top__actions">
             @* Disabled when nothing matches; the live search turns it back on (tot-register.js). *@
             <button type="button"
-                    class="btn btn-outline-primary d-flex align-items-center gap-2"
+                    class="btn btn-outline-secondary"
                     data-bs-toggle="modal" data-bs-target="#tot-export-modal" data-tot-export-button
                     disabled="@(Model.Projects.Any() ? null : "disabled")">
                 <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i>
                 <span>Export</span>
             </button>
-
         </div>
-    </div>
+    </header>
 
     <!-- alerts -->
     @if (TempData["ToastError"] is string err && !string.IsNullOrWhiteSpace(err))
@@ -70,65 +59,57 @@
 
     @{
         var position = Model.Position;
-        string Share(int count) => position.NeedTot == 0
-            ? "0"
-            : (count * 100m / position.NeedTot).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
     }
     <section class="tot-overview" aria-labelledby="tot-position-heading">
         <h2 class="visually-hidden" id="tot-position-heading">Position</h2>
-        <div class="tot-summary__metrics row g-3">
-            @* A count of zero stays plain: a tinted card should point at something. *@
-            @* Phones show two counts (Completed, Not started); the sentence above gives the rest. *@
-            <div class="col-6 col-lg tot-overview__secondary">
-                <a class="tot-summary__metric-card tot-overview__card" asp-page="./Index" asp-route-RequiresTotOnly="true">
-                    <span class="tot-summary__metric-label d-block">Need ToT</span>
-                    <span class="tot-summary__metric-value d-block">@position.NeedTot</span>
-                    <span class="tot-overview__card-note">completed projects</span>
-                </a>
-            </div>
-            <div class="col-6 col-lg">
-                <a class="tot-summary__metric-card @(position.Completed > 0 ? "tot-summary__metric-card--completed" : null) tot-overview__card" asp-page="./Index" asp-route-TotStatusFilter="Completed">
-                    <span class="tot-summary__metric-label d-block">ToT completed</span>
-                    <span class="tot-summary__metric-value d-block">@position.Completed</span>
-                    <span class="tot-overview__card-note">@(position.CompletedPercent is { } pct ? $"{pct}% of {position.NeedTot}" : "—")</span>
-                </a>
-            </div>
-            <div class="col-6 col-lg tot-overview__secondary">
-                <a class="tot-summary__metric-card @(position.InProgress > 0 ? "tot-summary__metric-card--inprogress" : null) tot-overview__card" asp-page="./Index" asp-route-TotStatusFilter="InProgress">
-                    <span class="tot-summary__metric-label d-block">In progress</span>
-                    <span class="tot-summary__metric-value d-block">@position.InProgress</span>
-                </a>
-            </div>
-            <div class="col-6 col-lg">
-                <a class="tot-summary__metric-card @(position.NotStarted > 0 ? "tot-summary__metric-card--notstarted" : null) tot-overview__card" asp-page="./Index" asp-route-TotStatusFilter="NotStarted">
-                    <span class="tot-summary__metric-label d-block">Not started</span>
-                    <span class="tot-summary__metric-value d-block">@position.NotStarted</span>
-                    @if (position.LongWaiting > 0)
-                    {
-                        <span class="tot-overview__card-note">@position.LongWaiting over five years</span>
-                    }
-                </a>
-            </div>
-            @if (position.NotKnown > 0)
-            {
-                <div class="col-6 col-lg">
-                    <a class="tot-summary__metric-card tot-overview__card" asp-page="./Index" asp-route-TotStatusFilter="NotKnown">
-                        <span class="tot-summary__metric-label d-block">Not known</span>
-                        <span class="tot-summary__metric-value d-block">@position.NotKnown</span>
-                    </a>
-                </div>
-            }
-        </div>
-
+        @* One bar for the projects that need ToT; each label opens those projects in the register. *@
         @if (position.NeedTot > 0)
         {
-            <div class="tot-overview__bar" role="img"
-                 aria-label="@($"{position.Completed} completed, {position.InProgress} in progress, {position.NotStarted} not started, {position.NotKnown} not known")">
-                <span class="tot-overview__bar-part tot-overview__bar-part--completed" style="width: @Share(position.Completed)%"></span>
-                <span class="tot-overview__bar-part tot-overview__bar-part--inprogress" style="width: @Share(position.InProgress)%"></span>
-                <span class="tot-overview__bar-part tot-overview__bar-part--notstarted" style="width: @Share(position.NotStarted)%"></span>
-                <span class="tot-overview__bar-part tot-overview__bar-part--notknown" style="width: @Share(position.NotKnown)%"></span>
+            <div class="pm-split" aria-hidden="true">
+                @foreach (var part in new[]
+                {
+                    (Count: position.Completed, Key: "completed"),
+                    (Count: position.InProgress, Key: "inprogress"),
+                    (Count: position.LongWaiting, Key: "long"),
+                    (Count: position.NotStartedRecent, Key: "notstarted"),
+                    (Count: position.NotStartedNoYear, Key: "noyear"),
+                    (Count: position.NotKnown, Key: "notknown")
+                }.Where(part => part.Count > 0))
+                {
+                    <span class="tot-part--@part.Key" style="flex-grow:@part.Count"></span>
+                }
             </div>
+            <ul class="pm-split-key">
+                <li><a asp-page="./Index" asp-route-TotStatusFilter="Completed"><i class="tot-part--completed" aria-hidden="true"></i><strong>@position.Completed</strong> completed</a></li>
+                @if (position.InProgress > 0)
+                {
+                    <li><a asp-page="./Index" asp-route-TotStatusFilter="InProgress"><i class="tot-part--inprogress" aria-hidden="true"></i><strong>@position.InProgress</strong> in progress</a></li>
+                }
+                @if (position.NotStarted > 0)
+                {
+                    <li class="tot-notstarted">
+                        <a asp-page="./Index" asp-route-TotStatusFilter="NotStarted"><strong>@position.NotStarted</strong> not started</a>
+                        <span class="tot-notstarted__parts">
+                            @if (position.LongWaiting > 0)
+                            {
+                                <a asp-page="./Index" asp-route-LongWaiting="true"><i class="tot-part--long" aria-hidden="true"></i>@position.LongWaiting over five years</a>
+                            }
+                            @if (position.NotStartedRecent > 0)
+                            {
+                                <span><i class="tot-part--notstarted" aria-hidden="true"></i>@position.NotStartedRecent up to five years</span>
+                            }
+                            @if (position.NotStartedNoYear > 0)
+                            {
+                                <span><i class="tot-part--noyear" aria-hidden="true"></i>@position.NotStartedNoYear with no completion year</span>
+                            }
+                        </span>
+                    </li>
+                }
+                @if (position.NotKnown > 0)
+                {
+                    <li><a asp-page="./Index" asp-route-TotStatusFilter="NotKnown"><i class="tot-part--notknown" aria-hidden="true"></i><strong>@position.NotKnown</strong> not known</a></li>
+                }
+            </ul>
         }
         @if (position.NotRequired > 0)
         {

@@ -13,52 +13,24 @@ namespace ProjectManagement.Areas.ProjectOfficeReports.Application;
 public static class ProjectTotOverview
 {
     /// <summary>
-    /// "65 of 118 completed projects have completed Transfer of Technology (55%). 53 have not
-    /// started. A further 21 do not require it."
+    /// "55% of the 118 completed projects that need it have finished." The counts are in the
+    /// labels under the bar, so the sentence gives only the share.
     /// </summary>
     public static string Narrative(ProjectTotPosition position)
     {
         ArgumentNullException.ThrowIfNull(position);
 
-        var furtherNote = position.NotRequired switch
+        var total = position.NeedTot.ToString(CultureInfo.InvariantCulture);
+        return (position.NeedTot, position.Completed) switch
         {
-            0 => string.Empty,
-            1 => " A further 1 project does not require it.",
-            _ => $" A further {position.NotRequired.ToString(CultureInfo.InvariantCulture)} projects do not require it."
+            (0, _) => "No completed project needs Transfer of Technology yet.",
+            (1, 0) => "The one completed project that needs it has not finished.",
+            (1, _) => "The one completed project that needs it has finished.",
+            (_, 0) => $"None of the {total} completed projects that need it has finished.",
+            var (need, done) when need == done => $"All {total} completed projects that need it have finished.",
+            // Never "0%" when some have finished, nor "100%" when some have not.
+            _ => $"{Math.Clamp(position.CompletedPercent ?? 0, 1, 99).ToString(CultureInfo.InvariantCulture)}% of the {total} completed projects that need it have finished."
         };
-
-        if (position.NeedTot == 0)
-        {
-            return "No completed project needs Transfer of Technology yet." + furtherNote;
-        }
-
-        var lead = $"{position.Completed.ToString(CultureInfo.InvariantCulture)} of {Count(position.NeedTot, "completed project", "completed projects")} "
-            + $"{(position.Completed == 1 ? "has" : "have")} completed Transfer of Technology ({position.CompletedPercent?.ToString(CultureInfo.InvariantCulture)}%).";
-
-        var rest = new List<string>();
-        if (position.InProgress > 0)
-        {
-            rest.Add($"{position.InProgress.ToString(CultureInfo.InvariantCulture)} {(position.InProgress == 1 ? "is" : "are")} in progress");
-        }
-
-        if (position.NotStarted > 0)
-        {
-            rest.Add($"{position.NotStarted.ToString(CultureInfo.InvariantCulture)} {(position.NotStarted == 1 ? "has" : "have")} not started");
-        }
-
-        if (position.NotKnown > 0)
-        {
-            rest.Add($"for {position.NotKnown.ToString(CultureInfo.InvariantCulture)} it is not known");
-        }
-
-        var middle = rest.Count switch
-        {
-            0 => string.Empty,
-            1 => $" {Capitalise(rest[0])}.",
-            _ => $" {Capitalise(string.Join(", ", rest.Take(rest.Count - 1)))} and {rest[^1]}."
-        };
-
-        return lead + middle + furtherNote;
     }
 
     /// <summary>
@@ -144,10 +116,4 @@ public static class ProjectTotOverview
             { } years => $"{years.ToString(CultureInfo.InvariantCulture)} years after completion"
         };
     }
-
-    private static string Count(int count, string singular, string plural)
-        => $"{count.ToString(CultureInfo.InvariantCulture)} {(count == 1 ? singular : plural)}";
-
-    private static string Capitalise(string text)
-        => string.IsNullOrEmpty(text) ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }

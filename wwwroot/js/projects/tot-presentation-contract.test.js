@@ -28,11 +28,10 @@ test('ToT pages use one date style', () => {
   }
 });
 
-test('ToT is one page with one name and a working Dashboard link', () => {
+test('ToT is one page with one name', () => {
   const index = read('Areas/ProjectOfficeReports/Pages/Tot/Index.cshtml');
-  assert.match(index, /asp-area="" asp-page="\/Dashboard\/Index">Dashboard<\/a>/);
   assert.doesNotMatch(index, /ToT tracker dashboard|ToT records|Transfer of Technology summary|Transfer of Technology tracker|asp-page="Summary"/);
-  assert.match(index, /<h1 class="mb-1">Transfer of Technology<\/h1>/);
+  assert.match(index, /<h1>Transfer of Technology<\/h1>/);
   // The old summary address only redirects to the one page.
   const summaryModel = read('Areas/ProjectOfficeReports/Pages/Tot/Summary.cshtml.cs');
   assert.match(summaryModel, /RedirectToPage\("\/Tot\/Index"/);
@@ -86,7 +85,7 @@ test('on a phone each register row is a labelled card and empty values drop out'
   assert.match(phone, /td\[data-label\]::before \{\s*content: attr\(data-label\);/);
   assert.match(phone, /td\.is-empty \{\s*display: none;/);
   assert.match(phone, /\.tot-status-buttons \{\s*flex-wrap: nowrap;\s*overflow-x: auto;/);
-  assert.match(phone, /\.tot-overview__secondary,\s*\.tot-summary__chart \{\s*display: none;/);
+  assert.match(phone, /\.tot-summary__chart \{\s*display: none;/);
 });
 
 test('the old tracker styles are gone', () => {
@@ -98,7 +97,7 @@ test('the old tracker styles are gone', () => {
   }
 });
 
-test('final polish: empty attention cards, zero counts, sort arrow and short bars', () => {
+test('final polish: empty attention cards, zero parts, sort arrow and short bars', () => {
   const index = read('Areas/ProjectOfficeReports/Pages/Tot/Index.cshtml');
   const register = read('Areas/ProjectOfficeReports/Pages/Tot/_TotRegister.cshtml');
   const chart = read('wwwroot/js/pages/project-office-reports/tot-chart.js');
@@ -108,10 +107,13 @@ test('final polish: empty attention cards, zero counts, sort arrow and short bar
   assert.doesNotMatch(index, /tot-attention__empty/);
   assert.match(index, /Nothing is waiting for your decision\./);
 
-  // A zero count stays plain.
-  for (const [count, tint] of [['Completed', 'completed'], ['InProgress', 'inprogress'], ['NotStarted', 'notstarted']]) {
-    assert.ok(index.includes(`position.${count} > 0 ? "tot-summary__metric-card--${tint}" : null`), `${tint} is tinted only above zero`);
+  // The bar and its labels leave out a part with nothing in it, and give the not-started total.
+  assert.match(index, /\.Where\(part => part\.Count > 0\)/);
+  for (const count of ['InProgress', 'NotStarted', 'LongWaiting', 'NotKnown']) {
+    assert.ok(index.includes(`@if (position.${count} > 0)`), `${count} is shown only above zero`);
   }
+  assert.match(index, /asp-route-TotStatusFilter="NotStarted"><strong>@position\.NotStarted<\/strong> not started/);
+  assert.match(index, /asp-route-LongWaiting="true"><i class="tot-part--long"/);
 
   // The sort mark is the app's icon, not a text arrow.
   assert.match(register, /bi-arrow-up/);

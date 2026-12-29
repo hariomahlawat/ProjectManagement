@@ -1,42 +1,3 @@
-
-
-/* Metrics strip */
-.tot-summary__metrics .tot-summary__metric-card {
-    background: var(--pm-card);
-    border: 1px solid var(--pm-border);
-    border-radius: 0.75rem;
-    padding: 0.75rem 1rem;
-    height: 100%;
-}
-
-.tot-summary__metric-label {
-    font-size: 0.8125rem;
-    color: var(--pm-text-muted);
-    margin-bottom: 0.25rem;
-}
-
-.tot-summary__metric-value {
-    font-size: 1.45rem;
-    font-weight: 600;
-    line-height: 1.1;
-}
-
-.tot-summary__metrics .tot-summary__metric-card--completed {
-    background: var(--pm-success-soft-bg);
-    border-color: var(--pm-success-soft-border);
-}
-
-.tot-summary__metrics .tot-summary__metric-card--inprogress {
-    background: var(--pm-info-soft-bg);
-    border-color: var(--pm-info-soft-border);
-}
-
-/* Not started is a status, not an alarm: amber, not red. */
-.tot-summary__metrics .tot-summary__metric-card--notstarted {
-    background: var(--pm-warning-soft-bg);
-    border-color: var(--pm-warning-soft-border);
-}
-
 .tot-summary__chart-title {
     font-size: .9rem;
     font-weight: 600;
@@ -100,37 +61,17 @@ body .modal-backdrop {
 /* =========================================================
    ToT layout styles (moved from inline)
    ========================================================= */
-/* shell */
-        .tot-shell {
-            display: flex;
-            flex-direction: column;
-            gap: 1rem;
-        }
+.tot-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
 
-        /* header / toolbar */
-        .tot-toolbar {
-            display: flex;
-            justify-content: space-between;
-            gap: .75rem;
-            align-items: center;
-        }
+.tot-shell > .pm-top {
+    margin-bottom: 0.25rem;
+}
 
-        .tot-toolbar-title h1 {
-            font-size: 1.15rem;
-            margin-bottom: .25rem;
-        }
-
-        .tot-toolbar-title p {
-            margin: 0;
-            color: var(--pm-text-muted);
-            font-size: 0.8125rem;
-        }
-
-        .tot-toolbar-actions {
-            display: flex;
-            gap: .5rem;
-            flex-wrap: wrap;
-        }
+        
 
         /* chips */
         .chip-sm {
@@ -144,44 +85,58 @@ body .modal-backdrop {
             line-height: 1;
         }
 
-        @media (max-width: 700px) {
-
-            .tot-toolbar {
-                flex-direction: column;
-                align-items: flex-start;
-            }
-
-            .tot-toolbar-actions {
-                justify-content: flex-start;
-            }
-        }
-
-/* The ToT page's overview: counts that filter the register, a completed / not-started bar, the
-   chart, then the register. */
+/* The ToT page's overview: one bar with its labels, what needs attention, the chart, then the
+   register. */
 .tot-overview {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    margin: 1rem 0 1.5rem;
+    margin: 0 0 1.5rem;
 }
 
-.tot-overview__lede {
-    color: var(--pm-text-muted);
-    max-width: 52rem;
+/* The parts of the bar and their marks in the labels. */
+.tot-part--completed {
+    background: var(--pm-success-contrast);
 }
 
-a.tot-overview__card {
-    display: block;
-    color: inherit;
-    text-decoration: none;
+.tot-part--inprogress {
+    background: var(--pm-chart-primary);
 }
 
-a.tot-overview__card:hover,
-a.tot-overview__card:focus-visible {
-    border-color: var(--pm-accent-blue, var(--pm-border));
+.tot-part--long {
+    background: var(--pm-chart-cat-other);
 }
 
-.tot-overview__card-note,
+.tot-part--notstarted {
+    background: var(--pm-warning-soft-border);
+}
+
+.tot-part--noyear {
+    background: var(--pm-border-strong);
+}
+
+.tot-part--notknown {
+    background: var(--pm-chart-cat-neutral);
+}
+
+/* Not started is one number; how long the projects have waited stands beside it. */
+.pm-split-key .tot-notstarted {
+    flex-wrap: wrap;
+    column-gap: 1.1rem;
+}
+
+.tot-notstarted__parts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+}
+
+.tot-notstarted__parts > span {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+}
+
 .tot-overview__note {
     display: block;
     font-size: 0.8125rem;
@@ -190,30 +145,6 @@ a.tot-overview__card:focus-visible {
 
 .tot-overview__note {
     margin: 0;
-}
-
-.tot-overview__bar {
-    display: flex;
-    height: 0.6rem;
-    border-radius: 0.4rem;
-    overflow: hidden;
-    background: var(--pm-border-subtle);
-}
-
-.tot-overview__bar-part--completed {
-    background: var(--pm-success);
-}
-
-.tot-overview__bar-part--inprogress {
-    background: var(--pm-info);
-}
-
-.tot-overview__bar-part--notstarted {
-    background: var(--pm-warning);
-}
-
-.tot-overview__bar-part--notknown {
-    background: var(--pm-text-muted);
 }
 
 .tot-register__heading {
@@ -549,12 +480,11 @@ a.tot-overview__card:focus-visible {
 }
 
 /* =========================================================
-   Phones: two counts, no year chart, full-width search, one scrolling row of status buttons,
+   Phones: no year chart, full-width search, one scrolling row of status buttons,
    and a card per project (the table's own cells, labelled; empty ones drop out). The sortable
    headers stay as a small "sort by" row.
    ========================================================= */
 @media (max-width: 575.98px) {
-    .tot-overview__secondary,
     .tot-summary__chart {
         display: none;
     }
