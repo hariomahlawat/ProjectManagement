@@ -15,7 +15,7 @@ using Xunit;
 
 namespace ProjectManagement.Tests;
 
-/// <summary>The sentence under the Analytics title: Insights (the three slowest stages) and Completed (the total and the yearly rate).</summary>
+/// <summary>The sentence under the Analytics title: Insights (the typical stage and the slowest) and Completed (the total and the best year).</summary>
 public sealed class AnalyticsSentenceTests : IDisposable
 {
     private readonly SqliteConnection _connection;
@@ -35,15 +35,14 @@ public sealed class AnalyticsSentenceTests : IDisposable
     private static string Text(IndexModel page) => string.Concat(page.Say.Select(part => part.Text));
 
     [Fact]
-    public async Task Sentence_NamesTheThreeSlowestStages()
+    public async Task Sentence_GivesTheTypicalStageAndTheSlowest()
     {
         var page = Page((StageCodes.DEVP, 75, 12), (StageCodes.AON, 36, 30), (StageCodes.SOW, 24, 2), (StageCodes.FS, 21, 40), (StageCodes.SO, 6, 9));
 
         await page.OnGetAsync("insights", CancellationToken.None);
 
-        // A figure resting on one or two projects says so.
-        Assert.Equal("Development takes longest, typically 75 days. Next are Acceptance of Necessity, 36 days, and SOW Vetting, 24 days (only 2 projects).", Text(page));
-        Assert.Equal(new[] { "Development", "Acceptance of Necessity", "SOW Vetting" }, page.Say.Where(part => part.Strong).Select(part => part.Text));
+        Assert.Equal("A stage typically takes 24 days. Development takes more than three times as long.", Text(page));
+        Assert.Equal(new[] { "24 days", "Development" }, page.Say.Where(part => part.Strong).Select(part => part.Text));
         Assert.Equal(24, page.Insights!.PortfolioMedianDays); // the dashed line on the chart
     }
 
@@ -56,7 +55,12 @@ public sealed class AnalyticsSentenceTests : IDisposable
 
         var two = Page((StageCodes.DEVP, 75, 12), (StageCodes.AON, 36, 1));
         await two.OnGetAsync("insights", CancellationToken.None);
-        Assert.Equal("Development takes longest, typically 75 days. Next is Acceptance of Necessity, 36 days (only 1 project).", Text(two));
+        Assert.Equal("A stage typically takes 56 days. Development takes longest, 75 days.", Text(two));
+
+        // Exactly twice, and a figure resting on one or two projects says so.
+        var few = Page((StageCodes.DEVP, 40, 2), (StageCodes.AON, 20, 9), (StageCodes.FS, 20, 9));
+        await few.OnGetAsync("insights", CancellationToken.None);
+        Assert.Equal("A stage typically takes 20 days. Development takes twice as long (only 2 projects).", Text(few));
     }
 
     [Fact]
@@ -69,29 +73,42 @@ public sealed class AnalyticsSentenceTests : IDisposable
         Assert.Equal("No stage has been finished yet, so there is no time to measure.", Text(page));
     }
 
-    [Theory]
-    [InlineData(158, 7, "158 projects completed, 7 of them this year. The five years to 2025 averaged 12.2 a year, up from 7.6 in the five before.")]
-    [InlineData(1, 0, "1 project completed, none of them this year. The five years to 2025 averaged 12.2 a year, up from 7.6 in the five before.")]
-    [InlineData(0, 0, "No projects are completed yet.")]
-    public void CompletedSentence_SaysTheTotalAndTheYearlyRate(int total, int thisYear, string expected)
+    [Fact]
+    public void CompletedSentence_SaysTheTotalAndTheBestYear()
     {
-        var vm = Completed(total, thisYear, new CompletedYearlyAverageVm(2021, 2025, 61, 12.2), new CompletedYearlyAverageVm(2016, 2020, 38, 7.6));
+        string Say(int total, params (int Year, int Count)[] years) => string.Concat(AnalyticsSentence.Completed(Completed(total, years)).Select(part => part.Text));
 
-        Assert.Equal(expected, string.Concat(AnalyticsSentence.Completed(vm).Select(part => part.Text)));
+        Assert.Equal("41 projects completed since 1992. The most in one year is 27, in 2021.", Say(41, (1992, 7), (2021, 27), (2026, 7)));
+        Assert.Equal("10 projects completed since 2020. The most in one year is 5, in 2024.", Say(10, (2020, 5), (2024, 5))); // a tie names the latest
+        Assert.Equal("1 project completed since 2026.", Say(1, (2026, 1)));
+        Assert.Equal("12 projects completed. The most in one year is 6, in 2025. 2 have no completion year recorded.", Say(12, (2024, 4), (2025, 6)));
+        Assert.Equal("3 projects completed; no completion year is recorded.", Say(3));
+        Assert.Equal("No projects are completed yet.", Say(0));
     }
 
     [Fact]
-    public void CompletedSentence_ComparesTheRatesAsPrinted_AndShorterHistoriesByTheirYears()
+    public void CompletedSteps_StandOverTheirYears_AndAddUpToTheTotal()
     {
-        string Say(CompletedYearlyAverageVm? recent, CompletedYearlyAverageVm? previous) =>
-            string.Concat(AnalyticsSentence.Completed(Completed(9, 2, recent, previous)).Select(part => part.Text));
+        var years = new[] { (1992, 1), (2015, 2), (2016, 3), (2020, 5), (2021, 27), (2025, 4), (2026, 7) };
+        var steps = AnalyticsSteps.Completed(Completed(49, years));
 
-        Assert.EndsWith(" averaged 7.6 a year, the same as the five before.", Say(new(2021, 2025, 38, 7.61), new(2016, 2020, 38, 7.58)));
-        Assert.EndsWith(" averaged 2.0 a year, down from 4.0 in the two before.", Say(new(2021, 2025, 10, 2), new(2019, 2020, 8, 4)));
-        Assert.EndsWith(" averaged 2.0 a year, down from 4.0 in the year before.", Say(new(2021, 2025, 10, 2), new(2020, 2020, 4, 4)));
-        Assert.Equal("9 projects completed, 2 of them this year. The year 2025 had 7.", Say(new(2025, 2025, 7, 7), null));
-        Assert.Equal("9 projects completed, 2 of them this year.", Say(null, null));
+        Assert.Equal(new[] { "Before 2016", "2016 to 2020", "2021 to 2025", "2026" }, steps.Select(step => step.Name));
+        Assert.Equal(new[] { 3, 8, 31, 7 }, steps.Select(step => step.Count));
+        Assert.Equal(new[] { "since 1992", "1.6 a year", "6.2 a year", "so far" }, steps.Select(step => step.Hint));
+        Assert.Equal(years.Select(year => year.Item1.ToString()).Reverse(), steps.Reverse().SelectMany(step => step.StageCodes));
+
+        // The current year keeps its step before its first completion; an empty band has none.
+        var quiet = AnalyticsSteps.Completed(Completed(3, (2022, 3)));
+        Assert.Equal(new[] { "2021 to 2025", "2026" }, quiet.Select(step => step.Name));
+        Assert.Equal(new[] { "2026" }, quiet[^1].StageCodes);
+        Assert.Empty(AnalyticsSteps.Completed(Completed(0)));
     }
+
+    [Theory]
+    [InlineData(4.5, 5)]
+    [InlineData(4.4, 4)]
+    [InlineData(21, 21)]
+    public void StageDays_RoundAsTheChartDoes(double days, int expected) => Assert.Equal(expected, StageHotspotRankVm.WholeDays(days));
 
     [Theory]
     [InlineData(49, 49, false, 41, "49 projects are ongoing. 41 have been in their current stage for more than 180 days.")]
@@ -165,17 +182,16 @@ public sealed class AnalyticsSentenceTests : IDisposable
         Assert.Equal(new[] { "COMPLETED", "AON", "SO", "DEVP", "NOT_KNOWN" }, series.Select(point => point.StageCode));
     }
 
-    private static CompletedAnalyticsVm Completed(int total, int thisYear, CompletedYearlyAverageVm? recent, CompletedYearlyAverageVm? previous) => new()
+    private static CompletedAnalyticsVm Completed(int total, params (int Year, int Count)[] years) => new()
     {
         ByCategory = Array.Empty<AnalyticsCategoryCountPoint>(),
         ByTechnical = Array.Empty<AnalyticsCategoryCountPoint>(),
-        PerYear = Array.Empty<CompletedPerYearPoint>(),
+        PerYear = years.Select(year => new CompletedPerYearPoint(year.Year, year.Count)).ToList(),
         PerYearByParentCategory = Array.Empty<CompletedPerYearByParentCategoryPoint>(),
         YearBoard = Array.Empty<CompletedYearBoardItemVm>(),
-        TotalCompletedProjects = total,
-        CompletedThisYear = thisYear,
-        RecentYearlyAverage = recent,
-        PreviousYearlyAverage = previous
+        YearBands = PortfolioAnalyticsService.BuildYearBands(
+            years.Select(year => new CompletedYearBoardItemVm(year.Year, year.Count, Array.Empty<CompletedYearBoardCategoryVm>())).ToList(), currentYear: 2026),
+        TotalCompletedProjects = total
     };
 
     public void Dispose()

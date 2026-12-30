@@ -204,6 +204,6 @@ public sealed class DashboardAnalyticsService : IDashboardAnalyticsService
     private static IReadOnlyList<DashboardSlowStageVm>? MapSlowest(StageTimeInsightsVm insights) =>
         StageHotspotRanking.Rank(insights.StageHotspots, out _)
             .Take(SlowestStageCount)
-            .Select(stage => new DashboardSlowStageVm(stage.StageName, (int)Math.Round(stage.MedianDays), stage.RatioToPortfolioMedian))
+            .Select(stage => new DashboardSlowStageVm(stage.StageName, StageHotspotRankVm.WholeDays(stage.MedianDays), stage.RatioToPortfolioMedian))
             .ToList();
 }

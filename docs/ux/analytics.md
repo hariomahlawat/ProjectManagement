@@ -48,11 +48,15 @@ the page; only the ARPP mode checks a further policy.
     Everything follows the parent-category filter (selecting every category is no filter; the sentence
     then says "n of the N"); only the tab's count stays the portfolio total. Days in stage are measured
     against the IST "as of" day.
-  - Completed: the sentence gives the total, this year, and average completions a year over the last
-    five complete calendar years (the partial current year is left out; a year with none counts as zero;
-    a shorter history averages over what it has) against the five years before it. The median time to
-    complete was removed: only projects with an exact completion date and stage dates could count, which
-    was 2 of 158 in the data checked, too few to call typical.
+  - Completed: the sentence gives the total, the first year and the best year (and how many projects
+    have no completion year, when any). The figures by period stand **above the chart, each over its own
+    years**: everything before the last two five-year bands, those two with their average a year, and the
+    current year so far (`AnalyticsSteps.Completed`, from the same bands as the 5-year average view). A
+    figure opens its years' rows. The list shows the current year and the latest band; earlier years are
+    folded behind one line, which a click on an older bar or figure opens. By category, the rows below
+    the ring are its key; technical categories are one list of bars, each opening its projects.
+    The median time to complete was removed: only projects with an exact completion date and stage dates
+    could count, which was 2 of 158 in the data checked, too few to call typical.
     The "Projects completed per year" card has a **Per year | 5-year average** switch (remembered
     per browser). The 5-year average view shows the current year on its own, then five-year bands
     counting back from the year before it (in 2026: 2021–2025, 2016–2020, … back to the band holding
@@ -101,10 +105,11 @@ the page; only the ARPP mode checks a further policy.
     script places them from the chart's own layout. When a bar's slot is under 90px (small laptops,
     tablets, phones) they sit in a plain row, or two rows on a phone. A downloaded picture shows the same
     steps as brackets under the axis.
-  - Insights: the sentence names the three slowest stages with their median days (and says so when a
-    figure rests on one or two projects). In the chart those three bars are darker, and a dashed line
-    marks the typical stage, the median of the stage medians (only with All projects and Median, the
-    figures it belongs to).
+  - Insights: the sentence gives the typical stage, the median of the stage medians, and how many times
+    as long the slowest one takes (and says so when it rests on one or two projects). Above the chart
+    stand the three slowest stages, whose bars are darker, and the typical stage, the dashed line. They
+    follow the Median / Mean switch (the typical stage and its line belong to the median only) and stand
+    down when the chart is split by category or cost band.
 - **Cards**: white (graphite in Dark) sheets with a hairline edge and `--pm-shadow-card`. Every
   card has the same header (title, one-line meta, actions on the right) and the Download button in
   the same place. Filters are one chip style (`analytics-filter`), whether a popover (Ongoing parent
@@ -115,10 +120,10 @@ the page; only the ARPP mode checks a further policy.
   A CoE project row shows its current stage only while it is ongoing; completed
   projects are identified by their lifecycle alone.
 - **Insights** has one stage cycle-time chart with two toggles (Median / Mean; All projects / By
-  parent category / By cost band) and the category filter, followed by "Where time goes": the
-  stages ranked slowest first with plain-language numbers ("196 days median · 16× portfolio
-  median · 8 projects"). A stage at two times the portfolio median or more is marked in the status
-  red. The old Ongoing "Average time spent in each stage" chart is folded into this view. By parent
+  parent category / By cost band) and the category filter, with "Every
+  stage, slowest first" beside it from 1200px: each stage with its projects and days, following the
+  Median / Mean switch. A stage at two times the typical stage or more is in the status red. Days are
+  rounded in one place (`StageHotspotRankVm.WholeDays`, a half goes up, as in the chart). The old Ongoing "Average time spent in each stage" chart is folded into this view. By parent
   category draws one series per root category (DCD, CoE, Other R&D, in the chart's category
   colours; "Uncategorized" in grey when it exists). The cost bands split at ₹2 crore, with a project
   costing exactly ₹2 crore in the lower band. Every finished stage counts in the All projects and
@@ -313,7 +318,7 @@ All chart colours are tokens in `site.css` with Dark lifts; nothing in JS or CSS
 | Ongoing / Completed / Cancelled | `--pm-chart-ongoing` / `-completed` / `-cancelled` | blue / green / grey |
 | Single series, drill-down bars | `--pm-chart-primary` | blue |
 | Second tint of a comparison (cost bands, mean vs median) | `--pm-chart-primary-soft` | lighter blue |
-| Hotspot mark (≥ 2× portfolio median) | `--pm-chart-hotspot` | red |
+| Slow stage (≥ 2× typical stage) | `--pm-chart-hotspot` | red |
 
 Categories are resolved by name (`categoryColor`), so the doughnut, the stacked charts and the
 drill-down dots always agree. A comparison is one hue in two tints, never two unrelated hues.

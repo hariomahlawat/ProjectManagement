@@ -35,62 +35,44 @@ public sealed class CompletedAnalyticsTests : IDisposable
         points.Select(point => new CompletedPerYearPoint(point.Year, point.Count)).ToList();
 
     [Fact]
-    public void YearlyAverages_UseTheLastFiveCompleteYears_AndTheFiveBefore()
+    public void YearlyAverage_UseTheLastFiveCompleteYears()
     {
         var perYear = PerYear((2014, 1), (2016, 6), (2017, 8), (2018, 13), (2019, 27), (2020, 18), (2021, 6), (2022, 5), (2023, 5), (2024, 7), (2025, 20), (2026, 7));
 
-        var (recent, previous) = PortfolioAnalyticsService.BuildYearlyAverages(perYear, currentYear: 2026);
+        var recent = PortfolioAnalyticsService.BuildYearlyAverage(perYear, currentYear: 2026);
 
         Assert.NotNull(recent);
         Assert.Equal((2021, 2025, 43), (recent!.FromYear, recent.ToYear, recent.Count)); // 2026 is partial and left out
         Assert.Equal(8.6, recent.PerYear, 3);
-        Assert.NotNull(previous);
-        Assert.Equal((2016, 2020, 72), (previous!.FromYear, previous.ToYear, previous.Count));
-        Assert.Equal(14.4, previous.PerYear, 3);
     }
 
     [Fact]
-    public void YearlyAverages_CountAYearWithNoCompletionsAsZero()
+    public void YearlyAverage_CountAYearWithNoCompletionsAsZero()
     {
         var perYear = PerYear((2015, 2), (2021, 10), (2025, 5), (2026, 1));
 
-        var (recent, previous) = PortfolioAnalyticsService.BuildYearlyAverages(perYear, currentYear: 2026);
+        var recent = PortfolioAnalyticsService.BuildYearlyAverage(perYear, currentYear: 2026);
 
         Assert.Equal(5, recent!.Years);
         Assert.Equal(3.0, recent.PerYear, 3); // 10 + 0 + 0 + 0 + 5 over five years
-        Assert.Equal((2016, 2020), (previous!.FromYear, previous.ToYear));
-        Assert.Equal(0, previous.Count);
-        Assert.Equal(0.0, previous.PerYear, 3);
     }
 
     [Fact]
-    public void YearlyAverages_ShortHistoryAveragesOverTheYearsItHas()
+    public void YearlyAverage_ShortHistoryAveragesOverTheYearsItHas()
     {
         var perYear = PerYear((2024, 4), (2025, 6), (2026, 2));
 
-        var (recent, previous) = PortfolioAnalyticsService.BuildYearlyAverages(perYear, currentYear: 2026);
+        var recent = PortfolioAnalyticsService.BuildYearlyAverage(perYear, currentYear: 2026);
 
         Assert.Equal((2024, 2025, 10, 2), (recent!.FromYear, recent.ToYear, recent.Count, recent.Years));
         Assert.Equal(5.0, recent.PerYear, 3);
-        Assert.Null(previous); // nothing was completed before the recent window
     }
 
     [Fact]
-    public void YearlyAverages_PreviousWindowClipsToTheFirstYear()
+    public void YearlyAverage_NoCompleteYearYet_IsNull()
     {
-        var perYear = PerYear((2019, 3), (2020, 5), (2021, 1), (2022, 1), (2023, 1), (2024, 1), (2025, 1));
-
-        var (_, previous) = PortfolioAnalyticsService.BuildYearlyAverages(perYear, currentYear: 2026);
-
-        Assert.Equal((2019, 2020, 8, 2), (previous!.FromYear, previous.ToYear, previous.Count, previous.Years));
-        Assert.Equal(4.0, previous.PerYear, 3);
-    }
-
-    [Fact]
-    public void YearlyAverages_NoCompleteYearYet_IsNull()
-    {
-        Assert.Equal((null, null), PortfolioAnalyticsService.BuildYearlyAverages(PerYear((2026, 3)), currentYear: 2026));
-        Assert.Equal((null, null), PortfolioAnalyticsService.BuildYearlyAverages(PerYear(), currentYear: 2026));
+        Assert.Null(PortfolioAnalyticsService.BuildYearlyAverage(PerYear((2026, 3)), currentYear: 2026));
+        Assert.Null(PortfolioAnalyticsService.BuildYearlyAverage(PerYear(), currentYear: 2026));
     }
 
     private static IReadOnlyList<CompletedYearBoardItemVm> Board(params (int Year, string Category, int Count)[] rows) => rows
@@ -182,7 +164,6 @@ public sealed class CompletedAnalyticsTests : IDisposable
         Assert.Equal(1, result.CompletedThisYear);
         Assert.Equal((2023, 2025, 6), (result.RecentYearlyAverage!.FromYear, result.RecentYearlyAverage.ToYear, result.RecentYearlyAverage.Count));
         Assert.Equal(2.0, result.RecentYearlyAverage.PerYear, 3);
-        Assert.Null(result.PreviousYearlyAverage);
     }
 
     public void Dispose()
