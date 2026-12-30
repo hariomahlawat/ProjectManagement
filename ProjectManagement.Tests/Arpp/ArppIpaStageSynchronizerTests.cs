@@ -114,6 +114,9 @@ public sealed class ArppIpaStageSynchronizerTests
 
         Assert.Equal(new[] { 1, 2 }, first.Changes.Select(change => change.ProjectId).Order());
         Assert.Empty(second.Changes);
+        // The start-up repair names them in its audit entry.
+        Assert.Equal("1: 2026-05-01; 2: 2026-05-01", first.DescribeRemovedStarts());
+        Assert.Null(second.DescribeRemovedStarts());
         var stages = await db.ProjectStages.AsNoTracking().OrderBy(stage => stage.ProjectId).ToListAsync();
         Assert.All(stages, stage => Assert.Equal((StageStatus.Completed, arppDate), (stage.Status, stage.CompletedOn!.Value)));
         Assert.Equal(new DateOnly?[] { null, null, arppDate }, stages.Select(stage => stage.ActualStart));

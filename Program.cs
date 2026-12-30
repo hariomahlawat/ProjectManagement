@@ -3197,7 +3197,8 @@ using (var scope = app.Services.CreateScope())
                 ["ChangedProjectCount"] = ipaStageSynchronization.ChangedProjectCount.ToString(),
                 ["EvaluatedProjectCount"] = ipaStageSynchronization.EvaluatedProjectCount.ToString(),
                 ["EarliestCompletionDate"] = earliestCompletionDate.ToString("yyyy-MM-dd"),
-                ["LatestCompletionDate"] = latestCompletionDate.ToString("yyyy-MM-dd")
+                ["LatestCompletionDate"] = latestCompletionDate.ToString("yyyy-MM-dd"),
+                ["RemovedStarts"] = ipaStageSynchronization.DescribeRemovedStarts()
             });
     }
     else

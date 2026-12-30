@@ -340,6 +340,17 @@ public sealed record ArppIpaStageSynchronizationResult(
     public static ArppIpaStageSynchronizationResult Empty { get; } = new(0, [], 0);
 
     public int ChangedProjectCount => Changes.Count;
+
+    /// <summary>The starts removed for being later than the ARPP date, by project id ("180: 2025-12-10"), or null.</summary>
+    public string? DescribeRemovedStarts()
+    {
+        var removed = Changes
+            .Where(change => change.PreviousActualStart > change.CompletionDate)
+            .OrderBy(change => change.ProjectId)
+            .Select(change => FormattableString.Invariant($"{change.ProjectId}: {change.PreviousActualStart:yyyy-MM-dd}"))
+            .ToList();
+        return removed.Count == 0 ? null : string.Join("; ", removed);
+    }
 }
 
 public sealed record ArppIpaStageSynchronizationChange(
