@@ -145,6 +145,45 @@ public sealed class IprWriteService : IIprWriteService
         return existing;
     }
 
+    public async Task<IprRecord?> RecordGrantAsync(int id, DateOnly grantedOn, CancellationToken cancellationToken = default)
+    {
+        var record = await _db.IprRecords.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (record is null)
+        {
+            return null;
+        }
+
+        // Only the outcome is written, so nobody's other changes are overwritten; an outcome that
+        // someone else recorded in the meantime is kept.
+        if (IprStatusPolicy.Normalize(record.Status) != IprStatus.Filed)
+        {
+            throw new InvalidOperationException("This record already has an outcome. Use Edit to correct it.");
+        }
+
+        var grantedAtUtc = new DateTimeOffset(grantedOn.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        ValidateStatus(IprStatus.Granted, record.FiledAtUtc, grantedAtUtc);
+
+        record.Status = IprStatus.Granted;
+        record.GrantedAtUtc = grantedAtUtc;
+
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            _logger?.LogWarning(ex, "Concurrency conflict when recording the grant of IPR record {RecordId}.", id);
+            throw new InvalidOperationException(ConcurrencyConflictMessage, ex);
+        }
+
+        await AuditAsync(
+            "Ipr.RecordUpdated",
+            record,
+            "Changes",
+            $"Status: Filed → Granted; Granted on: none → {grantedOn.ToString("d MMM yyyy", CultureInfo.InvariantCulture)}");
+        return record;
+    }
+
     public async Task<bool> DeleteAsync(int id, byte[] rowVersion, CancellationToken cancellationToken = default)
     {
         if (rowVersion is not { Length: > 0 })

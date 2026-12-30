@@ -370,6 +370,66 @@ public sealed class IprWriteServiceTests
     }
 
     [Fact]
+    public async Task RecordGrantAsync_ChangesOnlyTheOutcome_AndLeavesAnAuditEntry()
+    {
+        await using var db = CreateDbContext();
+        var clock = FakeClock.AtUtc(new DateTimeOffset(2024, 6, 1, 0, 0, 0, TimeSpan.Zero));
+        var audit = new IprRecordingAudit();
+        var (service, root) = CreateService(db, clock, audit: audit);
+        try
+        {
+            // The linked project was deleted later; that must not stand in the way of the grant.
+            var project = new Project { Name = "Later deleted", CreatedByUserId = "test-user", LifecycleStatus = ProjectLifecycleStatus.Active };
+            db.Projects.Add(project);
+            await db.SaveChangesAsync();
+            var record = ValidRecord(clock, "IPR-GRANT-1");
+            record.ProjectId = project.Id;
+            record.Notes = "Kept";
+            var created = await service.CreateAsync(record);
+            project.IsDeleted = true;
+            await db.SaveChangesAsync();
+
+            var granted = await service.RecordGrantAsync(created.Id, new DateOnly(2024, 6, 1));
+
+            Assert.Equal(IprStatus.Granted, granted!.Status);
+            Assert.Equal(new DateTimeOffset(2024, 6, 1, 0, 0, 0, TimeSpan.Zero), granted.GrantedAtUtc);
+            Assert.Equal("Kept", granted.Notes);
+            Assert.Equal(project.Id, granted.ProjectId);
+            Assert.Contains(audit.Entries, entry => entry.Action == "Ipr.RecordUpdated" && entry.Data["Changes"]!.Contains("Granted on: none → 1 Jun 2024"));
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.RecordGrantAsync(created.Id, new DateOnly(2024, 5, 30)));
+            Assert.Null(await service.RecordGrantAsync(9999, new DateOnly(2024, 6, 1)));
+        }
+        finally
+        {
+            CleanupRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task RecordGrantAsync_RefusesADateBeforeFilingOrInTheFuture()
+    {
+        await using var db = CreateDbContext();
+        var clock = FakeClock.AtUtc(new DateTimeOffset(2024, 6, 1, 0, 0, 0, TimeSpan.Zero));
+        var (service, root) = CreateService(db, clock);
+        try
+        {
+            var created = await service.CreateAsync(ValidRecord(clock, "IPR-GRANT-2"));
+            var filed = DateOnly.FromDateTime(created.FiledAtUtc!.Value.UtcDateTime);
+
+            var early = await Assert.ThrowsAsync<IprValidationException>(() => service.RecordGrantAsync(created.Id, filed.AddDays(-1)));
+            Assert.Equal(IprValidationCode.GrantDateBeforeFilingDate, early.Code);
+            var late = await Assert.ThrowsAsync<IprValidationException>(() => service.RecordGrantAsync(created.Id, new DateOnly(2024, 6, 2)));
+            Assert.Equal(IprValidationCode.GrantDateInFuture, late.Code);
+            Assert.Equal(IprStatus.Filed, (await db.IprRecords.AsNoTracking().SingleAsync()).Status);
+        }
+        finally
+        {
+            CleanupRoot(root);
+        }
+    }
+
+    [Fact]
     public async Task UpdateAsync_RejectsRepeatBuildProject()
     {
         await using var db = CreateDbContext();

@@ -151,6 +151,9 @@ public sealed partial class IndexModel : PageModel
     public RecordInput Input { get; set; } = new();
 
     [BindProperty]
+    public GrantInput Grant { get; set; } = new();
+
+    [BindProperty]
     public DeleteInput DeleteRequest { get; set; } = new();
 
     [BindProperty]
@@ -207,6 +210,13 @@ public sealed partial class IndexModel : PageModel
 
 
     public bool CanEdit { get; private set; }
+
+    public long AttachmentMaxBytes => _attachmentOptions.MaxFileSizeBytes;
+
+    public string AttachmentMaxLabel => FormatFileSize(_attachmentOptions.MaxFileSizeBytes);
+
+    public static string TodayValue
+        => DayValue(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, IstTimeZone).DateTime))!;
 
     public string AttachmentUploadHint
         => $"PDF only · Maximum {FormatFileSize(_attachmentOptions.MaxFileSizeBytes)}";

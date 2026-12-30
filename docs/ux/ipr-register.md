@@ -57,8 +57,11 @@ and Granted are the positive count, Rejected and Withdrawn are closed history.
   small menu of their names and dates. On phones only the record and status show;
   the record panel carries the rest.
 - **Record panel**: choosing a row opens it over the page (Escape or the backdrop closes it):
-  facts, filed-to-outcome progress, evidence PDFs and notes. **Edit**, **Record grant** (pending
-  records) and **Add evidence** open the editor in the same place. A PDF opens in its own tab; if the
+  facts, filed-to-outcome progress, evidence PDFs and notes. **Edit** and **Add evidence** open the
+  editor in the same place. **Record grant** (pending records; **Record registration** for a
+  copyright) asks only for the date and, if at hand, the certificate PDF: it changes the outcome
+  and nothing else, and refuses a record that already has one. Rejected and withdrawn go through
+  Edit. A PDF opens in its own tab; if the
   file cannot be read, that tab says so and leads back to the record.
 
 ## The editor

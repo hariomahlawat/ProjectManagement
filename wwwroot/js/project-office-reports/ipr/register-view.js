@@ -597,6 +597,7 @@
     if (edit) edit.href = editHref(record.Id);
     if (grant) {
       grant.href = editHref(record.Id);
+      grant.textContent = isCopyright ? 'Record registration' : 'Record grant';
       grant.classList.toggle('d-none', fact.status !== 'Filed');
     }
     if (evidence) evidence.href = editHref(record.Id, 'iprEvidenceHeading');
@@ -631,8 +632,68 @@
 
   panel?.querySelector('[data-ipr-panel-close]')?.addEventListener('click', closePanel);
   scrim?.addEventListener('click', closePanel);
+
+  // ---- Record grant dialog -----------------------------------------------------------------
+
+  // Without Bootstrap, or in a new tab, the button is a plain link to the editor.
+  const grantModal = document.querySelector('[data-ipr-grant-modal]');
+  const grantButton = panel?.querySelector('[data-ipr-panel-grant]');
+  if (grantModal && grantButton && window.bootstrap?.Modal) {
+    const part = name => grantModal.querySelector(`[data-ipr-grant-${name}]`);
+    const form = part('form');
+    const date = part('date');
+    const file = part('file');
+    const fileError = part('file-error');
+    const save = part('save');
+
+    const checkFile = () => {
+      const chosen = file.files?.[0];
+      let message = '';
+      if (chosen && !/\.pdf$/i.test(chosen.name)) message = 'Choose a PDF file.';
+      else if (chosen && chosen.size === 0) message = 'This file is empty. Choose another PDF.';
+      else if (chosen && chosen.size > Number(grantModal.dataset.maxBytes)) message = `This file is larger than ${grantModal.dataset.maxLabel}. Choose a smaller PDF.`;
+      fileError.textContent = message;
+      fileError.hidden = !message;
+      return !message;
+    };
+
+    grantButton.addEventListener('click', event => {
+      const record = recordsById.get(state.selectedId);
+      if (!record || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return;
+      event.preventDefault();
+      const isCopyright = rowFacts.find(item => item.id === state.selectedId)?.type === 'Copyright';
+      form.reset();
+      checkFile();
+      save.disabled = false;
+      part('id').value = record.Id;
+      part('title').textContent = isCopyright ? 'Record registration' : 'Record grant';
+      part('record').textContent = `${record.Title} · ${record.ApplicationNumber}`;
+      part('date-label').textContent = isCopyright ? 'Registered on' : 'Granted on';
+      part('file-label').textContent = isCopyright ? 'Registration certificate' : 'Grant certificate';
+      part('status').textContent = isCopyright ? 'Registered' : 'Granted';
+      save.textContent = isCopyright ? 'Save registration' : 'Save grant';
+      date.min = (record.FiledOn || '').slice(0, 10);
+      window.bootstrap.Modal.getOrCreateInstance(grantModal).show();
+    });
+    grantModal.addEventListener('shown.bs.modal', () => date.focus());
+    grantModal.addEventListener('hidden.bs.modal', () => grantButton.focus());
+    file.addEventListener('change', checkFile);
+    form.addEventListener('submit', event => {
+      if (!checkFile()) {
+        event.preventDefault();
+        file.focus();
+        return;
+      }
+      save.disabled = true;
+    });
+    // Coming back with the browser's Back button must not leave the button dead.
+    window.addEventListener('pageshow', () => { save.disabled = false; });
+  }
+
   document.addEventListener('keydown', event => {
     if (!panel || panel.hidden) return;
+    // Bootstrap keeps this class until its dialog has closed, so one Escape closes one thing.
+    if (document.body.classList.contains('modal-open')) return;
     if (event.key === 'Tab') window.iprTrapFocus?.(panel, event);
     if (event.key === 'Escape' && !document.querySelector('.offcanvas.show, .modal.show, dialog[open]')) {
       closePanel();

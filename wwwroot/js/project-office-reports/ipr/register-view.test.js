@@ -30,7 +30,13 @@ const AGE_BANDS = JSON.stringify({
   OverFiveYears: { min: 1825, max: null, label: 'Pending over 5 years' }
 }).replace(/"/g, '&quot;');
 
-function createDom(state = {}, url = 'http://localhost/ProjectOfficeReports/Ipr?tab=records', { rowsData = ROWS, recordsData = RECORDS, editor = false } = {}) {
+const GRANT_MODAL = `<div data-ipr-grant-modal data-max-bytes="1000" data-max-label="1 KB"><form data-ipr-grant-form>
+  <input type="hidden" data-ipr-grant-id><h2 data-ipr-grant-title></h2><p data-ipr-grant-record></p>
+  <label data-ipr-grant-date-label></label><input type="date" required data-ipr-grant-date>
+  <span data-ipr-grant-file-label></span><input type="file" data-ipr-grant-file><p data-ipr-grant-file-error hidden></p>
+  <span data-ipr-grant-status></span><button type="submit" data-ipr-grant-save></button></form></div>`;
+
+function createDom(state = {}, url = 'http://localhost/ProjectOfficeReports/Ipr?tab=records', { rowsData = ROWS, recordsData = RECORDS, editor = false, grant = false } = {}) {
   const rows = rowsData.map(row => {
     const record = recordsData.find(item => item.Id === row.id);
     return `<tr data-ipr-row data-id="${row.id}" data-type="${row.type}" data-status="${row.status}"
@@ -83,8 +89,13 @@ function createDom(state = {}, url = 'http://localhost/ProjectOfficeReports/Ipr?
       <script type="application/json" id="iprRecordData">${JSON.stringify(recordsData)}</script>
     </section>
     ${editor ? '<aside id="iprRecordEditor"></aside>' : ''}
+    ${grant ? GRANT_MODAL : ''}
   </body></html>`, { url, runScripts: 'outside-only', pretendToBeVisual: true });
   dom.window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
+  if (grant) {
+    dom.window.shown = 0;
+    dom.window.bootstrap = { Modal: { getOrCreateInstance: () => ({ show: () => { dom.window.shown += 1; } }) } };
+  }
   dom.window.eval(script);
   return dom;
 }
@@ -265,6 +276,65 @@ test('a heading sorts the list, a second click turns it around, and the address 
 
   assert.deepEqual(visibleIds(createDom({ sort: 'filed' })), [1, 2, 4]);
   assert.deepEqual(visibleIds(createDom({ sort: 'nonsense' })), [4, 2, 1]);
+});
+
+test('Record grant opens its dialog for the chosen record and starts clean each time', () => {
+  const dom = createDom({ selectedRecordId: '1' }, undefined, { grant: true });
+  const doc = dom.window.document;
+  const part = name => doc.querySelector(`[data-ipr-grant-${name}]`);
+  const button = doc.querySelector('[data-ipr-panel-grant]');
+  const click = init => {
+    const event = new dom.window.MouseEvent('click', Object.assign({ bubbles: true, cancelable: true }, init));
+    button.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  assert.equal(click(), true);
+  assert.equal(dom.window.shown, 1);
+  assert.equal(part('id').value, '1');
+  assert.equal(part('record').textContent, 'Driving simulator · P-001');
+  assert.equal(part('date').min, '2021-06-10');
+  assert.equal(part('title').textContent, 'Record grant');
+  part('date').value = '2022-01-01';
+  click();
+  assert.equal(part('date').value, '');
+
+  // A modified click still opens the editor in a new tab.
+  assert.equal(click({ ctrlKey: true }), false);
+});
+
+test('Record grant refuses a file that is not a PDF or is too large before anything is sent', () => {
+  const dom = createDom({ selectedRecordId: '1' }, undefined, { grant: true });
+  const doc = dom.window.document;
+  const part = name => doc.querySelector(`[data-ipr-grant-${name}]`);
+  const submit = file => {
+    Object.defineProperty(part('file'), 'files', { value: file ? [file] : [], configurable: true });
+    const event = new dom.window.Event('submit', { bubbles: true, cancelable: true });
+    // jsdom cannot send a form; stop it after the script has decided.
+    let refused;
+    doc.addEventListener('submit', late => { refused = late.defaultPrevented; late.preventDefault(); }, { once: true });
+    part('form').dispatchEvent(event);
+    return refused;
+  };
+  assert.equal(submit({ name: 'photo.jpg', size: 10 }), true);
+  assert.equal(part('file-error').hidden, false);
+  assert.equal(submit({ name: 'big.pdf', size: 2000 }), true);
+  assert.equal(part('save').disabled, false);
+  assert.equal(submit({ name: 'grant.PDF', size: 10 }), false);
+  assert.equal(part('save').disabled, true);
+  assert.equal(submit(null), false);
+});
+
+test('Escape in an open dialog leaves the record panel open', () => {
+  const dom = createDom({ selectedRecordId: '1' }, undefined, { grant: true });
+  const doc = dom.window.document;
+  const escape = () => doc.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape' }));
+  doc.body.classList.add('modal-open');
+  escape();
+  assert.equal(doc.querySelector('[data-ipr-panel]').hidden, false);
+  doc.body.classList.remove('modal-open');
+  escape();
+  assert.equal(doc.querySelector('[data-ipr-panel]').hidden, true);
 });
 
 test('the PDF menu does not open the record', () => {
