@@ -54,7 +54,7 @@ public sealed class ProjectTotPresentationTests
         var card = ProjectTotPresentation.BuildCard(
             null, null, PartialDatePrecision.None, null, PartialDatePrecision.None, null, canManage);
 
-        Assert.Equal("Not recorded", card.Title);
+        Assert.Equal("Not started", card.Title);
         Assert.Equal(expected, card.Summary);
     }
 

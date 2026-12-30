@@ -1920,8 +1920,8 @@ namespace ProjectManagement.Pages.Projects
                     InapplicabilityReason = null,
                     HasTotRecord = false,
                     Status = ProjectTotStatus.NotStarted,
-                    StatusLabel = "Not recorded",
-                    Summary = "Transfer of Technology tracking has not been configured for this project.",
+                    StatusLabel = ProjectTotPresentation.StatusLabel(ProjectTotStatus.NotStarted),
+                    Summary = "No Transfer of Technology position has been recorded yet, so it counts as not started.",
                     PendingRequest = request is { State: ProjectTotRequestDecisionState.Pending }
                         ? BuildTotRequestSummary(request)
                         : null,

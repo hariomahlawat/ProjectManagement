@@ -24,7 +24,8 @@ public sealed record ProjectTotRegisterFacts(
     int? YearsFromProjectToTot,
     ProjectTotPendingChange? Pending,
     ProjectTotLastDecision? LastDecision,
-    DateOnly? CompletedOn = null);
+    DateOnly? CompletedOn = null,
+    string? LeadPoUserId = null);
 
 /// <summary>A request waiting for the HoD: only the fields it changes, now against proposed.</summary>
 public sealed record ProjectTotPendingChange(
@@ -115,7 +116,8 @@ public static class ProjectTotRegisterFactsBuilder
             yearsToTot,
             BuildPending(row, status),
             BuildLastDecision(row),
-            status == ProjectTotStatus.Completed ? row.TotCompletedOn : null);
+            status == ProjectTotStatus.Completed ? row.TotCompletedOn : null,
+            row.LeadPoUserId);
     }
 
     /// <summary>The rows whose project is long waiting (see <see cref="ProjectTotRegisterFacts.IsLongWaiting"/>).</summary>

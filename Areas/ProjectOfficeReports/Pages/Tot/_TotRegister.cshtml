@@ -11,14 +11,17 @@
     var noStatus = Model.TotStatusFilter is null && !Model.RequiresTotOnly && !Model.OnlyPending && !Model.LongWaiting;
     var inv = CultureInfo.InvariantCulture;
 
+    // Every link that changes the list comes back to the list, not to the top of the page.
+    string AtRegister(Dictionary<string, object?> route) => $"{Url.Page("./Index", route) ?? string.Empty}#tot-register";
+
     string StatusUrl(ProjectTotStatus? status = null, bool needTot = false, bool waiting = false)
-        => Url.Page("./Index", Model.RegisterRouteWith(
+        => AtRegister(Model.RegisterRouteWith(
             (nameof(Model.TotStatusFilter), status?.ToString()),
             (nameof(Model.RequiresTotOnly), needTot ? "true" : null),
             (nameof(Model.OnlyPending), waiting ? "true" : null),
             // Waiting for decision and a latest-request filter never combine (see PopulateAsync).
             (nameof(Model.RequestStateFilter), waiting ? null : Model.RequestStateFilter?.ToString()),
-            (nameof(Model.LongWaiting), null))) ?? "#";
+            (nameof(Model.LongWaiting), null)));
 
     var buttons = new List<(string Label, int Count, string Url, bool Active)>
     {
@@ -38,7 +41,7 @@
     // Every filter in use, each removable on its own.
     var chips = new List<(string Label, string Url)>();
     string Without(params string[] keys)
-        => Url.Page("./Index", Model.RegisterRouteWith(keys.Select(key => (key, (object?)null)).ToArray())) ?? "#";
+        => AtRegister(Model.RegisterRouteWith(keys.Select(key => (key, (object?)null)).ToArray()));
     if (Model.SearchTerm is { } term) chips.Add(($"Search: “{term}”", Without(nameof(Model.SearchTerm))));
     if (Model.TotStatusFilter is { } status) chips.Add(($"Status: {ProjectTotPresentation.StatusLabel(status)}", Without(nameof(Model.TotStatusFilter))));
     if (Model.RequiresTotOnly) chips.Add(("Need ToT", Without(nameof(Model.RequiresTotOnly))));
@@ -57,15 +60,15 @@
         };
         chips.Add((window, Without(nameof(Model.CompletedFrom), nameof(Model.CompletedTo))));
     }
-    var clearAll = Url.Page("./Index", Model.SortKey == "name" && !Model.SortDescending
+    var clearAll = AtRegister(Model.SortKey == "name" && !Model.SortDescending
         ? new Dictionary<string, object?>()
         : new Dictionary<string, object?> { [nameof(Model.Sort)] = Model.SortKey, [nameof(Model.Dir)] = Model.SortDescending ? "desc" : null });
 
     // Header links: a first click sorts ascending, a second on the same column descending.
     string SortUrl(string key)
-        => Url.Page("./Index", Model.RegisterRouteWith(
+        => AtRegister(Model.RegisterRouteWith(
             (nameof(Model.Sort), key == "name" ? null : key),
-            (nameof(Model.Dir), Model.SortKey == key && !Model.SortDescending ? "desc" : null))) ?? "#";
+            (nameof(Model.Dir), Model.SortKey == key && !Model.SortDescending ? "desc" : null)));
     string? AriaSort(string key) => Model.SortKey == key ? (Model.SortDescending ? "descending" : "ascending") : null;
     // The app's own arrow icon; the order itself is announced by aria-sort.
     Microsoft.AspNetCore.Html.IHtmlContent SortMark(string key) => Model.SortKey == key

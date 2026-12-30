@@ -93,6 +93,10 @@ public static class ProjectOfficeReportsPolicies
         RoleNames.ProjectOffice
     };
 
+    /// <summary>False for a Project Officer without another role: they act only on projects they lead.</summary>
+    public static bool CanSubmitTotForAnyProject(ClaimsPrincipal? principal)
+        => principal is not null && TotTrackerPortfolioSubmitterRoles.Any(principal.IsInRole);
+
     public static bool CanSubmitTotFor(ClaimsPrincipal? principal, string? userId, string? leadPoUserId)
     {
         if (principal?.Identity?.IsAuthenticated != true || string.IsNullOrWhiteSpace(userId))
@@ -100,7 +104,7 @@ public static class ProjectOfficeReportsPolicies
             return false;
         }
 
-        if (TotTrackerPortfolioSubmitterRoles.Any(principal.IsInRole))
+        if (CanSubmitTotForAnyProject(principal))
         {
             return true;
         }

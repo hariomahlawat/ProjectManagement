@@ -177,9 +177,9 @@
             const statusLabel = root?.querySelector('[data-tot-status-label]');
             const summaryText = root?.querySelector('[data-tot-summary-text]');
             const statusBadge = root?.querySelector('[data-tot-status-badge]');
-            if (statusLabel) statusLabel.textContent = summary.statusLabel || 'Not recorded';
+            if (statusLabel) statusLabel.textContent = summary.statusLabel || 'Not started';
             if (summaryText) summaryText.textContent = summary.summary || '';
-            if (statusBadge) { statusBadge.textContent = summary.statusLabel || 'Not recorded'; statusBadge.className = `badge rounded-pill ${badgeClass(payload.input?.status)}`; }
+            if (statusBadge) { statusBadge.textContent = summary.statusLabel || 'Not started'; statusBadge.className = `badge rounded-pill ${badgeClass(payload.input?.status)}`; }
             renderFacts(summary.facts);
         }
         renderPending(payload?.pendingApproval ? payload.pending : null);
@@ -283,7 +283,7 @@
         const tone = cardTones.includes(payload.tone)
             ? payload.tone
             : 'neutral';
-        if (title) { title.textContent = payload.title || 'Not recorded'; title.title = title.textContent; }
+        if (title) { title.textContent = payload.title || 'Not started'; title.title = title.textContent; }
         if (summary) { summary.textContent = payload.summary || 'Record ToT position'; summary.title = summary.textContent; }
         card.classList.remove(...cardToneClasses);
         card.classList.add(`project-intelligence-card--tone-${tone}`);
@@ -389,7 +389,16 @@
     let lastLoad = Promise.resolve();
     // The register (no project card) shows its rows again with the change once the drawer closes.
     offcanvas.addEventListener('hidden.bs.offcanvas', () => {
-        if (changed && !card) window.location.reload();
+        if (card) return;
+        // The panel is closed, so the address no longer asks for it: a reload must not open it again.
+        try {
+            const url = new URL(window.location.href);
+            if (url.searchParams.has('SelectedProjectId')) {
+                url.searchParams.delete('SelectedProjectId');
+                window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+            }
+        } catch { /* leave the address as it is */ }
+        if (changed) window.location.reload();
     });
 
     // Register rows open the drawer in place; their link (with SelectedProjectId) still works

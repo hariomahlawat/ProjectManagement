@@ -122,3 +122,17 @@ test('final polish: empty attention cards, zero parts, sort arrow and short bars
   // Short bars sit square on the axis.
   assert.match(chart, /borderSkipped: "start"/);
 });
+
+test('links that change the list come back to the list, and Export is only for those who may use it', () => {
+  const index = read('Areas/ProjectOfficeReports/Pages/Tot/Index.cshtml');
+  const register = read('Areas/ProjectOfficeReports/Pages/Tot/_TotRegister.cshtml');
+  assert.match(index, /<section class="tot-register-section" id="tot-register"/);
+  for (const link of index.matchAll(/<a [^>]*asp-route-(?:TotStatusFilter|LongWaiting)=[^>]*>/g)) {
+    assert.match(link[0], /asp-fragment="tot-register"/);
+  }
+  // Only the shared helper and the project links build an address themselves.
+  assert.equal(register.match(/Url\.Page\(/g).length, 2);
+  assert.match(register, /#tot-register/);
+  assert.match(index, /@if \(Model\.CanSubmit\)\s*\{\s*<div class="pm-top__actions">/);
+  assert.match(index, /@if \(Model\.CanSubmit\)\s*\{\s*<div class="modal fade" id="tot-export-modal"/);
+});

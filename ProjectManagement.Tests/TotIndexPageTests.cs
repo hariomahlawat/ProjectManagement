@@ -225,6 +225,41 @@ public sealed class TotIndexPageTests
     }
 
     [Fact]
+    public async Task TopSection_ProjectOfficer_SeesOnlyProjectsTheyLead()
+    {
+        await using var db = await SeedAsync();
+        await SaveAsync(db, 630, "office", "Project Office", ProjectTotStatus.NotRequired);
+        var officer = CreatePage(db, "po-1", "Project Officer");
+        var office = CreatePage(db, "office", "Project Office");
+
+        await officer.OnGetAsync(CancellationToken.None);
+        await office.OnGetAsync(CancellationToken.None);
+
+        Assert.True(officer.OwnProjectsOnly);
+        Assert.Equal(new[] { 631 }, officer.LongWaitingProjects.Select(p => p.ProjectId));
+        Assert.Equal(1, officer.LongWaitingCount);
+        Assert.Empty(officer.WaitingForDecision);
+        // The figures above still cover every project.
+        Assert.Equal(2, officer.Position.LongWaiting);
+        Assert.False(office.OwnProjectsOnly);
+        Assert.Equal(2, office.LongWaitingCount);
+        Assert.Single(office.WaitingForDecision);
+    }
+
+    [Fact]
+    public async Task Details_ProjectWithoutARecord_SaysNotStartedLikeTheRegister()
+    {
+        await using var db = await SeedAsync();
+        db.ProjectTots.Remove(await db.ProjectTots.SingleAsync(t => t.ProjectId == 632));
+        await db.SaveChangesAsync();
+
+        var details = await DetailsAsync(db, 632, "hod", "HoD");
+
+        Assert.Equal("Not started", details.GetProperty("summary").GetProperty("statusLabel").GetString());
+        Assert.Equal("Not started", details.GetProperty("card").GetProperty("Title").GetString());
+    }
+
+    [Fact]
     public async Task LongWaitingFilter_ShowsOnlyThoseProjects()
     {
         await using var db = await SeedAsync();

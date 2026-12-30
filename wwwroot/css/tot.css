@@ -282,6 +282,8 @@ body .modal-backdrop {
 
 /* The register: a heading with search, status buttons with counts, the filters in use, the table. */
 .tot-register-section {
+    /* The filter and sort links open the page here; clear the sticky bar. */
+    scroll-margin-top: 5rem;
     display: flex;
     flex-direction: column;
     gap: 0.75rem;

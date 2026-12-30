@@ -27,6 +27,8 @@
             <h1>Transfer of Technology</h1>
             <p class="pm-top__say">@Model.Narrative</p>
         </div>
+        @if (Model.CanSubmit)
+        {
         <div class="pm-top__actions">
             @* Disabled when nothing matches; the live search turns it back on (tot-register.js). *@
             <button type="button"
@@ -37,6 +39,7 @@
                 <span>Export</span>
             </button>
         </div>
+        }
     </header>
 
     <!-- alerts -->
@@ -80,19 +83,19 @@
                 }
             </div>
             <ul class="pm-split-key">
-                <li><a asp-page="./Index" asp-route-TotStatusFilter="Completed"><i class="tot-part--completed" aria-hidden="true"></i><strong>@position.Completed</strong> completed</a></li>
+                <li><a asp-page="./Index" asp-fragment="tot-register" asp-route-TotStatusFilter="Completed"><i class="tot-part--completed" aria-hidden="true"></i><strong>@position.Completed</strong> completed</a></li>
                 @if (position.InProgress > 0)
                 {
-                    <li><a asp-page="./Index" asp-route-TotStatusFilter="InProgress"><i class="tot-part--inprogress" aria-hidden="true"></i><strong>@position.InProgress</strong> in progress</a></li>
+                    <li><a asp-page="./Index" asp-fragment="tot-register" asp-route-TotStatusFilter="InProgress"><i class="tot-part--inprogress" aria-hidden="true"></i><strong>@position.InProgress</strong> in progress</a></li>
                 }
                 @if (position.NotStarted > 0)
                 {
                     <li class="tot-notstarted">
-                        <a asp-page="./Index" asp-route-TotStatusFilter="NotStarted"><strong>@position.NotStarted</strong> not started</a>
+                        <a asp-page="./Index" asp-fragment="tot-register" asp-route-TotStatusFilter="NotStarted"><strong>@position.NotStarted</strong> not started</a>
                         <span class="tot-notstarted__parts">
                             @if (position.LongWaiting > 0)
                             {
-                                <a asp-page="./Index" asp-route-LongWaiting="true"><i class="tot-part--long" aria-hidden="true"></i>@position.LongWaiting over five years</a>
+                                <a asp-page="./Index" asp-fragment="tot-register" asp-route-LongWaiting="true"><i class="tot-part--long" aria-hidden="true"></i>@position.LongWaiting over five years</a>
                             }
                             @if (position.NotStartedRecent > 0)
                             {
@@ -107,7 +110,7 @@
                 }
                 @if (position.NotKnown > 0)
                 {
-                    <li><a asp-page="./Index" asp-route-TotStatusFilter="NotKnown"><i class="tot-part--notknown" aria-hidden="true"></i><strong>@position.NotKnown</strong> not known</a></li>
+                    <li><a asp-page="./Index" asp-fragment="tot-register" asp-route-TotStatusFilter="NotKnown"><i class="tot-part--notknown" aria-hidden="true"></i><strong>@position.NotKnown</strong> not known</a></li>
                 }
             </ul>
         }
@@ -115,7 +118,7 @@
         {
             <p class="tot-overview__note">
                 @position.NotRequired @(position.NotRequired == 1 ? "project does" : "projects do") not require ToT and @(position.NotRequired == 1 ? "is" : "are") not counted.
-                <a asp-page="./Index" asp-route-TotStatusFilter="NotRequired">Show @(position.NotRequired == 1 ? "it" : "them")</a>
+                <a asp-page="./Index" asp-fragment="tot-register" asp-route-TotStatusFilter="NotRequired">Show @(position.NotRequired == 1 ? "it" : "them")</a>
             </p>
         }
 
@@ -129,16 +132,18 @@
             var showLong = Model.LongWaitingCount > 0;
             var allClear = new List<string>();
             if (role == ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Approver && !showDecide) allClear.Add("Nothing is waiting for your decision.");
-            if (role == ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Maintainer && !showDecide) allClear.Add("No update is waiting for the HoD.");
+            if (role == ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Maintainer && !showDecide) allClear.Add(Model.OwnProjectsOnly ? "No update for your projects is waiting for the HoD." : "No update is waiting for the HoD.");
             if (role == ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Viewer && !showRecent) allClear.Add("No ToT completions recorded yet.");
-            if (!showLong) allClear.Add("No project completed over five years ago is still waiting to start ToT.");
+            if (!showLong) allClear.Add(Model.OwnProjectsOnly
+                ? "None of your projects completed over five years ago is still waiting to start ToT."
+                : "No project completed over five years ago is still waiting to start ToT.");
         }
         <div class="tot-attention" aria-labelledby="tot-attention-heading">
             <h2 class="tot-register__heading" id="tot-attention-heading">
                 @(role switch
                 {
                     ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Approver => "Needs attention",
-                    ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Maintainer => "To keep the register right",
+                    ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Maintainer => Model.OwnProjectsOnly ? "Your projects" : "To keep the register right",
                     _ => "At a glance"
                 })
             </h2>
@@ -221,7 +226,7 @@
                         </ul>
                         @if (Model.LongWaitingCount > Model.LongWaitingProjects.Count)
                         {
-                            <a class="tot-attention__more" asp-page="./Index" asp-route-LongWaiting="true">See all @Model.LongWaitingCount</a>
+                            <a class="tot-attention__more" asp-page="./Index" asp-fragment="tot-register" asp-route-LongWaiting="true">See all @Model.LongWaitingCount</a>
                         }
                 </section>
                 }
@@ -277,10 +282,10 @@
         </div>
     </section>
 
-    <section class="tot-register-section" aria-labelledby="tot-register-heading">
+    <section class="tot-register-section" id="tot-register" aria-labelledby="tot-register-heading">
         <div class="tot-register__bar">
             <h2 class="tot-register__heading mb-0" id="tot-register-heading">Register</h2>
-            <form method="get" class="tot-register__search" role="search" data-tot-search>
+            <form method="get" action="#tot-register" class="tot-register__search" role="search" data-tot-search>
                 @* Only the filters in use, so no empty value is ever sent for a yes/no filter. *@
                 @foreach (var (name, value) in Model.RegisterRouteWith((nameof(Model.SearchTerm), null)))
                 {
@@ -311,7 +316,9 @@
 <!-- filter modal -->
 <partial name="_TotFiltersModal" model="Model" />
 
-<!-- export modal -->
+<!-- export modal: only for those who may export, as the button -->
+@if (Model.CanSubmit)
+{
 <div class="modal fade" id="tot-export-modal" tabindex="-1" aria-labelledby="tot-export-modal-label" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
@@ -347,6 +354,8 @@
         </div>
     </div>
 </div>
+
+}
 
 <!-- the shared ToT drawer: rows open it in place -->
 <div class="offcanvas offcanvas-end project-tot-offcanvas"

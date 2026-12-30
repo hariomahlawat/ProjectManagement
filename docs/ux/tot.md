@@ -110,6 +110,13 @@ five counts of step 7: the sentence gives the share that has finished, and one b
 in progress, not started (over five years, up to five years, no completion year recorded) and not known. Its labels open those
 projects in the register and leave out a part with nothing in it. Phones show the same labels.
 
+**30 Dec 2026.** Every link or form that changes the list opens the page at the register
+(`#tot-register`). Export shows only to those who may export (everyone who may submit). A Project
+Officer's top section lists only the projects they lead, all of them, since they can act on no other;
+the figures and the register still cover every project. Closing the drawer takes `SelectedProjectId`
+out of the address. A project with no ToT record is called Not started in the drawer and on the
+project page too.
+
 ### Register facts (`Areas/ProjectOfficeReports/Application/ProjectTotRegisterFacts.cs`)
 
 `ProjectTotRegisterFactsService.GetAsync(filter)` reads the tracker rows once

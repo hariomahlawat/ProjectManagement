@@ -127,10 +127,16 @@ public sealed class IndexModel : PageModel
 
     public TotRoleView RoleView { get; private set; } = TotRoleView.Viewer;
 
+    /// <summary>A Project Officer maintains only the projects they lead, so their top section lists only those.</summary>
+    public bool OwnProjectsOnly { get; private set; }
+
     /// <summary>Requests waiting for the HoD, oldest first.</summary>
     public IReadOnlyList<ProjectTotRegisterFacts> WaitingForDecision { get; private set; } = Array.Empty<ProjectTotRegisterFacts>();
 
-    /// <summary>The first five long-waiting projects, longest waiting first; <see cref="LongWaitingCount"/> is all of them.</summary>
+    /// <summary>
+    /// The first five long-waiting projects, longest waiting first; <see cref="LongWaitingCount"/> is
+    /// all of them. A Project Officer gets every one they lead: "See all" would show everyone's.
+    /// </summary>
     public IReadOnlyList<ProjectTotRegisterFacts> LongWaitingProjects { get; private set; } = Array.Empty<ProjectTotRegisterFacts>();
 
     public int LongWaitingCount { get; private set; }
@@ -506,7 +512,12 @@ public sealed class IndexModel : PageModel
         // SECTION: The role top section, from the same facts.
         RoleView = CanApprove ? TotRoleView.Approver : CanSubmit ? TotRoleView.Maintainer : TotRoleView.Viewer;
         var facts = register.Projects;
+        OwnProjectsOnly = RoleView == TotRoleView.Maintainer && !ProjectOfficeReportsPolicies.CanSubmitTotForAnyProject(User);
+        var userId = CurrentUserId();
+        bool ForThisReader(ProjectTotRegisterFacts p)
+            => !OwnProjectsOnly || ProjectOfficeReportsPolicies.CanSubmitTotFor(User, userId, p.LeadPoUserId);
         WaitingForDecision = facts
+            .Where(ForThisReader)
             .Where(p => p.Pending is not null)
             .OrderBy(p => p.Pending!.SubmittedOnUtc)
             .ThenBy(p => p.ProjectName, StringComparer.OrdinalIgnoreCase)
@@ -516,8 +527,9 @@ public sealed class IndexModel : PageModel
             .OrderBy(p => p.ProjectCompletedYear)
             .ThenBy(p => p.ProjectName, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        LongWaitingCount = longWaiting.Count;
-        LongWaitingProjects = longWaiting.Take(5).ToList();
+        var readersLongWaiting = longWaiting.Where(ForThisReader).ToList();
+        LongWaitingCount = readersLongWaiting.Count;
+        LongWaitingProjects = OwnProjectsOnly ? readersLongWaiting : readersLongWaiting.Take(5).ToList();
         RecentlyCompleted = facts
             .Where(p => p.CompletedOn.HasValue)
             .OrderByDescending(p => p.CompletedOn)
