@@ -74,7 +74,7 @@
                 data-empty-message="No listed projects."
                 data-series='@Html.Raw(JsonSerializer.Serialize(AnalyticsSteps.ArppSeries(Model), json))'
                 data-folded='@Html.Raw(JsonSerializer.Serialize(AnalyticsSteps.ArppFoldedStageCodes, json))'
-                data-phases='@Html.Raw(JsonSerializer.Serialize(steps.Select(step => new { step.Key, step.Name, step.Count, step.StageCodes }), json))'
+                data-phases='@Html.Raw(JsonSerializer.Serialize(steps, json))'
                 data-categories='@Html.Raw(JsonSerializer.Serialize(Model.StageCategoryOrder, json))'></canvas>
       </div>
       @* How far the list has moved, with the amounts committed by supply orders beside the listed IPA; no

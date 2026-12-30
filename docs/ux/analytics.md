@@ -104,7 +104,8 @@ the page; only the ARPP mode checks a further policy.
   - The steps are built in `Services/Analytics/AnalyticsSteps.cs` and drawn by `_ChartSteps.cshtml`; the
     script places them from the chart's own layout. When a bar's slot is under 74px (50px on CoE, 30px for the years; small laptops,
     tablets, phones) they sit in a plain row, or two rows on a phone. A downloaded picture shows the same
-    steps as brackets under the axis.
+    steps as brackets under the axis, with the same figures: a category switched off leaves both, and the
+    picture's last line names what was left out. Its bar names are shortened or set smaller to stay apart.
   - Insights: the sentence gives the typical stage, the median of the stage medians, and how many times
     as long the slowest one takes (and says so when it rests on one or two projects). Above the chart
     stand the three slowest stages, whose bars are darker, and the typical stage, the dashed line. They

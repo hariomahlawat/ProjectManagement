@@ -127,3 +127,31 @@ test('a number inside a bar is dark on a light tint and stays white on the categ
   assert.equal(readableOn('#3f5f94', { label: '#f0f2f4', labelOnFill: '#0e0f11' }), '#f0f2f4');
   assert.equal(readableOn('not a colour', light), '#ffffff');
 });
+
+const analyticsFunction = async (name) => {
+  const source = read('wwwroot/js/analytics-projects.js').replace(/\r/g, '');
+  const text = source.slice(source.indexOf(`function ${name}(`)).match(/^function [\s\S]*?\n}\n/)[0];
+  return (await import(`data:text/javascript,${encodeURIComponent(`export ${text}`)}`))[name];
+};
+
+test('a step counts only the series that are switched on, on the page and in the picture', async () => {
+  const count = await analyticsFunction('visibleStepCount');
+  const indexOf = new Map([['SOW', 0], ['AON', 1], ['UNASSIGNED', 2], ['NOT_KNOWN', 3]]);
+  const coe = { label: 'CoE', data: [1, 2, 4, 5] };
+  const step = { count: 20, stageCodes: ['SOW', 'AON'] };
+  assert.equal(count(step, [], indexOf), 20);
+  assert.equal(count(step, [coe], indexOf), 17);
+  assert.equal(count({ ...step, alsoOpens: 'UNASSIGNED' }, [coe], indexOf), 13);
+  // Of the Not known bar only this step's own projects, by category.
+  assert.equal(count({ ...step, alsoOpens: 'NOT_KNOWN', alsoCounts: { CoE: 2 } }, [coe], indexOf), 15);
+  // The page's figures and the picture's brackets both ask it.
+  assert.equal(read('wwwroot/js/analytics-projects.js').match(/visibleStepCount\((?:phase|\{)/g).length, 2);
+});
+
+test('the year under a bar shortens with the room it has', async () => {
+  const label = await analyticsFunction('yearLabel');
+  assert.equal(label(1992, 35), '1992');
+  assert.equal(label(1992, 22), "'92");
+  assert.equal(label(1992, 9), '');
+  assert.equal(label(1995, 9), "'95");
+});

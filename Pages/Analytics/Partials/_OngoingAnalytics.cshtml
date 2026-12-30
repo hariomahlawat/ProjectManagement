@@ -85,7 +85,7 @@
               aria-label="Ongoing projects by current stage"
               data-empty-message="No ongoing projects in the selected parent categories."
               data-series='@Html.Raw(JsonSerializer.Serialize(stageSeries, json))'
-              data-phases='@Html.Raw(JsonSerializer.Serialize(steps.Select(step => new { step.Key, step.Name, step.Count, step.StageCodes }), json))'></canvas>
+              data-phases='@Html.Raw(JsonSerializer.Serialize(steps, json))'></canvas>
     </div>
 
     <!-- SECTION: Stage drill-down (stage → category → projects) -->
