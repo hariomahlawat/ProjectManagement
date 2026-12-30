@@ -82,7 +82,7 @@ public static class ProjectTotPresentation
 
         if (!status.HasValue)
         {
-            return new ProjectTotCard("Not recorded", canManage ? "Record ToT position" : "No ToT position recorded", "warning");
+            return new ProjectTotCard(StatusLabel(ProjectTotStatus.NotStarted), canManage ? "Record ToT position" : "No ToT position recorded", "warning");
         }
 
         var title = status.Value == ProjectTotStatus.Completed ? "ToT completed" : StatusLabel(status.Value);

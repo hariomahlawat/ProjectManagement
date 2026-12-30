@@ -54,7 +54,7 @@ public sealed class ProjectOverviewLifecycleTests
         Assert.Equal(0, overview.MediaSummary.PhotoCount);
         Assert.Equal(0, overview.DocumentSummary.PublishedCount);
         Assert.False(overview.TotSummary.HasTotRecord);
-        Assert.Equal("Not recorded", overview.TotSummary.StatusLabel);
+        Assert.Equal("Not started", overview.TotSummary.StatusLabel);
         Assert.Equal(0, overview.RemarkSummary.TotalCount);
     }
 

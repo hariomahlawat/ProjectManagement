@@ -516,8 +516,9 @@ public sealed class ProjectTotDrawerService
             return new
             {
                 hasRecord = false,
-                statusLabel = "Not recorded",
-                summary = "No Transfer of Technology position has been recorded.",
+                // The register's word for it: a project with no record has not started.
+                statusLabel = ProjectTotPresentation.StatusLabel(ProjectTotStatus.NotStarted),
+                summary = "No Transfer of Technology position has been recorded yet, so it counts as not started.",
                 facts = Array.Empty<object>()
             };
         }

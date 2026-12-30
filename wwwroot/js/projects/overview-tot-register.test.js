@@ -31,9 +31,9 @@ const markup = (openOnLoad, projectId) => `
     </div>
   </div>`;
 
-function run({ openOnLoad = false, projectId = '' } = {}) {
+function run({ openOnLoad = false, projectId = '', search = '' } = {}) {
   const dom = new JSDOM(`<!doctype html><body>${markup(openOnLoad, projectId)}</body>`, {
-    url: 'http://localhost/ProjectOfficeReports/Tot',
+    url: `http://localhost/ProjectOfficeReports/Tot${search}`,
     runScripts: 'outside-only'
   });
   const { window } = dom;
@@ -84,6 +84,15 @@ test('another row switches the drawer to that project and its rights', async () 
   assert.equal(new URL(window.document.querySelector('[data-tot-form]').action).search, '?handler=Tot&id=631');
   assert.equal(window.document.querySelector('[data-tot-project-field]').value, '631');
   assert.equal(window.document.querySelector('[data-tot-edit-button]').classList.contains('d-none'), false);
+});
+
+test('closing the drawer takes the project out of the address, so a reload does not open it again', async () => {
+  const { window } = run({ openOnLoad: true, projectId: '630', search: '?LongWaiting=true&SelectedProjectId=630#tot-register' });
+  await settle();
+  window.document.getElementById('offcanvasTot').dispatchEvent(new window.Event('hidden.bs.offcanvas'));
+
+  assert.equal(window.location.search, '?LongWaiting=true');
+  assert.equal(window.location.hash, '#tot-register');
 });
 
 test('a ctrl-click keeps the link, so the project can open in a new tab', async () => {
