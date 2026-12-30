@@ -34,7 +34,7 @@ the page; only the ARPP mode checks a further policy.
   shows (`AnalyticsSentence`, built from the mode's own figures, so it cannot disagree with the page;
   `ProjectManagement.Tests/AnalyticsSentenceTests.cs`), the "As of" date (IST), and **Download slides**
   on the CoE and ARPP modes. It replaced a row of figure cards on every mode.
-- **Modes**: the shared underlined tabs with the counts of Ongoing, Completed and CoE (ARPP only for
+- **Modes**: the shared rounded tabs with the counts of Ongoing, Completed and CoE (ARPP only for
   users with the ViewArpp policy). On a phone the open tab is scrolled into view. The content takes the
   full width; there is no side rail.
 - **What each mode opens with**:

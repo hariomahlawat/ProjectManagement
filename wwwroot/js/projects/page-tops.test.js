@@ -80,3 +80,11 @@ test('IPR: the granted total stands beside the tabs with its emblem and opens th
   assert.match(emblem, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 200 260"/);
   assert.doesNotMatch(emblem, /<script|https?:\/\/(?!www\.w3\.org)/);
 });
+
+test('Module tabs are one rounded bar with the open tab raised, not an underline', () => {
+  const css = read('wwwroot/css/components/page-top.css').replace(/\r\n/g, '\n');
+  assert.match(css, /\n\.pm-module-tabs \{[^}]*border-radius: 999px;/);
+  assert.match(css, /\.pm-module-tabs a\.is-active \{\s*background: var\(--tabs-active\);/);
+  assert.match(css, /data-bs-theme="dark"\] \.pm-module-tabs \{/);
+  assert.doesNotMatch(css, /\.pm-module-tabs a[^{]*\{[^}]*border-bottom/);
+});

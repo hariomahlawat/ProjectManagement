@@ -1,6 +1,6 @@
 /* ================================================================
    The top of a module page: title, one sentence with the figures that matter, the actions,
-   and (where the page has them) underlined tabs and one split bar with its labels.
+   and (where the page has them) rounded tabs and one split bar with its labels.
    Site tokens only, so Light and Dark both work without extra rules.
    Load it after the module's own stylesheet. Rules: docs/ux/page-tops.md
    ================================================================ */
@@ -81,11 +81,36 @@
 
 /* SECTION: Tabs of one module */
 .pm-module-tabs {
+    --tabs-track: linear-gradient(180deg, color-mix(in srgb, var(--pm-primary) 9%, transparent), color-mix(in srgb, var(--pm-primary) 5%, transparent));
+    --tabs-edge: color-mix(in srgb, var(--pm-primary) 16%, transparent);
+    --tabs-shine: var(--pm-card);
+    --tabs-active: var(--pm-card);
+    --tabs-active-text: var(--pm-primary);
     display: flex;
-    gap: 1.6rem;
+    gap: 0.25rem;
+    width: fit-content;
+    max-width: 100%;
     margin-bottom: 1.35rem;
+    padding: 0.3rem;
     overflow-x: auto;
-    border-bottom: 1px solid var(--pm-border-strong);
+    border: 1px solid var(--tabs-edge);
+    border-radius: 999px;
+    background: var(--tabs-track);
+    box-shadow: inset 0 1px 0 var(--tabs-shine);
+    scrollbar-width: none;
+}
+
+/* Dark: the open tab is a lighter glass, as a raised card would be darker than its bar. */
+:root[data-bs-theme="dark"] .pm-module-tabs {
+    --tabs-track: color-mix(in srgb, var(--pm-text-strong) 6%, transparent);
+    --tabs-edge: color-mix(in srgb, var(--pm-text-strong) 12%, transparent);
+    --tabs-shine: color-mix(in srgb, var(--pm-text-strong) 6%, transparent);
+    --tabs-active: color-mix(in srgb, var(--pm-text-strong) 14%, transparent);
+    --tabs-active-text: var(--pm-text-strong);
+}
+
+.pm-module-tabs::-webkit-scrollbar {
+    display: none;
 }
 
 .pm-module-tabs a {
@@ -93,14 +118,16 @@
     flex: 0 0 auto;
     align-items: center;
     gap: 0.5rem;
-    min-height: 2.75rem;
-    border-bottom: 3px solid transparent;
+    min-height: 2.4rem;
+    padding-inline: 1.05rem;
+    border-radius: 999px;
     font-weight: 600;
     color: var(--pm-text-secondary);
     text-decoration: none;
 }
 
 .pm-module-tabs a:hover {
+    background: color-mix(in srgb, var(--tabs-active) 55%, transparent);
     color: var(--pm-text-strong);
 }
 
@@ -111,8 +138,19 @@
 
 .pm-module-tabs a.active,
 .pm-module-tabs a.is-active {
-    border-bottom-color: var(--pm-primary);
-    color: var(--pm-text-strong);
+    background: var(--tabs-active);
+    box-shadow: var(--pm-shadow-card);
+    font-weight: 700;
+    color: var(--tabs-active-text);
+}
+
+/* Windows high contrast drops backgrounds and shadows: the open tab keeps an outline. */
+@media (forced-colors: active) {
+    .pm-module-tabs a.active,
+    .pm-module-tabs a.is-active {
+        outline: 2px solid;
+        outline-offset: -2px;
+    }
 }
 
 /* SECTION: The parts of a whole: one bar, then a label with its number for each part */
@@ -209,12 +247,25 @@
         flex: 1 1 auto;
     }
 
-    .pm-module-tabs {
-        gap: 1.35rem;
+    .pm-module-tabs a {
+        min-height: 2.75rem;
+        gap: 0.35rem;
+        padding-inline: 0.75rem;
     }
 
     .pm-split-key strong {
         font-size: 1.4rem;
+    }
+}
+
+/* The smallest phones: four tabs still fit without sliding. */
+@media (max-width: 339.98px) {
+    .pm-module-tabs {
+        gap: 0.1rem;
+    }
+
+    .pm-module-tabs a {
+        padding-inline: 0.38rem;
     }
 }
 
@@ -224,3 +275,45 @@
         display: none !important;
     }
 }
+
+/* BEGIN GENERATED: color-mix() fallbacks for older browsers. Do not edit by hand; run node tools/color-mix-fallbacks.js --write */
+/* Browsers without color-mix() (Chromium/Edge before 111) would draw these colours blank.
+   Each value here is what the color-mix() in the rule above it produces, worked out for Light
+   and Dark; browsers with color-mix() skip this block. Rules keep their source order, and a
+   later rule that overrode a mixed colour (say in @supports not (backdrop-filter)) is repeated
+   after it, so it still wins. */
+@supports not (color: color-mix(in srgb, currentColor 50%, transparent)) {
+    :root {
+        --cm-components-page-top-1: rgba(37, 99, 214, 0.09);
+        --cm-components-page-top-2: rgba(37, 99, 214, 0.05);
+        --cm-components-page-top-3: rgba(37, 99, 214, 0.16);
+        --cm-components-page-top-4: rgba(240, 242, 244, 0.06);
+        --cm-components-page-top-5: rgba(240, 242, 244, 0.12);
+        --cm-components-page-top-6: rgba(240, 242, 244, 0.14);
+        --cm-components-page-top-7: rgba(255, 255, 255, 0.55);
+    }
+
+    :root[data-bs-theme="dark"] {
+        --cm-components-page-top-1: rgba(110, 168, 254, 0.09);
+        --cm-components-page-top-2: rgba(110, 168, 254, 0.05);
+        --cm-components-page-top-3: rgba(110, 168, 254, 0.16);
+        --cm-components-page-top-7: rgba(240, 242, 244, 0.077);
+    }
+
+    .pm-module-tabs {
+        --tabs-track: linear-gradient(180deg, var(--cm-components-page-top-1), var(--cm-components-page-top-2));
+        --tabs-edge: var(--cm-components-page-top-3);
+    }
+
+    :root[data-bs-theme="dark"] .pm-module-tabs {
+        --tabs-track: var(--cm-components-page-top-4);
+        --tabs-edge: var(--cm-components-page-top-5);
+        --tabs-shine: var(--cm-components-page-top-4);
+        --tabs-active: var(--cm-components-page-top-6);
+    }
+
+    .pm-module-tabs a:hover {
+        background: var(--cm-components-page-top-7);
+    }
+}
+/* END GENERATED: color-mix() fallbacks */
