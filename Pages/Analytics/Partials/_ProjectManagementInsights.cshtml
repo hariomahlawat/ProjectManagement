@@ -55,6 +55,12 @@
       </div>
     </header>
 
+    @if (measures[1].Stages.Count > 0)
+    {
+      var (longest, meanDays) = measures[1].Stages[0];
+      @* The page's sentence while Mean is chosen (analytics-projects.js swaps it). *@
+      <template data-cycle-say="mean">@(selectedCategoryId.HasValue ? $"In {selectedCategoryName}, on" : "On") average, <strong>@longest.StageName</strong> takes longest: @StageHotspotRankVm.WholeDays(meanDays) @Unit(meanDays).</template>
+    }
     @if (hasData)
     {
       <div class="analytics-card__toolbar">

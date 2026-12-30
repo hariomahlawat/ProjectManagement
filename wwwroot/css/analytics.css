@@ -62,6 +62,8 @@ main[role="main"].analytics-main { background: var(--an-bg); }
 .analytics-steps--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .analytics-steps--n { grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); }
 .analytics-steps[hidden] { display: none; }
+/* A series is switched off: the small line speaks for all projects, so it steps back. */
+.analytics-steps.is-filtered .analytics-steps__item > span { visibility: hidden; }
 .analytics-steps__title { margin: 0 0 6px; color: var(--an-secondary); font-size: .875rem; font-weight: 700; }
 /* A figure that is also the key to the bars below it: its line takes their colour; it opens nothing. */
 div.analytics-steps__item { cursor: default; }
@@ -74,8 +76,10 @@ div.analytics-steps__item { cursor: default; }
 .analytics-steps.is-aligned { display: block; height: 84px; }
 .analytics-steps.is-aligned .analytics-steps__item { position: absolute; top: 0; left: var(--step-left); width: var(--step-width); height: 100%; }
 .analytics-steps.is-aligned .is-narrow b { margin-inline: -20px; font-size: .8125rem; white-space: nowrap; }
+.analytics-steps.is-aligned.is-tight b { font-size: .8125rem; }
+.analytics-steps.is-aligned.is-tight .is-narrow b { font-size: .75rem; }
 .analytics-steps.is-aligned .is-narrow .analytics-steps__long { display: none; }
-.analytics-steps.is-aligned .is-narrow .analytics-steps__short { display: block; }
+.analytics-steps.is-aligned .is-narrow .analytics-steps__short { display: block; margin-inline: -20px; font-size: .75rem; white-space: nowrap; }
 
 /* ---------- Cards ---------- */
 .analytics-panel { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
@@ -176,11 +180,15 @@ div.analytics-steps__item { cursor: default; }
 .analytics-card:focus { outline: none; }
 .analytics-drill__row { border-bottom: 1px solid var(--an-border); }
 .analytics-drill__row:last-child { border-bottom: 0; }
-.analytics-drill__summary { display: grid; grid-template-columns: minmax(150px, 220px) minmax(60px, 1fr) auto auto auto; align-items: center; gap: 14px; min-height: 44px; padding: 8px 4px; list-style: none; cursor: pointer; color: var(--an-text); transition: background-color 140ms var(--an-ease); }
+.analytics-drill__summary { display: grid; grid-template-columns: minmax(150px, 220px) minmax(60px, 1fr) minmax(0, var(--an-chips, max-content)) minmax(2rem, auto) auto; align-items: center; gap: 14px; min-height: 44px; padding: 8px 4px; list-style: none; cursor: pointer; color: var(--an-text); transition: background-color 140ms var(--an-ease); }
 .analytics-drill__summary::-webkit-details-marker { display: none; }
 .analytics-drill__summary:hover { background: var(--an-inset); }
 .analytics-drill__summary:focus-visible { outline: none; box-shadow: var(--an-focus); border-radius: var(--an-radius-sm); }
 .analytics-drill__name { color: var(--an-strong); font-size: .875rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The counts beside the bars take one width down a list, so all its bars are drawn to one scale. */
+.analytics-drill:has(.analytics-drill__chip) { --an-chips: 13rem; }
+.analytics-drill:has(.analytics-drill__chip .analytics-dot) { --an-chips: 21rem; }
+.analytics-drill:has(.has-value) { --an-chips: 6.5rem; }
 .analytics-drill__bar { display: block; height: 6px; border-radius: 999px; background: var(--an-track); overflow: hidden; }
 .analytics-drill__bar i { display: block; width: var(--w, 0%); height: 100%; border-radius: inherit; background: var(--an-primary); }
 .analytics-drill__chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; }
@@ -258,6 +266,9 @@ div.analytics-steps__item { cursor: default; }
 @media (max-width: 991.98px) {
     .analytics-drill__summary { grid-template-columns: minmax(120px, 1fr) auto auto; }
     .analytics-drill__bar, .analytics-drill__chips { display: none; }
+    /* The IPA value of an ARPP group stays: it is stated nowhere else. */
+    .has-value > .analytics-drill__summary { grid-template-columns: minmax(0, 1fr) auto minmax(2rem, auto) auto; }
+    .has-value .analytics-drill__chips { display: flex; }
 }
 
 /* ---------- Phone ---------- */

@@ -460,7 +460,8 @@ namespace ProjectManagement.Services.Analytics
                 {
                     LifecycleAsOf.NotKnown => (NotKnownCode, "Not known", $"{category} · completion date not recorded"),
                     LifecycleAsOf.Active when at.Stage.IsKnown && at.Stage.StageCode is { } known => (known, at.Stage.StageName, category),
-                    LifecycleAsOf.Active when at.Stage.IsKnown => (UnassignedStageCode, "Workflow concluded", category),
+                    // Every stage finished but the project not yet closed: past development, so it counts as completed.
+                    LifecycleAsOf.Active when at.Stage.IsKnown => (StageCodes.TOT, "Workflow concluded", category),
                     LifecycleAsOf.Active => (NotKnownCode, "Not known", $"{category} · {at.Stage.StageName} (dates not recorded)"),
                     _ => (UnassignedStageCode, UnassignedStageName, category)
                 };
