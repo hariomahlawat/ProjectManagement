@@ -45,7 +45,7 @@ public sealed class ProjectTotDrawerServiceTests
         var input = new ProjectTotDrawerInput { ProjectId = 901, Status = ProjectTotStatus.NotRequired };
 
         var save = await service.SaveAsync(901, input, Access(canManage: false), CancellationToken.None);
-        var remark = await service.AddRemarkAsync(901, 901, "Checked with the user unit.", new[] { "Project Office" }, new NoRemarkService(), Access(canManage: false), CancellationToken.None);
+        var remark = await service.AddRemarkAsync(901, 901, "Checked with the user unit.", null, new NoRemarkService(), Access(canManage: false), CancellationToken.None);
 
         Assert.Equal(StatusCodes.Status403Forbidden, save.StatusCode);
         Assert.Equal(StatusCodes.Status403Forbidden, remark.StatusCode);
@@ -81,6 +81,34 @@ public sealed class ProjectTotDrawerServiceTests
         var current = Json(await service.GetDetailsAsync(901, hod, CancellationToken.None)).GetProperty("input").GetProperty("version").GetString();
         db.ChangeTracker.Clear();
         Assert.Equal(StatusCodes.Status200OK, (await service.SaveAsync(901, Input(ProjectTotStatus.NotKnown, current), hod, CancellationToken.None)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Project Office", "someone", false, false)] // external remarks are the HoD's to make
+    [InlineData("Main Office", "someone", false, false)]
+    [InlineData("Project Office", "office-1", true, false)] // also this project's lead officer
+    [InlineData("HoD", "someone", true, true)]
+    [InlineData("Admin", "someone", true, true)]
+    public async Task RemarkButtonAndType_FollowTheRemarkRule(string role, string leadPo, bool canRemark, bool canRemarkExternal)
+    {
+        await using var db = await SeedAsync();
+        (await db.Projects.SingleAsync()).LeadPoUserId = leadPo;
+        await db.SaveChangesAsync();
+        var service = new ProjectTotDrawerService(db, new FixedClock(Now));
+        var access = Access(canManage: true) with { RoleNames = new[] { role } };
+
+        var details = Json(await service.GetDetailsAsync(901, access, CancellationToken.None));
+        var plain = new RecordingRemarkService();
+        var plainResponse = await service.AddRemarkAsync(901, 901, "Checked with the user unit.", null, plain, access, CancellationToken.None);
+        var external = new RecordingRemarkService();
+        var externalResponse = await service.AddRemarkAsync(901, 901, "Checked with the user unit.", RemarkType.External, external, access, CancellationToken.None);
+
+        Assert.Equal(canRemark, details.GetProperty("canRemark").GetBoolean());
+        Assert.Equal(canRemarkExternal, details.GetProperty("canRemarkExternal").GetBoolean());
+        Assert.Equal(canRemark ? StatusCodes.Status200OK : StatusCodes.Status403Forbidden, plainResponse.StatusCode);
+        Assert.Equal(canRemark ? RemarkType.Internal : null, plain.Type);
+        Assert.Equal(canRemarkExternal ? StatusCodes.Status200OK : StatusCodes.Status403Forbidden, externalResponse.StatusCode);
+        Assert.Equal(canRemarkExternal ? RemarkType.External : null, external.Type);
     }
 
     [Fact]
@@ -145,10 +173,21 @@ public sealed class ProjectTotDrawerServiceTests
         return db;
     }
 
-    // Must never be reached: the access check refuses first.
-    private sealed class NoRemarkService : ProjectManagement.Services.Remarks.IRemarkService
+    private sealed class RecordingRemarkService : NoRemarkService
     {
-        public Task<Remark> CreateRemarkAsync(ProjectManagement.Services.Remarks.CreateRemarkRequest request, CancellationToken cancellationToken = default)
+        public RemarkType? Type { get; private set; }
+
+        public override Task<Remark> CreateRemarkAsync(ProjectManagement.Services.Remarks.CreateRemarkRequest request, CancellationToken cancellationToken = default)
+        {
+            Type = request.Type;
+            return Task.FromResult(new Remark());
+        }
+    }
+
+    // Must never be reached: the access check refuses first.
+    private class NoRemarkService : ProjectManagement.Services.Remarks.IRemarkService
+    {
+        public virtual Task<Remark> CreateRemarkAsync(ProjectManagement.Services.Remarks.CreateRemarkRequest request, CancellationToken cancellationToken = default)
             => throw new InvalidOperationException("not expected");
 
         public Task<ProjectManagement.Services.Remarks.RemarkListResult> ListRemarksAsync(ProjectManagement.Services.Remarks.ListRemarksRequest request, CancellationToken cancellationToken = default)

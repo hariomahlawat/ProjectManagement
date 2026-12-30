@@ -456,15 +456,8 @@ public sealed class ProjectTotService
             return ProjectTotUpdateResult.ValidationFailed("MET completion date cannot be in the future.");
         }
 
-        if (request.FirstProductionModelManufactured is true && request.FirstProductionModelManufacturedOn is null)
-        {
-            normalizedRequest = request with
-            {
-                MetDetails = trimmedMetDetails
-            };
-            return ProjectTotUpdateResult.ValidationFailed("First production model manufacture date is required when marked as manufactured.");
-        }
-
+        // Owner rule, 31 Dec 2026: "Yes" may stand without a date, since old dates are often not
+        // known, and the date may be later than ToT completion, since production can follow it.
         if (request.FirstProductionModelManufactured is not true && request.FirstProductionModelManufacturedOn.HasValue)
         {
             normalizedRequest = request with
@@ -624,12 +617,6 @@ public sealed class ProjectTotService
             if (normalizedRequest.MetCompletedOn.HasValue && normalizedRequest.MetCompletedOn.Value > completion)
             {
                 return ProjectTotUpdateResult.ValidationFailed("MET completion date cannot be later than the ToT completion date.");
-            }
-
-            if (normalizedRequest.FirstProductionModelManufacturedOn.HasValue
-                && normalizedRequest.FirstProductionModelManufacturedOn.Value > completion)
-            {
-                return ProjectTotUpdateResult.ValidationFailed("First production model date cannot be later than the ToT completion date.");
             }
         }
 

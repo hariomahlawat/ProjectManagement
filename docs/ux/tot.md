@@ -64,6 +64,12 @@ the phone view, and the Comdt and Project Office versions.
 - **Optional details are never prompted for** (owner decision, 5 Nov 2026): record whatever is
   known. A year-only date, no start date, no MET and no production model are normal, not gaps,
   and some do not apply to every project. Start date and MET stay as optional fields.
+- **First production model** (owner decision, 31 Dec 2026): "Yes" may stand without a date, and
+  the date may be later than ToT completion. It still cannot be in the future or before ToT began.
+- **ToT remarks** (owner decision, 31 Dec 2026): external remarks are the HoD's to make, so Project
+  Office and Main Office are not offered *Add remark*. The HoD (and Admin) choose Internal or
+  External, Internal first; a project's lead officer adds Internal ones. Only external remarks
+  appear in the Excel export.
 - **Not known** (owner decision, 5 Nov 2026): a fifth status for a project where nobody knows
   whether ToT happened, typically one completed long ago. It is a real answer: it leaves the
   long-waiting list, counts as applicable but not completed, and shows as its own count and filter.
@@ -162,6 +168,11 @@ IST (`ProjectTotRegisterFactsService.GetAsync(filter)` does both for other calle
 | `Pending` | A request waiting for the HoD: proposed status, submitter, time, and only the fields it changes (status, started, completed, MET details and date, first production model and date), now against proposed |
 | `LastDecision` | The latest approved or rejected request: who and when. Its reason is in the ToT history (`ProjectTotTrackerReadService.GetHistoryAsync`) |
 | `Position` | Need ToT (all but Not required), Completed, In progress, Not started, Not known, Not required, Waiting for decision, Recent and how many of those are completed |
+
+### Notices
+
+A submitted update tells every active HoD; a decision tells its sender and marks the HoDs' notices
+for that project read, whoever decided and on whichever page (`ProjectTotNotices`).
 
 ### Deployment and rollback
 

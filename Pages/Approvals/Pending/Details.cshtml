@@ -249,6 +249,9 @@
                         <div class="decision-change-row"><strong>Started on</strong><span>@Model.FormatDate(tot.CurrentStartedOn, tot.CurrentStartDatePrecision)</span><span class="is-proposed">@Model.FormatDate(tot.ProposedStartedOn, tot.ProposedStartDatePrecision)</span></div>
                         <div class="decision-change-row"><strong>Completed on</strong><span>@Model.FormatDate(tot.CurrentCompletedOn, tot.CurrentCompletionDatePrecision)</span><span class="is-proposed">@Model.FormatDate(tot.ProposedCompletedOn, tot.ProposedCompletionDatePrecision)</span></div>
                         <div class="decision-change-row"><strong>MET details</strong><span>@(tot.CurrentMetDetails ?? "—")</span><span class="is-proposed">@(tot.ProposedMetDetails ?? "—")</span></div>
+                        <div class="decision-change-row"><strong>MET completed on</strong><span>@Model.FormatDate(tot.CurrentMetCompletedOn)</span><span class="is-proposed">@Model.FormatDate(tot.ProposedMetCompletedOn)</span></div>
+                        <div class="decision-change-row"><strong>First production model manufactured</strong><span>@Model.FormatYesNo(tot.CurrentFirstProductionModelManufactured)</span><span class="is-proposed">@Model.FormatYesNo(tot.ProposedFirstProductionModelManufactured)</span></div>
+                        <div class="decision-change-row"><strong>Manufactured on</strong><span>@Model.FormatDate(tot.CurrentFirstProductionModelManufacturedOn)</span><span class="is-proposed">@Model.FormatDate(tot.ProposedFirstProductionModelManufacturedOn)</span></div>
                     </div>
                 </section>
             }

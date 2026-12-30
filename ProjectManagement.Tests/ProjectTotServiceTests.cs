@@ -526,51 +526,10 @@ public sealed class ProjectTotServiceTests
         Assert.Equal("MET completion date cannot be earlier than the ToT start date.", result.ErrorMessage);
     }
 
-    [Fact]
-    public async Task UpdateAsync_WhenFirstProductionBeyondCompletion_ReturnsValidationError()
-    {
-        await using var db = CreateContext();
-        db.Projects.Add(new Project
-        {
-            Id = 10,
-            Name = "Project Lumen",
-            CreatedAt = new DateTime(2024, 1, 1),
-            CreatedByUserId = "creator",
-            LifecycleStatus = ProjectLifecycleStatus.Completed
-        });
-
-        db.ProjectTots.Add(new ProjectTot
-        {
-            ProjectId = 10,
-            Status = ProjectTotStatus.NotStarted
-        });
-
-        await db.SaveChangesAsync();
-
-        var clock = new FixedClock(new DateTimeOffset(2024, 10, 8, 6, 0, 0, TimeSpan.Zero));
-        var service = new ProjectTotService(db, clock);
-
-        var result = await service.UpdateAsync(
-            10,
-            CreateRequest(
-                ProjectTotStatus.Completed,
-                startedOn: new DateOnly(2024, 6, 1),
-                completedOn: new DateOnly(2024, 6, 30),
-                firstProductionModelManufactured: true,
-                firstProductionModelManufacturedOn: new DateOnly(2024, 7, 2)),
-            "actor");
-
-        Assert.Equal(ProjectTotUpdateStatus.ValidationFailed, result.Status);
-        Assert.Equal("First production model date cannot be later than the ToT completion date.", result.ErrorMessage);
-
-        var tot = await db.ProjectTots.SingleAsync(t => t.ProjectId == 10);
-        Assert.Equal(ProjectTotStatus.NotStarted, tot.Status);
-        Assert.Null(tot.StartedOn);
-        Assert.Null(tot.CompletedOn);
-    }
-
-    [Fact]
-    public async Task UpdateAsync_WhenFoPmMarkedTrueWithoutDate_ReturnsValidationError()
+    [Theory]
+    [InlineData(null)] // old dates are often not known
+    [InlineData("2024-09-20")] // production can follow ToT
+    public async Task UpdateAsync_FirstProductionModel_MayHaveNoDate_OrOneAfterTotCompletion(string? manufacturedOn)
     {
         await using var db = CreateContext();
         db.Projects.Add(new Project
@@ -581,31 +540,24 @@ public sealed class ProjectTotServiceTests
             CreatedByUserId = "creator",
             LifecycleStatus = ProjectLifecycleStatus.Completed
         });
-        db.ProjectTots.Add(new ProjectTot
-        {
-            ProjectId = 21,
-            Status = ProjectTotStatus.NotStarted
-        });
         await db.SaveChangesAsync();
-
-        var clock = new FixedClock(new DateTimeOffset(2024, 10, 8, 6, 0, 0, TimeSpan.Zero));
-        var service = new ProjectTotService(db, clock);
+        var service = new ProjectTotService(db, new FixedClock(new DateTimeOffset(2024, 10, 8, 6, 0, 0, TimeSpan.Zero)));
+        DateOnly? date = manufacturedOn is null ? null : DateOnly.Parse(manufacturedOn, System.Globalization.CultureInfo.InvariantCulture);
 
         var result = await service.UpdateAsync(
             21,
             CreateRequest(
-                ProjectTotStatus.InProgress,
-                startedOn: new DateOnly(2024, 8, 1),
-                firstProductionModelManufactured: true),
+                ProjectTotStatus.Completed,
+                startedOn: new DateOnly(2024, 6, 1),
+                completedOn: new DateOnly(2024, 8, 1),
+                firstProductionModelManufactured: true,
+                firstProductionModelManufacturedOn: date),
             "actor");
 
-        Assert.Equal(ProjectTotUpdateStatus.ValidationFailed, result.Status);
-        Assert.Equal("First production model manufacture date is required when marked as manufactured.", result.ErrorMessage);
-
+        Assert.True(result.IsSuccess, result.ErrorMessage);
         var tot = await db.ProjectTots.SingleAsync(t => t.ProjectId == 21);
-        Assert.Equal(ProjectTotStatus.NotStarted, tot.Status);
-        Assert.Null(tot.FirstProductionModelManufactured);
-        Assert.Null(tot.FirstProductionModelManufacturedOn);
+        Assert.True(tot.FirstProductionModelManufactured);
+        Assert.Equal(date, tot.FirstProductionModelManufacturedOn);
     }
 
     [Fact]

@@ -59,12 +59,16 @@ public sealed class ProjectTotNotices
                 ct);
         }, cancellationToken);
 
-    /// <summary>Saves the decision and tells the person who sent the update.</summary>
+    /// <summary>
+    /// Saves the decision, tells the person who sent the update, and closes the HoDs' notices that
+    /// asked for it: nothing waits for them any more, whoever decided and on whichever page.
+    /// </summary>
     public Task SaveDecidedAsync(Project project, ProjectTotRequest request, string? reason, CancellationToken cancellationToken)
-        => _queue.SaveAndQueueAsync("ToT update decided", ct =>
+        => _queue.SaveAndQueueAsync("ToT update decided", async ct =>
         {
+            await CloseSubmittedNoticesAsync(project.Id, request.DecidedOnUtc ?? DateTime.UtcNow, ct);
             var approved = request.DecisionState == ProjectTotRequestDecisionState.Approved;
-            return QueueAsync(
+            await QueueAsync(
                 approved ? NotificationKind.TotUpdateApproved : NotificationKind.TotUpdateRejected,
                 new[] { request.SubmittedByUserId },
                 project,
@@ -74,6 +78,40 @@ public sealed class ProjectTotNotices
                 approved || reason is null ? $"Proposed: {Proposed(request)}." : $"Reason: {reason}",
                 ct);
         }, cancellationToken);
+
+    // Read the ones already delivered, and drop the ones still waiting to be sent.
+    private async Task CloseSubmittedNoticesAsync(int projectId, DateTime decidedOnUtc, CancellationToken ct)
+    {
+        var decided = DateTime.SpecifyKind(decidedOnUtc, DateTimeKind.Utc);
+        var delivered = _db.Notifications.Where(notice =>
+            notice.Kind == NotificationKind.TotUpdateSubmitted && notice.ProjectId == projectId && notice.ReadUtc == null);
+        var queued = _db.NotificationDispatches.Where(notice =>
+            notice.Kind == NotificationKind.TotUpdateSubmitted && notice.ProjectId == projectId
+            && notice.DispatchedUtc == null && notice.DeadLetteredUtc == null);
+
+        if (_db.Database.IsRelational())
+        {
+            await queued.ExecuteUpdateAsync(set => set
+                .SetProperty(notice => notice.DispatchedUtc, decided)
+                .SetProperty(notice => notice.LockToken, (string?)null)
+                .SetProperty(notice => notice.LockedUntilUtc, (DateTime?)null), ct);
+            await delivered.ExecuteUpdateAsync(set => set
+                .SetProperty(notice => notice.ReadUtc, decided)
+                .SetProperty(notice => notice.SeenUtc, notice => notice.SeenUtc ?? decided), ct);
+            return;
+        }
+
+        foreach (var notice in await queued.ToListAsync(ct))
+        {
+            notice.DispatchedUtc = decided;
+        }
+
+        foreach (var notice in await delivered.ToListAsync(ct))
+        {
+            notice.ReadUtc = decided;
+            notice.SeenUtc ??= decided;
+        }
+    }
 
     private async Task QueueAsync(
         NotificationKind kind,
