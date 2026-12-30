@@ -105,6 +105,31 @@ public class ProjectAnalyticsServiceStageTimeTests
     }
 
     [Fact]
+    public async Task GetStageTimeInsightsAsync_LeavesOutAStageThatStartsAfterItEnds()
+    {
+        await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options);
+        for (var id = 1; id <= 2; id++)
+        {
+            db.Projects.Add(new Project { Id = id, Name = $"Project {id}", CreatedByUserId = "system" });
+        }
+
+        db.ProjectStages.AddRange(
+            new ProjectStage { ProjectId = 1, StageCode = StageCodes.FS, SortOrder = 1, Status = StageStatus.Completed, ActualStart = new DateOnly(2024, 1, 1), CompletedOn = new DateOnly(2024, 1, 10) },
+            new ProjectStage { ProjectId = 2, StageCode = StageCodes.FS, SortOrder = 1, Status = StageStatus.Completed, ActualStart = new DateOnly(2024, 5, 1), CompletedOn = new DateOnly(2024, 1, 10) });
+        await db.SaveChangesAsync();
+
+        var result = await new ProjectAnalyticsService(db, FakeClock.AtUtc(DateTimeOffset.UtcNow), new ProjectCategoryHierarchyService(db), new WorkflowStageMetadataProvider())
+            .GetStageTimeInsightsAsync();
+
+        // Counted as 0 days it would have halved the figure.
+        var stage = Assert.Single(result.StageHotspots, point => point.ProjectCount > 0);
+        Assert.Equal((10d, 10d, 1), (stage.MedianDays, stage.AverageDays, stage.ProjectCount));
+        Assert.Equal(1, result.MeasuredStageCount);
+    }
+
+    [Fact]
     public async Task GetStageTimeInsightsAsync_AppliesCategoryFilter()
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
