@@ -36,6 +36,9 @@
       <div class="analytics-card__actions">
         <form method="get" asp-page="./Index" class="analytics-filter-form" aria-label="Filter by project category">
           <input type="hidden" name="tab" value="Insights" />
+          @* Median / Mean and the split, carried along by analytics-projects.js. *@
+          <input type="hidden" name="measure" value="" disabled />
+          <input type="hidden" name="split" value="" disabled />
           <label class="analytics-filter analytics-filter--select">
             <span>Category</span>
             <b>@selectedCategoryName</b>

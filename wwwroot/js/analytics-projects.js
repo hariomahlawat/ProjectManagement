@@ -164,6 +164,18 @@ function paintCategoryDots(scope) {
 // no buttons, so there the same steps are drawn as brackets under the axis.
 const PHASE_BRACKET_HEIGHT = 42;
 
+// A step's figure for the series that are switched on. Bars outside the step's own stages (AlsoOpens) count
+// whole for "Unassigned"; of the Not known bar only some projects belong to a step, counted by category.
+function visibleStepCount(step, hidden, indexOf) {
+  const codes = [...(step.stageCodes ?? []), ...(step.alsoOpens === 'UNASSIGNED' ? ['UNASSIGNED'] : [])];
+  const indexes = codes.map((code) => indexOf.get(String(code).trim().toUpperCase())).filter((index) => index !== undefined);
+  return hidden.reduce((count, dataset) => count
+    - indexes.reduce((sum, index) => sum + (Number(dataset.data[index]) || 0), 0)
+    - (Number(step.alsoCounts?.[dataset.label]) || 0), Number(step.count) || 0);
+}
+
+const hiddenSeries = (chart) => chart.data.datasets.filter((_, index) => !chart.isDatasetVisible(index));
+
 function phaseBracketsPlugin(axis, phases) {
   const indexOf = new Map(axis.map((stage, index) => [stage.code.toUpperCase(), index]));
   return {
@@ -186,6 +198,7 @@ function phaseBracketsPlugin(axis, phases) {
       // A label wider than its bracket (Development spans one stage; any phase on a phone) drops to a
       // second row, and two overflowing neighbours alternate rows so they never overlap.
       let previousOverflowRow = 2;
+      const hidden = hiddenSeries(chart);
       phases.forEach((phase) => {
         const indexes = (phase.stageCodes ?? []).map((code) => indexOf.get(String(code).toUpperCase())).filter((i) => i !== undefined);
         if (!indexes.length) return;
@@ -197,7 +210,7 @@ function phaseBracketsPlugin(axis, phases) {
         ctx.lineTo(x1, top + 5 * scale);
         ctx.lineTo(x1, top);
         ctx.stroke();
-        const name = `${phase.name ?? ''} · ${ensureNumber(phase.count)}`;
+        const name = `${phase.name ?? ''} · ${visibleStepCount(phase, hidden, indexOf)}`;
         const fits = ctx.measureText(name).width <= x1 - x0;
         const row = fits ? 1 : (previousOverflowRow === 2 ? 1 : 2);
         if (!fits) previousOverflowRow = row;
@@ -228,21 +241,17 @@ function stepsPlugin(panel, axis, minSlot = STEP_MIN_SLOT) {
     // (days waiting, order value, a year) is for all projects, so it steps back meanwhile.
     beforeLayout(chart) {
       if (!band || !panel.contains(chart.canvas)) return;
-      const hidden = chart.data.datasets.filter((_, index) => !chart.isDatasetVisible(index));
+      const hidden = hiddenSeries(chart);
       band.classList.toggle('is-filtered', hidden.length > 0);
       band.querySelectorAll('[data-step-stages]').forEach((step) => {
         const figure = step.querySelector('strong');
         figure.dataset.all ??= figure.textContent;
-        const codes = step.dataset.stepStages.split(',');
-        if (step.dataset.stepAlso === 'UNASSIGNED') codes.push('UNASSIGNED');
-        const away = codes
-          .map((code) => indexOf.get(code.trim().toUpperCase()))
-          .filter((index) => index !== undefined)
-          .reduce((sum, index) => sum + hidden.reduce((s, dataset) => s + ensureNumber(dataset.data[index]), 0), 0);
-        // Of the Not known row only some projects belong to a step: those are counted by category.
-        const also = step.dataset.stepAlsoCounts ? JSON.parse(step.dataset.stepAlsoCounts) : {};
-        const alsoAway = hidden.reduce((sum, dataset) => sum + ensureNumber(also[dataset.label]), 0);
-        figure.textContent = String(ensureNumber(figure.dataset.all) - away - alsoAway);
+        figure.textContent = String(visibleStepCount({
+          count: figure.dataset.all,
+          stageCodes: step.dataset.stepStages.split(','),
+          alsoOpens: step.dataset.stepAlso,
+          alsoCounts: step.dataset.stepAlsoCounts ? JSON.parse(step.dataset.stepAlsoCounts) : null
+        }, hidden, indexOf));
       });
     },
     afterLayout(chart) {
@@ -583,17 +592,21 @@ function initCompletedViews(panel, draws) {
 
 // SECTION: Completed mode
 // The years on the axis: in full where they fit, then as '14, and on a phone every fifth one.
+function yearLabel(year, slot) {
+  const short = `'${String(year).slice(-2)}`;
+  if (slot >= 34) return String(year);
+  if (slot >= 22) return short;
+  return year % 5 === 0 ? short : '';
+}
+
 function yearScales(years) {
   const scales = barScales({ stacked: true });
   scales.x.ticks = {
     ...scales.x.ticks,
     maxRotation: 0,
     callback(_value, index) {
-      const slot = this.width / years.length;
-      const short = `'${String(years[index]).slice(-2)}`;
-      if (slot >= 34) return String(years[index]);
-      if (slot >= 22) return short;
-      return years[index] % 5 === 0 ? short : '';
+      // In letter sizes, so a downloaded picture with its larger letters chooses rightly too.
+      return yearLabel(years[index], this.width / years.length / ((Number(this.options.ticks.font?.size) || 12) / 12));
     }
   };
   return scales;
@@ -1086,20 +1099,37 @@ function initInsights(panel) {
     return chart;
   });
 
+  // Both choices go into the address and with the category form, so another category, Back and a
+  // copied link show the same view.
+  const form = panel.querySelector('.analytics-filter-form');
+  const address = new URL(window.location.href);
   panel.querySelectorAll('[data-cycle-toggle]').forEach((group) => {
     const key = group.dataset.cycleToggle;
-    group.querySelectorAll('button[data-value]').forEach((button) => {
+    const buttons = [...group.querySelectorAll('button[data-value]')];
+    const choose = (button) => {
+      state[key] = button.dataset.value;
+      buttons.forEach((other) => other.setAttribute('aria-pressed', other === button ? 'true' : 'false'));
+      const input = form?.elements.namedItem(key);
+      if (input) {
+        input.value = state[key];
+        input.disabled = button === buttons[0];
+      }
+    };
+    const asked = buttons.find((button) => button.dataset.value === address.searchParams.get(key));
+    if (asked) choose(asked);
+    buttons.forEach((button) => {
       button.addEventListener('click', () => {
-        state[key] = button.dataset.value;
-        group.querySelectorAll('button[data-value]').forEach((other) => {
-          other.setAttribute('aria-pressed', other === button ? 'true' : 'false');
-        });
+        choose(button);
+        if (button === buttons[0]) address.searchParams.delete(key);
+        else address.searchParams.set(key, state[key]);
+        window.history.replaceState(window.history.state, '', address);
         showMeasure();
         draw();
       });
     });
   });
 
+  showMeasure();
   draw();
 }
 
@@ -1497,6 +1527,24 @@ function scaleExportBars(exportConfig, factor) {
 }
 // END SECTION
 
+// Stage names under the bars stay clear of their neighbours: a name of two words takes two lines, and
+// where one word is still wider than its bar's place all names are printed a little smaller.
+function fitExportCategoryLabels(exportConfig, width, scale) {
+  const ticks = exportConfig.options.scales?.x?.ticks;
+  const labels = exportConfig.data?.labels ?? [];
+  if (exportConfig.type !== 'bar' || exportConfig.options.indexAxis === 'y' || !ticks || !labels.length
+    || labels.some((label) => typeof label !== 'string')) return;
+  const ctx = document.createElement('canvas').getContext('2d');
+  const size = EXPORT_TYPOGRAPHY.axisX * scale;
+  ctx.font = `600 ${size}px ${chartTokens().font}`;
+  // The value axis takes a little of the width as well.
+  const place = (width - (EXPORT_PADDING.left + EXPORT_PADDING.right + 60) * scale) / labels.length - 8 * scale;
+  const widest = (lines) => Math.max(...lines.map((line) => ctx.measureText(line).width));
+  exportConfig.data.labels = labels.map((label) => (widest([label]) > place && label.includes(' ') ? label.split(' ') : label));
+  const needed = Math.max(...exportConfig.data.labels.map((label) => widest([].concat(label))));
+  if (needed > place) ticks.font = { ...ticks.font, size: Math.max(size * 0.7, (size * place) / needed) };
+}
+
 function exportChartAsPngFullHd(chart, opts = {}) {
   const width = opts.width ?? EXPORT_PROFILE.width;
   const height = opts.height ?? EXPORT_PROFILE.height;
@@ -1554,6 +1602,7 @@ function exportChartAsPngFullHd(chart, opts = {}) {
     })
   );
 
+  fitExportCategoryLabels(exportConfig, hiResWidth, scale);
   const exportChart = new Chart(offscreen.getContext('2d'), exportConfig);
   const finalCanvas = document.createElement('canvas');
   finalCanvas.width = width;
@@ -1591,6 +1640,10 @@ function exportContextLine(card) {
       .filter(([name, value]) => name && value)
       .map(([name, value]) => `${name}: ${value}`)
     : [];
+  // What was switched off with the legend chips is missing from the picture: say so.
+  const off = [...(card?.querySelectorAll('.pm-chart-legend__chip[aria-pressed="false"] span:not(.pm-chart-legend__swatch)') ?? [])]
+    .map((name) => name.textContent.trim()).filter(Boolean);
+  if (off.length) filters.push(`Without ${off.join(' and ')}`);
   return [mode ? `Analytics · ${mode}` : 'Analytics', ...toggles, ...filters].filter(Boolean).join(' · ');
 }
 

@@ -278,7 +278,10 @@ div.analytics-steps__item { cursor: default; }
     .analytics-card__chart { min-height: 200px; }
     .analytics-drill__list { columns: 1; }
     .analytics-drill__body { grid-template-columns: minmax(0, 1fr); }
-    .analytics-popover { min-width: 0; left: 0; right: auto; width: min(100vw - 32px, 300px); }
+    /* The filter's box lines up with the card's edge, not with the chip: all of it stays on the screen. */
+    .analytics-card__actions { position: relative; }
+    .analytics-filter-form { position: static; }
+    .analytics-popover { min-width: 0; right: 0; width: min(100vw - 60px, 300px); }
 }
 
 /* ---------- In-page drill-down (a bar opens its row; nobody leaves the page) ---------- */
