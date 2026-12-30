@@ -566,11 +566,12 @@ public sealed class ArppCommandService : IArppCommandService
                 ["PublishedRevision"] = published.RevisionNumber.ToString()
             }));
 
+        var removedStarts = await DescribeRemovedStartsAsync(stageSynchronization, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ArppCommandResult.Succeeded(
             issue.Id,
             BuildVerificationMessage(published.RevisionNumber, stageSynchronization),
-            BuildVerificationWarnings(stageSynchronization));
+            BuildVerificationWarnings(stageSynchronization, removedStarts));
     }
 
     private static string BuildVerificationMessage(
@@ -589,9 +590,41 @@ public sealed class ArppCommandService : IArppCommandService
         return message;
     }
 
-    private static IReadOnlyList<string> BuildVerificationWarnings(ArppIpaStageSynchronizationResult synchronization)
+    // The ARPP date wins over a later IPA start (owner, 30 Dec 2026). The verifier is told where, since a
+    // mistyped ARPP date removes a right start as well.
+    private async Task<string?> DescribeRemovedStartsAsync(
+        ArppIpaStageSynchronizationResult synchronization,
+        CancellationToken cancellationToken)
+    {
+        const int named = 3;
+        var projectIds = synchronization.RemovedStarts.Select(change => change.ProjectId).ToArray();
+        if (projectIds.Length == 0)
+        {
+            return null;
+        }
+
+        var names = await _db.Projects
+            .AsNoTracking()
+            .Where(project => projectIds.Contains(project.Id))
+            .OrderBy(project => project.Name)
+            .Select(project => project.Name)
+            .Take(named)
+            .ToListAsync(cancellationToken);
+        var more = projectIds.Length - names.Count;
+        var list = string.Join(", ", names) + (more > 0 ? $" and {more} more" : string.Empty);
+        return $"The IPA start date of {projectIds.Length} {Pluralize(projectIds.Length, "project was", "projects were")} later than the ARPP date and {Pluralize(projectIds.Length, "has", "have")} been removed: {list}. If that is not expected, check the date of this ARPP.";
+    }
+
+    private static IReadOnlyList<string> BuildVerificationWarnings(
+        ArppIpaStageSynchronizationResult synchronization,
+        string? removedStarts)
     {
         var warnings = new List<string>();
+        if (removedStarts is not null)
+        {
+            warnings.Add(removedStarts);
+        }
+
         if (synchronization.SupersededRequestCount > 0)
         {
             warnings.Add(

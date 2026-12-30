@@ -426,8 +426,10 @@ public sealed class ArppCommandServiceTests
         Assert.Contains("Arpp.IssueUnlocked", audit.Actions);
     }
 
-    [Fact]
-    public async Task Verify_LinkedPublishedRow_CompletesIpaStageOnIssuedDocumentDate()
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(5, true)] // later than the ARPP's 10 April
+    public async Task Verify_LinkedPublishedRow_CompletesIpaStageOnIssuedDocumentDate(int startMonth, bool startRemoved)
     {
         await using var db = CreateContext();
         db.ArppCfaOptions.Add(CreateCfaOption());
@@ -445,7 +447,7 @@ public sealed class ArppCommandServiceTests
             StageCode = StageCodes.IPA,
             SortOrder = ProcurementWorkflow.OrderOf(null, StageCodes.IPA),
             Status = StageStatus.Completed,
-            ActualStart = new DateOnly(2026, 1, 1),
+            ActualStart = new DateOnly(2026, startMonth, 1),
             CompletedOn = new DateOnly(2026, 4, 8)
         });
 
@@ -500,7 +502,9 @@ public sealed class ArppCommandServiceTests
         var stage = await db.ProjectStages.SingleAsync();
         Assert.Equal(StageStatus.Completed, stage.Status);
         Assert.Equal(issue.IssueDate, stage.CompletedOn);
-        Assert.Equal(new DateOnly(2026, 1, 1), stage.ActualStart);
+        Assert.Equal(startRemoved ? null : new DateOnly(2026, 1, 1), stage.ActualStart);
+        // The verifier reads which start dates went, in case the ARPP date was mistyped.
+        Assert.Equal(startRemoved, result.Warnings.Any(warning => warning.Contains("IPA start date of 1 project was later than the ARPP date and has been removed: Project One.")));
         Assert.Contains("Arpp.IpaStageSynchronized", audit.Actions);
     }
 

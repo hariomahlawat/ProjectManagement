@@ -99,8 +99,10 @@ the page; only the ARPP mode checks a further policy.
     post-development stage names that stage. The slides, the Dashboard card and the
     briefing decks' stage-wise slides count the same way (owner, 30 Dec 2026), by the one rule in
     `ProjectProgressBands`. Each
-    step counts the rows it opens, by current stage, so a project whose order date is recorded while it is
-    still at an earlier stage stays with that stage.
+    step counts the rows it opens, and all four say the same as the slides: a project whose order date is
+    recorded while it is still at an earlier stage stands under Development, and its line names that stage.
+    On a past date a project the records leave between stages counts as completed only when all of them are
+    after Development; "Development or ATP" is not known.
   - The steps are built in `Services/Analytics/AnalyticsSteps.cs` and drawn by `_ChartSteps.cshtml`; the
     script places them from the chart's own layout. When a bar's slot is under 74px (50px on CoE, 30px for the years; small laptops,
     tablets, phones) they sit in a plain row, or two rows on a phone. A downloaded picture shows the same
@@ -162,7 +164,7 @@ the page; only the ARPP mode checks a further policy.
   chart, with a legend that names only the categories present in that year's ARPP, in their own sort
   order; the Completed / stage / Not known rows carry the same category chips and list their
   projects under each),
-  with one sentence under the chart (past AoN, supply orders placed, and the supply-order amounts
+  with one sentence under the chart (past AoN, and the supply-order amounts
   beside the listed IPA, no percentage), then three cards of short lists: sanctioning authority (CFA)
   and listing, IPA cost and fund, DFPDS schedule and project category. A row carries its count on the
   bar and its IPA value, and opens its projects; all lists share one scale, and only the stage chart

@@ -341,11 +341,14 @@ public sealed record ArppIpaStageSynchronizationResult(
 
     public int ChangedProjectCount => Changes.Count;
 
+    /// <summary>The projects whose IPA start was removed for being later than the ARPP date.</summary>
+    public IEnumerable<ArppIpaStageSynchronizationChange> RemovedStarts =>
+        Changes.Where(change => change.PreviousActualStart > change.CompletionDate);
+
     /// <summary>The starts removed for being later than the ARPP date, by project id ("180: 2025-12-10"), or null.</summary>
     public string? DescribeRemovedStarts()
     {
-        var removed = Changes
-            .Where(change => change.PreviousActualStart > change.CompletionDate)
+        var removed = RemovedStarts
             .OrderBy(change => change.ProjectId)
             .Select(change => FormattableString.Invariant($"{change.ProjectId}: {change.PreviousActualStart:yyyy-MM-dd}"))
             .ToList();

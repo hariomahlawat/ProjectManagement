@@ -129,7 +129,7 @@ public static class AnalyticsSteps
         {
             Stages("pre-aon", "Before AoN", StagePhase.PreAon, ArppProgressBucket.PreAon),
             Stages("aon-to-so", "AoN to supply order", StagePhase.Procurement, ArppProgressBucket.AonToSupplyOrder),
-            WithOrders(Stages("development", "Development", StagePhase.Development, ArppProgressBucket.UnderDevelopment), arpp.InDevelopmentSupplyOrderValue),
+            WithOrders(Stages("development", "Development", StagePhase.Development, ArppProgressBucket.UnderDevelopment), arpp.SupplyOrderValue),
             WithOrders(new AnalyticsStepVm("completed", "Completed", At(completed), "", "", completed), arpp.CompletedSupplyOrderValue)
         };
     }
