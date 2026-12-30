@@ -64,8 +64,11 @@ public sealed record StageHotspotRankVm(
     double MedianDays,
     double AverageDays,
     int ProjectCount,
-    double RatioToPortfolioMedian,
-    double ShareOfSlowest);
+    double RatioToPortfolioMedian)
+{
+    /// <summary>Whole days as every page prints them; a half goes up, as the chart's own labels do.</summary>
+    public static int WholeDays(double days) => (int)Math.Round(days, MidpointRounding.AwayFromZero);
+}
 
 public sealed class StageTimeCycleChartVm
 {

@@ -16,8 +16,6 @@ public sealed class CompletedAnalyticsVm
     public int CompletedThisYear { get; init; }
     /// <summary>Completions a year over the last five complete calendar years (fewer when the history is shorter); null before the first complete year.</summary>
     public CompletedYearlyAverageVm? RecentYearlyAverage { get; init; }
-    /// <summary>The same figure for the five complete years before that window; null when nothing was completed that early.</summary>
-    public CompletedYearlyAverageVm? PreviousYearlyAverage { get; init; }
     // END SECTION
 
     // SECTION: In-page drill-downs for the category and technical-category charts

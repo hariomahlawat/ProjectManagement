@@ -26,7 +26,6 @@ public static class StageHotspotRanking
             .ToList();
 
         portfolioMedian = AnalyticsAggregation.CalculateMedian(measured.Select(point => point.MedianDays));
-        var slowestMedian = measured.Count > 0 ? measured[0].MedianDays : 0;
         var baseline = portfolioMedian;
 
         return measured
@@ -37,8 +36,7 @@ public static class StageHotspotRanking
                 MedianDays: point.MedianDays,
                 AverageDays: point.AverageDays,
                 ProjectCount: point.ProjectCount,
-                RatioToPortfolioMedian: baseline > 0 ? point.MedianDays / baseline : 0,
-                ShareOfSlowest: slowestMedian > 0 ? point.MedianDays / slowestMedian : 0))
+                RatioToPortfolioMedian: baseline > 0 ? point.MedianDays / baseline : 0))
             .ToList();
     }
 }

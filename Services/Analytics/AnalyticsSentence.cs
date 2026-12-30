@@ -93,27 +93,27 @@ public static class AnalyticsSentence
             return Plain("No projects are completed yet.");
         }
 
-        var thisYear = completed.CompletedThisYear == 0 ? "none" : Number(completed.CompletedThisYear);
-        var parts = new List<AnalyticsSayPart>
+        // The figures by period stand on the chart; the sentence gives the whole and its best year.
+        var parts = new List<AnalyticsSayPart> { Strong(Count(completed.TotalCompletedProjects, "project")) };
+        var undated = completed.TotalCompletedProjects - completed.PerYear.Sum(point => point.Count);
+        if (completed.PerYear.Count == 0)
         {
-            Strong(Count(completed.TotalCompletedProjects, "project")),
-            new($" completed, {thisYear} of them this year.")
-        };
+            parts.Add(new(" completed; no completion year is recorded."));
+            return parts;
+        }
 
-        if (completed.RecentYearlyAverage is { } recent)
+        parts.Add(new(undated > 0 ? " completed." : $" completed since {completed.PerYear.Min(point => point.Year)}."));
+        if (completed.PerYear.Count > 1)
         {
-            var rate = Rate(recent.PerYear);
-            parts.Add(new(recent.Years == 1 ? $" The year {recent.ToYear} had " : $" The {Years(recent.Years)} years to {recent.ToYear} averaged "));
-            parts.Add(Strong(recent.Years == 1 ? Number(recent.Count) : $"{rate} a year"));
-            if (completed.PreviousYearlyAverage is { } previous)
-            {
-                // Compared as printed, so "up from 7.6" never stands beside another 7.6.
-                var before = Rate(previous.PerYear);
-                var word = rate == before ? "the same as" : recent.PerYear > previous.PerYear ? $"up from {before} in" : $"down from {before} in";
-                parts.Add(new($", {word} the {(previous.Years == 1 ? "year" : Years(previous.Years))} before"));
-            }
+            var best = completed.PerYear.OrderByDescending(point => point.Count).ThenByDescending(point => point.Year).First();
+            parts.Add(new(" The most in one year is "));
+            parts.Add(Strong(Number(best.Count)));
+            parts.Add(new($", in {best.Year}."));
+        }
 
-            parts.Add(new("."));
+        if (undated > 0)
+        {
+            parts.Add(new(undated == 1 ? " One has no completion year recorded." : $" {Number(undated)} have no completion year recorded."));
         }
 
         return parts;
@@ -145,42 +145,49 @@ public static class AnalyticsSentence
     /// <param name="categoryName">The chosen category, or null for every project.</param>
     public static IReadOnlyList<AnalyticsSayPart> Insights(StageTimeInsightsPanelVm insights, string? categoryName = null)
     {
-        var slowest = insights.RankedHotspots.Take(3).ToList();
+        var slowest = insights.RankedHotspots.Take(1).ToList();
         var scope = categoryName is null ? string.Empty : $"In {categoryName}, ";
         if (slowest.Count == 0)
         {
             return Plain($"{(categoryName is null ? "No" : scope + "no")} stage has been finished yet, so there is no time to measure.");
         }
 
-        var parts = new List<AnalyticsSayPart>();
-        if (scope.Length > 0)
+        // The slowest stages and their days stand on the chart; the sentence gives the measure to read them by.
+        var first = slowest[0];
+        if (insights.RankedHotspots.Count == 1)
         {
-            parts.Add(new(scope));
+            return new[] { new AnalyticsSayPart(scope), Strong(first.StageName), new($" typically takes {Days(first)}.") }
+                .Where(part => part.Text.Length > 0).ToList();
         }
 
-        parts.Add(Strong(slowest[0].StageName));
-        parts.Add(new(insights.RankedHotspots.Count == 1 ? $" typically takes {Days(slowest[0])}." : $" takes longest, typically {Days(slowest[0])}."));
-        if (slowest.Count > 1)
+        var sample = first.ProjectCount < 3 ? $" (only {Count(first.ProjectCount, "project")})" : string.Empty;
+        return new[]
         {
-            parts.Add(new(slowest.Count == 2 ? " Next is " : " Next are "));
-            parts.Add(Strong(slowest[1].StageName));
-            parts.Add(new($", {Days(slowest[1])}"));
-            if (slowest.Count > 2)
-            {
-                parts.Add(new(", and "));
-                parts.Add(Strong(slowest[2].StageName));
-                parts.Add(new($", {Days(slowest[2])}"));
-            }
+            new AnalyticsSayPart(scope.Length > 0 ? scope + "a stage typically takes " : "A stage typically takes "),
+            Strong(Count(StageHotspotRankVm.WholeDays(insights.PortfolioMedianDays), "day")),
+            new(". "),
+            Strong(first.StageName),
+            new($" takes {Times(first)}{sample}.")
+        };
+    }
 
-            parts.Add(new("."));
+    // "more than three times as long", or the days where it is not even twice.
+    private static string Times(StageHotspotRankVm stage)
+    {
+        var ratio = stage.RatioToPortfolioMedian;
+        if (ratio < 2)
+        {
+            return $"longest, {Count(StageHotspotRankVm.WholeDays(stage.MedianDays), "day")}";
         }
 
-        return parts;
+        var whole = (int)Math.Floor(ratio);
+        var times = whole switch { 2 => "twice", 3 => "three times", 4 => "four times", 5 => "five times", _ => $"{Number(whole)} times" };
+        return $"{(ratio - whole >= 0.05 ? "more than " : string.Empty)}{times} as long";
     }
 
     private static string Days(StageHotspotRankVm stage)
     {
-        var days = (int)Math.Round(stage.MedianDays);
+        var days = StageHotspotRankVm.WholeDays(stage.MedianDays);
         // A figure from one or two projects says so.
         var sample = stage.ProjectCount < 3 ? $" (only {Count(stage.ProjectCount, "project")})" : string.Empty;
         return Count(days, "day") + sample;
@@ -194,7 +201,4 @@ public static class AnalyticsSentence
 
     private static string Count(int value, string noun) => $"{Number(value)} {noun}{(value == 1 ? string.Empty : "s")}";
 
-    private static string Rate(double value) => value.ToString("0.0", CultureInfo.InvariantCulture);
-
-    private static string Years(int years) => years switch { 2 => "two", 3 => "three", 4 => "four", 5 => "five", _ => Number(years) };
 }

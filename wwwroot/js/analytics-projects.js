@@ -48,11 +48,16 @@ const root = () => document.getElementById('analytics-root');
 // A chart bar opens the matching row (details[data-drill-key]) on the page instead of leaving
 // it; the row's project links are the way out. Returns a click action, or null when the page
 // has no row for that key (the bar is then inert).
+// Opens a row and anything it is folded into (the earlier years of the Completed tab).
+function openRow(row) {
+  for (let fold = row; fold; fold = fold.parentElement?.closest('details')) fold.open = true;
+}
+
 function drillAction(scope, key) {
   const row = (scope ?? document).querySelector(`[data-drill-key="${CSS.escape(key)}"]`);
   if (!row) return null;
   return () => {
-    row.open = true;
+    openRow(row);
     row.scrollIntoView({ block: 'center', behavior: 'smooth' });
     row.classList.remove('is-flash');
     void row.offsetWidth; // restart the highlight
@@ -141,7 +146,7 @@ function paintCategoryDots(scope) {
 
 // END SECTION
 
-// SECTION: Steps above a stage chart (Ongoing phases, CoE and ARPP progress)
+// SECTION: Steps above a stage chart (Ongoing phases, CoE and ARPP progress, Completed periods)
 // The steps and their stages come from the server (AnalyticsSteps.cs) through data-phases and the
 // buttons above the chart. On the page the buttons stand over their stages; a downloaded picture has
 // no buttons, so there the same steps are drawn as brackets under the axis.
@@ -199,6 +204,8 @@ function phaseBracketsPlugin(axis, phases) {
 const STEP_MIN_SLOT = 90;
 // The CoE steps carry only a short name and span, so they fit over narrower bars.
 const COE_STEP_MIN_SLOT = 56;
+// The periods over the completed years are wider than their names; only the current year stands on one bar.
+const YEAR_STEP_MIN_SLOT = 44;
 
 function stepsPlugin(panel, axis, minSlot = STEP_MIN_SLOT) {
   const band = panel.querySelector('[data-chart-steps]');
@@ -208,7 +215,7 @@ function stepsPlugin(panel, axis, minSlot = STEP_MIN_SLOT) {
     afterLayout(chart) {
       const x = chart.scales?.x;
       // The PNG export draws a copy of the chart on its own canvas: leave the page alone.
-      if (!band || !x || !band.parentElement?.contains(chart.canvas)) return;
+      if (!band || !x || !panel.contains(chart.canvas)) return;
       const slot = (x.right - x.left) / Math.max(1, axis.length);
       const fits = slot >= minSlot;
       band.classList.toggle('is-aligned', fits);
@@ -228,13 +235,13 @@ function stepsPlugin(panel, axis, minSlot = STEP_MIN_SLOT) {
 }
 
 // A step opens every row of its stages in the board and scrolls to the first.
-function enableSteps(panel) {
+function enableSteps(panel, prefix = 'stage') {
   panel.querySelectorAll('[data-step-stages]').forEach((step) => {
     const rows = [...step.dataset.stepStages.split(','), step.dataset.stepAlso ?? '']
-      .map((code) => panel.querySelector(`[data-drill-key="${CSS.escape(`stage:${code.trim()}`)}"]`))
+      .map((code) => panel.querySelector(`[data-drill-key="${CSS.escape(`${prefix}:${code.trim()}`)}"]`))
       .filter(Boolean);
     step.addEventListener('click', () => {
-      rows.forEach((row) => { row.open = true; });
+      rows.forEach(openRow);
       rows[0]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
@@ -513,13 +520,14 @@ function initCompletedViews(panel, draws) {
   const meta = panel.querySelector('[data-completed-view-meta]');
   const show = (view) => {
     const chosen = draws[view] ? view : 'year';
-    draws[chosen]();
     group?.querySelectorAll('button[data-value]').forEach((button) => {
       button.setAttribute('aria-pressed', button.dataset.value === chosen ? 'true' : 'false');
     });
     panel.querySelectorAll('[data-completed-view-section]').forEach((section) => {
       section.hidden = section.dataset.completedViewSection !== chosen;
     });
+    // Drawn once the figures above the chart are in view: they are placed from the chart's layout.
+    draws[chosen]();
     if (meta) meta.textContent = chosen === 'band' ? meta.dataset.metaBand : meta.dataset.metaYear;
     return chosen;
   };
@@ -542,6 +550,7 @@ function initCompleted(panel) {
   const data = readJson(panel, 'completedAnalytics', null);
   if (!data) return;
   paintCategoryDots(panel);
+  enableSteps(panel, 'year');
 
   // Projects completed per year: the big chart, stacked by parent category. A switch in the card
   // head shows the same completions as five-year averages instead (see drawCompletedBands).
@@ -553,7 +562,10 @@ function initCompleted(panel) {
     if (!perYearPoints.length) {
       renderEmptyState(perYearCanvas);
     } else {
-      const years = Array.from(new Set(perYearPoints.map((p) => p.year))).sort((a, b) => a - b);
+      const phases = readJson(perYearCanvas, 'phases', []);
+      // The current year keeps its place also before its first completion: its step stands over it.
+      const years = Array.from(new Set([...perYearPoints.map((p) => p.year), ...phases.flatMap((step) => step.stageCodes.map(Number))])).sort((a, b) => a - b);
+      const axis = years.map((year) => ({ code: String(year) }));
       const categories = orderCategories(perYearPoints.map((p) => p.categoryName ?? 'Unassigned'));
       const legend = panel.querySelector('[data-legend="completedPerYearChart"]');
       sizeChartHost(perYearCanvas.parentElement, { min: 340, max: 380 });
@@ -574,6 +586,7 @@ function initCompleted(panel) {
             interaction: { mode: 'index', intersect: true },
             scales: barScales({ stacked: true }),
             plugins: {
+              pmPhaseBrackets: { display: false },
               tooltip: {
                 callbacks: {
                   title: (items) => `Completed in ${items?.[0]?.label ?? ''}`,
@@ -582,7 +595,8 @@ function initCompleted(panel) {
                 }
               }
             }
-          }
+          },
+          plugins: [phaseBracketsPlugin(axis, phases), stepsPlugin(panel, axis, YEAR_STEP_MIN_SLOT)]
         });
         renderLegend(legend, chart, datasets.map((dataset, index) => ({
           label: dataset.label,
@@ -635,43 +649,13 @@ function initCompleted(panel) {
             }
           }
         });
-        renderLegend(panel.querySelector('[data-legend="completedByCategoryChart"]'), null, byCategory.map((p, index) => ({
-          label: p.name,
-          color: colors[index],
-          value: ensureNumber(p.count)
-        })));
-        enableBarClick(chart, (index) => drillAction(panel, `cat:${byCategory[index]?.id ?? 'none'}`));
-        return chart;
-      });
-    }
-  }
-
-  // By technical category: horizontal bars, most first, one hue.
-  const byTechnicalCanvas = panel.querySelector('#completedByTechnicalChart');
-  const byTechnical = (Array.isArray(data.byTechnical) ? data.byTechnical : [])
-    .slice()
-    .sort((a, b) => ensureNumber(b.count) - ensureNumber(a.count));
-  if (byTechnicalCanvas) {
-    if (!byTechnical.length) {
-      renderEmptyState(byTechnicalCanvas);
-    } else {
-      sizeChartHost(byTechnicalCanvas.parentElement, { horizontal: true, rows: byTechnical.length, min: 200, max: 420, rowHeight: 34 });
-      mount(byTechnicalCanvas, () => {
-        const tokens = chartTokens();
-        const chart = new window.Chart(byTechnicalCanvas, {
-          type: 'bar',
-          data: {
-            labels: byTechnical.map((p) => p.name),
-            datasets: [{ label: 'Completed projects', data: byTechnical.map((p) => ensureNumber(p.count)), backgroundColor: tokens.primary, maxBarThickness: 22 }]
-          },
-          options: {
-            indexAxis: 'y',
-            layout: { padding: { right: 36, top: 4 } },
-            scales: barScales({ horizontal: true }),
-            plugins: { tooltip: { callbacks: { label: (item) => `${item.formattedValue} completed` } } }
-          }
+        // The rows below are the ring's key: each takes its slice's colour.
+        byCategory.forEach((p, index) => {
+          const row = panel.querySelector(`[data-drill-key="${CSS.escape(`cat:${p.id ?? 'none'}`)}"]`);
+          row?.classList.add('is-keyed');
+          row?.style.setProperty('--pm-dot', colors[index]);
         });
-        enableBarClick(chart, (index) => drillAction(panel, `tech:${byTechnical[index]?.id ?? 'none'}`));
+        enableBarClick(chart, (index) => drillAction(panel, `cat:${byCategory[index]?.id ?? 'none'}`));
         return chart;
       });
     }
@@ -911,7 +895,7 @@ function initArpp(panel) {
 }
 // END SECTION
 
-// SECTION: Insights mode (one stage cycle-time chart with toggles, plus the ranked list)
+// SECTION: Insights mode (one stage cycle-time chart with toggles, with its figures and the list beside it)
 const costBands = [
   { key: 'UpTo2Cr', label: 'Up to ₹2 crore' },
   { key: 'Above2Cr', label: 'Above ₹2 crore' }
@@ -995,6 +979,16 @@ function initInsights(panel) {
 
   sizeChartHost(canvas.parentElement, { min: 300, max: 340 });
 
+  // The large figures belong to all projects together; the list follows the measure in every view.
+  const showMeasure = () => {
+    panel.querySelectorAll('[data-cycle-figures]').forEach((figures) => {
+      figures.hidden = state.split !== 'all' || figures.dataset.cycleFigures !== state.measure;
+    });
+    panel.querySelectorAll('[data-cycle-list]').forEach((list) => {
+      list.hidden = list.dataset.cycleList !== state.measure;
+    });
+  };
+
   const draw = () => mount(canvas, () => {
     const tokens = chartTokens();
     let datasets;
@@ -1021,8 +1015,7 @@ function initInsights(panel) {
       datasets = [{
         label: `${measureLabel()} days in stage`,
         data: values,
-        backgroundColor: slowestColors(values, tokens),
-        legendColor: tokens.primary
+        backgroundColor: slowestColors(values, tokens)
       }];
     }
     const chart = new window.Chart(canvas, {
@@ -1056,9 +1049,10 @@ function initInsights(panel) {
       },
       plugins: [typicalStagePlugin()]
     });
-    renderLegend(legend, datasets.length > 1 ? chart : null, datasets.map((dataset, index) => ({
+    // One series needs no key: the card and the figures say what it is.
+    renderLegend(legend, chart, datasets.length < 2 ? [] : datasets.map((dataset, index) => ({
       label: dataset.label,
-      color: dataset.legendColor ?? dataset.backgroundColor,
+      color: dataset.backgroundColor,
       datasetIndex: index
     })));
     return chart;
@@ -1072,6 +1066,7 @@ function initInsights(panel) {
         group.querySelectorAll('button[data-value]').forEach((other) => {
           other.setAttribute('aria-pressed', other === button ? 'true' : 'false');
         });
+        showMeasure();
         draw();
       });
     });

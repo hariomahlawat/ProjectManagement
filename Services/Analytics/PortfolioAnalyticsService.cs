@@ -370,7 +370,6 @@ namespace ProjectManagement.Services.Analytics
 
             // SECTION: Headline figures (this year, yearly average, median time to complete)
             var currentYear = referenceDateIst.Year;
-            var (recentAverage, previousAverage) = BuildYearlyAverages(perYear, currentYear);
             var (categoryBoard, technicalBoard) = await BuildCompletedGroupBoardsAsync(completedQuery, cancellationToken);
             // END SECTION
 
@@ -384,47 +383,36 @@ namespace ProjectManagement.Services.Analytics
                 YearBands = BuildYearBands(yearBoard, currentYear),
                 TotalCompletedProjects = await completedQuery.CountAsync(cancellationToken),
                 CompletedThisYear = perYear.FirstOrDefault(point => point.Year == currentYear)?.Count ?? 0,
-                RecentYearlyAverage = recentAverage,
-                PreviousYearlyAverage = previousAverage,
+                RecentYearlyAverage = BuildYearlyAverage(perYear, currentYear),
                 CategoryBoard = categoryBoard,
                 TechnicalBoard = technicalBoard
             };
         }
 
-        // SECTION: Yearly averages over complete calendar years
+        // SECTION: Yearly average over complete calendar years
         private const int YearlyAverageWindow = 5;
 
         /// <summary>
-        /// The last five complete calendar years (the current, partial year is left out) and the five
-        /// before them. A window is clipped to the first year anything was completed, so a short history
-        /// averages over the years it has; a year inside a window with no completions counts as zero.
+        /// The last five complete calendar years (the current, partial year is left out), clipped to the
+        /// first year anything was completed, so a short history averages over the years it has; a year
+        /// inside the window with no completions counts as zero.
         /// </summary>
-        internal static (CompletedYearlyAverageVm? Recent, CompletedYearlyAverageVm? Previous) BuildYearlyAverages(
-            IReadOnlyList<CompletedPerYearPoint> perYear,
-            int currentYear)
+        internal static CompletedYearlyAverageVm? BuildYearlyAverage(IReadOnlyList<CompletedPerYearPoint> perYear, int currentYear)
         {
             if (perYear.Count == 0)
             {
-                return (null, null);
+                return null;
             }
 
-            var firstYear = perYear.Min(point => point.Year);
-            var recent = Window(perYear, firstYear, toYear: currentYear - 1);
-            var previous = recent is null ? null : Window(perYear, firstYear, toYear: recent.FromYear - 1);
-            return (recent, previous);
-        }
-
-        private static CompletedYearlyAverageVm? Window(IReadOnlyList<CompletedPerYearPoint> perYear, int firstYear, int toYear)
-        {
-            var fromYear = Math.Max(toYear - (YearlyAverageWindow - 1), firstYear);
+            var toYear = currentYear - 1;
+            var fromYear = Math.Max(toYear - (YearlyAverageWindow - 1), perYear.Min(point => point.Year));
             if (fromYear > toYear)
             {
                 return null;
             }
 
             var count = perYear.Where(point => point.Year >= fromYear && point.Year <= toYear).Sum(point => point.Count);
-            var years = toYear - fromYear + 1;
-            return new CompletedYearlyAverageVm(fromYear, toYear, count, (double)count / years);
+            return new CompletedYearlyAverageVm(fromYear, toYear, count, (double)count / (toYear - fromYear + 1));
         }
         // END SECTION
 

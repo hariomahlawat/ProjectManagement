@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using ProjectManagement.Models.Analytics;
 using ProjectManagement.Models.Stages;
@@ -7,7 +8,7 @@ using ProjectManagement.Utilities;
 
 namespace ProjectManagement.Services.Analytics;
 
-/// <summary>The steps above the Ongoing, CoE and ARPP stage charts. The stages of each come from <see cref="StagePhases"/>.</summary>
+/// <summary>The steps above the charts. Those of the stage charts take their stages from <see cref="StagePhases"/>.</summary>
 public static class AnalyticsSteps
 {
     /// <summary>The ARPP chart's bars, and drill-down rows, that are not workflow stages.</summary>
@@ -49,6 +50,44 @@ public static class AnalyticsSteps
             Step(StagePhase.Development, "Development"),
             Step(StagePhase.PostDevelopment, "After development")
         };
+    }
+
+    /// <summary>
+    /// Completions by period, over the years they span: the current year, the last two five-year bands
+    /// and everything before them. Built from the bands of the 5-year average view, so both agree.
+    /// A step's "stages" are its years, latest first.
+    /// </summary>
+    public static IReadOnlyList<AnalyticsStepVm> Completed(CompletedAnalyticsVm completed)
+    {
+        IReadOnlyList<string> YearsIn(int from, int to) => completed.PerYear
+            .Where(point => point.Year >= from && point.Year <= to)
+            .OrderByDescending(point => point.Year)
+            .Select(point => point.Year.ToString(CultureInfo.InvariantCulture))
+            .ToList();
+
+        var full = completed.YearBands.Where(band => !band.IsCurrentYear).OrderBy(band => band.FromYear).ToList();
+        var steps = new List<AnalyticsStepVm>();
+        var earlier = full.SkipLast(2).ToList();
+        if (earlier.Sum(band => band.Count) is > 0 and var before)
+        {
+            var years = YearsIn(earlier[0].FromYear, earlier[^1].ToYear);
+            var hint = years.Count == 1 ? $"in {years[0]}" : $"since {years[^1]}";
+            steps.Add(new AnalyticsStepVm("earlier", $"Before {earlier[^1].ToYear + 1}", before, hint, hint, years));
+        }
+
+        foreach (var band in full.TakeLast(2).Where(band => band.Count > 0))
+        {
+            var rate = $"{band.PerYear.ToString("0.0", CultureInfo.InvariantCulture)} a year";
+            steps.Add(new AnalyticsStepVm($"y{band.FromYear}", $"{band.FromYear} to {band.ToYear}", band.Count, rate, rate, YearsIn(band.FromYear, band.ToYear)));
+        }
+
+        // Always there, over its own place on the axis, also before the year's first completion.
+        if (completed.YearBands.FirstOrDefault(band => band.IsCurrentYear) is { } current)
+        {
+            steps.Add(new AnalyticsStepVm($"y{current.FromYear}", current.Label, current.Count, "so far", "so far", new[] { current.Label }));
+        }
+
+        return steps;
     }
 
     /// <summary>The stages with no bar of their own in the ARPP chart: their projects are in Completed.</summary>
