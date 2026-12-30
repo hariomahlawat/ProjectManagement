@@ -86,7 +86,6 @@ div.analytics-steps__item { cursor: default; }
 .analytics-row { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 992px) {
     .analytics-row--5-7 { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
-    .analytics-row--7-5 { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
     .analytics-row--6-6 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 .analytics-card { position: relative; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 18px 20px 20px; border: 1px solid var(--an-border); border-radius: var(--an-radius-lg); background: var(--an-surface); box-shadow: var(--an-shadow); }
@@ -188,7 +187,6 @@ div.analytics-steps__item { cursor: default; }
 /* The counts beside the bars take one width down a list, so all its bars are drawn to one scale. */
 .analytics-drill:has(.analytics-drill__chip) { --an-chips: 13rem; }
 .analytics-drill:has(.analytics-drill__chip .analytics-dot) { --an-chips: 21rem; }
-.analytics-drill:has(.has-value) { --an-chips: 6.5rem; }
 .analytics-drill__bar { display: block; height: 6px; border-radius: 999px; background: var(--an-track); overflow: hidden; }
 .analytics-drill__bar i { display: block; width: var(--w, 0%); height: 100%; border-radius: inherit; background: var(--an-primary); }
 .analytics-drill__chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; }
@@ -266,9 +264,6 @@ div.analytics-steps__item { cursor: default; }
 @media (max-width: 991.98px) {
     .analytics-drill__summary { grid-template-columns: minmax(120px, 1fr) auto auto; }
     .analytics-drill__bar, .analytics-drill__chips { display: none; }
-    /* The IPA value of an ARPP group stays: it is stated nowhere else. */
-    .has-value > .analytics-drill__summary { grid-template-columns: minmax(0, 1fr) auto minmax(2rem, auto) auto; }
-    .has-value .analytics-drill__chips { display: flex; }
 }
 
 /* ---------- Phone ---------- */
@@ -295,21 +290,32 @@ div.analytics-steps__item { cursor: default; }
 .analytics-note--lead { margin: 0 2px 2px; }
 
 /* ---------- ARPP mode ---------- */
-.analytics-panel--arpp .analytics-row { align-items: start; }
-.analytics-card__chart--short { min-height: 170px; }
-.analytics-card__chart--short + .analytics-card__chart--short { margin-top: 4px; }
-.analytics-minis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.analytics-minis--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.analytics-mini { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--an-border); border-radius: var(--an-radius-md); background: var(--an-inset); }
-.analytics-mini b { color: var(--an-strong); font-size: 1.5rem; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; }
-.analytics-mini span { color: var(--an-muted); font-size: .75rem; font-weight: 700; line-height: 1.3; }
-.analytics-meter { display: flex; flex-direction: column; gap: 6px; }
-.analytics-meter__line { display: flex; justify-content: space-between; gap: 12px; color: var(--an-muted); font-size: .75rem; font-weight: 700; }
-.analytics-meter__line span:first-child { color: var(--an-strong); }
+.analytics-card__say { margin: 0; color: var(--an-secondary); font-size: .9375rem; line-height: 1.5; }
+.analytics-card__say strong { color: var(--an-strong); font-weight: 800; }
+.analytics-made { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 4px 2px -6px; }
+.analytics-made h2 { margin: 0; color: var(--an-strong); font-size: 1.0625rem; font-weight: 700; }
+.analytics-made p { margin: 0; color: var(--an-muted); font-size: .8125rem; font-weight: 600; }
+/* Three cards side by side; on a small laptop each card has the full width and sets its two lists side by side. */
+@media (min-width: 1200px) {
+    .analytics-row--thirds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.analytics-made__list h3 { margin: 0 0 2px; color: var(--an-strong); font-size: 1rem; font-weight: 700; }
+.analytics-made__list + .analytics-made__list { margin-top: 8px; }
+@media (min-width: 992px) and (max-width: 1199.98px) {
+    .analytics-row--thirds > .analytics-card { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
+    .analytics-made__list + .analytics-made__list { margin-top: 0; }
+}
+/* One grouping of the list: its name, a bar carrying the count, and the IPA value. */
+.has-value > .analytics-drill__summary { grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr) minmax(4.75rem, auto) auto; gap: 12px; padding-inline: 2px; }
+.has-value .analytics-drill__name { line-height: 1.25; white-space: normal; overflow-wrap: anywhere; }
+.has-value .analytics-drill__list { columns: 1; }
+.analytics-drill__measure { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.analytics-drill__measure i { flex: none; width: calc((100% - 2.25rem) * var(--n, 0)); min-width: 6px; height: 22px; border-radius: 6px; background: var(--an-primary); }
+.analytics-drill__measure b { color: var(--an-strong); font-size: .875rem; font-weight: 800; }
+.analytics-drill__value { color: var(--an-strong); font-size: .8125rem; font-weight: 700; text-align: right; white-space: nowrap; }
 .analytics-card__foot a { color: var(--an-link); font-weight: 700; text-decoration: none; }
 .analytics-card__foot a:hover { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 575.98px) {
-    .analytics-minis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     /* A past year's ARPP header: the 31 March / Today switch takes its own row above the year chip. */
     .analytics-panel--arpp .analytics-card__actions { flex-wrap: wrap; justify-content: flex-start; }
     .analytics-panel--arpp .analytics-card__actions .analytics-seg { flex: 1 1 100%; }

@@ -244,9 +244,9 @@ namespace ProjectManagement.Services.Analytics
             // distribution does.
             static ArppProgressBucket BucketOf(Standing item) =>
                 ProjectProgressBands.Resolve(item.Lifecycle, item.InWork, item.PastAon, item.SupplyOrderPlaced, item.StageCode);
-            var pastAon = standings.Where(item => item.PastAon == true && item.Lifecycle != LifecycleAsOf.Cancelled).ToList();
+            var pastAonCount = standings.Count(item => item.PastAon == true && item.Lifecycle != LifecycleAsOf.Cancelled);
             var underDevelopment = ongoing.Where(item => BucketOf(item) == ArppProgressBucket.UnderDevelopment).ToList();
-            var withSo = ongoing.Where(item => item.InWork && item.SupplyOrderPlaced == true).ToList();
+            var supplyOrderPlacedCount = ongoing.Count(item => item.InWork && item.SupplyOrderPlaced == true);
             var beforeSo = ongoing.Where(item => item.InWork && item.SupplyOrderPlaced != true).ToList();
             var preAon = ongoing.Where(item => BucketOf(item) == ArppProgressBucket.PreAon).ToList();
             var aonToSo = ongoing.Where(item => BucketOf(item) == ArppProgressBucket.AonToSupplyOrder).ToList();
@@ -295,15 +295,6 @@ namespace ProjectManagement.Services.Analytics
                 })
                 .ToList();
 
-            static AnalyticsBoardGroupVm Milestone(string key, string name, IEnumerable<Standing> rows, Func<Standing, string?> detail) =>
-                new(key, name, rows.Count(), ByName(rows).Select(item => new AnalyticsBoardProjectVm(item.ProjectId, item.ProjectName, detail(item))).ToList());
-
-            var milestoneBoard = new[]
-            {
-                Milestone("AON", asOfLabel is null ? "Past AoN" : $"Past AoN {asOfLabel}", pastAon, item => item.AonDetail),
-                Milestone("SO", asOfLabel is null ? "Supply order placed" : $"Supply order placed {asOfLabel}", withSo, item => item.SupplyOrderDetail)
-            };
-
             return new ArppAnalyticsVm
             {
                 FinancialYearStart = selected,
@@ -344,7 +335,8 @@ namespace ProjectManagement.Services.Analytics
                 ByDfpds = byDfpds,
                 ByCostBand = byCostBand,
                 ByParentCategory = byParentCategory,
-                PastAonCount = pastAon.Count,
+                PastAonCount = pastAonCount,
+                SupplyOrderPlacedCount = supplyOrderPlacedCount,
                 SupplyOrderCount = underDevelopment.Count,
                 SupplyOrderValue = underDevelopment.Sum(item => item.SupplyOrderValue ?? 0m),
                 InDevelopmentSupplyOrderValue = ongoing.Where(item => string.Equals(item.StageCode, StageCodes.DEVP, StringComparison.OrdinalIgnoreCase)).Sum(item => item.SupplyOrderValue ?? 0m),
@@ -352,8 +344,7 @@ namespace ProjectManagement.Services.Analytics
                 BeforeSupplyOrderCount = beforeSo.Count,
                 AonToSupplyOrderCount = aonToSo.Count,
                 PreAonCount = preAon.Count,
-                CardNotKnownCount = cardNotKnown,
-                MilestoneBoard = milestoneBoard
+                CardNotKnownCount = cardNotKnown
             };
         }
 
@@ -367,14 +358,9 @@ namespace ProjectManagement.Services.Analytics
             string StageName,
             string? Detail,
             bool? PastAon,
-            string? AonDetail,
             bool? SupplyOrderPlaced,
             decimal? SupplyOrderValue,
-            string? SupplyOrderDetail,
             (DateOnly? On, int? Year, short? Month)? Completion = null);
-
-        private static string? SupplyOrderDetail(decimal? amount, DateOnly? date) =>
-            amount is > 0m ? IndianCurrencyFormatter.FormatCompact(amount.Value) : date?.ToString("d MMM yyyy");
 
         // Today: the lifecycle status from the FY update rows is authoritative (an archived project keeps
         // its Completed or Cancelled status); the published row's display status is only the fallback.
@@ -396,8 +382,6 @@ namespace ProjectManagement.Services.Analytics
                 .ToDictionary(group => group.Key, group => group.Select(stage => stage.Status).ToList());
             IReadOnlyCollection<StageStatus> AonStatusesOf(int projectId) =>
                 aonStatuses.TryGetValue(projectId, out var statuses) ? statuses : Array.Empty<StageStatus>();
-            bool IsAonSkipped(ArppFyProjectUpdateRow row) =>
-                ProjectProgressBands.IsAonSkipped(row.AonDate, AonStatusesOf(row.ProjectId));
             bool IsPastAon(ArppFyProjectUpdateRow row) =>
                 ProjectProgressBands.IsPastAon(row.AonDate, AonStatusesOf(row.ProjectId), IsInWork(row), row.CurrentStageCode);
 
@@ -426,10 +410,8 @@ namespace ProjectManagement.Services.Analytics
                     name,
                     detail,
                     update is null ? null : IsPastAon(update),
-                    update is null ? null : update.AonDate?.ToString("d MMM yyyy") ?? (IsAonSkipped(update) ? "AoN skipped" : "date not recorded"),
                     update is null ? null : inWork && HasSupplyOrderEvidence(update),
-                    update?.SupplyOrderAmountInRupees,
-                    update is null ? null : SupplyOrderDetail(update.SupplyOrderAmountInRupees, update.SupplyOrderDate)));
+                    update?.SupplyOrderAmountInRupees));
             }
 
             return result;
@@ -451,7 +433,7 @@ namespace ProjectManagement.Services.Analytics
                 var category = ArppDisplayNames.For(row.Category);
                 if (!positions.TryGetValue(row.ProjectId, out var at))
                 {
-                    result.Add(new Standing(row.ProjectId, row.ProjectName, LifecycleAsOf.NotKnown, false, NotKnownCode, "Not known", $"{category} · no project record", null, null, null, null, null));
+                    result.Add(new Standing(row.ProjectId, row.ProjectName, LifecycleAsOf.NotKnown, false, NotKnownCode, "Not known", $"{category} · no project record", null, null, null));
                     continue;
                 }
 
@@ -474,10 +456,8 @@ namespace ProjectManagement.Services.Analytics
                     name,
                     detail,
                     at.PastAon,
-                    at.AonDate?.ToString("d MMM yyyy") ?? (at.AonSkipped ? "AoN skipped" : "date not recorded"),
                     at.Lifecycle == LifecycleAsOf.Active ? at.SupplyOrderPlaced : null,
                     value,
-                    SupplyOrderDetail(value, at.SupplyOrderDate),
                     at.Lifecycle == LifecycleAsOf.Completed ? (at.CompletedOn, at.CompletedYear, at.CompletedMonth) : null));
             }
 

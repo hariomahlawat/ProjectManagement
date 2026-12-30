@@ -13,7 +13,9 @@
     static string Crore(decimal rupees) => IndianCurrencyFormatter.FormatCompact(rupees);
     var maxStanding = Model.StandingBoard.Count > 0 ? Model.StandingBoard.Max(group => group.Count) : 0;
     var steps = AnalyticsSteps.Arpp(Model);
-    var maxMilestone = Model.ListedExcludingCancelled.Count;
+    // The lists under the chart share one scale, so a bar means the same in every card.
+    var maxGroup = new[] { Model.ByCfa, Model.ByCategory, Model.ByCostBand, Model.ByFund, Model.ByDfpds, Model.ByParentCategory }
+        .SelectMany(groups => groups).Select(group => group.Count).DefaultIfEmpty(0).Max();
     // A past year shows where its projects stood on 31 March (the year's end); the current year, today.
     var onDate = Model.AsOfDate is { } asOf ? $"on {asOf:d MMM yyyy}" : null;
 }
@@ -75,6 +77,16 @@
                 data-phases='@Html.Raw(JsonSerializer.Serialize(steps.Select(step => new { step.Key, step.Name, step.Count, step.StageCodes }), json))'
                 data-categories='@Html.Raw(JsonSerializer.Serialize(Model.StageCategoryOrder, json))'></canvas>
       </div>
+      @* How far the list has moved, with the amounts committed by supply orders beside the listed IPA; no
+         percentage (owner, 6 Nov 2026). *@
+      <p class="analytics-card__say">
+        @if (Model.PastAonCount == 0) { <text>None</text> } else { <strong>@Model.PastAonCount</strong> }
+        @(onDate is null ? (Model.PastAonCount == 1 ? "is" : "are") : (Model.PastAonCount == 1 ? "was" : "were")) past AoN@(onDate is null ? "" : $" {onDate}") and
+        @if (Model.SupplyOrderPlacedCount == 0) { <text>no open project @(onDate is null ? "has" : "had")</text> }
+        else { <strong>@Model.SupplyOrderPlacedCount</strong> <text>open @(Model.SupplyOrderPlacedCount == 1 ? "project" : "projects") @(onDate is null ? (Model.SupplyOrderPlacedCount == 1 ? "has" : "have") : "had")</text> }
+        a supply order placed.
+        @if (Model.TotalSupplyOrderValue > 0) { <text>Supply orders, completed projects included, come to <strong>@Crore(Model.TotalSupplyOrderValue)</strong> against an IPA of <strong>@Crore(Model.ListedExcludingCancelled.IpaValue)</strong> for the whole list.</text> }
+      </p>
 
       <section class="analytics-drill" aria-label="Listed projects by standing">
         <h3 class="analytics-drill__title">Projects by standing</h3>
@@ -116,146 +128,29 @@
     </article>
     <!-- END SECTION -->
 
-    <div class="analytics-row analytics-row--7-5">
-      <!-- SECTION: By sanctioning authority (CFA) -->
+    <!-- SECTION: What the list is made of -->
+    <header class="analytics-made">
+      <h2>What the list is made of</h2>
+      <p>Number of projects on the bar, IPA value on the right. Open a row to see its projects.</p>
+    </header>
+    <div class="analytics-row analytics-row--thirds">
       <article class="analytics-card">
-        <header class="analytics-card__head">
-          <div class="analytics-card__text">
-            <h2 class="analytics-card__title">By sanctioning authority</h2>
-            <p class="analytics-card__meta">Listed projects and their IPA value under each CFA.</p>
-          </div>
-          <div class="analytics-card__actions">
-            <button type="button" class="analytics-icon-btn" data-chart-download-target="arpp-by-cfa-chart" aria-label="Download chart as PNG" title="Download chart as PNG">
-              <i class="bi bi-download" aria-hidden="true"></i>
-            </button>
-          </div>
-        </header>
-        <div class="analytics-card__chart">
-          <canvas id="arpp-by-cfa-chart" role="img" aria-label="Listed projects by CFA" data-series='@Html.Raw(JsonSerializer.Serialize(Model.ByCfa.Select(g => new { g.Key, g.Name, g.Count, g.IpaValue, Value = Crore(g.IpaValue) }), json))'></canvas>
-        </div>
-        <section class="analytics-drill analytics-drill--flush" aria-label="Listed projects by CFA">
-          @foreach (var group in Model.ByCfa)
-          {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "cfa", Model.ListedExcludingCancelled.Count))
-          }
-        </section>
+        @await Html.PartialAsync("Partials/_ArppGroupList", ("Sanctioning authority", Model.ByCfa, "cfa", maxGroup))
+        @await Html.PartialAsync("Partials/_ArppGroupList", ("Listing", Model.ByCategory, "cat", maxGroup))
       </article>
-      <!-- END SECTION -->
-
-      <!-- SECTION: By ARPP category and cost band -->
       <article class="analytics-card">
-        <header class="analytics-card__head">
-          <div class="analytics-card__text">
-            <h2 class="analytics-card__title">By category and cost band</h2>
-            <p class="analytics-card__meta">New, committed liability and carry-forward listings, and the size of each project's IPA.</p>
-          </div>
-          <div class="analytics-card__actions">
-            <button type="button" class="analytics-icon-btn" data-chart-download-target="arpp-by-category-chart" aria-label="Download chart as PNG" title="Download chart as PNG">
-              <i class="bi bi-download" aria-hidden="true"></i>
-            </button>
-          </div>
-        </header>
-        <div class="analytics-card__chart analytics-card__chart--short">
-          <canvas id="arpp-by-category-chart" role="img" aria-label="Listed projects by ARPP category" data-series='@Html.Raw(JsonSerializer.Serialize(Model.ByCategory.Select(g => new { g.Key, g.Name, g.Count, g.IpaValue, Value = Crore(g.IpaValue) }), json))'></canvas>
-        </div>
-        <div class="analytics-card__chart analytics-card__chart--short">
-          <canvas id="arpp-by-band-chart" role="img" aria-label="Listed projects by IPA cost band" data-series='@Html.Raw(JsonSerializer.Serialize(Model.ByCostBand.Select(g => new { g.Key, g.Name, g.Count, g.IpaValue, Value = Crore(g.IpaValue) }), json))'></canvas>
-        </div>
-        <section class="analytics-drill analytics-drill--flush" aria-label="Listed projects by category and cost band">
-          @foreach (var group in Model.ByCategory)
-          {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "cat", Model.ListedExcludingCancelled.Count))
-          }
-          @foreach (var group in Model.ByCostBand)
-          {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "band", Model.ListedExcludingCancelled.Count))
-          }
-        </section>
+        @await Html.PartialAsync("Partials/_ArppGroupList", ("IPA cost", Model.ByCostBand, "band", maxGroup))
+        @await Html.PartialAsync("Partials/_ArppGroupList", ("Fund", Model.ByFund, "fund", maxGroup))
       </article>
-      <!-- END SECTION -->
+      <article class="analytics-card">
+        @await Html.PartialAsync("Partials/_ArppGroupList", ("DFPDS schedule", Model.ByDfpds, "dfpds", maxGroup))
+        @await Html.PartialAsync("Partials/_ArppGroupList", ("Project category", Model.ByParentCategory, "parent", maxGroup))
+      </article>
     </div>
-
-    <div class="analytics-row analytics-row--5-7">
-      <!-- SECTION: Milestones -->
-      <article class="analytics-card">
-        <header class="analytics-card__head">
-          <div class="analytics-card__text">
-            <h2 class="analytics-card__title">Milestones</h2>
-            <p class="analytics-card__meta">How far the listed projects @(onDate is null ? "have moved" : $"had moved {onDate}"), from the project records. Projects already closed are not in the supply order count.</p>
-          </div>
-        </header>
-        <div class="analytics-minis analytics-minis--2">
-          <div class="analytics-mini"><b>@Model.PastAonCount</b><span>past AoN</span></div>
-          <div class="analytics-mini"><b>@Model.MilestoneBoard.Where(group => group.Key == "SO").Sum(group => group.Count)</b><span>supply order placed</span></div>
-        </div>
-        @* The amounts committed by supply orders, beside the listed IPA; no percentage (owner, 6 Nov 2026). *@
-        <div class="analytics-meter">
-          <div class="analytics-meter__line"><span>Supply orders @Crore(Model.TotalSupplyOrderValue), completed projects included</span><span>of IPA @Crore(Model.ListedExcludingCancelled.IpaValue) listed</span></div>
-        </div>
-        <section class="analytics-drill analytics-drill--flush" aria-label="Listed projects by milestone">
-          @foreach (var group in Model.MilestoneBoard)
-          {
-            var width = maxMilestone > 0 ? (int)Math.Round(100.0 * group.Count / maxMilestone) : 0;
-            <details class="analytics-drill__row" data-drill-key="milestone:@group.Key">
-              <summary class="analytics-drill__summary">
-                <span class="analytics-drill__name">@group.Name</span>
-                <span class="analytics-drill__bar" aria-hidden="true"><i style="--w:@(width)%"></i></span>
-                <span class="analytics-drill__chips"></span>
-                <span class="analytics-drill__count">@group.Count</span>
-                <i class="bi bi-chevron-down analytics-drill__caret" aria-hidden="true"></i>
-              </summary>
-              <div class="analytics-drill__body">
-                @if (group.Projects.Count == 0)
-                {
-                  <p class="analytics-drill__none">None.</p>
-                }
-                else
-                {
-                  <ol class="analytics-drill__list">
-                    @foreach (var project in group.Projects)
-                    {
-                      <li><a asp-page="/Projects/Overview" asp-route-id="@project.ProjectId" target="_blank" rel="noopener" title="Opens in a new tab">@project.ProjectName</a>@if (project.Detail is not null) { <span class="analytics-drill__stage">@project.Detail</span> }</li>
-                    }
-                  </ol>
-                }
-              </div>
-            </details>
-          }
-        </section>
-      </article>
-      <!-- END SECTION -->
-
-      <!-- SECTION: Fund, DFPDS schedule and parent category -->
-      <article class="analytics-card">
-        <header class="analytics-card__head">
-          <div class="analytics-card__text">
-            <h2 class="analytics-card__title">Fund, schedule and project category</h2>
-            <p class="analytics-card__meta">Where the money is drawn from, the DFPDS schedule applied, and which part of the portfolio the projects belong to.</p>
-          </div>
-        </header>
-        <section class="analytics-drill analytics-drill--flush" aria-label="Listed projects by fund">
-          <h3 class="analytics-drill__title">Fund</h3>
-          @foreach (var group in Model.ByFund)
-          {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "fund", Model.ListedExcludingCancelled.Count))
-          }
-          <h3 class="analytics-drill__title">DFPDS schedule</h3>
-          @foreach (var group in Model.ByDfpds)
-          {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "dfpds", Model.ListedExcludingCancelled.Count))
-          }
-          <h3 class="analytics-drill__title">Parent category</h3>
-          @foreach (var group in Model.ByParentCategory)
-          {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "parent", Model.ListedExcludingCancelled.Count))
-          }
-        </section>
-        <p class="analytics-card__foot">
-          Source: the published ARPP for FY @Model.FinancialYearDisplay (latest row per project; @Model.AddedByAddendumCount added or changed by addendum@(Model.UnlinkedRowCount > 0 ? $"; {Model.UnlinkedRowCount} published {(Model.UnlinkedRowCount == 1 ? "row" : "rows")} not linked to a project {(Model.UnlinkedRowCount == 1 ? "is" : "are")} excluded" : "")).
-          <a href="@arppLibraryUrl">Open the ARPP library</a> · <a href="@fyReportUrl">FY project update report</a>
-        </p>
-      </article>
-      <!-- END SECTION -->
-    </div>
+    <!-- END SECTION -->
+    <p class="analytics-card__foot">
+      Source: the published ARPP for FY @Model.FinancialYearDisplay (latest row per project; @Model.AddedByAddendumCount added or changed by addendum@(Model.UnlinkedRowCount > 0 ? $"; {Model.UnlinkedRowCount} published {(Model.UnlinkedRowCount == 1 ? "row" : "rows")} not linked to a project {(Model.UnlinkedRowCount == 1 ? "is" : "are")} excluded" : "")).
+      <a href="@arppLibraryUrl">Open the ARPP library</a> · <a href="@fyReportUrl">FY project update report</a>
+    </p>
   }
 </section>

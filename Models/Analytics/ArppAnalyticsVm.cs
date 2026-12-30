@@ -93,6 +93,8 @@ public sealed class ArppAnalyticsVm
     // Milestones (approved listed projects; the supply-order figures count projects still in work)
     /// <summary>Listed projects whose AoN stage is completed (dated or not) or skipped.</summary>
     public int PastAonCount { get; init; }
+    /// <summary>Projects still in work whose supply order is placed, also when their stage is recorded earlier or later.</summary>
+    public int SupplyOrderPlacedCount { get; init; }
     /// <summary>
     /// Listed projects under development: a supply order placed (a supply-order date, or a stage beyond Supply
     /// Order) and not yet past development.
@@ -113,7 +115,6 @@ public sealed class ArppAnalyticsVm
     public int PreAonCount { get; init; }
     /// <summary>On a past date: projects the records cannot place in one card. Zero for today.</summary>
     public int CardNotKnownCount { get; init; }
-    public IReadOnlyList<AnalyticsBoardGroupVm> MilestoneBoard { get; init; } = Array.Empty<AnalyticsBoardGroupVm>();
 }
 
 public sealed record ArppStageCountVm(string StageCode, string StageName, int Count);
