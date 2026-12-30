@@ -878,6 +878,7 @@ builder.Services.AddScoped<CompletedProjectsSummaryService>();
 builder.Services.AddScoped<ProjectProliferationProfileService>();
 builder.Services.AddScoped<ProjectTimelineReadService>();
 builder.Services.AddScoped<ProjectLifecycleService>();
+builder.Services.AddScoped<ProjectTotNotices>();
 builder.Services.AddScoped<ProjectTotService>();
 builder.Services.AddScoped<ProjectTotTrackerReadService>();
 builder.Services.AddScoped<ProjectTotRegisterFactsService>();

@@ -42,6 +42,9 @@ public sealed class ProjectTotDrawerInput
 {
     public int ProjectId { get; set; }
 
+    /// <summary>The recorded values the form was filled from (<see cref="ProjectTotService.VersionOf"/>); absent from a page opened before this check existed.</summary>
+    public string? Version { get; set; }
+
     public ProjectTotStatus Status { get; set; } = ProjectTotStatus.NotStarted;
 
     [System.ComponentModel.DataAnnotations.Range(1900, 2100)]
@@ -84,9 +87,11 @@ public sealed class ProjectTotDrawerService
 {
     private readonly ApplicationDbContext _db;
     private readonly IClock _clock;
+    private readonly ProjectTotNotices? _notices;
 
-    public ProjectTotDrawerService(ApplicationDbContext db, IClock clock)
+    public ProjectTotDrawerService(ApplicationDbContext db, IClock clock, ProjectTotNotices? notices = null)
     {
+        _notices = notices;
         _db = db ?? throw new ArgumentNullException(nameof(db));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
@@ -159,6 +164,7 @@ public sealed class ProjectTotDrawerService
             input = new
             {
                 projectId,
+                version = ProjectTotService.VersionOf(tot),
                 status = status.ToString(),
                 startYear = tot?.StartedOn?.Year,
                 startMonth = startPrecision >= PartialDatePrecision.Month ? tot?.StartedOn?.Month : null,
@@ -235,8 +241,8 @@ public sealed class ProjectTotDrawerService
             input.FirstProductionModelManufactured,
             input.FirstProductionModelManufacturedOn);
 
-        var result = await new ProjectTotService(_db, _clock)
-            .SaveFromProjectAsync(projectId, request, access.UserId, access.CanApprove, ct);
+        var result = await new ProjectTotService(_db, _clock, _notices)
+            .SaveFromProjectAsync(projectId, request, access.UserId, access.CanApprove, ct, input.Version);
         if (result.Status == ProjectTotUpdateStatus.NotFound)
         {
             return ProjectTotDrawerResponse.Error(StatusCodes.Status404NotFound, "Project not found.");
@@ -322,7 +328,7 @@ public sealed class ProjectTotDrawerService
             return ProjectTotDrawerResponse.Error(StatusCodes.Status400BadRequest, $"The reason must be {ProjectTotAuditActions.MaxReasonLength} characters or fewer.");
         }
 
-        var result = await new ProjectTotService(_db, _clock).DecideRequestAsync(
+        var result = await new ProjectTotService(_db, _clock, _notices).DecideRequestAsync(
             projectId,
             approve,
             access.UserId,

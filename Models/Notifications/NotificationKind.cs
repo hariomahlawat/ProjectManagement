@@ -44,5 +44,10 @@ public enum NotificationKind
 
     // Calendar: the morning notice about the next two days, and a change to an event in it.
     CalendarEventsComing = 130,
-    CalendarEventChanged = 131
+    CalendarEventChanged = 131,
+
+    // Transfer of Technology: an update sent to the HoD, and the decision for its sender.
+    TotUpdateSubmitted = 140,
+    TotUpdateApproved = 141,
+    TotUpdateRejected = 142
 }

@@ -113,6 +113,8 @@
                       novalidate>
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="ProjectId" value="@Model.ProjectId" data-tot-project-field />
+                    @* The recorded values this form was filled from: a save over newer ones is refused. *@
+                    <input type="hidden" name="Version" />
 
                     <div class="alert alert-danger d-none" role="alert" data-tot-errors></div>
 

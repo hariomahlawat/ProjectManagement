@@ -59,6 +59,10 @@ public static class NotificationPresentationCatalog
                 NotificationKind.ActivityDeleteApproved => new("Approvals", "bi bi-check2-circle", "Normal", false),
                 NotificationKind.ActivityDeleteRejected => new("Approvals", "bi bi-x-circle", "High", true),
 
+                NotificationKind.TotUpdateSubmitted => new("Approvals", "bi bi-send-check", "High", true),
+                NotificationKind.TotUpdateApproved => new("Approvals", "bi bi-check2-circle", "Normal", false),
+                NotificationKind.TotUpdateRejected => new("Approvals", "bi bi-x-circle", "High", true),
+
                 NotificationKind.ActionTaskAssigned => new("Action tracker", "bi bi-person-check", "High", true),
                 NotificationKind.ActionTaskProgressUpdated => new("Action tracker", "bi bi-activity", "Normal", false),
                 NotificationKind.ActionTaskStatusChanged => new("Action tracker", "bi bi-arrow-repeat", "Normal", false),

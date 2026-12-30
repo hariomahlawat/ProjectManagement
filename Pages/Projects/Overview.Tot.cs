@@ -90,7 +90,8 @@ public partial class OverviewModel
         RegisterUrl = Url.Page("/Tot/Index", new { area = "ProjectOfficeReports", selectedProjectId = Project.Id })
     };
 
-    private ProjectTotDrawerService TotDrawer() => new(_db, _clock);
+    private ProjectTotDrawerService TotDrawer()
+        => new(_db, _clock, HttpContext?.RequestServices?.GetService<ProjectManagement.Services.Projects.ProjectTotNotices>());
 
     private ProjectTotDrawerAccess TotDrawerAccess()
         => new(

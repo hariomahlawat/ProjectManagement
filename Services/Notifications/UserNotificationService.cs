@@ -48,6 +48,9 @@ public sealed class UserNotificationService
         NotificationKind.ActivityDeleteRequested,
         NotificationKind.ActivityDeleteApproved,
         NotificationKind.ActivityDeleteRejected,
+        NotificationKind.TotUpdateSubmitted,
+        NotificationKind.TotUpdateApproved,
+        NotificationKind.TotUpdateRejected,
     };
 
     private static readonly NotificationKind[] CollaborationKinds =

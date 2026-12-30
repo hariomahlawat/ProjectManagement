@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ProjectManagement.Areas.ProjectOfficeReports.Application;
 using ProjectManagement.Configuration;
@@ -16,6 +17,7 @@ using ProjectManagement.Data;
 using ProjectManagement.Models;
 using ProjectManagement.Models.Remarks;
 using ProjectManagement.Services;
+using ProjectManagement.Services.Projects;
 using ProjectManagement.Services.Remarks;
 using ProjectManagement.ViewModels;
 
@@ -457,7 +459,8 @@ public sealed class IndexModel : PageModel
         return ToJson(await TotDrawer().AddRemarkAsync(id, projectId, body, roles, _remarkService, await DrawerAccessAsync(), ct));
     }
 
-    private ProjectTotDrawerService TotDrawer() => new(_db, _clock);
+    private ProjectTotDrawerService TotDrawer()
+        => new(_db, _clock, HttpContext?.RequestServices?.GetService<ProjectTotNotices>());
 
     private async Task<ProjectTotDrawerAccess> DrawerAccessAsync()
     {
