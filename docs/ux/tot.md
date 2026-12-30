@@ -172,12 +172,12 @@ IST (`ProjectTotRegisterFactsService.GetAsync(filter)` does both for other calle
 ### The same figures elsewhere
 
 - A completed project with no ToT record reads as Not started here, in *All projects* and in the export.
-- A completion known only to the year or month falls inside a date filter only when that whole year
-  or month does (`ProjectTotApplicabilityPolicy.CompletedFromPredicate`), so a year is never read as
-  31 December. The Command desk uses the same rule; the Dashboard's monthly line leaves years out.
+- A completion known only to the month counts by the month's last day. One known only to the year
+  falls inside a date filter only when the whole year does
+  (`ProjectTotApplicabilityPolicy.CompletedFromPredicate`), so a year is never read as 31 December. The Command desk uses the same rule; the Dashboard's monthly line leaves years out.
 - A pending request waits on the Approvals page only while its project can have ToT. It is kept while
-  the project is archived, in Trash or active again.
-- Progress review shows the ToT remarks of completed projects.
+  the project is archived, in Trash or active again; opened directly, it says why it cannot be approved.
+- Progress review shows the external ToT remarks of completed projects.
 
 ### Notices
 

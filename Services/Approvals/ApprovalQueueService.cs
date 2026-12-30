@@ -1350,6 +1350,8 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             return null;
         }
 
+        // The list leaves these out; one opened from a notice says why it cannot be approved.
+        var blockedReason = ProjectTotApplicabilityPolicy.GetIneligibilityReason(project);
         var requester = await GetUserSnapshotAsync(request.SubmittedByUserId, ct);
 
         var item = new ApprovalQueueItemVm(
@@ -1364,7 +1366,9 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             ApprovalQueueModule.ProjectOfficeReports,
             request.DecisionState.ToString(),
             null,
-            Convert.ToBase64String(request.RowVersion ?? Array.Empty<byte>()));
+            Convert.ToBase64String(request.RowVersion ?? Array.Empty<byte>()),
+            blockedReason is null ? ApprovalReadiness.Ready : ApprovalReadiness.Blocked,
+            blockedReason);
 
         var detail = new TotRequestDetailVm(
             project.Tot?.Status ?? ProjectTotStatus.NotStarted,

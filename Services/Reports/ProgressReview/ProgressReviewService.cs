@@ -609,6 +609,8 @@ public sealed class ProgressReviewService : IProgressReviewService
             .AsNoTracking()
             .Where(r => r.Scope == RemarkScope.TransferOfTechnology)
             .Where(r => !r.IsDeleted)
+            // The review is printed and shared: external remarks only, as for its other remarks.
+            .Where(r => r.Type == RemarkType.External)
             .Where(r => r.EventDate >= from && r.EventDate <= to)
             // ToT follows completion, so its remarks are on completed projects.
             .Where(r => eligibleProjects.Contains(r.ProjectId))

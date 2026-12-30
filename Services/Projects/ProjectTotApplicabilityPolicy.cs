@@ -26,17 +26,16 @@ public static class ProjectTotApplicabilityPolicy
         && tot.Project.LifecycleStatus == ProjectLifecycleStatus.Completed;
 
     /// <summary>
-    /// ToT completed within these dates. A date known only to the year or month counts when that
-    /// whole year or month from its first day is inside, never as the last day it is stored under.
+    /// ToT completed on or after this date. A date known only to the month counts by the month's
+    /// last day, as it is stored; one known only to the year counts only when the whole year is
+    /// inside, so a year is never read as 31 December.
     /// </summary>
     public static Expression<Func<ProjectTot, bool>> CompletedFromPredicate(DateOnly from)
     {
-        var month = from.Day == 1 ? from : new DateOnly(from.Year, from.Month, 1).AddMonths(1);
-        var year = from.DayOfYear == 1 ? from : new DateOnly(from.Year + 1, 1, 1);
+        var yearEndsAfter = from.DayOfYear == 1 ? from : new DateOnly(from.Year, 12, 31);
         return tot => tot.CompletedOn != null
-            && tot.CompletedOn >= (tot.CompletionDatePrecision == PartialDatePrecision.Year ? year
-                : tot.CompletionDatePrecision == PartialDatePrecision.Month ? month
-                : from);
+            && tot.CompletedOn >= from
+            && (tot.CompletionDatePrecision != PartialDatePrecision.Year || tot.CompletedOn > yearEndsAfter);
     }
 
     public static bool IsApplicable(Project project)

@@ -1330,7 +1330,8 @@ namespace ProjectManagement.Pages.Projects
 
             if (project.Tot is not { } tot)
             {
-                return null;
+                // No record reads as Not started, as in the filter; ToT begins at completion.
+                return project.LifecycleStatus == ProjectLifecycleStatus.Completed ? "ToT not started" : null;
             }
 
             return tot.Status switch

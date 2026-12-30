@@ -16,10 +16,10 @@ public sealed class ProjectTotTrackerReadServiceTests
 {
     [Theory]
     [InlineData("2026-12-01", "Day,Month")] // a December window holds December, not the whole of 2026
-    [InlineData("2026-12-02", "Day")]
+    [InlineData("2026-12-17", "Day,Month")] // a month counts by its last day
     [InlineData("2026-01-01", "Day,Month,Year")]
     [InlineData("2026-01-02", "Day,Month")]
-    public async Task CompletedFrom_TakesAYearOrMonth_OnlyWhenAllOfItIsInside(string from, string expected)
+    public async Task CompletedFrom_TakesAYear_OnlyWhenAllOfItIsInside(string from, string expected)
     {
         await using var context = CreateContext();
         foreach (var precision in new[] { PartialDatePrecision.Day, PartialDatePrecision.Month, PartialDatePrecision.Year })

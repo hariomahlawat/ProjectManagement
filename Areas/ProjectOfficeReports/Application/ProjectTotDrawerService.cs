@@ -170,7 +170,7 @@ public sealed class ProjectTotDrawerService
             canRemark = CanRemark(remarkActor),
             canRemarkExternal = CanRemarkExternally(remarkActor),
             pendingApproval = pending is not null,
-            pending = pending is null ? null : BuildPendingPayload(tot, pending, submittedBy, access.CanApprove),
+            pending = pending is null ? null : BuildPendingPayload(tot, pending, submittedBy, access.CanApprove && applicabilityError is null),
             history = history.Select(BuildHistoryPayload).ToArray(),
             input = new
             {
@@ -503,6 +503,7 @@ public sealed class ProjectTotDrawerService
             {
                 RemarkActorRole.Administrator,
                 RemarkActorRole.HeadOfDepartment,
+                RemarkActorRole.Commandant,
                 RemarkActorRole.ProjectOfficer,
                 RemarkActorRole.ProjectOffice,
                 RemarkActorRole.MainOffice

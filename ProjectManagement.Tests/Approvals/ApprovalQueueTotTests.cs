@@ -55,6 +55,12 @@ public sealed class ApprovalQueueTotTests
         Assert.Empty(await Queue(db).GetPendingAsync(query, Hod));
         Assert.Equal(0, await Queue(db).GetPendingCountAsync(Hod));
         Assert.Equal(ProjectTotRequestDecisionState.Pending, (await db.ProjectTotRequests.SingleAsync()).DecisionState);
+        if (change != "repeat build")
+        {
+            var opened = (await Queue(db).GetDetailAsync(ApprovalQueueType.TotRequest, "5", Hod))!.Item;
+            Assert.Equal(ApprovalReadiness.Blocked, opened.Readiness);
+            Assert.Equal(ProjectTotApplicabilityPolicy.GetIneligibilityReason(project), opened.ReadinessMessage);
+        }
     }
 
     private static ApprovalQueueService Queue(ApplicationDbContext db)

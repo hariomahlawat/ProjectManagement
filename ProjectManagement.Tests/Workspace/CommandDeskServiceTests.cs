@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using ProjectManagement.Areas.ProjectOfficeReports.Domain;
 using ProjectManagement.Configuration;
 using ProjectManagement.Data;
+using ProjectManagement.Utilities.PartialDates;
 using ProjectManagement.Models;
 using ProjectManagement.Services.Approvals;
 using ProjectManagement.Services.Workspace;
@@ -206,6 +207,28 @@ public sealed class CommandDeskServiceTests
     }
 
     // SECTION: Helpers
+    [Theory]
+    [InlineData(30, 1)] // the month by its last day, 30 Sep; the year in neither window
+    [InlineData(15, 0)]
+    public async Task TotCompletions_KnownToTheMonth_CountByItsLastDay_AndAYearDoesNot(int windowDays, int expected)
+    {
+        await using var db = NewDb();
+        foreach (var (id, on, precision) in new[]
+        {
+            (30, new DateOnly(2026, 9, 30), PartialDatePrecision.Month),
+            (31, new DateOnly(2026, 10, 20), PartialDatePrecision.Year)
+        })
+        {
+            db.Projects.Add(new Project { Id = id, Name = $"Project {id}", CreatedByUserId = HodId, LifecycleStatus = ProjectLifecycleStatus.Completed });
+            db.ProjectTots.Add(new ProjectTot { ProjectId = id, Status = ProjectTotStatus.Completed, CompletedOn = on, CompletionDatePrecision = precision });
+        }
+        await db.SaveChangesAsync();
+
+        var desk = await NewService(db).GetAsync(User(RoleNames.Comdt), ComdtId, windowDays, CancellationToken.None);
+
+        Assert.Equal(expected, desk.MovedForward.Where(count => count.Label.StartsWith("ToT", StringComparison.Ordinal)).Sum(count => count.Count));
+    }
+
     private static ApplicationDbContext NewDb()
     {
         var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()

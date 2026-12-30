@@ -187,13 +187,14 @@ public sealed class ProjectTotExcelWorkbookBuilder : IProjectTotExcelWorkbookBui
         DateOnly? value,
         PartialDatePrecision precision)
     {
-        if (!value.HasValue || precision == PartialDatePrecision.None)
+        if (!value.HasValue)
         {
             cell.Value = string.Empty;
             return;
         }
 
-        if (precision == PartialDatePrecision.Day)
+        // A date saved before precision was recorded is a full date, as on the page.
+        if (precision is PartialDatePrecision.Day or PartialDatePrecision.None)
         {
             SetDateOnlyCell(cell, value);
             return;
