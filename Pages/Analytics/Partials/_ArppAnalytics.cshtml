@@ -81,10 +81,7 @@
          percentage (owner, 6 Nov 2026). *@
       <p class="analytics-card__say">
         @if (Model.PastAonCount == 0) { <text>None</text> } else { <strong>@Model.PastAonCount</strong> }
-        @(onDate is null ? (Model.PastAonCount == 1 ? "is" : "are") : (Model.PastAonCount == 1 ? "was" : "were")) past AoN@(onDate is null ? "" : $" {onDate}") and
-        @if (Model.SupplyOrderPlacedCount == 0) { <text>no open project @(onDate is null ? "has" : "had")</text> }
-        else { <strong>@Model.SupplyOrderPlacedCount</strong> <text>open @(Model.SupplyOrderPlacedCount == 1 ? "project" : "projects") @(onDate is null ? (Model.SupplyOrderPlacedCount == 1 ? "has" : "have") : "had")</text> }
-        a supply order placed.
+        @(onDate is null ? (Model.PastAonCount == 1 ? "is" : "are") : (Model.PastAonCount == 1 ? "was" : "were")) past AoN@(onDate is null ? "" : $" {onDate}").
         @if (Model.TotalSupplyOrderValue > 0) { <text>Supply orders, completed projects included, come to <strong>@Crore(Model.TotalSupplyOrderValue)</strong> against an IPA of <strong>@Crore(Model.ListedExcludingCancelled.IpaValue)</strong> for the whole list.</text> }
       </p>
 

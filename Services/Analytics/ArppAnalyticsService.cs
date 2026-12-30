@@ -143,6 +143,11 @@ namespace ProjectManagement.Services.Analytics
             var ongoing = standings.Where(item => item.Lifecycle == LifecycleAsOf.Active).ToList();
             var lifecycleNotKnown = standings.Where(item => item.Lifecycle == LifecycleAsOf.NotKnown).ToList();
 
+            // The bands come from the one shared rule (ProjectProgressBands), as the briefing decks' stage-wise
+            // distribution does.
+            static ArppProgressBucket BucketOf(Standing item) =>
+                ProjectProgressBands.Resolve(item.Lifecycle, item.InWork, item.PastAon, item.SupplyOrderPlaced, item.StageCode);
+
             var stageOfProject = ongoing.ToDictionary(item => item.ProjectId, item => (Code: item.StageCode, Name: item.StageName));
             var stageCodes = AnalyticsAggregation.BuildOrderedStageCodes(stageOfProject.Values.Select(stage => stage.Code));
             var stageOrder = AnalyticsAggregation.BuildStageOrderLookup(stageCodes);
@@ -189,8 +194,13 @@ namespace ProjectManagement.Services.Analytics
             {
                 standingBoard.Add(Board("COMPLETED", "Completed", delivered));
             }
+            // An order placed while the stage is still recorded earlier puts the project under Development here too,
+            // as on the slides and the Dashboard; its line names the recorded stage.
             standingBoard.AddRange(ongoing
                 .Where(item => item.StageCode != NotKnownCode && !postDevelopmentIds.Contains(item.ProjectId))
+                .Select(item => item.StageCode != StageCodes.DEVP && BucketOf(item) == ArppProgressBucket.UnderDevelopment
+                    ? item with { StageCode = StageCodes.DEVP, StageName = StageCodes.DisplayNameOf(StageCodes.DEVP), Detail = item.StageName }
+                    : item)
                 .GroupBy(item => item.StageCode, StringComparer.OrdinalIgnoreCase)
                 .OrderBy(group => AnalyticsAggregation.ResolveStageOrder(group.Key, stageOrder))
                 .Select(group => Board(group.Key, group.First().StageName, group.ToList())));
@@ -240,13 +250,8 @@ namespace ProjectManagement.Services.Analytics
                 rows.Count(row => row.Category == ArppCategory.CommittedLiability),
                 rows.Count(row => row.Category == ArppCategory.CarryForward));
 
-            // The bands come from the one shared rule (ProjectProgressBands), as the briefing decks' stage-wise
-            // distribution does.
-            static ArppProgressBucket BucketOf(Standing item) =>
-                ProjectProgressBands.Resolve(item.Lifecycle, item.InWork, item.PastAon, item.SupplyOrderPlaced, item.StageCode);
             var pastAonCount = standings.Count(item => item.PastAon == true && item.Lifecycle != LifecycleAsOf.Cancelled);
             var underDevelopment = ongoing.Where(item => BucketOf(item) == ArppProgressBucket.UnderDevelopment).ToList();
-            var supplyOrderPlacedCount = ongoing.Count(item => item.InWork && item.SupplyOrderPlaced == true);
             var beforeSo = ongoing.Where(item => item.InWork && item.SupplyOrderPlaced != true).ToList();
             var preAon = ongoing.Where(item => BucketOf(item) == ArppProgressBucket.PreAon).ToList();
             var aonToSo = ongoing.Where(item => BucketOf(item) == ArppProgressBucket.AonToSupplyOrder).ToList();
@@ -336,10 +341,8 @@ namespace ProjectManagement.Services.Analytics
                 ByCostBand = byCostBand,
                 ByParentCategory = byParentCategory,
                 PastAonCount = pastAonCount,
-                SupplyOrderPlacedCount = supplyOrderPlacedCount,
                 SupplyOrderCount = underDevelopment.Count,
                 SupplyOrderValue = underDevelopment.Sum(item => item.SupplyOrderValue ?? 0m),
-                InDevelopmentSupplyOrderValue = ongoing.Where(item => string.Equals(item.StageCode, StageCodes.DEVP, StringComparison.OrdinalIgnoreCase)).Sum(item => item.SupplyOrderValue ?? 0m),
                 CompletedSupplyOrderValue = delivered.Sum(item => item.SupplyOrderValue ?? 0m),
                 BeforeSupplyOrderCount = beforeSo.Count,
                 AonToSupplyOrderCount = aonToSo.Count,
@@ -438,10 +441,17 @@ namespace ProjectManagement.Services.Analytics
                 }
 
                 var value = update?.SupplyOrderAmountInRupees;
+                var stagesAfterDevelopment = at.Stage.IsKnown || at.Stage.Candidates.Count == 0
+                    ? StageCount.None
+                    : at.Stage.Candidates.All(stage => ProjectProgressBands.IsPastDevelopment(stage.Code)) ? StageCount.All
+                    : at.Stage.Candidates.Any(stage => ProjectProgressBands.IsPastDevelopment(stage.Code)) ? StageCount.Some
+                    : StageCount.None;
                 var (code, name, detail) = at.Lifecycle switch
                 {
                     LifecycleAsOf.NotKnown => (NotKnownCode, "Not known", $"{category} · completion date not recorded"),
                     LifecycleAsOf.Active when at.Stage.IsKnown && at.Stage.StageCode is { } known => (known, at.Stage.StageName, category),
+                    // The records leave a few stages open but all are after Development: completed, naming them.
+                    LifecycleAsOf.Active when stagesAfterDevelopment == StageCount.All => (StageCodes.TOT, at.Stage.StageName, category),
                     // Every stage finished but the project not yet closed: past development, so it counts as completed.
                     LifecycleAsOf.Active when at.Stage.IsKnown => (StageCodes.TOT, "Workflow concluded", category),
                     LifecycleAsOf.Active => (NotKnownCode, "Not known", $"{category} · {at.Stage.StageName} (dates not recorded)"),
@@ -456,13 +466,16 @@ namespace ProjectManagement.Services.Analytics
                     name,
                     detail,
                     at.PastAon,
-                    at.Lifecycle == LifecycleAsOf.Active ? at.SupplyOrderPlaced : null,
+                    // "Development or ATP": the order is placed, but Development or Completed is never guessed.
+                    at.Lifecycle == LifecycleAsOf.Active && stagesAfterDevelopment != StageCount.Some ? at.SupplyOrderPlaced : null,
                     value,
                     at.Lifecycle == LifecycleAsOf.Completed ? (at.CompletedOn, at.CompletedYear, at.CompletedMonth) : null));
             }
 
             return result;
         }
+
+        private enum StageCount { None, Some, All }
 
         private static bool IsInWork(ArppFyProjectUpdateRow row) =>
             row.LifecycleStatus == ProjectLifecycleStatus.Active && !row.IsArchived;

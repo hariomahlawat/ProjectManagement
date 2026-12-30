@@ -93,8 +93,6 @@ public sealed class ArppAnalyticsVm
     // Milestones (approved listed projects; the supply-order figures count projects still in work)
     /// <summary>Listed projects whose AoN stage is completed (dated or not) or skipped.</summary>
     public int PastAonCount { get; init; }
-    /// <summary>Projects still in work whose supply order is placed, also when their stage is recorded earlier or later.</summary>
-    public int SupplyOrderPlacedCount { get; init; }
     /// <summary>
     /// Listed projects under development: a supply order placed (a supply-order date, or a stage beyond Supply
     /// Order) and not yet past development.
@@ -102,8 +100,6 @@ public sealed class ArppAnalyticsVm
     public int SupplyOrderCount { get; init; }
     /// <summary>Their recorded supply-order value.</summary>
     public decimal SupplyOrderValue { get; init; }
-    /// <summary>The recorded supply-order value of the projects at the Development stage: the page's "Development" step.</summary>
-    public decimal InDevelopmentSupplyOrderValue { get; init; }
     /// <summary>The recorded supply-order value of the projects in <see cref="CompletedCount"/>.</summary>
     public decimal CompletedSupplyOrderValue { get; init; }
     public decimal TotalSupplyOrderValue => SupplyOrderValue + CompletedSupplyOrderValue;
