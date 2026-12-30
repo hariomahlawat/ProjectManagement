@@ -423,6 +423,8 @@ public sealed class IprWriteServiceTests
                 storage,
                 options,
                 new StubDocRepoIngestionService(),
+                new IprRecordingAudit(),
+                new Activities.TestUserContext("editor"),
                 NullLogger<IprWriteService>.Instance);
 
             var record = ValidRecord(clock, "ATT-001");
@@ -476,6 +478,8 @@ public sealed class IprWriteServiceTests
                 storage,
                 options,
                 new StubDocRepoIngestionService(),
+                new IprRecordingAudit(),
+                new Activities.TestUserContext("editor"),
                 NullLogger<IprWriteService>.Instance);
 
             var record = ValidRecord(clock, "ATT-002");
@@ -512,6 +516,8 @@ public sealed class IprWriteServiceTests
                 storage,
                 options,
                 new StubDocRepoIngestionService(),
+                new IprRecordingAudit(),
+                new Activities.TestUserContext("editor"),
                 NullLogger<IprWriteService>.Instance);
 
             var record = ValidRecord(clock, "ATT-003");
@@ -548,6 +554,8 @@ public sealed class IprWriteServiceTests
                 storage,
                 options,
                 new StubDocRepoIngestionService(),
+                new IprRecordingAudit(),
+                new Activities.TestUserContext("editor"),
                 NullLogger<IprWriteService>.Instance);
 
             var record = ValidRecord(clock, "ATT-004");
@@ -679,7 +687,82 @@ public sealed class IprWriteServiceTests
         }
     }
 
-    private static (IprWriteService Service, string Root) CreateService(ApplicationDbContext db, FakeClock clock)
+    [Fact]
+    public async Task EveryChange_LeavesAnAuditEntry_ThatSaysWhoAndWhat()
+    {
+        await using var db = CreateDbContext();
+        var clock = FakeClock.AtUtc(new DateTimeOffset(2024, 5, 1, 0, 0, 0, TimeSpan.Zero));
+        var audit = new IprRecordingAudit();
+        var (service, root) = CreateService(db, clock, audit);
+        try
+        {
+            IprRecord Version(IprStatus status, string? notes = null) => new()
+            {
+                IprFilingNumber = "AUD-1", Title = "Recoil kit", Type = IprType.Patent, Status = status, Notes = notes,
+                FiledAtUtc = new DateTimeOffset(2024, 1, 5, 0, 0, 0, TimeSpan.Zero),
+                GrantedAtUtc = status == IprStatus.Granted ? new DateTimeOffset(2024, 4, 2, 0, 0, 0, TimeSpan.Zero) : null,
+                RowVersion = new byte[] { 1 }
+            };
+
+            var created = await service.CreateAsync(Version(IprStatus.Filed));
+            created.RowVersion = new byte[] { 1 };
+            await db.SaveChangesAsync();
+
+            async Task SaveAsync(IprRecord version)
+            {
+                version.Id = created.Id;
+                version.RowVersion = created.RowVersion;
+                Assert.NotNull(await service.UpdateAsync(version));
+            }
+
+            await SaveAsync(Version(IprStatus.Filed)); // nothing changed: no entry
+            await SaveAsync(Version(IprStatus.Granted, "Certificate received"));
+
+            await using var pdf = CreateValidPdfStream();
+            var attachment = await service.AddAttachmentAsync(created.Id, pdf, "certificate.pdf", "application/pdf", "editor");
+            attachment.RowVersion = new byte[] { 2 };
+            await db.SaveChangesAsync();
+            Assert.True(await service.DeleteAttachmentAsync(attachment.Id, attachment.RowVersion));
+            Assert.True(await service.DeleteAsync(created.Id, created.RowVersion));
+
+            Assert.Equal(
+                new[] { "Ipr.RecordCreated", "Ipr.RecordUpdated", "Ipr.AttachmentAdded", "Ipr.AttachmentRemoved", "Ipr.RecordDeleted" },
+                audit.Entries.Select(entry => entry.Action));
+            Assert.All(audit.Entries, entry =>
+            {
+                Assert.Equal("editor", entry.UserId);
+                Assert.Equal("AUD-1", entry.Data["FilingNumber"]);
+                Assert.Equal("Recoil kit", entry.Data["Title"]);
+            });
+            Assert.Equal(
+                "Status: Filed → Granted; Granted on: none → 2 Apr 2024; Remarks changed",
+                audit.Entries[1].Data["Changes"]);
+            Assert.Equal("certificate.pdf", audit.Entries[3].Data["FileName"]);
+        }
+        finally
+        {
+            CleanupRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task AFailedAuditEntry_DoesNotTurnASavedRecordIntoAnError()
+    {
+        await using var db = CreateDbContext();
+        var clock = FakeClock.AtUtc(new DateTimeOffset(2024, 5, 1, 0, 0, 0, TimeSpan.Zero));
+        var (service, root) = CreateService(db, clock, new IprRecordingAudit { Fails = true });
+        try
+        {
+            await service.CreateAsync(ValidRecord(clock, "AUD-2"));
+            Assert.Single(await db.IprRecords.ToListAsync());
+        }
+        finally
+        {
+            CleanupRoot(root);
+        }
+    }
+
+    private static (IprWriteService Service, string Root) CreateService(ApplicationDbContext db, FakeClock clock, IprRecordingAudit? audit = null)
     {
         var options = CreateAttachmentOptions();
         var root = CreateTempRoot();
@@ -690,6 +773,8 @@ public sealed class IprWriteServiceTests
             storage,
             options,
             new StubDocRepoIngestionService(),
+            audit ?? new IprRecordingAudit(),
+            new Activities.TestUserContext("editor"),
             NullLogger<IprWriteService>.Instance);
         return (service, root);
     }
@@ -783,5 +868,21 @@ public sealed class IprWriteServiceTests
         {
             return Task.FromResult(Guid.NewGuid());
         }
+    }
+}
+
+/// <summary>Keeps the audit entries the IPR service writes, or refuses them.</summary>
+internal sealed class IprRecordingAudit : ProjectManagement.Services.IAuditService
+{
+    public bool Fails { get; init; }
+
+    public List<(string Action, string? UserId, IDictionary<string, string?> Data)> Entries { get; } = new();
+
+    public Task LogAsync(string action, string? message = null, string level = "Info", string? userId = null,
+        string? userName = null, IDictionary<string, string?>? data = null, Microsoft.AspNetCore.Http.HttpContext? http = null)
+    {
+        if (Fails) throw new DbUpdateException("The audit table is not reachable.");
+        Entries.Add((action, userId, data!));
+        return Task.CompletedTask;
     }
 }

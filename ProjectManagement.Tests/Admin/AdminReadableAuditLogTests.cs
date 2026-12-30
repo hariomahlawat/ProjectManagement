@@ -47,6 +47,18 @@ public sealed class AdminReadableAuditLogTests
         "Reconciled 24 IPA lifecycle stages from published ARPP records.",
         "{\"ChangedProjectCount\":\"24\",\"EvaluatedProjectCount\":\"48\"}",
         "24 of 48 projects brought in line with the published ARPP.")]
+    [InlineData("Ipr.RecordCreated", null,
+        "{\"IprRecordId\":\"3\",\"FilingNumber\":\"P-001\",\"Title\":\"Recoil kit\",\"Type\":\"Patent\"}",
+        "Patent number P-001.")]
+    [InlineData("Ipr.RecordUpdated", null,
+        "{\"IprRecordId\":\"3\",\"FilingNumber\":\"P-001\",\"Changes\":\"Status: Filed → Granted\"}",
+        "Status: Filed → Granted.")]
+    [InlineData("Ipr.RecordDeleted", null,
+        "{\"IprRecordId\":\"3\",\"FilingNumber\":\"P-001\",\"Type\":\"Patent\",\"PdfCount\":\"2\"}",
+        "Patent number P-001, with 2 PDFs.")]
+    [InlineData("Ipr.AttachmentRemoved", null,
+        "{\"IprRecordId\":\"3\",\"FileName\":\"receipt.pdf\"}",
+        "Removed receipt.pdf.")]
     [InlineData("ProjectBriefing.AdditionalSlideEnabled",
         "FfcGlobalFootprint additional slide enabled.",
         "{\"DeckId\":\"1\",\"DeckName\":\"Demo deck\"}",

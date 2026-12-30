@@ -68,6 +68,9 @@ and Granted are the positive count, Rejected and Withdrawn are closed history.
 - Each uploaded PDF is also copied into the document repository (source `IPR`). Removing the PDF
   or deleting the record keeps that copy: the repository is an archive (decided 2026-10-25).
 - After a save the register opens with the saved record's panel and a confirmation.
+- Adding, changing or deleting a record, and attaching or removing a PDF, each leave an entry in the
+  audit log (`Ipr.*`): who, when, the filing number and title, and what changed. The entry is best
+  effort: if it cannot be written, the save still stands and the failure is logged.
 
 ## The Action list (`?tab=followup`)
 
