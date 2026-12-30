@@ -7,12 +7,44 @@ using ProjectManagement.Areas.ProjectOfficeReports.Application;
 using ProjectManagement.Data;
 using ProjectManagement.Models;
 using ProjectManagement.Models.Remarks;
+using ProjectManagement.Utilities.PartialDates;
 using Xunit;
 
 namespace ProjectManagement.Tests;
 
 public sealed class ProjectTotTrackerReadServiceTests
 {
+    [Theory]
+    [InlineData("2026-12-01", "Day,Month")] // a December window holds December, not the whole of 2026
+    [InlineData("2026-12-17", "Day,Month")] // a month counts by its last day
+    [InlineData("2026-01-01", "Day,Month,Year")]
+    [InlineData("2026-01-02", "Day,Month")]
+    public async Task CompletedFrom_TakesAYear_OnlyWhenAllOfItIsInside(string from, string expected)
+    {
+        await using var context = CreateContext();
+        foreach (var precision in new[] { PartialDatePrecision.Day, PartialDatePrecision.Month, PartialDatePrecision.Year })
+        {
+            context.Projects.Add(new Project
+            {
+                Id = (int)precision,
+                Name = precision.ToString(),
+                LifecycleStatus = ProjectLifecycleStatus.Completed,
+                Tot = new ProjectTot { Status = ProjectTotStatus.Completed, CompletedOn = new DateOnly(2026, 12, 31), CompletionDatePrecision = precision }
+            });
+        }
+
+        await context.SaveChangesAsync();
+        var filter = new ProjectTotTrackerFilter
+        {
+            CompletedFrom = DateOnly.Parse(from, System.Globalization.CultureInfo.InvariantCulture),
+            CompletedTo = new DateOnly(2026, 12, 31)
+        };
+
+        var rows = await new ProjectTotTrackerReadService(context).GetAsync(filter, CancellationToken.None);
+
+        Assert.Equal(expected, string.Join(",", rows.Select(row => row.ProjectName)));
+    }
+
     [Fact]
     public async Task GetAsync_ReturnsLatestExternalAndInternalRemarks()
     {

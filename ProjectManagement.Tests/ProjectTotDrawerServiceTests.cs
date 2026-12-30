@@ -88,6 +88,7 @@ public sealed class ProjectTotDrawerServiceTests
     [InlineData("Main Office", "someone", false, false)]
     [InlineData("Project Office", "office-1", true, false)] // also this project's lead officer
     [InlineData("HoD", "someone", true, true)]
+    [InlineData("Project Office,Comdt", "someone", true, true)]
     [InlineData("Admin", "someone", true, true)]
     public async Task RemarkButtonAndType_FollowTheRemarkRule(string role, string leadPo, bool canRemark, bool canRemarkExternal)
     {
@@ -95,7 +96,7 @@ public sealed class ProjectTotDrawerServiceTests
         (await db.Projects.SingleAsync()).LeadPoUserId = leadPo;
         await db.SaveChangesAsync();
         var service = new ProjectTotDrawerService(db, new FixedClock(Now));
-        var access = Access(canManage: true) with { RoleNames = new[] { role } };
+        var access = Access(canManage: true) with { RoleNames = role.Split(',') };
 
         var details = Json(await service.GetDetailsAsync(901, access, CancellationToken.None));
         var plain = new RecordingRemarkService();

@@ -602,12 +602,18 @@ public sealed class ProgressReviewService : IProgressReviewService
         DateOnly to,
         CancellationToken cancellationToken)
     {
+        var eligibleProjects = _db.Projects
+            .Where(ProjectTotApplicabilityPolicy.EligibleProjectPredicate)
+            .Select(project => project.Id);
         var remarkRows = await _db.Remarks
             .AsNoTracking()
             .Where(r => r.Scope == RemarkScope.TransferOfTechnology)
             .Where(r => !r.IsDeleted)
+            // The review is printed and shared: external remarks only, as for its other remarks.
+            .Where(r => r.Type == RemarkType.External)
             .Where(r => r.EventDate >= from && r.EventDate <= to)
-            .Where(r => r.Project != null && r.Project.LifecycleStatus == ProjectLifecycleStatus.Active)
+            // ToT follows completion, so its remarks are on completed projects.
+            .Where(r => eligibleProjects.Contains(r.ProjectId))
             .Select(r => new
             {
                 r.ProjectId,

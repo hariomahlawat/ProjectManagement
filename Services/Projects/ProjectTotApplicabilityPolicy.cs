@@ -1,6 +1,7 @@
 using System;
 using System.Linq.Expressions;
 using ProjectManagement.Models;
+using ProjectManagement.Utilities.PartialDates;
 
 namespace ProjectManagement.Services.Projects;
 
@@ -23,6 +24,19 @@ public static class ProjectTotApplicabilityPolicy
         && !tot.Project.IsArchived
         && !tot.Project.IsBuild
         && tot.Project.LifecycleStatus == ProjectLifecycleStatus.Completed;
+
+    /// <summary>
+    /// ToT completed on or after this date. A date known only to the month counts by the month's
+    /// last day, as it is stored; one known only to the year counts only when the whole year is
+    /// inside, so a year is never read as 31 December.
+    /// </summary>
+    public static Expression<Func<ProjectTot, bool>> CompletedFromPredicate(DateOnly from)
+    {
+        var yearEndsAfter = from.DayOfYear == 1 ? from : new DateOnly(from.Year, 12, 31);
+        return tot => tot.CompletedOn != null
+            && tot.CompletedOn >= from
+            && (tot.CompletionDatePrecision != PartialDatePrecision.Year || tot.CompletedOn > yearEndsAfter);
+    }
 
     public static bool IsApplicable(Project project)
     {

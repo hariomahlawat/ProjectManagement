@@ -497,12 +497,14 @@ public sealed class ApprovalQueueService : IApprovalQueueService
     // SECTION: ToT request list
     private IQueryable<TotRequestRow> BuildTotRequestQuery(ApprovalQueueQuery query)
     {
+        // A request on a project that is archived, in Trash, active again or a repeat build cannot be
+        // applied, so it does not wait here. It is kept, and returns if the project does.
+        var projects = _db.Projects.AsNoTracking().Where(ProjectTotApplicabilityPolicy.EligibleProjectPredicate);
         var baseQuery = from req in _db.ProjectTotRequests.AsNoTracking()
-                        join project in _db.Projects.AsNoTracking() on req.ProjectId equals project.Id
+                        join project in projects on req.ProjectId equals project.Id
                         join user in _db.Users.AsNoTracking() on req.SubmittedByUserId equals user.Id into userGroup
                         from user in userGroup.DefaultIfEmpty()
                         where req.DecisionState == ProjectTotRequestDecisionState.Pending
-                              && !project.IsBuild
                         select new TotRequestRow(
                             req.Id,
                             req.ProjectId,
@@ -1348,6 +1350,8 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             return null;
         }
 
+        // The list leaves these out; one opened from a notice says why it cannot be approved.
+        var blockedReason = ProjectTotApplicabilityPolicy.GetIneligibilityReason(project);
         var requester = await GetUserSnapshotAsync(request.SubmittedByUserId, ct);
 
         var item = new ApprovalQueueItemVm(
@@ -1362,7 +1366,9 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             ApprovalQueueModule.ProjectOfficeReports,
             request.DecisionState.ToString(),
             null,
-            Convert.ToBase64String(request.RowVersion ?? Array.Empty<byte>()));
+            Convert.ToBase64String(request.RowVersion ?? Array.Empty<byte>()),
+            blockedReason is null ? ApprovalReadiness.Ready : ApprovalReadiness.Blocked,
+            blockedReason);
 
         var detail = new TotRequestDetailVm(
             project.Tot?.Status ?? ProjectTotStatus.NotStarted,

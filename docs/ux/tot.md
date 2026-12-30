@@ -169,6 +169,16 @@ IST (`ProjectTotRegisterFactsService.GetAsync(filter)` does both for other calle
 | `LastDecision` | The latest approved or rejected request: who and when. Its reason is in the ToT history (`ProjectTotTrackerReadService.GetHistoryAsync`) |
 | `Position` | Need ToT (all but Not required), Completed, In progress, Not started, Not known, Not required, Waiting for decision, Recent and how many of those are completed |
 
+### The same figures elsewhere
+
+- A completed project with no ToT record reads as Not started here, in *All projects* and in the export.
+- A completion known only to the month counts by the month's last day. One known only to the year
+  falls inside a date filter only when the whole year does
+  (`ProjectTotApplicabilityPolicy.CompletedFromPredicate`), so a year is never read as 31 December. The Command desk uses the same rule; the Dashboard's monthly line leaves years out.
+- A pending request waits on the Approvals page only while its project can have ToT. It is kept while
+  the project is archived, in Trash or active again; opened directly, it says why it cannot be approved.
+- Progress review shows the external ToT remarks of completed projects.
+
 ### Notices
 
 A submitted update tells every active HoD; a decision tells its sender and marks the HoDs' notices

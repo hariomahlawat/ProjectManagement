@@ -198,7 +198,8 @@ namespace ProjectManagement.Services.Projects
                 var status = filters.TotStatus.Value;
                 source = source
                     .Where(ProjectTotApplicabilityPolicy.EligibleProjectPredicate)
-                    .Where(p => p.Tot != null && p.Tot.Status == status);
+                    // No record reads as Not started, as on the ToT page.
+                    .Where(p => p.Tot != null ? p.Tot.Status == status : status == ProjectTotStatus.NotStarted);
             }
 
             if (!string.IsNullOrWhiteSpace(filters.LeadPoUserId))

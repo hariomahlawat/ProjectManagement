@@ -168,8 +168,10 @@ public class ProjectTotTrackerReadService
 
         if (filter.CompletedFrom.HasValue)
         {
-            var completedFrom = filter.CompletedFrom.Value;
-            query = query.Where(p => p.Tot != null && p.Tot.CompletedOn.HasValue && p.Tot.CompletedOn.Value >= completedFrom);
+            var inPeriod = _db.ProjectTots
+                .Where(ProjectTotApplicabilityPolicy.CompletedFromPredicate(filter.CompletedFrom.Value))
+                .Select(tot => tot.ProjectId);
+            query = query.Where(p => inPeriod.Contains(p.Id));
         }
 
         if (filter.CompletedTo.HasValue)

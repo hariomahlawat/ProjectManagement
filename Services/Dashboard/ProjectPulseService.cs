@@ -436,6 +436,7 @@ public sealed class ProjectPulseService : IProjectPulseService
     // END SECTION
 
     // SECTION: Proliferation counts
+    // The projects its link lists: recorded as available for proliferation.
     private async Task<int> CountProliferationEligibleAsync(CancellationToken cancellationToken)
     {
         var count = await _db.ProjectTechStatuses
@@ -444,8 +445,7 @@ public sealed class ProjectPulseService : IProjectPulseService
                 && ts.Project != null
                 && ts.Project.LifecycleStatus == ProjectLifecycleStatus.Completed
                 && !ts.Project.IsDeleted
-                && !ts.Project.IsArchived
-                && (ts.Project.Tot == null || ts.Project.Tot.Status != ProjectTotStatus.InProgress))
+                && !ts.Project.IsArchived)
             .CountAsync(cancellationToken);
 
         return count;

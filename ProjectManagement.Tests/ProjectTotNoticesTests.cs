@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
 using ProjectManagement.Data;
 using ProjectManagement.Models;
 using ProjectManagement.Models.Notifications;
@@ -108,6 +109,12 @@ public sealed class ProjectTotNoticesTests
         var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options);
+        await SeedAsync(db);
+        return db;
+    }
+
+    private static async Task SeedAsync(ApplicationDbContext db)
+    {
         db.Roles.AddRange(new IdentityRole("HoD") { Id = "r-hod" }, new IdentityRole("Admin") { Id = "r-admin" });
         foreach (var id in new[] { "po", "hod", "hod-gone", "admin" })
         {
@@ -130,7 +137,103 @@ public sealed class ProjectTotNoticesTests
         });
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
-        return db;
+    }
+
+    /// <summary>
+    /// The statements production runs: the in-memory tests take another branch, and only a real
+    /// database makes delivery wait for a decision that has not been committed yet.
+    /// </summary>
+    [PostgresMigrationFact]
+    public async Task OnPostgres_ADecisionClosesTheNotices_AndDeliveryWaitsForIt()
+    {
+        var server = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("PRISM_TEST_POSTGRES_CONNECTION")!);
+        var name = $"prism_test_totnotices_{Guid.NewGuid():N}"[..40];
+        var maintenance = new NpgsqlConnectionStringBuilder(server.ConnectionString) { Database = "postgres" }.ConnectionString;
+        var target = new NpgsqlConnectionStringBuilder(server.ConnectionString) { Database = name }.ConnectionString;
+        await ExecuteAsync(maintenance, $"CREATE DATABASE \"{name}\"");
+        try
+        {
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(target).Options;
+            await using var db = new ApplicationDbContext(options);
+            await db.Database.MigrateAsync();
+            await SeedAsync(db);
+            await Service(db).SubmitRequestAsync(71, InProgressJune(), "po");
+            db.Notifications.Add(new Notification
+            {
+                RecipientUserId = "hod", Kind = NotificationKind.TotUpdateSubmitted, ProjectId = 71, CreatedUtc = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            var version = (await db.ProjectTotRequests.AsNoTracking().SingleAsync()).RowVersion;
+
+            // The worker has claimed the notice; the decision is written, but commits only later.
+            var clock = new NotificationDispatcherTests.FixedClock(new DateTimeOffset(2026, 12, 30, 6, 0, 0, TimeSpan.Zero));
+            var committed = false;
+            Task? commit = null;
+            var hook = new Hook(async () =>
+            {
+                var transaction = await db.Database.BeginTransactionAsync();
+                Assert.True((await Service(db).DecideRequestAsync(71, true, "admin", true, false, version, null)).IsSuccess);
+                commit = Task.Run(async () =>
+                {
+                    await Task.Delay(700);
+                    committed = true;
+                    await transaction.CommitAsync();
+                });
+            });
+            await using var provider = NotificationDispatcherTests.CreateProvider(
+                options, clock, new NotificationDispatcherTests.RecordingHubContext(), hook);
+
+            await NotificationDispatcherTests.RunBatchAsync(provider, clock);
+
+            Assert.NotNull(commit);
+            Assert.True(committed, "Delivery finished without waiting for the decision.");
+            await commit!;
+            await using var after = new ApplicationDbContext(options);
+            var notice = Assert.Single(await after.Notifications.Where(n => n.RecipientUserId == "hod").ToListAsync());
+            Assert.NotNull(notice.ReadUtc);
+            Assert.NotNull(notice.SeenUtc);
+            Assert.Equal(1, await after.NotificationDispatches.CountAsync(d => d.RecipientUserId == "po" && d.DispatchedUtc == null));
+
+            // The date rule runs in the database too.
+            await after.ProjectTots.ExecuteUpdateAsync(set => set
+                .SetProperty(tot => tot.CompletedOn, new DateOnly(2026, 12, 31))
+                .SetProperty(tot => tot.CompletionDatePrecision, PartialDatePrecision.Year));
+            async Task<int> CountFrom(DateOnly from) => await after.ProjectTots.CountAsync(ProjectTotApplicabilityPolicy.CompletedFromPredicate(from));
+            Assert.Equal(1, await CountFrom(new DateOnly(2026, 1, 1)));
+            Assert.Equal(0, await CountFrom(new DateOnly(2026, 1, 2)));
+            Assert.Equal(0, await CountFrom(new DateOnly(9999, 12, 31)));
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await ExecuteAsync(maintenance, $"DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)");
+        }
+    }
+
+    private static async Task ExecuteAsync(string connectionString, string sql)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Runs once, when the dispatcher asks for a preference: after its claim, before it writes.</summary>
+    private sealed class Hook(Func<Task> run) : INotificationPreferenceService
+    {
+        private bool _done;
+
+        public async Task<bool> AllowsAsync(NotificationKind kind, string userId, int? projectId = null, CancellationToken cancellationToken = default)
+        {
+            if (!_done)
+            {
+                _done = true;
+                await run();
+            }
+
+            return true;
+        }
     }
 
     private sealed class Clock : IClock

@@ -6,6 +6,7 @@ using ProjectManagement.Areas.Dashboard.Components.OpsSignals;
 using ProjectManagement.Areas.ProjectOfficeReports.Application;
 using ProjectManagement.Areas.ProjectOfficeReports.Proliferation.ViewModels;
 using ProjectManagement.Data;
+using ProjectManagement.Utilities.PartialDates;
 using ProjectManagement.Infrastructure.Data;
 using ProjectManagement.Models;
 using ProjectManagement.Services.Projects;
@@ -139,7 +140,9 @@ public sealed class OpsSignalsService : IOpsSignalsService
                 .Where(ProjectTotApplicabilityPolicy.EligibleProjectPredicate)
                 .Where(p => p.Tot != null && p.Tot.Status == ProjectTotStatus.Completed);
 
+            // A year alone has no month; it is stored as 31 December, which is not when it happened.
             var totByMonth = await totCompletedQuery
+                .Where(p => p.Tot!.CompletionDatePrecision != PartialDatePrecision.Year)
                 .Where(p => p.Tot!.CompletedOn.HasValue
                     && p.Tot.CompletedOn.Value >= start
                     && p.Tot.CompletedOn.Value <= end)

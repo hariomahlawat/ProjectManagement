@@ -124,7 +124,9 @@ test('Repeat Build project surfaces never claim historical ToT retention or offe
 test('approval queue does not surface ToT requests belonging to Repeat Build projects', () => {
   const queue = read('Services/Approvals/ApprovalQueueService.cs');
   const details = read('Pages/Approvals/Pending/Details.cshtml');
-  assert.match(queue, /ProjectTotRequests[\s\S]{0,1200}!project\.IsBuild/);
+  // The shared ToT rule, which leaves out Repeat Builds (behaviour: ApprovalQueueTotTests).
+  assert.match(queue, /EligibleProjectPredicate\);\s*var baseQuery = from req in _db\.ProjectTotRequests[\s\S]{0,120}join project in projects on/);
+  assert.match(read('Services/Projects/ProjectTotApplicabilityPolicy.cs'), /EligibleProjectPredicate[\s\S]{0,160}!project\.IsBuild/);
   assert.doesNotMatch(queue, /Reject this legacy request to close it/i);
   assert.doesNotMatch(details, /legacy ToT request/i);
 });

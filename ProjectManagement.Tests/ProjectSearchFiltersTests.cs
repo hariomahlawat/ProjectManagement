@@ -358,6 +358,29 @@ namespace ProjectManagement.Tests
         }
 
         [Fact]
+        public async Task TotStatus_NotStarted_IncludesProjectsWithNoTotRecord()
+        {
+            await using var context = CreateContext();
+            Project Completed(string name, ProjectTotStatus? status) => new()
+            {
+                Name = name,
+                CreatedByUserId = "creator",
+                CreatedAt = DateTime.UtcNow,
+                LifecycleStatus = ProjectLifecycleStatus.Completed,
+                Tot = status is { } value ? new ProjectTot { Status = value } : null
+            };
+            context.Projects.AddRange(Completed("No record", null), Completed("Not started", ProjectTotStatus.NotStarted), Completed("Done", ProjectTotStatus.Completed));
+            await context.SaveChangesAsync();
+
+            async Task<string[]> NamesAsync(ProjectTotStatus status) => await context.Projects
+                .ApplyProjectSearch(new ProjectSearchFilters(null, null, Lifecycle: ProjectLifecycleFilter.All, TotStatus: status))
+                .OrderBy(project => project.Name).Select(project => project.Name).ToArrayAsync();
+
+            Assert.Equal(new[] { "No record", "Not started" }, await NamesAsync(ProjectTotStatus.NotStarted));
+            Assert.Equal(new[] { "Done" }, await NamesAsync(ProjectTotStatus.Completed));
+        }
+
+        [Fact]
         public async Task TotStatus_Filter_ExcludesRepeatBuildHistoricalTot()
         {
             await using var context = CreateContext();

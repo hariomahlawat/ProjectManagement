@@ -140,7 +140,8 @@ public sealed class CommandDeskService
         var tots = await _db.ProjectTots
             .AsNoTracking()
             .Where(ProjectTotApplicabilityPolicy.EligibleTotPredicate)
-            .Where(tot => tot.Status == ProjectTotStatus.Completed && tot.CompletedOn >= from && tot.CompletedOn <= today)
+            .Where(tot => tot.Status == ProjectTotStatus.Completed && tot.CompletedOn <= today)
+            .Where(ProjectTotApplicabilityPolicy.CompletedFromPredicate(from))
             .Select(tot => new { tot.ProjectId, CompletedOn = tot.CompletedOn!.Value, ProjectName = tot.Project != null ? tot.Project.Name : null })
             .ToListAsync(ct);
         events.AddRange(tots.Select(tot => new CommandDeskProgressEvent(
