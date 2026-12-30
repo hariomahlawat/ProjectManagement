@@ -18,11 +18,10 @@
     if (earlierYears.Count < 3) { earlierYears = new(); }
     var shownYears = years.Take(years.Count - earlierYears.Count).ToList();
     var maxTechnical = Model.TechnicalBoard.Count > 0 ? Model.TechnicalBoard.Max(group => group.Count) : 0;
-    var overviewUrl = Url.Page("/Projects/Overview");
     const string perYearMeta = "By parent category; click a figure or a year to see its projects below.";
     const string bandMeta = "Average a year in each five-year band, and the current year so far; click a band to see its projects below.";
 
-    void YearRow(ProjectManagement.Models.Analytics.CompletedYearBoardItemVm year)
+    async Task YearRow(ProjectManagement.Models.Analytics.CompletedYearBoardItemVm year)
     {
         var width = maxYearCount > 0 ? (int)Math.Round(100.0 * year.YearCount / maxYearCount) : 0;
         <details class="analytics-drill__row" data-drill-key="year:@year.Year">
@@ -47,7 +46,7 @@
                   @foreach (var project in category.Projects)
                   {
                     <li>
-                      <a href="@overviewUrl?id=@project.ProjectId">@project.ProjectName</a>
+                      <a asp-page="/Projects/Overview" asp-route-id="@project.ProjectId" target="_blank" rel="noopener" title="Opens in a new tab">@project.ProjectName</a>
                       @if (project.CompletedOn.HasValue)
                       {
                         <time datetime="@project.CompletedOn.Value.ToString("yyyy-MM-dd")">@project.CompletedOn.Value.ToString("d MMM yyyy", CultureInfo.InvariantCulture)</time>
@@ -101,12 +100,12 @@
     {
       <section class="analytics-drill" aria-label="Completed projects by year" data-completed-view-section="year">
         <h3 class="analytics-drill__title">Projects completed in each year</h3>
-        @foreach (var year in shownYears) { YearRow(year); }
+        @foreach (var year in shownYears) { await YearRow(year); }
         @if (earlierYears.Count > 0)
         {
           <details class="analytics-more">
             <summary><i class="bi bi-chevron-down analytics-drill__caret" aria-hidden="true"></i><span>Show the @earlierYears.Count earlier years (@earlierYears[^1].Year to @earlierYears[0].Year)</span><span>Hide the earlier years</span></summary>
-            @foreach (var year in earlierYears) { YearRow(year); }
+            @foreach (var year in earlierYears) { await YearRow(year); }
           </details>
         }
       </section>
@@ -148,7 +147,7 @@
                     @foreach (var project in category.Projects)
                     {
                       <li>
-                        <a href="@overviewUrl?id=@project.ProjectId">@project.ProjectName</a>
+                        <a asp-page="/Projects/Overview" asp-route-id="@project.ProjectId" target="_blank" rel="noopener" title="Opens in a new tab">@project.ProjectName</a>
                         @if (project.CompletedOn.HasValue)
                         {
                           <time datetime="@project.CompletedOn.Value.ToString("yyyy-MM-dd")">@project.CompletedOn.Value.ToString("d MMM yyyy", CultureInfo.InvariantCulture)</time>
@@ -184,7 +183,7 @@
       <div class="analytics-card__chart analytics-card__chart--doughnut">
         <canvas id="completedByCategoryChart" role="img" aria-label="Completed projects by category" data-empty-message="No completed projects yet."></canvas>
       </div>
-      @await Html.PartialAsync("Partials/_BoardRows", (Model.CategoryBoard, "cat", overviewUrl, "Projects in each category"))
+      @await Html.PartialAsync("Partials/_BoardRows", (Model.CategoryBoard, "cat", "Projects in each category"))
     </article>
     <!-- END SECTION -->
 
@@ -217,7 +216,7 @@
                 <ol class="analytics-drill__list">
                   @foreach (var project in group.Projects)
                   {
-                    <li><a href="@overviewUrl?id=@project.ProjectId">@project.ProjectName</a>@if (project.Detail is not null) { <span class="analytics-drill__stage">@project.Detail</span> }</li>
+                    <li><a asp-page="/Projects/Overview" asp-route-id="@project.ProjectId" target="_blank" rel="noopener" title="Opens in a new tab">@project.ProjectName</a>@if (project.Detail is not null) { <span class="analytics-drill__stage">@project.Detail</span> }</li>
                   }
                 </ol>
               </div>

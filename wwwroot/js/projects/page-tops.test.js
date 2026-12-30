@@ -88,3 +88,33 @@ test('Module tabs are one rounded bar with the open tab raised, not an underline
   assert.match(css, /data-bs-theme="dark"\] \.pm-module-tabs \{/);
   assert.doesNotMatch(css, /\.pm-module-tabs a[^{]*\{[^}]*border-bottom/);
 });
+
+test('project names on Analytics open the project itself, in a new tab', () => {
+  const folder = path.join(root, 'Pages/Analytics/Partials');
+  let links = 0;
+  for (const file of fs.readdirSync(folder)) {
+    const source = fs.readFileSync(path.join(folder, file), 'utf8');
+    for (const [, tag] of source.matchAll(/<a ([^>]*)>@project\.(?:Project)?Name</g)) {
+      links += 1;
+      assert.match(tag, /asp-page="\/Projects\/Overview" asp-route-id="@project\.(?:ProjectId|Id)" target="_blank" rel="noopener"/, file);
+    }
+  }
+  assert.equal(links, 10);
+});
+
+// The Overview address holds the project id, so without one Url.Page returns nothing and links built on it go nowhere.
+test('no page builds a project address without the project id', () => {
+  for (const folder of ['Pages', 'Areas']) {
+    for (const file of fs.readdirSync(path.join(root, folder), { recursive: true }).filter((name) => /\.cshtml(\.cs)?$/.test(name))) {
+      const source = fs.readFileSync(path.join(root, folder, file), 'utf8');
+      assert.doesNotMatch(source, /Url\.Page\("\/Projects\/Overview"\)/, file);
+    }
+  }
+});
+
+test('one routine brings rows into view, below the sticky header and with the keyboard focus', () => {
+  const script = read('wwwroot/js/analytics-projects.js');
+  assert.equal(script.match(/scrollIntoView/g).length, 2); // the rows, and the CoE cards
+  assert.doesNotMatch(script, /block: 'center'/);
+  assert.match(read('wwwroot/css/analytics.css'), /\.analytics-drill__row, \.analytics-card \{ scroll-margin-top: 112px; \}/);
+});

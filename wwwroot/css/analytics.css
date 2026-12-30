@@ -29,7 +29,7 @@
     --an-hot: var(--pm-chart-hotspot);
     --an-shadow: var(--pm-shadow-card);
     --an-shadow-hover: var(--pm-shadow-card-hover);
-    --an-focus: var(--pm-focus-ring);
+    --an-focus: 0 0 0 2px var(--pm-card), 0 0 0 4px var(--pm-primary);
     --an-radius-lg: 16px;
     --an-radius-md: 11px;
     --an-radius-sm: 8px;
@@ -149,11 +149,13 @@ div.analytics-steps__item { cursor: default; }
 .analytics-seg button:hover { color: var(--an-strong); }
 .analytics-seg button:focus-visible { outline: none; box-shadow: var(--an-focus); }
 .analytics-seg button[aria-pressed="true"] { background: var(--an-surface); color: var(--an-strong); box-shadow: var(--an-shadow); }
+.analytics-seg button[aria-pressed="true"]:focus-visible { box-shadow: var(--an-focus); }
 /* The same control as links (a choice that changes the address, such as the ARPP 31 March / Today view). */
 .analytics-seg a { display: inline-flex; align-items: center; min-height: 26px; padding: 3px 12px; border-radius: 999px; color: var(--an-muted); font-size: .75rem; font-weight: 700; line-height: 1; text-decoration: none; white-space: nowrap; transition: background-color 160ms var(--an-ease), color 160ms var(--an-ease), box-shadow 160ms var(--an-ease); }
 .analytics-seg a:hover { color: var(--an-strong); }
 .analytics-seg a:focus-visible { outline: none; box-shadow: var(--an-focus); }
 .analytics-seg a[aria-current="true"] { background: var(--an-surface); color: var(--an-strong); box-shadow: var(--an-shadow); }
+.analytics-seg a[aria-current="true"]:focus-visible { box-shadow: var(--an-focus); }
 
 /* ---------- Category / lifecycle dots ---------- */
 .analytics-dot { display: inline-block; width: 8px; height: 8px; flex: 0 0 8px; border-radius: 999px; background: var(--pm-dot, var(--pm-chart-cat-neutral)); }
@@ -169,6 +171,9 @@ div.analytics-steps__item { cursor: default; }
 /* site.css takes the top margin off a heading that comes first; under the list's own line it is needed. */
 .analytics-drill > .analytics-drill__title { margin-top: 14px; }
 .analytics-drill__title { margin: 14px 0 4px; color: var(--an-muted); font-size: .6875rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+/* A row or card brought into view stops below the sticky page header. */
+.analytics-drill__row, .analytics-card { scroll-margin-top: 112px; }
+.analytics-card:focus { outline: none; }
 .analytics-drill__row { border-bottom: 1px solid var(--an-border); }
 .analytics-drill__row:last-child { border-bottom: 0; }
 .analytics-drill__summary { display: grid; grid-template-columns: minmax(150px, 220px) minmax(60px, 1fr) auto auto auto; align-items: center; gap: 14px; min-height: 44px; padding: 8px 4px; list-style: none; cursor: pointer; color: var(--an-text); transition: background-color 140ms var(--an-ease); }

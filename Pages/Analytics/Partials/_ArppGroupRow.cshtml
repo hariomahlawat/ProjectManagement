@@ -1,4 +1,4 @@
-@model (ProjectManagement.Models.Analytics.ArppValueGroupVm Group, string Prefix, string? OverviewUrl, int Total)
+@model (ProjectManagement.Models.Analytics.ArppValueGroupVm Group, string Prefix, int Total)
 @using ProjectManagement.Utilities
 @{
     var group = Model.Group;
@@ -16,7 +16,7 @@
     <ol class="analytics-drill__list">
       @foreach (var project in group.Projects)
       {
-        <li><a href="@Model.OverviewUrl?id=@project.ProjectId">@project.ProjectName</a>@if (project.Detail is not null) { <span class="analytics-drill__stage">@project.Detail</span> }</li>
+        <li><a asp-page="/Projects/Overview" asp-route-id="@project.ProjectId" target="_blank" rel="noopener" title="Opens in a new tab">@project.ProjectName</a>@if (project.Detail is not null) { <span class="analytics-drill__stage">@project.Detail</span> }</li>
       }
     </ol>
   </div>

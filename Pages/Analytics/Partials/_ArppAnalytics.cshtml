@@ -8,7 +8,6 @@
 
 @{
     var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-    var overviewUrl = Url.Page("/Projects/Overview");
     var arppLibraryUrl = Url.Page("/Projects/Arpp/Index", new { financialYearStart = Model.FinancialYearStart });
     var fyReportUrl = Url.Page("/Projects/Reports/ArppFyUpdate", new { FinancialYearStart = Model.FinancialYearStart });
     static string Crore(decimal rupees) => IndianCurrencyFormatter.FormatCompact(rupees);
@@ -105,7 +104,7 @@
                   <ol>
                     @foreach (var project in category.Projects)
                     {
-                      <li><a href="@overviewUrl?id=@project.ProjectId">@project.ProjectName</a>@if (project.Detail is not null) { <span class="analytics-drill__stage">@project.Detail</span> }</li>
+                      <li><a asp-page="/Projects/Overview" asp-route-id="@project.ProjectId" target="_blank" rel="noopener" title="Opens in a new tab">@project.ProjectName</a>@if (project.Detail is not null) { <span class="analytics-drill__stage">@project.Detail</span> }</li>
                     }
                   </ol>
                 </div>
@@ -137,7 +136,7 @@
         <section class="analytics-drill analytics-drill--flush" aria-label="Listed projects by CFA">
           @foreach (var group in Model.ByCfa)
           {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "cfa", overviewUrl, Model.ListedExcludingCancelled.Count))
+            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "cfa", Model.ListedExcludingCancelled.Count))
           }
         </section>
       </article>
@@ -165,11 +164,11 @@
         <section class="analytics-drill analytics-drill--flush" aria-label="Listed projects by category and cost band">
           @foreach (var group in Model.ByCategory)
           {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "cat", overviewUrl, Model.ListedExcludingCancelled.Count))
+            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "cat", Model.ListedExcludingCancelled.Count))
           }
           @foreach (var group in Model.ByCostBand)
           {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "band", overviewUrl, Model.ListedExcludingCancelled.Count))
+            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "band", Model.ListedExcludingCancelled.Count))
           }
         </section>
       </article>
@@ -215,7 +214,7 @@
                   <ol class="analytics-drill__list">
                     @foreach (var project in group.Projects)
                     {
-                      <li><a href="@overviewUrl?id=@project.ProjectId">@project.ProjectName</a>@if (project.Detail is not null) { <span class="analytics-drill__stage">@project.Detail</span> }</li>
+                      <li><a asp-page="/Projects/Overview" asp-route-id="@project.ProjectId" target="_blank" rel="noopener" title="Opens in a new tab">@project.ProjectName</a>@if (project.Detail is not null) { <span class="analytics-drill__stage">@project.Detail</span> }</li>
                     }
                   </ol>
                 }
@@ -238,17 +237,17 @@
           <h3 class="analytics-drill__title">Fund</h3>
           @foreach (var group in Model.ByFund)
           {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "fund", overviewUrl, Model.ListedExcludingCancelled.Count))
+            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "fund", Model.ListedExcludingCancelled.Count))
           }
           <h3 class="analytics-drill__title">DFPDS schedule</h3>
           @foreach (var group in Model.ByDfpds)
           {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "dfpds", overviewUrl, Model.ListedExcludingCancelled.Count))
+            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "dfpds", Model.ListedExcludingCancelled.Count))
           }
           <h3 class="analytics-drill__title">Parent category</h3>
           @foreach (var group in Model.ByParentCategory)
           {
-            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "parent", overviewUrl, Model.ListedExcludingCancelled.Count))
+            @await Html.PartialAsync("Partials/_ArppGroupRow", (group, "parent", Model.ListedExcludingCancelled.Count))
           }
         </section>
         <p class="analytics-card__foot">

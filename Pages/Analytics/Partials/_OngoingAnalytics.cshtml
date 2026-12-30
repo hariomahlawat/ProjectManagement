@@ -19,7 +19,6 @@
         : selectedIds.Count == 1
             ? options.First(option => option.Id == selectedIds[0]).Name
             : $"{selectedIds.Count} selected";
-    var overviewUrl = Url.Page("/Projects/Overview");
     var steps = AnalyticsSteps.Ongoing(ongoing);
     var insightsUrl = Url.Page("./Index", new { tab = "Insights" });
 }
@@ -113,7 +112,7 @@
                   <ol>
                     @foreach (var project in group.Projects)
                     {
-                      <li><a href="@overviewUrl?id=@project.ProjectId">@project.ProjectName</a> <span class="analytics-drill__stage">@project.Detail</span></li>
+                      <li><a asp-page="/Projects/Overview" asp-route-id="@project.ProjectId" target="_blank" rel="noopener" title="Opens in a new tab">@project.ProjectName</a> <span class="analytics-drill__stage">@project.Detail</span></li>
                     }
                   </ol>
                 </div>
@@ -146,7 +145,7 @@
                   <ol>
                     @foreach (var project in category.Projects)
                     {
-                      <li><a href="@overviewUrl?id=@project.ProjectId">@project.ProjectName</a></li>
+                      <li><a asp-page="/Projects/Overview" asp-route-id="@project.ProjectId" target="_blank" rel="noopener" title="Opens in a new tab">@project.ProjectName</a></li>
                     }
                   </ol>
                 </div>
