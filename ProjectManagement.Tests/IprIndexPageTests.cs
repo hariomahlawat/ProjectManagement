@@ -947,14 +947,15 @@ public sealed class IprIndexPageTests
     }
 
     [Theory]
-    [InlineData(1, "receipt.pdf")] // still listed, but its file is gone from the disk
-    [InlineData(2, null)] // no longer attached to the record
-    public async Task Download_WhenThePdfCannotBeOpened_ExplainsAndLeadsBackToTheRecord(int attachmentId, string? fileName)
+    [InlineData(1, "ipr-attachments/5/gone.pdf", "receipt.pdf")] // still listed, but its file is gone from the disk
+    [InlineData(1, " ", "receipt.pdf")] // listed without a file path
+    [InlineData(2, "ipr-attachments/5/gone.pdf", null)] // no longer attached to the record
+    public async Task Download_WhenThePdfCannotBeOpened_ExplainsAndLeadsBackToTheRecord(int attachmentId, string storageKey, string? fileName)
     {
         await using var db = CreateDbContext();
         db.IprAttachments.Add(new IprAttachment
         {
-            Id = 1, IprRecordId = 5, StorageKey = "ipr-attachments/5/gone.pdf", OriginalFileName = "receipt.pdf",
+            Id = 1, IprRecordId = 5, StorageKey = storageKey, OriginalFileName = "receipt.pdf",
             ContentType = "application/pdf", UploadedByUserId = "editor"
         });
         await db.SaveChangesAsync();

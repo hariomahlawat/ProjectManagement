@@ -70,6 +70,11 @@ public sealed class DownloadModel : PageModel
             return NotAvailable(iprRecordId, null);
         }
 
+        if (string.IsNullOrWhiteSpace(attachment.StorageKey))
+        {
+            return NotAvailable(iprRecordId, SanitizeFileName(attachment.OriginalFileName));
+        }
+
         Stream stream;
         try
         {
