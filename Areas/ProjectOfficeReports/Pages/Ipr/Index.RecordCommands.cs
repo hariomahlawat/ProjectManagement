@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using ProjectManagement.Application.Ipr;
 using ProjectManagement.Configuration;
 using ProjectManagement.Infrastructure.Data;
@@ -43,22 +46,19 @@ public sealed partial class IndexModel
 
         if (!ModelState.IsValid)
         {
-            await LoadPageAsync(cancellationToken, loadRecordInput: false);
-            return Page();
+            return await ShowEditorAgainAsync(cancellationToken);
         }
 
         if (Input.Type is null)
         {
             ModelState.AddModelError($"{nameof(Input)}.{nameof(RecordInput.Type)}", "Select a type.");
-            await LoadPageAsync(cancellationToken, loadRecordInput: false);
-            return Page();
+            return await ShowEditorAgainAsync(cancellationToken);
         }
 
         if (Input.Status is null)
         {
             ModelState.AddModelError($"{nameof(Input)}.{nameof(RecordInput.Status)}", "Select a status.");
-            await LoadPageAsync(cancellationToken, loadRecordInput: false);
-            return Page();
+            return await ShowEditorAgainAsync(cancellationToken);
         }
 
         try
@@ -70,14 +70,12 @@ public sealed partial class IndexModel
         catch (IprValidationException ex)
         {
             AddInputValidationErrors(ex);
-            await LoadPageAsync(cancellationToken, loadRecordInput: false);
-            return Page();
+            return await ShowEditorAgainAsync(cancellationToken);
         }
         catch (InvalidOperationException ex)
         {
             ModelState.AddModelError(string.Empty, ex.Message);
-            await LoadPageAsync(cancellationToken, loadRecordInput: false);
-            return Page();
+            return await ShowEditorAgainAsync(cancellationToken);
         }
     }
 
@@ -102,23 +100,20 @@ public sealed partial class IndexModel
 
         if (!ModelState.IsValid)
         {
-            await LoadPageAsync(cancellationToken, loadRecordInput: false);
-            return Page();
+            return await ShowEditorAgainAsync(cancellationToken);
         }
 
         if (!Input.Id.HasValue)
         {
             ModelState.AddModelError(string.Empty, "The record could not be found.");
-            await LoadPageAsync(cancellationToken, loadRecordInput: false);
-            return Page();
+            return await ShowEditorAgainAsync(cancellationToken);
         }
 
         var rowVersion = DecodeRowVersion(Input.RowVersion);
         if (rowVersion is null)
         {
             ModelState.AddModelError(string.Empty, "We could not verify your request. Please reload and try again.");
-            await LoadPageAsync(cancellationToken, loadRecordInput: false);
-            return Page();
+            return await ShowEditorAgainAsync(cancellationToken);
         }
 
         try
@@ -129,8 +124,7 @@ public sealed partial class IndexModel
             if (updated is null)
             {
                 ModelState.AddModelError(string.Empty, "The record could not be found.");
-                await LoadPageAsync(cancellationToken, loadRecordInput: false);
-                return Page();
+                return await ShowEditorAgainAsync(cancellationToken);
             }
 
             return await CompleteSaveAsync(updated.Id, "IPR record updated.", cancellationToken);
@@ -138,14 +132,12 @@ public sealed partial class IndexModel
         catch (IprValidationException ex)
         {
             AddInputValidationErrors(ex);
-            await LoadPageAsync(cancellationToken, loadRecordInput: false);
-            return Page();
+            return await ShowEditorAgainAsync(cancellationToken);
         }
         catch (InvalidOperationException ex)
         {
             ModelState.AddModelError(string.Empty, ex.Message);
-            await LoadPageAsync(cancellationToken, loadRecordInput: false);
-            return Page();
+            return await ShowEditorAgainAsync(cancellationToken);
         }
     }
 
@@ -190,6 +182,20 @@ public sealed partial class IndexModel
         return RedirectToPage("./Index", GetRouteValues(includeModeAndId: false));
     }
 
+
+    // The save was refused: the editor comes back with what was typed. A browser never sends a chosen
+    // file back into the form, so say that the PDF must be chosen again.
+    private async Task<IActionResult> ShowEditorAgainAsync(CancellationToken cancellationToken)
+    {
+        await LoadPageAsync(cancellationToken, loadRecordInput: false);
+        if (Input.Evidence is not null)
+        {
+            ModelState.AddModelError(string.Empty, "Nothing is saved yet. Correct the details below and choose the PDF again before saving.");
+            ModelState.AddModelError($"{nameof(Input)}.{nameof(RecordInput.Evidence)}", "Choose the PDF again.");
+        }
+
+        return Page();
+    }
 
     // After a successful save: attach the optional evidence PDF, then show the record in its
     // panel. The record is already saved when the PDF fails (not a PDF, too large), so the
@@ -237,6 +243,11 @@ public sealed partial class IndexModel
         catch (InvalidOperationException ex)
         {
             return ex.Message;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DbUpdateException)
+        {
+            _logger.LogError(ex, "The PDF for IPR record {RecordId} could not be stored.", recordId);
+            return "the server could not store the file. Try again; if it fails again, tell the PRISM administrator.";
         }
     }
 

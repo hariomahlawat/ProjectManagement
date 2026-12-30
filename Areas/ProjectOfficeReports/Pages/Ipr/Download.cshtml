@@ -1,5 +1,19 @@
 @page
 @model ProjectManagement.Areas.ProjectOfficeReports.Pages.Ipr.DownloadModel
+@* Shown only when the PDF cannot be opened; otherwise the file itself is the response. *@
 @{
-    Layout = null;
+    ViewData["Title"] = "PDF not available";
 }
+
+<div class="container py-5">
+    <h1 class="h4">This PDF cannot be opened</h1>
+    @if (Model.FileName is not null)
+    {
+        <p>PRISM has a record of <strong>@Model.FileName</strong>, but the file could not be read from the server. Tell the PRISM administrator, or upload the PDF again from the record.</p>
+    }
+    else
+    {
+        <p>It is no longer attached to this IPR record. It may have been removed since the page was opened.</p>
+    }
+    <a class="btn btn-primary" href="@Model.RecordUrl">Open the IPR record</a>
+</div>

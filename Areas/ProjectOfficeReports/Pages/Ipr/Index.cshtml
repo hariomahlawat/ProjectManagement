@@ -59,7 +59,8 @@
     // The view tabs carry the Register's filters, so the Action list and Insights show the same
     // scope. Search text applies to the Register only.
     var registerTabRoute = Model.GetRouteValuesForLinks(new { tab = "records", attentionIssue = (string?)null, selectedRecordId = (int?)null }, includeModeAndId: false);
-    var actionListTabRoute = Model.GetRouteValuesForLinks(new { tab = "followup", attentionIssue = (string?)null, selectedRecordId = (int?)null, query = (string?)null, group = (string?)null }, includeModeAndId: false);
+    // The Action list opens on the whole register, so it holds as many filings as its badge says.
+    var actionListTabRoute = new Dictionary<string, string> { ["tab"] = "followup" };
     var insightsTabRoute = Model.GetRouteValuesForLinks(new { tab = "analytics", attentionIssue = (string?)null, selectedRecordId = (int?)null, query = (string?)null, group = (string?)null }, includeModeAndId: false);
     var registerState = JsonSerializer.Serialize(new
     {

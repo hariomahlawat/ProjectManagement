@@ -885,6 +885,121 @@ public sealed class IprIndexPageTests
         Assert.Equal(1, page.AwaitingAgeBands.Single(band => band.Band == IprPendingAge.OverFiveYears).Count);
     }
 
+    [Fact]
+    public async Task OnPostCreateAsync_WhenRefused_SaysToChooseThePdfAgain()
+    {
+        await using var db = CreateDbContext();
+        var (writeService, root) = CreateWriteService(db);
+        using var userManager = CreateUserManager(db);
+        try
+        {
+            async Task<IndexModel> CreateAsync(IFormFile? file)
+            {
+                var page = PageFor(db, writeService, userManager, file);
+                page.Input.FiledOn = new DateOnly(2030, 1, 1); // in the future: refused
+                Assert.IsType<PageResult>(await page.OnPostCreateAsync(CancellationToken.None));
+                return page;
+            }
+
+            var evidenceKey = $"{nameof(IndexModel.Input)}.{nameof(IndexModel.RecordInput.Evidence)}";
+            await using var pdf = new MemoryStream(Encoding.ASCII.GetBytes("%PDF-1.4"));
+            var withFile = await CreateAsync(CreateFormFile(pdf, "receipt.pdf", "application/pdf"));
+            Assert.Equal("Choose the PDF again.", Assert.Single(withFile.ModelState[evidenceKey]!.Errors).ErrorMessage);
+            Assert.Contains("choose the PDF again", Assert.Single(withFile.ModelState[string.Empty]!.Errors).ErrorMessage);
+
+            var withoutFile = await CreateAsync(null);
+            Assert.False(withoutFile.ModelState.ContainsKey(evidenceKey));
+            Assert.Empty(await db.IprRecords.ToListAsync());
+        }
+        finally
+        {
+            CleanupRoot(root);
+        }
+    }
+
+    [Fact]
+    public async Task OnPostCreateAsync_WhenTheServerCannotStoreThePdf_KeepsTheRecordAndSaysSo()
+    {
+        await using var db = CreateDbContext();
+        db.Users.Add(new ApplicationUser { Id = "editor", UserName = "editor" });
+        await db.SaveChangesAsync();
+        var (writeService, root) = CreateWriteService(db);
+        using var userManager = CreateUserManager(db);
+        try
+        {
+            // A file where the attachment folder should be: the disk refuses, as when it is full.
+            await File.WriteAllTextAsync(Path.Combine(root, new IprAttachmentOptions().StorageFolderName), "in the way");
+            await using var pdf = new MemoryStream(Encoding.ASCII.GetBytes("%PDF-1.4\n%%EOF"));
+            var page = PageFor(db, writeService, userManager, CreateFormFile(pdf, "receipt.pdf", "application/pdf"));
+
+            var result = await page.OnPostCreateAsync(CancellationToken.None);
+
+            Assert.Equal("edit", Assert.IsType<RedirectToPageResult>(result).RouteValues?["mode"]);
+            Assert.Single(await db.IprRecords.ToListAsync());
+            Assert.StartsWith(
+                "Record saved, but the PDF was not attached: the server could not store the file.",
+                page.TempData["ToastError"] as string);
+        }
+        finally
+        {
+            CleanupRoot(root);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, "ipr-attachments/5/gone.pdf", "receipt.pdf")] // still listed, but its file is gone from the disk
+    [InlineData(1, " ", "receipt.pdf")] // listed without a file path
+    [InlineData(2, "ipr-attachments/5/gone.pdf", null)] // no longer attached to the record
+    public async Task Download_WhenThePdfCannotBeOpened_ExplainsAndLeadsBackToTheRecord(int attachmentId, string storageKey, string? fileName)
+    {
+        await using var db = CreateDbContext();
+        db.IprAttachments.Add(new IprAttachment
+        {
+            Id = 1, IprRecordId = 5, StorageKey = storageKey, OriginalFileName = "receipt.pdf",
+            ContentType = "application/pdf", UploadedByUserId = "editor"
+        });
+        await db.SaveChangesAsync();
+        var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var roots = new TestUploadRootProvider(root);
+            var page = new DownloadModel(
+                db,
+                new IprAttachmentStorage(roots, new UploadPathResolver(roots), CreateAttachmentOptions()),
+                NullLogger<DownloadModel>.Instance);
+            ConfigurePageContext(page, CreatePrincipal("reader", "Viewer"));
+
+            var result = Assert.IsType<PageResult>(await page.OnGetAsync(5, attachmentId, CancellationToken.None));
+
+            Assert.Equal(StatusCodes.Status404NotFound, result.StatusCode);
+            Assert.Equal(fileName, page.FileName);
+            Assert.Equal("/ProjectOfficeReports/Ipr?tab=records&selectedRecordId=5", page.RecordUrl);
+        }
+        finally
+        {
+            CleanupRoot(root);
+        }
+    }
+
+    private static IndexModel PageFor(ApplicationDbContext db, IIprWriteService writeService, UserManager<ApplicationUser> users, IFormFile? evidence)
+    {
+        var page = new IndexModel(db, new StubIprReadService(), writeService, new AllowAuthorizationService(), users, new StubIprExportService(), CreateAttachmentOptions())
+        {
+            Input = new IndexModel.RecordInput
+            {
+                FilingNumber = "IPR-PDF-3",
+                Title = "Filed with a receipt",
+                Type = IprType.Patent,
+                Status = IprStatus.Filed,
+                FiledOn = new DateOnly(2024, 2, 1),
+                Evidence = evidence
+            }
+        };
+        ConfigurePageContext(page, CreatePrincipal("editor", Policies.Ipr.EditAllowedRoles[0]));
+        return page;
+    }
+
     private static IFormFile CreateFormFile(Stream content, string fileName, string contentType)
         => new FormFile(content, 0, content.Length, "Input.Evidence", fileName)
         {

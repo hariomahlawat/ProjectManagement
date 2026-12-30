@@ -13,6 +13,8 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using ProjectManagement.Application.Ipr;
 using ProjectManagement.Areas.ProjectOfficeReports.Application;
@@ -35,6 +37,7 @@ public sealed partial class IndexModel : PageModel
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IIprExportService _exportService;
     private readonly IprAttachmentOptions _attachmentOptions;
+    private readonly ILogger<IndexModel> _logger;
 
     private string? _query;
     private string? _mode;
@@ -46,7 +49,8 @@ public sealed partial class IndexModel : PageModel
         IAuthorizationService authorizationService,
         UserManager<ApplicationUser> userManager,
         IIprExportService exportService,
-        IOptions<IprAttachmentOptions> attachmentOptions)
+        IOptions<IprAttachmentOptions> attachmentOptions,
+        ILogger<IndexModel>? logger = null)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
         _readService = readService ?? throw new ArgumentNullException(nameof(readService));
@@ -55,6 +59,7 @@ public sealed partial class IndexModel : PageModel
         _userManager = userManager ?? throw new ArgumentNullException(nameof(userManager));
         _exportService = exportService ?? throw new ArgumentNullException(nameof(exportService));
         _attachmentOptions = attachmentOptions?.Value ?? throw new ArgumentNullException(nameof(attachmentOptions));
+        _logger = logger ?? NullLogger<IndexModel>.Instance;
     }
 
     [BindProperty(SupportsGet = true)]

@@ -177,7 +177,8 @@ test('IPR Filters drawer is retired; the view tabs carry the Register filters', 
   assert.match(pageSource, /asp-all-route-data="actionListTabRoute" data-ipr-view="followup"/);
   assert.match(pageSource, /asp-all-route-data="insightsTabRoute" data-ipr-view="analytics"/);
   // Search text and Group by stay with the Register.
-  assert.match(pageSource, /actionListTabRoute = Model\.GetRouteValuesForLinks\(new \{ tab = "followup",.*query = \(string\?\)null, group = \(string\?\)null/);
+  // The Action list opens whole, so it agrees with its badge.
+  assert.match(pageSource, /actionListTabRoute = new Dictionary<string, string> \{ \["tab"\] = "followup" \}/);
   assert.match(registerViewSource, /document\.querySelectorAll\('\[data-ipr-view\]'\)/);
   assert.match(registerViewSource, /if \(view === 'records' \|\| key !== 'query'\) viewParams\.append\(key, value\);/);
   assert.match(activeFilterSource, /Change in Register/);

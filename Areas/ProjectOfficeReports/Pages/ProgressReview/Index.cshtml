@@ -156,7 +156,7 @@
 
                                     @foreach (var row in vm.Projects.MovementBoard.Rows)
                                     {
-                                        var projectDetailsUrl = Url.Page("/Projects/Overview", new { id = row.ProjectId });
+                                        var projectDetailsUrl = Url.Page("/Projects/Overview", new { area = "", id = row.ProjectId });
                                         <article class="pr-movement-table__row">
                                             <div class="pr-movement-table__project">
                                                 <a class="progress-review__link pr-project-name" href="@projectDetailsUrl">@row.ProjectName</a>
@@ -220,7 +220,7 @@
                                         <tbody>
                                             @foreach (var row in vm.Projects.Review.ActiveWithoutAdvancement)
                                             {
-                                                var projectDetailsUrl = Url.Page("/Projects/Overview", new { id = row.ProjectId });
+                                                var projectDetailsUrl = Url.Page("/Projects/Overview", new { area = "", id = row.ProjectId });
                                                 <tr>
                                                     <td><a class="progress-review__link" href="@projectDetailsUrl">@row.ProjectName</a></td>
                                                     <td>@(string.IsNullOrWhiteSpace(row.PresentStage.CurrentStageName) ? "Stage pending" : row.PresentStage.CurrentStageName)</td>
@@ -251,7 +251,7 @@
                                         <tbody>
                                             @foreach (var row in vm.Projects.Review.Attention)
                                             {
-                                                var projectDetailsUrl = Url.Page("/Projects/Overview", new { id = row.ProjectId });
+                                                var projectDetailsUrl = Url.Page("/Projects/Overview", new { area = "", id = row.ProjectId });
                                                 var statusClass = row.AttentionStatus switch
                                                 {
                                                     ProjectAttentionStatus.Watch => "is-watch",
@@ -413,7 +413,7 @@
                                 <ul class="list-unstyled small progress-review__list">
                                     @foreach (var entry in vm.Tot.StageChanges.Take(8))
                                     {
-                                        var projectLink = Url.Page("/Projects/Overview", new { id = entry.ProjectId });
+                                        var projectLink = Url.Page("/Projects/Overview", new { area = "", id = entry.ProjectId });
                                         <li>
                                             <strong><a class="progress-review__link" href="@projectLink">@entry.ProjectName</a></strong>
                                             <span class="text-muted">(<time datetime="@FormatDateIso(entry.ChangeDate)">@FormatDay(entry.ChangeDate)</time>)</span>
@@ -438,7 +438,7 @@
                                 <ul class="list-unstyled small progress-review__list">
                                     @foreach (var entry in vm.Tot.Remarks.Take(8))
                                     {
-                                        var projectLink = Url.Page("/Projects/Overview", new { id = entry.ProjectId });
+                                        var projectLink = Url.Page("/Projects/Overview", new { area = "", id = entry.ProjectId });
                                         <li>
                                             <strong><a class="progress-review__link" href="@projectLink">@entry.ProjectName</a></strong>
                                             <span class="text-muted">(<time datetime="@FormatDateIso(entry.Date)">@FormatDay(entry.Date)</time>)</span>
@@ -466,9 +466,7 @@
                                 <ul class="list-unstyled small progress-review__list">
                                     @foreach (var entry in vm.Ipr.StatusChanges.Take(8))
                                     {
-                                        var iprRecordUrl = Url.Page(
-                                            "/ProjectOfficeReports/Ipr/Index",
-                                            new { area = "ProjectOfficeReports", tab = "records", mode = "edit", id = entry.IprId });
+                                        var iprRecordUrl = Url.Page("/Ipr/Index", new { area = "ProjectOfficeReports", tab = "records", selectedRecordId = entry.IprId });
                                         <li>
                                             <strong><a class="progress-review__link" href="@iprRecordUrl">@entry.Title</a></strong>
                                             <span class="text-muted">(<time datetime="@FormatDateIso(entry.EventDate)">@FormatDay(entry.EventDate)</time>)</span>
@@ -493,9 +491,7 @@
                                 <ul class="list-unstyled small progress-review__list">
                                     @foreach (var entry in vm.Ipr.Remarks.Take(8))
                                     {
-                                        var iprRecordUrl = Url.Page(
-                                            "/ProjectOfficeReports/Ipr/Index",
-                                            new { area = "ProjectOfficeReports", tab = "records", mode = "edit", id = entry.IprId });
+                                        var iprRecordUrl = Url.Page("/Ipr/Index", new { area = "ProjectOfficeReports", tab = "records", selectedRecordId = entry.IprId });
                                         <li>
                                             <strong><a class="progress-review__link" href="@iprRecordUrl">@entry.Title</a></strong>
                                             <span class="text-muted">(<time datetime="@FormatDateIso(entry.EventDate)">@FormatDay(entry.EventDate)</time>)</span>
@@ -637,7 +633,7 @@
                                     <tbody>
                                         @foreach (var row in vm.Proliferation.Rows.Take(10))
                                         {
-                                            var projectLink = Url.Page("/Projects/Overview", new { id = row.ProjectId });
+                                            var projectLink = Url.Page("/Projects/Overview", new { area = "", id = row.ProjectId });
                                             <tr>
                                                 <td><time datetime="@FormatDateIso(row.Date)">@FormatDay(row.Date)</time></td>
                                                 <td><a class="progress-review__link" href="@projectLink">@row.ProjectName</a></td>

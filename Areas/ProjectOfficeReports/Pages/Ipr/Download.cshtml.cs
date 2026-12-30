@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +34,19 @@ public sealed class DownloadModel : PageModel
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
+    /// <summary>The PDF that could not be read; null when the record no longer has it.</summary>
+    public string? FileName { get; private set; }
+
+    public string RecordUrl { get; private set; } = "/ProjectOfficeReports/Ipr";
+
+    // The file opens in its own tab, so a failure must explain itself there.
+    private PageResult NotAvailable(int iprRecordId, string? fileName)
+    {
+        FileName = fileName;
+        RecordUrl = $"/ProjectOfficeReports/Ipr?tab=records&selectedRecordId={iprRecordId.ToString(CultureInfo.InvariantCulture)}";
+        return new PageResult { StatusCode = StatusCodes.Status404NotFound };
+    }
+
     public async Task<IActionResult> OnGetAsync(
         int iprRecordId,
         int attachmentId,
@@ -51,9 +65,14 @@ public sealed class DownloadModel : PageModel
                      !x.IsArchived,
                 cancellationToken);
 
-        if (attachment is null || string.IsNullOrWhiteSpace(attachment.StorageKey))
+        if (attachment is null)
         {
-            return NotFound();
+            return NotAvailable(iprRecordId, null);
+        }
+
+        if (string.IsNullOrWhiteSpace(attachment.StorageKey))
+        {
+            return NotAvailable(iprRecordId, SanitizeFileName(attachment.OriginalFileName));
         }
 
         Stream stream;
@@ -68,7 +87,7 @@ public sealed class DownloadModel : PageModel
                 "Unable to open IPR attachment {AttachmentId} for record {RecordId}.",
                 attachmentId,
                 iprRecordId);
-            return NotFound();
+            return NotAvailable(iprRecordId, SanitizeFileName(attachment.OriginalFileName));
         }
 
         var downloadName = SanitizeFileName(attachment.OriginalFileName);
@@ -94,12 +113,8 @@ public sealed class DownloadModel : PageModel
             result.FileDownloadName = downloadName;
         }
 
-        if (attachment.FileSize > 0)
-        {
-            Response.Headers[HeaderNames.ContentLength] =
-                attachment.FileSize.ToString(CultureInfo.InvariantCulture);
-        }
-
+        // As the Document Repository does: a shared computer keeps no copy.
+        Response.Headers[HeaderNames.CacheControl] = "private, no-store";
         return result;
     }
 

@@ -44,8 +44,9 @@ and Granted are the positive count, Rejected and Withdrawn are closed history.
   shared links and Export agree with what is on screen. `pendingAge` bands (under 1 year, 1–3,
   3–5, over 5 years since filing) are defined once in `IprQueryFilter.PendingAgeRange` and handed
   to the browser. Old `pageNumber` / `pageSize` links still open the page; the values are ignored.
-- The view tabs (**Register**, **Action list**, **Insights**) carry these filters, so the other
-  views show the same scope. Search text and Group by stay with the Register. There is no separate
+- The **Register** and **Insights** tabs carry these filters, so both show the same scope; the
+  **Action list** tab always opens whole, as its badge counts the whole register. Search text and
+  Group by stay with the Register. There is no separate
   filter drawer: to change the scope, return to the Register (the scope bar's **Change in
   Register** link keeps it).
 - Columns: record (title and filing number), project, category, status (with the pending age),
@@ -53,7 +54,8 @@ and Granted are the positive count, Rejected and Withdrawn are closed history.
   the record panel carries the rest.
 - **Record panel**: choosing a row opens it over the page (Escape or the backdrop closes it):
   facts, filed-to-outcome progress, evidence PDFs and notes. **Edit**, **Record grant** (pending
-  records) and **Add evidence** open the editor in the same place.
+  records) and **Add evidence** open the editor in the same place. A PDF opens in its own tab; if the
+  file cannot be read, that tab says so and leads back to the record.
 
 ## The editor
 
@@ -64,6 +66,8 @@ and Granted are the positive count, Rejected and Withdrawn are closed history.
   **Evidence** PDF, also when creating a record. The record saves first, then the PDF is attached.
   If the PDF is rejected (not a PDF, too large) the record stays saved and the editor reopens on
   it with the reason, so nobody re-creates a duplicate.
+- When a save is refused the editor returns with what was typed, and leaving it asks first. The
+  browser cannot keep a chosen file, so the form says to choose the PDF again.
 - Existing PDFs are listed in the Evidence section; each has its own remove button.
 - Each uploaded PDF is also copied into the document repository (source `IPR`). Removing the PDF
   or deleting the record keeps that copy: the repository is an archive (decided 2026-10-25).
@@ -86,7 +90,7 @@ and Granted are the positive count, Rejected and Withdrawn are closed history.
   outcome**, **Fix details**, **Assign project** or **Upload PDF**. The fix opens the editor at
   the right field; after saving, the Action list reloads so the next item is one click away.
   Viewers get **Open** instead.
-- Scoped by the Register's filters (shown as removable chips above the view).
+- A link can still scope the list with the Register's filters (shown as removable chips above the view).
 
 ## Insights (`?tab=analytics`)
 
