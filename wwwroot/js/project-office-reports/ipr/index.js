@@ -96,7 +96,9 @@
 
     const closeUrl = element.dataset.iprCloseUrl || window.location.pathname;
     const form = element.querySelector('[data-ipr-record-form]');
-    let dirty = false;
+    // A refused save comes back with values that are typed but not stored: leaving asks first.
+    const refused = Boolean(form?.querySelector('.field-validation-error, .input-validation-error, [data-ipr-form-summary] li'));
+    let dirty = refused;
     let submitting = false;
     let leaving = false;
 
@@ -104,7 +106,7 @@
     // A link can point at a section (the Action list's "Assign project", "Upload PDF").
     const hashId = window.location.hash.replace(/[^\w-]/g, '');
     const target = hashId ? element.querySelector(`#${hashId}`) : null;
-    if (form?.querySelector('.field-validation-error, .input-validation-error, [data-ipr-form-summary] li')) {
+    if (refused) {
       focusFirstFormError(element);
     } else if (target) {
       target.scrollIntoView?.({ block: 'center' });

@@ -30,7 +30,7 @@ const AGE_BANDS = JSON.stringify({
   OverFiveYears: { min: 1825, max: null, label: 'Pending over 5 years' }
 }).replace(/"/g, '&quot;');
 
-function createDom(state = {}, url = 'http://localhost/ProjectOfficeReports/Ipr?tab=records', { rowsData = ROWS, recordsData = RECORDS } = {}) {
+function createDom(state = {}, url = 'http://localhost/ProjectOfficeReports/Ipr?tab=records', { rowsData = ROWS, recordsData = RECORDS, editor = false } = {}) {
   const rows = rowsData.map(row => {
     const record = recordsData.find(item => item.Id === row.id);
     return `<tr data-ipr-row data-id="${row.id}" data-type="${row.type}" data-status="${row.status}"
@@ -82,6 +82,7 @@ function createDom(state = {}, url = 'http://localhost/ProjectOfficeReports/Ipr?
       </aside>
       <script type="application/json" id="iprRecordData">${JSON.stringify(recordsData)}</script>
     </section>
+    ${editor ? '<aside id="iprRecordEditor"></aside>' : ''}
   </body></html>`, { url, runScripts: 'outside-only', pretendToBeVisual: true });
   dom.window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
   dom.window.eval(script);
@@ -117,7 +118,7 @@ test('closed status lists history only and keeps the server parameter names in t
   assert.deepEqual(exportUrl.searchParams.getAll('statuses'), ['Rejected', 'Withdrawn']);
 });
 
-test('view tabs carry the register filters; search and Group by stay with the Register', async () => {
+test('Insights carries the register filters, the Action list opens whole; search and Group by stay with the Register', async () => {
   const dom = createDom();
   const doc = dom.window.document;
   doc.querySelector('[data-ipr-filter-type="Patent"]').click();
@@ -131,14 +132,30 @@ test('view tabs carry the register filters; search and Group by stay with the Re
   const register = tab('records');
   assert.equal(register.searchParams.get('tab'), 'records');
   assert.equal(register.searchParams.get('query'), 'sim');
-  for (const view of ['followup', 'analytics']) {
-    const url = tab(view);
-    assert.equal(url.searchParams.get('tab'), view);
-    assert.deepEqual(url.searchParams.getAll('types'), ['Patent']);
-    assert.equal(url.searchParams.get('evidence'), 'Missing');
-    assert.equal(url.searchParams.has('query'), false);
-    assert.equal(url.searchParams.has('group'), false);
-  }
+  const insights = tab('analytics');
+  assert.equal(insights.searchParams.get('tab'), 'analytics');
+  assert.deepEqual(insights.searchParams.getAll('types'), ['Patent']);
+  assert.equal(insights.searchParams.get('evidence'), 'Missing');
+  assert.equal(insights.searchParams.has('query'), false);
+  assert.equal(insights.searchParams.has('group'), false);
+  assert.equal(tab('followup').search, '?tab=followup');
+});
+
+test('the record panel stays closed behind the editor, also after a refused save', () => {
+  const state = { selectedRecordId: '1' };
+  const refused = 'http://localhost/ProjectOfficeReports/Ipr?handler=Edit';
+  const panel = dom => dom.window.document.querySelector('[data-ipr-panel]');
+
+  assert.equal(panel(createDom(state, refused, { editor: true })).hidden, true);
+  assert.equal(panel(createDom(state)).hidden, false);
+});
+
+test('a project link is not left grey by the unlinked record shown before it', () => {
+  const doc = createDom().window.document;
+  doc.querySelector('[data-ipr-open="4"]').click();
+  assert.equal(doc.querySelector('[data-ipr-panel-project]').classList.contains('is-muted'), true);
+  doc.querySelector('[data-ipr-open="1"]').click();
+  assert.equal(doc.querySelector('[data-ipr-panel-project]').classList.contains('is-muted'), false);
 });
 
 test('category, flags and year combine and map to linkage and evidence parameters', () => {

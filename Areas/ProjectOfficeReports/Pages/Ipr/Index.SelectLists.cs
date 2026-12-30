@@ -215,6 +215,12 @@ public sealed partial class IndexModel
         }
         else if (string.Equals(_mode, "edit", StringComparison.OrdinalIgnoreCase))
         {
+            // An editor's link opened by a reader shows them the record.
+            if (!CanEdit && string.Equals(Tab, "records", StringComparison.Ordinal))
+            {
+                SelectedRecordId ??= Id;
+            }
+
             _mode = CanEdit ? "edit" : null;
         }
         else

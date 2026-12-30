@@ -349,9 +349,11 @@
       exportLink.href = exportUrl.toString();
     }
 
-    // The view tabs carry the same filters; search and Group by belong to the Register only.
+    // Register and Insights carry the same filters; search and Group by belong to the Register only.
+    // The Action list always opens whole, as its badge counts it.
     viewLinks.forEach(link => {
       const view = link.dataset.iprView;
+      if (view === 'followup') return;
       const viewUrl = new URL(link.href, window.location.href);
       const viewParams = new URLSearchParams();
       viewParams.set('tab', view);
@@ -484,6 +486,7 @@
       link.href = `${base}${base.includes('?') ? '&' : '?'}id=${encodeURIComponent(record.ProjectId)}`;
       link.textContent = record.ProjectName;
       projectCell.append(link);
+      projectCell.classList.remove('is-muted');
     } else {
       projectCell.textContent = 'Not linked';
       projectCell.classList.add('is-muted');
@@ -587,7 +590,9 @@
   });
 
   render();
-  const editingOpen = new URL(window.location.href).searchParams.get('mode');
+  // The editor stands in the panel's place. It also comes back after a refused save, when the address
+  // has no mode, so look for the editor itself.
+  const editingOpen = document.getElementById('iprRecordEditor');
   if (state.selectedId && recordsById.has(state.selectedId) && !editingOpen) {
     openPanel(state.selectedId, { focus: false });
   }

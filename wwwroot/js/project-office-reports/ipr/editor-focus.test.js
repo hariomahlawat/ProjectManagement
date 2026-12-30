@@ -6,13 +6,13 @@ const { JSDOM } = require('jsdom');
 
 const script = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
 
-function createDom() {
+function createDom(error = '') {
   const dom = new JSDOM(`<!doctype html><html><body>
     <a id="outside" href="/elsewhere">Site navigation</a>
     <aside id="iprRecordEditor" role="dialog" aria-modal="true" data-ipr-close-url="/ProjectOfficeReports/Ipr?selectedRecordId=1" tabindex="-1">
       <a id="close" href="/ProjectOfficeReports/Ipr?selectedRecordId=1" data-ipr-editor-close>Close</a>
       <form data-ipr-record-form>
-        <input id="number" name="Input.FilingNumber" />
+        <input id="number" name="Input.FilingNumber" />${error}
         <button id="save" type="submit" data-ipr-submit-button><span data-ipr-submit-label>Save</span></button>
       </form>
     </aside>
@@ -54,6 +54,18 @@ test('editor warns before leaving the page with unsaved changes', () => {
   const dirty = new dom.window.Event('beforeunload', { cancelable: true });
   dom.window.dispatchEvent(dirty);
   assert.equal(dirty.defaultPrevented, true);
+});
+
+test('after a refused save, leaving asks even before anything is typed again', () => {
+  const dom = createDom('<span class="field-validation-error" data-valmsg-for="Input.FilingNumber">Already exists.</span>');
+  const event = new dom.window.Event('beforeunload', { cancelable: true });
+  dom.window.dispatchEvent(event);
+  assert.equal(event.defaultPrevented, true);
+
+  let asked = 0;
+  dom.window.PrismConfirm = { show: () => { asked += 1; return new Promise(() => {}); } };
+  dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.equal(asked, 1);
 });
 
 test('while the PRISM confirmation is open, Tab and Escape belong to it, not the editor', () => {
