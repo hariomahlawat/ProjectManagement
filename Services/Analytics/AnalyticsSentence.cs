@@ -126,18 +126,20 @@ public static class AnalyticsSentence
             return Plain("There are no Centre of Excellence (AR/VR) projects yet.");
         }
 
-        var cancelled = coe.TotalCoeProjects - coe.OngoingCount - coe.CompletedCount;
-        var rest = $"{Number(coe.CompletedCount)} {(coe.CompletedCount == 1 ? "is" : "are")} completed";
-        if (cancelled > 0)
+        // How many are ongoing and completed stands on the first chart; the sentence says where they sit.
+        var text = $" Centre of Excellence (AR/VR) project{(coe.TotalCoeProjects == 1 ? string.Empty : "s")}";
+        if (coe.SubcategoryCount > 0)
         {
-            rest += $" and {Number(cancelled)} {(cancelled == 1 ? "is" : "are")} cancelled";
+            text += $" in {(coe.SubcategoryCount == 1 ? "one sub-category" : Number(coe.SubcategoryCount) + " sub-categories")}";
+            var without = coe.ProjectsWithoutSubcategoryCount;
+            if (without > 0)
+            {
+                text += (without == 1 ? "; one project is in " : $"; {Number(without)} projects are in ")
+                    + (coe.SubcategoryCount == 2 ? "neither" : "no sub-category");
+            }
         }
 
-        return new[]
-        {
-            Strong(Number(coe.OngoingCount)),
-            new AnalyticsSayPart($" of the {Number(coe.TotalCoeProjects)} Centre of Excellence (AR/VR) projects {(coe.OngoingCount == 1 ? "is" : "are")} ongoing{(cancelled > 0 ? "," : " and")} {rest}.")
-        };
+        return new[] { Strong(Number(coe.TotalCoeProjects)), new AnalyticsSayPart(text + ".") };
     }
 
     /// <param name="categoryName">The chosen category, or null for every project.</param>

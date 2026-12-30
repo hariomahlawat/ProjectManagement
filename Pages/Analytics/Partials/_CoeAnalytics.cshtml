@@ -1,130 +1,111 @@
 @model ProjectManagement.Models.Analytics.CoeAnalyticsVm
 @using System.Linq
 @using System.Text.Json
+@using ProjectManagement.Models.Analytics
+@using ProjectManagement.Services.Analytics
 
 @{
     var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     var overviewUrl = Url.Page("/Projects/Overview");
-    var buckets = Model.SubcategoryProjects ?? Array.Empty<ProjectManagement.Models.Analytics.CoeSubcategoryProjectsVm>();
+    var buckets = Model.SubcategoryProjects;
     var maxBucket = buckets.Count > 0 ? buckets.Max(bucket => bucket.Projects.Count) : 0;
-    string StatusClass(string status) => status switch
-    {
-        "Ongoing" => "is-ongoing",
-        "Completed" => "is-completed",
-        "Cancelled" => "is-cancelled",
-        _ => string.Empty
-    };
+    var impact = ViewData["CoeArVrImpact"] is ArVrImpactVm { ShowsAnything: true } shown ? shown : null;
+    var steps = AnalyticsSteps.Coe(Model);
 }
 
 <section class="analytics-panel analytics-panel--coe" aria-label="CoE projects analytics">
-  <div class="analytics-row analytics-row--7-5">
-    <!-- SECTION: Ongoing CoE projects by current stage -->
+  <div class="analytics-row @(impact is not null ? "analytics-row--6-6" : "")">
+    <!-- SECTION: CoE projects by sub-category (its bar is ongoing and completed; it opens to its projects) -->
     <article class="analytics-card">
       <header class="analytics-card__head">
         <div class="analytics-card__text">
-          <h2 class="analytics-card__title">Ongoing CoE projects by current stage</h2>
-          <p class="analytics-card__meta">Every workflow stage in order; click a bar to see its projects below.</p>
-        </div>
-        <div class="analytics-card__actions">
-          <button type="button" class="analytics-icon-btn" data-chart-download-target="coe-by-stage-chart" aria-label="Download chart as PNG" title="Download chart as PNG">
-            <i class="bi bi-download" aria-hidden="true"></i>
-          </button>
+          <h2 class="analytics-card__title">CoE projects by sub-category</h2>
+          <p class="analytics-card__meta">Open a sub-category to see its projects with their current stage.</p>
         </div>
       </header>
-      <div class="analytics-card__chart">
-        <canvas id="coe-by-stage-chart"
-                role="img"
-                aria-label="Ongoing CoE projects by current stage"
-                data-empty-message="No CoE projects yet. Create a CoE project to see it here."
-                data-series='@Html.Raw(JsonSerializer.Serialize(Model.HasCoeProjects ? Model.ByStage : Array.Empty<ProjectManagement.Models.Analytics.CoeStageBucketVm>(), json))'></canvas>
-      </div>
-      @await Html.PartialAsync("Partials/_BoardRows", (Model.StageBoard, "stage", overviewUrl, "Projects in each stage"))
-    </article>
-    <!-- END SECTION -->
-
-    <!-- SECTION: CoE sub-categories by lifecycle -->
-    <article class="analytics-card">
-      <header class="analytics-card__head">
-        <div class="analytics-card__text">
-          <h2 class="analytics-card__title">Sub-categories by lifecycle</h2>
-          <p class="analytics-card__meta">Ongoing, completed and cancelled projects in each CoE sub-category.</p>
-        </div>
-        <div class="analytics-card__actions">
-          <button type="button" class="analytics-icon-btn" data-chart-download-target="coe-subcategories-by-lifecycle-chart" aria-label="Download chart as PNG" title="Download chart as PNG">
-            <i class="bi bi-download" aria-hidden="true"></i>
-          </button>
-        </div>
-      </header>
-      <div class="analytics-card__legend" data-legend="coe-subcategories-by-lifecycle-chart"></div>
-      <div class="analytics-card__chart">
-        <canvas id="coe-subcategories-by-lifecycle-chart"
-                role="img"
-                aria-label="CoE sub-categories by lifecycle status"
-                data-empty-message="Sub-category breakdown appears once CoE projects have sub-categories."
-                data-series='@Html.Raw(JsonSerializer.Serialize(Model.SubcategoriesByLifecycle, json))'></canvas>
-      </div>
-      @if (Model.HasSubcategoryBreakdown)
+      @if (buckets.Count == 0)
       {
-        <p class="analytics-card__foot">Only sub-categories with at least one project are shown.</p>
+        <p class="analytics-empty" role="status">No CoE projects yet. Create a CoE project to see it here.</p>
+      }
+      else
+      {
+        <div class="analytics-steps analytics-steps--2">
+          <div class="analytics-steps__item is-ongoing"><strong>@Model.OngoingCount</strong><b>Ongoing</b><span>of @Model.TotalCoeProjects</span></div>
+          <div class="analytics-steps__item is-completed"><strong>@Model.CompletedCount</strong><b>Completed</b><span>@(Model.CompletedThisYearCount == 0 ? "none" : Model.CompletedThisYearCount) this year</span></div>
+        </div>
+        <section class="analytics-drill analytics-drill--flush analytics-drill--stacked" aria-label="CoE projects by sub-category">
+          @foreach (var bucket in buckets)
+          {
+            var width = (int)Math.Round(100.0 * bucket.Projects.Count / maxBucket);
+            <details class="analytics-drill__row" data-drill-key="sub:@bucket.SubcategoryName">
+              <summary class="analytics-drill__summary">
+                <span class="analytics-drill__name" title="@bucket.SubcategoryName">@bucket.SubcategoryName</span>
+                <span class="analytics-stack" style="--w:@(width)%">
+                  @if (bucket.OngoingCount > 0) { <span class="is-ongoing" style="--n:@bucket.OngoingCount">@bucket.OngoingCount<span class="visually-hidden"> ongoing</span></span> }
+                  @if (bucket.CompletedCount > 0) { <span class="is-completed" style="--n:@bucket.CompletedCount">@bucket.CompletedCount<span class="visually-hidden"> completed</span></span> }
+                </span>
+                <span class="analytics-drill__count"><span class="visually-hidden">total </span>@bucket.Projects.Count</span>
+                <i class="bi bi-chevron-down analytics-drill__caret" aria-hidden="true"></i>
+              </summary>
+              <div class="analytics-drill__body">
+                <ol class="analytics-drill__list">
+                  @foreach (var project in bucket.Projects)
+                  {
+                    <li>
+                      <a href="@overviewUrl?id=@project.Id">@project.Name</a>
+                      <span class="analytics-drill__status @(project.LifecycleStatus == "Ongoing" ? "is-ongoing" : "is-completed")">@project.LifecycleStatus</span>
+                      @* A finished project is identified by its lifecycle; its last stage is not shown. *@
+                      @if (project.LifecycleStatus == "Ongoing")
+                      {
+                        <span class="analytics-drill__stage">@project.CurrentStage</span>
+                      }
+                    </li>
+                  }
+                </ol>
+              </div>
+            </details>
+          }
+        </section>
       }
     </article>
     <!-- END SECTION -->
+
+    @if (impact is not null)
+    {
+      @await Html.PartialAsync("Partials/_CoeDelivered", impact)
+    }
   </div>
 
-  <!-- SECTION: CoE projects by sub-category (sub-category → projects) -->
+  <!-- SECTION: Ongoing CoE projects by current stage (the list stands beside the chart when there is room) -->
   <article class="analytics-card">
     <header class="analytics-card__head">
       <div class="analytics-card__text">
-        <h2 class="analytics-card__title">Projects in each sub-category</h2>
-        <p class="analytics-card__meta">Open a sub-category to see its projects with their lifecycle and current stage.</p>
+        <h2 class="analytics-card__title">Ongoing CoE projects by current stage</h2>
+        <p class="analytics-card__meta">Every workflow stage in order. Click a step or a bar to see its projects.</p>
+      </div>
+      <div class="analytics-card__actions">
+        <button type="button" class="analytics-icon-btn" data-chart-download-target="coe-by-stage-chart" aria-label="Download chart as PNG" title="Download chart as PNG">
+          <i class="bi bi-download" aria-hidden="true"></i>
+        </button>
       </div>
     </header>
-    @if (buckets.Count == 0)
-    {
-      <p class="analytics-empty" role="status">No CoE projects with sub-categories yet.</p>
-    }
-    else
-    {
-      <section class="analytics-drill analytics-drill--flush" aria-label="CoE projects by sub-category">
-        @foreach (var bucket in Model.OverflowProjects is null ? buckets : buckets.Append(Model.OverflowProjects))
+    <div class="@(Model.StageBoard.Count > 0 ? "analytics-split" : "")">
+      <div class="analytics-split__chart">
+        @if (Model.StageBoard.Count > 0)
         {
-          var width = maxBucket > 0 ? (int)Math.Round(100.0 * bucket.Projects.Count / maxBucket) : 0;
-          var ongoing = bucket.OngoingCount;
-          var completed = bucket.CompletedCount;
-          var cancelled = bucket.CancelledCount;
-          var drillKey = ReferenceEquals(bucket, Model.OverflowProjects) ? ProjectManagement.Models.Analytics.CoeAnalyticsVm.OverflowSubcategoryKey : bucket.SubcategoryName;
-          <details class="analytics-drill__row" data-drill-key="sub:@drillKey">
-            <summary class="analytics-drill__summary">
-              <span class="analytics-drill__name">@bucket.SubcategoryName</span>
-              <span class="analytics-drill__bar" aria-hidden="true"><i style="--w:@(width)%"></i></span>
-              <span class="analytics-drill__chips">
-                @if (ongoing > 0) { <span class="analytics-drill__chip"><i class="analytics-dot is-ongoing" aria-hidden="true"></i>Ongoing <b>@ongoing</b></span> }
-                @if (completed > 0) { <span class="analytics-drill__chip"><i class="analytics-dot is-completed" aria-hidden="true"></i>Completed <b>@completed</b></span> }
-                @if (cancelled > 0) { <span class="analytics-drill__chip"><i class="analytics-dot is-cancelled" aria-hidden="true"></i>Cancelled <b>@cancelled</b></span> }
-              </span>
-              <span class="analytics-drill__count">@bucket.Projects.Count</span>
-              <i class="bi bi-chevron-down analytics-drill__caret" aria-hidden="true"></i>
-            </summary>
-            <div class="analytics-drill__body">
-              <ol class="analytics-drill__list">
-                @foreach (var project in bucket.Projects)
-                {
-                  <li>
-                    <a href="@overviewUrl?id=@project.Id">@project.Name</a>
-                    <span class="analytics-drill__status @StatusClass(project.LifecycleStatus)">@project.LifecycleStatus</span>
-                    @* A finished or cancelled project is identified by its lifecycle; its last stage is not shown. *@
-                    @if (project.LifecycleStatus == "Ongoing")
-                    {
-                      <span class="analytics-drill__stage">@project.CurrentStage</span>
-                    }
-                  </li>
-                }
-              </ol>
-            </div>
-          </details>
+          @await Html.PartialAsync("Partials/_ChartSteps", steps)
         }
-      </section>
-    }
+        <div class="analytics-card__chart">
+          <canvas id="coe-by-stage-chart"
+                  role="img"
+                  aria-label="Ongoing CoE projects by current stage"
+                  data-empty-message="No ongoing CoE projects."
+                  data-phases='@Html.Raw(JsonSerializer.Serialize(steps, json))'
+                  data-series='@Html.Raw(JsonSerializer.Serialize(Model.StageBoard.Count > 0 ? Model.ByStage : Array.Empty<CoeStageBucketVm>(), json))'></canvas>
+        </div>
+      </div>
+      @await Html.PartialAsync("Partials/_BoardRows", (Model.StageBoard, "stage", overviewUrl, "Projects in each stage"))
+    </div>
   </article>
   <!-- END SECTION -->
 
@@ -141,7 +122,7 @@
   </article>
   <!-- END SECTION -->
 
-  @if (ViewData["CoeArVrImpact"] is ProjectManagement.Models.Analytics.ArVrImpactVm impact && impact.ShowsAnything)
+  @if (impact is not null)
   {
     @await Html.PartialAsync("Partials/_CoeArVrImpact", impact)
   }

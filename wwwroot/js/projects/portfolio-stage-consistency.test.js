@@ -36,8 +36,9 @@ test('the steps above the stage charts take the phases from the one server-side 
   const steps = read('Services/Analytics/AnalyticsSteps.cs');
   assert.match(steps, /StagePhases\.Describe\(phase\)/);
   assert.match(read('Pages/Analytics/Partials/_ArppAnalytics.cshtml'), /data-phases=/);
+  assert.match(read('Pages/Analytics/Partials/_CoeAnalytics.cshtml'), /data-phases=/);
   // The buttons stand over the bars on the page; only a downloaded picture draws brackets.
-  assert.equal(analyticsJs.match(/pmPhaseBrackets: \{ display: false \}/g)?.length, 2);
+  assert.equal(analyticsJs.match(/pmPhaseBrackets: \{ display: false \}/g)?.length, 3);
   assert.match(analyticsJs, /pmPhaseBrackets = \{ display: true, scale: labelScale \}/);
   // No stage-to-phase table in the script: it draws what the server sends.
   assert.doesNotMatch(analyticsJs, /['"]AON['"]\s*[,\]]\s*[,\]]?[\s\S]{0,40}phase/i);

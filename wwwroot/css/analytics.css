@@ -59,9 +59,17 @@ main[role="main"].analytics-main { background: var(--an-bg); }
 .analytics-steps__item strong { color: var(--an-strong); font-size: 1.75rem; font-weight: 700; line-height: 1.1; }
 .analytics-steps__item b { color: var(--an-strong); font-size: .875rem; font-weight: 700; }
 .analytics-steps__item .analytics-steps__short { display: none; }
+.analytics-steps--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.analytics-steps__title { margin: 0 0 6px; color: var(--an-secondary); font-size: .875rem; font-weight: 700; }
+/* A figure that is also the key to the bars below it: its line takes their colour; it opens nothing. */
+div.analytics-steps__item { cursor: default; }
+/* A button centres its text in a taller row; side by side, the figures must start on one line. */
+.analytics-steps--2 .analytics-steps__item { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
+.analytics-steps__item.is-ongoing, .analytics-steps__item.is-ongoing:hover { border-bottom-color: var(--pm-chart-ongoing); }
+.analytics-steps__item.is-completed, .analytics-steps__item.is-completed:hover { border-bottom-color: var(--pm-chart-completed); }
 .analytics-steps.is-aligned { display: block; height: 84px; }
 .analytics-steps.is-aligned .analytics-steps__item { position: absolute; top: 0; left: var(--step-left); width: var(--step-width); height: 100%; }
-.analytics-steps.is-aligned .is-narrow b { font-size: .8125rem; }
+.analytics-steps.is-aligned .is-narrow b { margin-inline: -20px; font-size: .8125rem; white-space: nowrap; }
 .analytics-steps.is-aligned .is-narrow .analytics-steps__long { display: none; }
 .analytics-steps.is-aligned .is-narrow .analytics-steps__short { display: block; }
 
@@ -187,6 +195,23 @@ main[role="main"].analytics-main { background: var(--an-bg); }
 .analytics-drill__stage { margin-left: 6px; color: var(--an-muted); font-size: .75rem; font-weight: 600; }
 .analytics-drill__stage::before { content: "· "; }
 
+/* A row's bar split into ongoing and completed, with its numbers (CoE sub-categories). */
+.analytics-drill--stacked .analytics-drill__summary { grid-template-columns: minmax(110px, 170px) minmax(0, 1fr) auto auto; gap: 16px; }
+.analytics-stack { display: flex; gap: 2px; width: var(--w, 100%); height: 24px; border-radius: 6px; overflow: hidden; }
+.analytics-stack > span { display: grid; flex: var(--n, 1) 1 0; min-width: 24px; place-items: center; color: var(--an-surface); font-size: .8125rem; font-weight: 700; }
+.analytics-stack .is-ongoing { background: var(--pm-chart-ongoing); }
+.analytics-stack .is-completed { background: var(--pm-chart-completed); }
+
+/* A chart with its list beside it (CoE stages); one under the other without the room. */
+@media (min-width: 1200px) {
+    .analytics-split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; gap: 28px; }
+    .analytics-split > .analytics-drill { margin-top: 0; border-top: 0; }
+    .analytics-split > .analytics-drill .analytics-drill__title { margin-top: 0; }
+    .analytics-split .analytics-drill__summary { grid-template-columns: minmax(0, 1fr) auto auto; }
+    .analytics-split .analytics-drill__bar, .analytics-split .analytics-drill__chips { display: none; }
+    .analytics-split .analytics-drill__list { columns: 1; }
+}
+
 /* ---------- Hotspots (Insights) ---------- */
 .analytics-hotspots { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .analytics-hotspot { --an-hotspot-bar: var(--an-primary); display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 12px 4px; border-bottom: 1px solid var(--an-border); }
@@ -219,6 +244,8 @@ main[role="main"].analytics-main { background: var(--an-bg); }
 @media (max-width: 575.98px) {
     #analytics-root { gap: 14px; }
     .analytics-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+    .analytics-drill--stacked .analytics-drill__summary { grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 14px; }
+    .analytics-stack { grid-row: 2; grid-column: 1 / -1; }
     .analytics-card { padding: 14px 14px 16px; border-radius: 14px; }
     .analytics-card__head { flex-direction: column; align-items: flex-start; gap: 10px; }
     .analytics-card__actions { align-self: flex-end; }

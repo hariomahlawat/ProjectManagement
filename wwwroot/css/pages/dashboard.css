@@ -184,12 +184,10 @@
 .db-coe-row__bar .is-ongoing { background: var(--db-hue); }
 .db-coe-row__bar .is-completed { background: var(--db-good); }
 /* Cancelled: the muted text tone at half strength, so it still shows on the dark card. */
-.db-coe-row__bar .is-cancelled { background: var(--db-muted); opacity: .5; }
 .db-coe-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 .db-coe-key span { display: inline-flex; align-items: center; gap: 6px; }
 .db-coe-key span::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--db-hue); }
 .db-coe-key .is-completed::before { background: var(--db-good); }
-.db-coe-key .is-cancelled::before { background: var(--db-muted); opacity: .5; }
 .db-coe-key em { font-style: normal; }
 
 /* Slowest stages: three across, each a name over its median days and its ratio to the portfolio median. */

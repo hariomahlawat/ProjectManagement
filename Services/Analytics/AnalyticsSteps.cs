@@ -7,7 +7,7 @@ using ProjectManagement.Utilities;
 
 namespace ProjectManagement.Services.Analytics;
 
-/// <summary>The steps above the Ongoing and ARPP stage charts. The stages of each come from <see cref="StagePhases"/>.</summary>
+/// <summary>The steps above the Ongoing, CoE and ARPP stage charts. The stages of each come from <see cref="StagePhases"/>.</summary>
 public static class AnalyticsSteps
 {
     /// <summary>The ARPP chart's bars, and drill-down rows, that are not workflow stages.</summary>
@@ -30,6 +30,26 @@ public static class AnalyticsSteps
                 phase.Key == StagePhases.Describe(StagePhase.PreAon).Key ? UnassignedKey : null);
         })
         .ToList();
+
+    /// <summary>Where the ongoing CoE projects stand, counted from the rows each step opens.</summary>
+    public static IReadOnlyList<AnalyticsStepVm> Coe(CoeAnalyticsVm coe)
+    {
+        AnalyticsStepVm Step(StagePhase phase, string name, string? alsoOpens = null)
+        {
+            var definition = StagePhases.Describe(phase);
+            var count = coe.StageBoard.Where(group => StagePhases.Of(group.Key == UnassignedKey ? null : group.Key) == phase).Sum(group => group.Count);
+            return new AnalyticsStepVm(definition.Key, name, count, definition.Span, definition.Span, definition.StageCodes, alsoOpens);
+        }
+
+        return new[]
+        {
+            // A project with no stage at all counts here but has its own row and bar.
+            Step(StagePhase.PreAon, "Before AoN", UnassignedKey),
+            Step(StagePhase.Procurement, "AoN to supply order"),
+            Step(StagePhase.Development, "Development"),
+            Step(StagePhase.PostDevelopment, "After development")
+        };
+    }
 
     /// <summary>The stages with no bar of their own in the ARPP chart: their projects are in Completed.</summary>
     public static IReadOnlyList<string> ArppFoldedStageCodes { get; } = StagePhases.Describe(StagePhase.PostDevelopment).StageCodes;

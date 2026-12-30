@@ -73,20 +73,12 @@ public static class CoeSlidesDataBuilder
             .Select(bucket => new CoeSlideColumn(
                 bucket.SubcategoryName,
                 bucket.Projects
-                    .Where(project => project.LifecycleStatus != "Cancelled")
                     .OrderBy(project => project.LifecycleStatus == "Completed")
                     .ThenByDescending(project => project.LifecycleStatus == "Completed" ? 0 : StageRank(project.CurrentStageCode))
                     .ThenBy(project => project.Name, StringComparer.OrdinalIgnoreCase)
                     .Select(project => ToSlideProject(project, asOf))
                     .ToList()))
             .Where(column => column.Projects.Count > 0)
-            .ToList();
-
-        var cancelled = buckets
-            .SelectMany(bucket => bucket.Projects)
-            .Where(project => project.LifecycleStatus == "Cancelled")
-            .Select(project => NameOf(project))
-            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         CoeSlideTraining? training = impact is { CanViewTraining: true }
@@ -111,7 +103,7 @@ public static class CoeSlidesDataBuilder
             columns,
             coe.OngoingCount,
             coe.CompletedCount,
-            cancelled,
+            coe.CancelledProjectNames,
             coe.ArVrCompleted,
             training,
             proliferation);
@@ -134,7 +126,7 @@ public static class CoeSlidesDataBuilder
     public static IReadOnlyList<int> NoteProjectIds(CoeAnalyticsVm coe, ArVrImpactVm? impact)
     {
         ArgumentNullException.ThrowIfNull(coe);
-        return coe.SubcategoryProjects.SelectMany(bucket => bucket.Projects).Where(project => project.LifecycleStatus != "Cancelled").Select(project => project.Id)
+        return coe.SubcategoryProjects.SelectMany(bucket => bucket.Projects).Select(project => project.Id)
             .Concat(coe.ArVrCompleted.SelectMany(group => group.Projects).Select(project => project.Id))
             .Concat(impact is { CanViewProliferation: true } ? impact.ProliferationByProject.Select(item => item.ProjectId) : Array.Empty<int>())
             .Distinct()

@@ -1,0 +1,50 @@
+@model ProjectManagement.Models.Analytics.ArVrImpactVm
+@using System.Globalization
+
+@functions {
+    private static string Figure(int value) => value.ToString("N0", CultureInfo.InvariantCulture);
+    private static string Counted(int value, string noun) => $"{Figure(value)} {noun}{(value == 1 ? "" : "s")}";
+}
+
+<!-- SECTION: The totals of the two yearly cards at the foot of the page. A total opens its card, a year its row. -->
+<article class="analytics-card">
+  <header class="analytics-card__head">
+    <div class="analytics-card__text">
+      <h2 class="analytics-card__title">What AR/VR projects have delivered</h2>
+      <p class="analytics-card__meta">Every AR/VR project, in or out of the CoE. Click a figure to see its years below.</p>
+    </div>
+  </header>
+  @if (Model.CanViewProliferation)
+  {
+    <section>
+      <h3 class="analytics-steps__title">Proliferation</h3>
+      <div class="analytics-steps analytics-steps--2">
+        <button type="button" class="analytics-steps__item" data-opens-card="arvr-proliferation" disabled="@(Model.ProliferationUnitsDelivered == 0)">
+          <strong>@Figure(Model.ProliferationUnitsDelivered)</strong><b>Builds delivered</b>
+          <span>@Counted(Model.ProliferationProjects, "project"), @Counted(Model.ProliferationReceivingUnits, "receiving unit")</span>
+        </button>
+        <button type="button" class="analytics-steps__item" data-opens-row="prolif-year:@Model.ProliferationCurrentYear" disabled="@(Model.ProliferationThisYear == 0)">
+          <strong>@Figure(Model.ProliferationThisYear)</strong><b>Delivered in @Model.ProliferationCurrentYear</b>
+          <span>@Figure(Model.ProliferationPreviousYear) in @(Model.ProliferationCurrentYear - 1)</span>
+        </button>
+      </div>
+    </section>
+  }
+  @if (Model.CanViewTraining)
+  {
+    <section>
+      <h3 class="analytics-steps__title">Training</h3>
+      <div class="analytics-steps analytics-steps--2">
+        <button type="button" class="analytics-steps__item" data-opens-card="arvr-training" disabled="@(Model.TrainingPeople == 0)">
+          <strong>@Figure(Model.TrainingPeople)</strong><b>People trained</b>
+          <span>@Counted(Model.TrainingProjects, "project"), @Counted(Model.TrainingCourses, "course")</span>
+        </button>
+        <button type="button" class="analytics-steps__item" data-opens-row="training-year:@Model.TrainingCurrentStartYear" disabled="@(Model.TrainingPeopleThisYear == 0)">
+          <strong>@Figure(Model.TrainingPeopleThisYear)</strong><b>Trained in @Model.TrainingCurrentYearLabel</b>
+          <span>@Figure(Model.TrainingPeoplePreviousYear) in @Model.TrainingPreviousYearLabel</span>
+        </button>
+      </div>
+    </section>
+  }
+</article>
+<!-- END SECTION -->

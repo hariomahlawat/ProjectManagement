@@ -48,7 +48,7 @@ namespace ProjectManagement.Services.Analytics
                     CanViewProliferation = includeProliferation,
                     CanViewTraining = includeTraining,
                     ProliferationCurrentYear = referenceDateIst.Year,
-                    TrainingCurrentYearLabel = TrainingReach.TrainingYearLabel(TrainingReach.TrainingYearStartOf(referenceDateIst))
+                    TrainingCurrentStartYear = TrainingReach.TrainingYearStartOf(referenceDateIst)
                 };
             }
 
@@ -75,7 +75,7 @@ namespace ProjectManagement.Services.Analytics
                 TrainingPeople = training.ByYear.Sum(point => point.People),
                 TrainingProjects = training.ProjectCount,
                 TrainingPeopleThisYear = training.ByYear.FirstOrDefault(point => point.StartYear == TrainingReach.TrainingYearStartOf(referenceDateIst))?.People ?? 0,
-                TrainingCurrentYearLabel = TrainingReach.TrainingYearLabel(TrainingReach.TrainingYearStartOf(referenceDateIst)),
+                TrainingCurrentStartYear = TrainingReach.TrainingYearStartOf(referenceDateIst),
                 TrainingByYear = training.ByYear,
                 TrainingBoard = training.Board
             };

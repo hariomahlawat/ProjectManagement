@@ -7,11 +7,11 @@
     var overviewUrl = Url.Page("/Projects/Overview");
 }
 
-<!-- SECTION: AR/VR proliferation and training (every AR/VR project, in or out of a CoE category); each card only for a caller its tracker's view policy admits -->
+<!-- SECTION: AR/VR proliferation and training (every AR/VR project, in or out of a CoE category); each card only for a caller its tracker's view policy admits. The totals stand at the top of the page (_CoeDelivered) -->
 <div class="analytics-row @(Model.CanViewProliferation && Model.CanViewTraining ? "analytics-row--6-6" : "")" data-arvr-impact>
   @if (Model.CanViewProliferation)
   {
-  <article class="analytics-card">
+  <article class="analytics-card" id="arvr-proliferation">
     <header class="analytics-card__head">
       <div class="analytics-card__text">
         <h2 class="analytics-card__title">AR/VR proliferation</h2>
@@ -23,12 +23,6 @@
         </button>
       </div>
     </header>
-    <div class="analytics-minis">
-      <div class="analytics-mini"><b>@Model.ProliferationUnitsDelivered</b><span>units delivered</span></div>
-      <div class="analytics-mini"><b>@Model.ProliferationReceivingUnits</b><span>receiving units</span></div>
-      <div class="analytics-mini"><b>@Model.ProliferationProjects</b><span>projects proliferated</span></div>
-      <div class="analytics-mini"><b>@Model.ProliferationThisYear</b><span>delivered in @Model.ProliferationCurrentYear</span></div>
-    </div>
     <div class="analytics-card__legend" data-legend="arvr-proliferation-chart"></div>
     <div class="analytics-card__chart">
       <canvas id="arvr-proliferation-chart"
@@ -43,7 +37,7 @@
 
   @if (Model.CanViewTraining)
   {
-  <article class="analytics-card">
+  <article class="analytics-card" id="arvr-training">
     <header class="analytics-card__head">
       <div class="analytics-card__text">
         <h2 class="analytics-card__title">AR/VR training</h2>
@@ -55,12 +49,6 @@
         </button>
       </div>
     </header>
-    <div class="analytics-minis">
-      <div class="analytics-mini"><b>@Model.TrainingPeople</b><span>people trained</span></div>
-      <div class="analytics-mini"><b>@Model.TrainingCourses</b><span>courses</span></div>
-      <div class="analytics-mini"><b>@Model.TrainingProjects</b><span>projects with training</span></div>
-      <div class="analytics-mini"><b>@Model.TrainingPeopleThisYear</b><span>trained in @Model.TrainingCurrentYearLabel</span></div>
-    </div>
     <div class="analytics-card__legend" data-legend="arvr-training-chart"></div>
     <div class="analytics-card__chart">
       <canvas id="arvr-training-chart"
