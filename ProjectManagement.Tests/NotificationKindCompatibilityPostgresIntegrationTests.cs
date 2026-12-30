@@ -78,6 +78,20 @@ public sealed class NotificationKindCompatibilityPostgresIntegrationTests
                 Assert.Equal(1, await service.CountUnreadAsync(principal, "recipient-1"));
             }
 
+            // A notice withdrawn after the dispatcher claimed it is not delivered.
+            await ExecuteAsync(target, """
+                INSERT INTO "NotificationDispatches" ("RecipientUserId", "Kind", "PayloadJson", "CreatedUtc", "AttemptCount")
+                VALUES ('recipient-1', 'RemarkCreated', '[]', '2024-10-01 11:30:00', 0);
+                """);
+            await using (var withdrawing = NotificationDispatcherTests.CreateProvider(
+                options, clock, hub, new NotificationDispatcherTests.WithdrawingPreferenceService(options)))
+            {
+                Assert.True(await NotificationDispatcherTests.RunBatchAsync(withdrawing, clock));
+            }
+
+            Assert.Equal(1, await CountAsync(target, "SELECT COUNT(*) FROM \"Notifications\" WHERE \"Kind\" = 'RemarkCreated'"));
+            Assert.Single(hub.GetClient("recipient-1").Notifications);
+
             // 3. Retention runs and leaves the unknown row for an instance that can read it.
             var retention = new NotificationRetentionService(
                 provider.GetRequiredService<IServiceScopeFactory>(),

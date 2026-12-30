@@ -79,7 +79,8 @@ public sealed class ProjectTotNotices
                 ct);
         }, cancellationToken);
 
-    // Read the ones already delivered, and drop the ones still waiting to be sent.
+    // Drop the ones still waiting to be sent, then read the delivered ones: in this order a notice
+    // being delivered right now is either withdrawn or found here (see NotificationDispatcher).
     private async Task CloseSubmittedNoticesAsync(int projectId, DateTime decidedOnUtc, CancellationToken ct)
     {
         var decided = DateTime.SpecifyKind(decidedOnUtc, DateTimeKind.Utc);

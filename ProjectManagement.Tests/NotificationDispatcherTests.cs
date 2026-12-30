@@ -174,6 +174,46 @@ public sealed class NotificationDispatcherTests
         Assert.False(await db.Notifications.AnyAsync());
     }
 
+    [Fact]
+    public async Task ProcessBatchAsync_ANoticeWithdrawnAfterItWasClaimed_IsNotDelivered()
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase($"notifications-{Guid.NewGuid()}")
+            .Options;
+        var hub = new RecordingHubContext();
+        var clock = new FixedClock(new DateTimeOffset(2024, 10, 1, 12, 0, 0, TimeSpan.Zero));
+        await using var provider = CreateProvider(options, clock, hub, new WithdrawingPreferenceService(options));
+        await SeedRecipientAndDispatchAsync(provider);
+
+        Assert.True(await RunBatchAsync(provider, clock));
+
+        await using var db = new ApplicationDbContext(options);
+        Assert.False(await db.Notifications.AnyAsync());
+        Assert.Equal(WithdrawingPreferenceService.WithdrawnUtc, (await db.NotificationDispatches.SingleAsync()).DispatchedUtc);
+        Assert.Empty(hub.GetClient("recipient-1").Notifications);
+    }
+
+    /// <summary>
+    /// The dispatcher asks for the preference between claiming a notice and writing it; the business
+    /// withdraws every queued notice at that moment, from its own connection.
+    /// </summary>
+    internal sealed class WithdrawingPreferenceService(DbContextOptions<ApplicationDbContext> options) : INotificationPreferenceService
+    {
+        public static readonly DateTime WithdrawnUtc = new(2024, 10, 1, 11, 59, 0, DateTimeKind.Utc);
+
+        public async Task<bool> AllowsAsync(NotificationKind kind, string userId, int? projectId = null, CancellationToken cancellationToken = default)
+        {
+            await using var db = new ApplicationDbContext(options);
+            foreach (var dispatch in await db.NotificationDispatches.Where(d => d.Kind == kind && d.DispatchedUtc == null).ToListAsync(cancellationToken))
+            {
+                dispatch.DispatchedUtc = WithdrawnUtc;
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+    }
+
     internal static async Task SeedRecipientAndDispatchAsync(IServiceProvider provider, int attemptCount = 0)
     {
         using var scope = provider.CreateScope();
@@ -196,7 +236,8 @@ public sealed class NotificationDispatcherTests
     internal static ServiceProvider CreateProvider(
         DbContextOptions<ApplicationDbContext> options,
         IClock clock,
-        RecordingHubContext hub)
+        RecordingHubContext hub,
+        INotificationPreferenceService? preferences = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton(clock);
@@ -207,7 +248,7 @@ public sealed class NotificationDispatcherTests
         services.AddScoped<IUserStore<ApplicationUser>>(sp => new UserStore<ApplicationUser>(sp.GetRequiredService<ApplicationDbContext>()));
         services.AddScoped(sp => CreateUserManager(sp));
         services.AddScoped<IUserClaimsPrincipalFactory<ApplicationUser>, TestUserClaimsPrincipalFactory>();
-        services.AddScoped<INotificationPreferenceService>(_ => new TestPreferenceService());
+        services.AddScoped<INotificationPreferenceService>(_ => preferences ?? new TestPreferenceService());
         services.AddScoped<INotificationDeliveryService, NotificationDeliveryService>();
         services.AddScoped<UserNotificationService>();
         services.AddSingleton<IHubContext<NotificationsHub, INotificationsClient>>(hub);
