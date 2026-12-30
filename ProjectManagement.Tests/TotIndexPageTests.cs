@@ -275,6 +275,33 @@ public sealed class TotIndexPageTests
     }
 
     [Fact]
+    public async Task NoYearView_ListsTheProjectsTheRecentViewCannotPlace()
+    {
+        await using var db = await SeedAsync();
+        var needs = RecentProject(650, "No year", 2026, ProjectTotStatus.NotStarted);
+        var notRequired = RecentProject(651, "No year, not required", 2026, ProjectTotStatus.NotRequired);
+        needs.CompletedYear = notRequired.CompletedYear = null;
+        db.Projects.AddRange(needs, notRequired);
+        await db.SaveChangesAsync();
+        var opening = CreatePage(db, "comdt", "Comdt");
+        var export = new StubProjectTotExportService();
+        var page = CreatePage(db, "hod", "HoD", export: export);
+        page.TempData = new TempDataDictionary(page.HttpContext, new NoTempData());
+        page.Show = "noyear";
+
+        await opening.OnGetAsync(CancellationToken.None);
+        await page.OnGetAsync(CancellationToken.None);
+        await page.OnPostExportAsync(CancellationToken.None);
+
+        Assert.DoesNotContain(opening.Projects, p => p.ProjectId == 650);
+        Assert.Equal(1, opening.Position.NoCompletionYear);
+        Assert.Equal(650, Assert.Single(page.Projects).ProjectId);
+        Assert.Equal("noyear", page.RegisterRoute()[nameof(page.Show)]);
+        Assert.True(export.Last!.NoProjectCompletionYear);
+        Assert.True(export.Last.RequiresTotOnly);
+    }
+
+    [Fact]
     public async Task YearsTab_GivesTheCompletionsPerYear()
     {
         await using var db = await SeedAsync();

@@ -55,7 +55,8 @@ public sealed record ProjectTotPosition(
     int WaitingForDecision,
     int NotKnown = 0,
     int Recent = 0,
-    int RecentCompleted = 0)
+    int RecentCompleted = 0,
+    int NoCompletionYear = 0)
 {
     public static ProjectTotPosition Empty { get; } = new(0, 0, 0, 0, 0, 0);
 }
@@ -131,7 +132,8 @@ public static class ProjectTotRegisterFactsBuilder
             WaitingForDecision: projects.Count(p => p.Pending is not null),
             NotKnown: projects.Count(p => p.Status == ProjectTotStatus.NotKnown),
             Recent: projects.Count(p => p.IsRecent),
-            RecentCompleted: projects.Count(p => p.IsRecent && p.Status == ProjectTotStatus.Completed));
+            RecentCompleted: projects.Count(p => p.IsRecent && p.Status == ProjectTotStatus.Completed),
+            NoCompletionYear: projects.Count(p => p.Status != ProjectTotStatus.NotRequired && p.ProjectCompletedYear is null));
     }
 
     /// <summary>

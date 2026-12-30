@@ -135,7 +135,8 @@ five-year list above).
 - It opens on **recently completed projects** (`IndexModel.IsRecentView`): completed this year or in
   the two years before (`ProjectTotRegisterFactsBuilder.RecentYears`), Not required left out, those
   still to finish first. Calendar years, because most projects carry only a completion year. A
-  project with no completion year recorded is not in this view; *All* and the status buttons list it. Older
+  project with no completion year recorded is not in this view; when any needs ToT, one
+  quiet line under the list says how many and opens them (`Show=noyear`). Older
   projects may simply have no ToT data, so nothing asks for them; *All* lists them.
 - A search or filter covers every project, unless the recent button is chosen with it
   (`Show=recent`). `Show=all` is every project and `Show=years` the chart tab. The export follows

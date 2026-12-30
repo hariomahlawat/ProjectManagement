@@ -178,6 +178,11 @@ public class ProjectTotTrackerReadService
             query = query.Where(p => p.Tot != null && p.Tot.CompletedOn.HasValue && p.Tot.CompletedOn.Value <= completedTo);
         }
 
+        if (filter.NoProjectCompletionYear)
+        {
+            query = query.Where(p => p.CompletedOn == null && p.CompletedYear == null);
+        }
+
         if (filter.ProjectCompletedSinceYear is { } sinceYear)
         {
             query = query.Where(p => (p.CompletedOn.HasValue ? p.CompletedOn.Value.Year : p.CompletedYear) >= sinceYear);
@@ -494,6 +499,9 @@ public sealed record ProjectTotTrackerFilter
     /// year), as <see cref="ProjectTotRegisterFacts.ProjectCompletedYear"/>.
     /// </summary>
     public int? ProjectCompletedSinceYear { get; init; }
+
+    /// <summary>Only projects with no completion date or year recorded.</summary>
+    public bool NoProjectCompletionYear { get; init; }
 }
 
 public sealed record ProjectTotHistoryEntry(

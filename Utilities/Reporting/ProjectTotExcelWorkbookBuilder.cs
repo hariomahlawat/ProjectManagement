@@ -247,6 +247,11 @@ public sealed class ProjectTotExcelWorkbookBuilder : IProjectTotExcelWorkbookBui
             parts.Add("MET completed only");
         }
 
+        if (filter.NoProjectCompletionYear)
+        {
+            parts.Add("No project completion year recorded");
+        }
+
         if (filter.ProjectCompletedSinceYear is { } sinceYear)
         {
             parts.Add($"Project completed since {sinceYear.ToString(CultureInfo.InvariantCulture)}");

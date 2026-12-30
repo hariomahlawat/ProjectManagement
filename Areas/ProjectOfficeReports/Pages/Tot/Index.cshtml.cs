@@ -96,7 +96,7 @@ public sealed class IndexModel : PageModel
 
     /// <summary>
     /// Which part of the page: "recent" (projects completed since <see cref="RecentSinceYear"/>),
-    /// "all", or "years" (the completed-per-year tab). Nothing given: recent, unless a filter or a
+    /// "all", "noyear" (no completion year recorded), or "years" (the completed-per-year tab). Nothing given: recent, unless a filter or a
     /// search is in use, which always covers every project.
     /// </summary>
     [BindProperty(SupportsGet = true)]
@@ -104,7 +104,10 @@ public sealed class IndexModel : PageModel
 
     public bool ShowYears => ShowIs("years");
 
-    public bool IsRecentView => ShowIs("recent") || (!ShowIs("all") && !ShowYears && !HasStatusFilter && !HasOtherFilter);
+    /// <summary>Projects that need ToT but have no completion year, so the recent view cannot place them.</summary>
+    public bool IsNoYearView => ShowIs("noyear");
+
+    public bool IsRecentView => ShowIs("recent") || (!ShowIs("all") && !IsNoYearView && !ShowYears && !HasStatusFilter && !HasOtherFilter);
 
     private bool HasStatusFilter => TotStatusFilter.HasValue || RequiresTotOnly || OnlyPending;
 
@@ -208,7 +211,7 @@ public sealed class IndexModel : PageModel
         Add(nameof(OnlyPending), OnlyPending ? "true" : null);
         Add(nameof(RequiresTotOnly), RequiresTotOnly ? "true" : null);
         Add(nameof(MetCompletedOnly), MetCompletedOnly ? "true" : null);
-        Add(nameof(Show), ShowIs("recent") ? "recent" : ShowIs("all") ? "all" : null);
+        Add(nameof(Show), ShowIs("recent") ? "recent" : ShowIs("all") ? "all" : IsNoYearView ? "noyear" : null);
         Add(nameof(CompletedFrom), DayValue(CompletedFrom));
         Add(nameof(CompletedTo), DayValue(CompletedTo));
         Add(nameof(Sort), SortKey == "progress" || (SortKey == "name" && !IsRecentView) ? null : SortKey);
@@ -383,9 +386,10 @@ public sealed class IndexModel : PageModel
             userId,
             RequestStateFilter,
             OnlyPending,
-            RequiresTotOnly || IsRecentView,
+            RequiresTotOnly || IsRecentView || IsNoYearView,
             MetCompletedOnly,
-            IsRecentView ? ProjectTotRegisterFactsBuilder.RecentSinceYear(Today()) : null);
+            IsRecentView ? ProjectTotRegisterFactsBuilder.RecentSinceYear(Today()) : null,
+            IsNoYearView);
 
         var result = await _exportService.ExportAsync(request, cancellationToken);
         if (!result.Success || result.File is null)
@@ -514,8 +518,9 @@ public sealed class IndexModel : PageModel
             TotStatus = TotStatusFilter,
             RequestState = OnlyPending ? null : RequestStateFilter,
             OnlyPendingRequests = OnlyPending,
-            RequiresTotOnly = RequiresTotOnly || IsRecentView,
+            RequiresTotOnly = RequiresTotOnly || IsRecentView || IsNoYearView,
             ProjectCompletedSinceYear = IsRecentView ? RecentSinceYear : null,
+            NoProjectCompletionYear = IsNoYearView,
             MetCompletedOnly = MetCompletedOnly,
             CompletedFrom = CompletedFrom,
             CompletedTo = CompletedTo,
@@ -556,7 +561,7 @@ public sealed class IndexModel : PageModel
         // latest-request filter, so it is counted without one; the other buttons keep it.
         var countRows = !HasOtherFilter
             ? allRows
-            : await _trackerService.GetAsync(filter with { TotStatus = null, RequiresTotOnly = false, OnlyPendingRequests = false, RequestState = null, ProjectCompletedSinceYear = null }, cancellationToken);
+            : await _trackerService.GetAsync(filter with { TotStatus = null, RequiresTotOnly = false, OnlyPendingRequests = false, RequestState = null, ProjectCompletedSinceYear = null, NoProjectCompletionYear = false }, cancellationToken);
         var requestRows = RequestStateFilter is { } requestState
             ? countRows.Where(row => row.RequestState == requestState).ToList()
             : countRows;

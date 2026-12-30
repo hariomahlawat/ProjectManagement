@@ -197,7 +197,7 @@ public sealed class ProjectTotRegisterFactsTests
         Assert.Equal(142, register.Projects.Count);
         Assert.Equal(new ProjectTotPosition(
             NeedTot: 120, Completed: 66, InProgress: 1, NotStarted: 53, NotRequired: 22,
-            WaitingForDecision: 1, Recent: 31, RecentCompleted: 1), register.Position);
+            WaitingForDecision: 1, Recent: 31, RecentCompleted: 1, NoCompletionYear: 1), register.Position);
     }
 
     [Fact]

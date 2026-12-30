@@ -26,7 +26,7 @@
     {
         // The page opens on it, so its address needs no more unless another filter is in use.
         ($"Since {Model.RecentSinceYear.ToString(inv)}", counts.Recent, StatusUrl(show: Model.HasOtherFilter ? "recent" : null), noStatus && Model.IsRecentView),
-        ("All", Model.StatusCountAll, StatusUrl(show: "all"), noStatus && !Model.IsRecentView),
+        ("All", Model.StatusCountAll, StatusUrl(show: "all"), noStatus && !Model.IsRecentView && !Model.IsNoYearView),
         ("Need ToT", counts.NeedTot, StatusUrl(needTot: true), Model.RequiresTotOnly && Model.TotStatusFilter is null && !Model.OnlyPending),
         ("Completed", counts.Completed, StatusUrl(ProjectTotStatus.Completed), Model.TotStatusFilter == ProjectTotStatus.Completed),
         ("In progress", counts.InProgress, StatusUrl(ProjectTotStatus.InProgress), Model.TotStatusFilter == ProjectTotStatus.InProgress),
@@ -41,13 +41,14 @@
 
     // Every filter in use, each removable on its own.
     var chips = new List<(string Label, string Url)>();
+    bool Narrows(string key) => key is not (nameof(Model.Sort) or nameof(Model.Dir) or nameof(Model.Show));
+    var onlySearch = !Model.IsNoYearView && Model.RegisterRoute().Keys.Where(Narrows).SequenceEqual(new[] { nameof(Model.SearchTerm) });
     string Without(params string[] keys)
     {
         var route = Model.RegisterRouteWith(keys.Select(key => (key, (object?)null)).ToArray());
         // Taking off the last filter never shows fewer projects: with none left the address alone
-        // would open the recent view. A search typed on that view returns to it.
-        if (!keys.Contains(nameof(Model.SearchTerm)) && !Model.IsRecentView
-            && !route.Keys.Any(key => key is not (nameof(Model.Sort) or nameof(Model.Dir) or nameof(Model.Show))))
+        // would open the recent view. A search on its own returns to that view, where it was typed.
+        if (!onlySearch && !Model.IsRecentView && !route.Keys.Any(Narrows))
         {
             route[nameof(Model.Show)] = "all";
         }
@@ -58,6 +59,7 @@
     if (Model.RequiresTotOnly) chips.Add(("Need ToT", Without(nameof(Model.RequiresTotOnly))));
     if (Model.OnlyPending) chips.Add(("Waiting for decision", Without(nameof(Model.OnlyPending))));
     if (!Model.OnlyPending && Model.RequestStateFilter is { } requestState) chips.Add(($"Request: {ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.RequestStateLabel(requestState)}", Without(nameof(Model.RequestStateFilter))));
+    if (Model.IsNoYearView) chips.Add(("No completion year", Without(nameof(Model.Show))));
     if (Model.MetCompletedOnly) chips.Add(("MET completed", Without(nameof(Model.MetCompletedOnly))));
     if (Model.CompletedFrom.HasValue || Model.CompletedTo.HasValue)
     {
@@ -71,13 +73,8 @@
         };
         chips.Add((window, Without(nameof(Model.CompletedFrom), nameof(Model.CompletedTo))));
     }
-    var clearAll = Without(new[]
-        {
-            nameof(Model.TotStatusFilter), nameof(Model.RequiresTotOnly), nameof(Model.OnlyPending), nameof(Model.RequestStateFilter),
-            nameof(Model.MetCompletedOnly), nameof(Model.CompletedFrom), nameof(Model.CompletedTo)
-        }
-        // A search alone returns to the view it was typed on, as its own button does.
-        .Concat(Model.SearchTerm is null ? Array.Empty<string>() : new[] { nameof(Model.SearchTerm) }).ToArray());
+    // Every filter in use goes; the order stays, and so does the recent view when it was chosen.
+    var clearAll = Without(Model.RegisterRoute().Keys.Where(key => Narrows(key) || (key == nameof(Model.Show) && Model.IsNoYearView)).ToArray());
 
     // Header links: a first click sorts ascending, a second on the same column descending.
     string SortUrl(string key)
@@ -198,5 +195,12 @@
                 </tbody>
             </table>
         </div>
+    }
+
+    @* They may be recent, but without a year nobody can tell; only said when there are any. *@
+    @if (Model.IsRecentView && !Model.HasOtherFilter && Model.Position.NoCompletionYear > 0)
+    {
+        var noYear = Model.Position.NoCompletionYear;
+        <p class="tot-register__note"><a href="@StatusUrl(show: "noyear")">@noYear completed @(noYear == 1 ? "project that needs ToT has" : "projects that need ToT have") no completion year</a></p>
     }
 </div>

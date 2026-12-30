@@ -280,6 +280,11 @@ body .modal-backdrop {
     font-size: 0.8125rem;
 }
 
+.tot-register__note {
+    margin: 0;
+    font-size: 0.875rem;
+}
+
 .tot-register__empty {
     margin: 0;
     padding: 2rem 1rem;

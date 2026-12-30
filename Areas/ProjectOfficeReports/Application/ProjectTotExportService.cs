@@ -87,6 +87,7 @@ public sealed class ProjectTotExportService : IProjectTotExportService
             RequiresTotOnly = request.RequiresTotOnly,
             MetCompletedOnly = request.MetCompletedOnly,
             ProjectCompletedSinceYear = request.ProjectCompletedSinceYear,
+            NoProjectCompletionYear = request.NoProjectCompletionYear,
             SearchTerm = normalizedSearchTerm,
             StartedFrom = request.StartedFrom,
             StartedTo = request.StartedTo,
@@ -117,7 +118,8 @@ public sealed record ProjectTotExportRequest(
     bool OnlyPendingRequests = false,
     bool RequiresTotOnly = false,
     bool MetCompletedOnly = false,
-    int? ProjectCompletedSinceYear = null);
+    int? ProjectCompletedSinceYear = null,
+    bool NoProjectCompletionYear = false);
 
 public sealed record ProjectTotExportFile(string FileName, byte[] Content, string ContentType)
 {
