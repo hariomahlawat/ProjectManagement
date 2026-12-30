@@ -1,0 +1,9 @@
+@model (string Title, IReadOnlyList<ProjectManagement.Models.Analytics.ArppValueGroupVm> Groups, string Prefix, int Max)
+@* One way the year's list divides up: a bar with its count and the IPA value per group, each opening its projects. *@
+<section class="analytics-made__list" aria-label="@($"Listed projects by {Model.Title}")">
+  <h3>@Model.Title</h3>
+  @foreach (var group in Model.Groups)
+  {
+    @await Html.PartialAsync("Partials/_ArppGroupRow", (group, Model.Prefix, Model.Max))
+  }
+</section>

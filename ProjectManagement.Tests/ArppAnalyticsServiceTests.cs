@@ -112,8 +112,7 @@ public sealed class ArppAnalyticsServiceTests
         var vm = await new ArppAnalyticsService(db, library, fy).BuildAsync(2026, Today);
 
         // Only projects still in work count as "placed"; the completed project's value is reported on its own.
-        var placed = vm.MilestoneBoard.Single(group => group.Key == "SO");
-        Assert.Equal(new[] { "Beyond SO", "Dated" }, placed.Projects.Select(project => project.ProjectName).ToArray());
+        Assert.Equal(2, vm.SupplyOrderPlacedCount); // "Beyond SO" and "Dated"
         Assert.Equal(2, vm.SupplyOrderCount);
         Assert.Equal(8_000_000m, vm.SupplyOrderValue); // only the dated order carries an amount
         Assert.Equal(5_000_000m, vm.CompletedSupplyOrderValue);
@@ -161,11 +160,7 @@ public sealed class ArppAnalyticsServiceTests
 
         var vm = await new ArppAnalyticsService(db, library, fy).BuildAsync(2026, Today);
 
-        var pastAon = vm.MilestoneBoard.Single(group => group.Key == "AON");
-        Assert.Equal(new[] { "Dated", "Done", "Skipped", "Undated" }, pastAon.Projects.Select(project => project.ProjectName).ToArray());
-        Assert.Equal("1 May 2026", pastAon.Projects.Single(project => project.ProjectName == "Dated").Detail);
-        Assert.Equal("date not recorded", pastAon.Projects.Single(project => project.ProjectName == "Undated").Detail);
-        Assert.Equal("AoN skipped", pastAon.Projects.Single(project => project.ProjectName == "Skipped").Detail);
+        // Dated, done, skipped, and completed without a date.
         Assert.Equal(4, vm.PastAonCount);
 
         // The cards use the same rule: AoN to SO for the three ongoing past AoN, Pre-AoN for the other two.
@@ -208,20 +203,7 @@ public sealed class ArppAnalyticsServiceTests
             new[] { "Accepting", "Done", "Paying" },
             vm.ProjectLines.Where(line => line.Bucket == ArppProgressBucket.Completed).Select(line => line.ProjectName).OrderBy(name => name).ToArray());
         // The milestone still says every open project whose order is placed.
-        Assert.Equal(3, vm.MilestoneBoard.Single(group => group.Key == "SO").Count);
-    }
-
-    [Fact]
-    public async Task BuildAsync_CarriesNoPdcMilestones()
-    {
-        await using var db = CreateDb();
-        var library = new FakeLibrary(2026, Row(1, "Late", ArppCategory.New, 10_000_000m));
-        var fy = new FakeFyUpdate(new[] { 2026 },
-            Update(1, "Late", ProjectLifecycleStatus.Active, StageCodes.DEVP, pdc: new DateOnly(2026, 9, 1)));
-
-        var vm = await new ArppAnalyticsService(db, library, fy).BuildAsync(2026, Today);
-
-        Assert.Equal(new[] { "AON", "SO" }, vm.MilestoneBoard.Select(group => group.Key).ToArray());
+        Assert.Equal(3, vm.SupplyOrderPlacedCount);
     }
 
     [Fact]
@@ -281,8 +263,6 @@ public sealed class ArppAnalyticsServiceTests
         var notKnown = vm.StandingBoard.Single(group => group.Key == "NOT_KNOWN");
         Assert.Equal("Not known on 31 Mar 2026", notKnown.Name);
         Assert.Contains(notKnown.Projects, project => project.ProjectName == "SoW or AoN" && project.Detail!.Contains("(dates not recorded)"));
-        Assert.Equal("Past AoN on 31 Mar 2026", vm.MilestoneBoard.Single(group => group.Key == "AON").Name);
-        Assert.Equal("24 Feb 2026", vm.MilestoneBoard.Single(group => group.Key == "AON").Projects.Single(project => project.ProjectName == "Was at Bid").Detail);
     }
 
     [Fact]

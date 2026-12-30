@@ -102,7 +102,7 @@ the page; only the ARPP mode checks a further policy.
     step counts the rows it opens, by current stage, so a project whose order date is recorded while it is
     still at an earlier stage stays with that stage.
   - The steps are built in `Services/Analytics/AnalyticsSteps.cs` and drawn by `_ChartSteps.cshtml`; the
-    script places them from the chart's own layout. When a bar's slot is under 90px (small laptops,
+    script places them from the chart's own layout. When a bar's slot is under 74px (50px on CoE, 30px for the years; small laptops,
     tablets, phones) they sit in a plain row, or two rows on a phone. A downloaded picture shows the same
     steps as brackets under the axis.
   - Insights: the sentence gives the typical stage, the median of the stage medians, and how many times
@@ -161,12 +161,13 @@ the page; only the ARPP mode checks a further policy.
   chart, with a legend that names only the categories present in that year's ARPP, in their own sort
   order; the Completed / stage / Not known rows carry the same category chips and list their
   projects under each),
-  by sanctioning authority (CFA), by category and IPA cost band, milestones (past AoN, supply
-  orders placed, and the supply-order amounts beside the listed IPA, no percentage), and fund,
-  DFPDS schedule and parent category rows. No PDC figures: they are development tracking (Command
+  with one sentence under the chart (past AoN, supply orders placed, and the supply-order amounts
+  beside the listed IPA, no percentage), then three cards of short lists: sanctioning authority (CFA)
+  and listing, IPA cost and fund, DFPDS schedule and project category. A row carries its count on the
+  bar and its IPA value, and opens its projects; all lists share one scale, and only the stage chart
+  can be downloaded (owner, 30 Dec 2026). No PDC figures: they are development tracking (Command
   desk, officer conference). The rules (year choice, cost bands, standing by lifecycle, milestone
-  eligibility: past AoN is the AoN stage marked Completed, with or without its date ("date not
-  recorded" in the list), or Skipped ("AoN skipped"), and a workflow without an AoN stage is past
+  eligibility: past AoN is the AoN stage marked Completed, with or without its date, or Skipped, and a workflow without an AoN stage is past
   AoN once its stage is beyond Pre-AoN; a supply order counts as placed for a project still in
   work, on a supply-order date or a stage beyond Supply Order, not on a resolved amount alone;
   completed projects are not in that count and carry their own supply-order value, shown on the

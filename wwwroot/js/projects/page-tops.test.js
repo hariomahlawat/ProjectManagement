@@ -99,7 +99,7 @@ test('project names on Analytics open the project itself, in a new tab', () => {
       assert.match(tag, /asp-page="\/Projects\/Overview" asp-route-id="@project\.(?:ProjectId|Id)" target="_blank" rel="noopener"/, file);
     }
   }
-  assert.equal(links, 10);
+  assert.equal(links, 9);
 });
 
 // The Overview address holds the project id, so without one Url.Page returns nothing and links built on it go nowhere.

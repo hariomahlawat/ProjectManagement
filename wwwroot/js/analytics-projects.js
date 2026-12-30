@@ -215,7 +215,7 @@ function phaseBracketsPlugin(axis, phases) {
 // when the bars are too close for the names, the steps fall back to a plain row.
 const STEP_MIN_SLOT = 74;
 // The CoE steps carry only a short name and span, so they fit over narrower bars.
-const COE_STEP_MIN_SLOT = 48;
+const COE_STEP_MIN_SLOT = 50;
 // The periods over the completed years are wider than their names; only the current year stands on one bar.
 const YEAR_STEP_MIN_SLOT = 30;
 
@@ -252,7 +252,7 @@ function stepsPlugin(panel, axis, minSlot = STEP_MIN_SLOT) {
       const slot = (x.right - x.left) / Math.max(1, axis.length);
       const fits = slot >= minSlot;
       band.classList.toggle('is-aligned', fits);
-      band.classList.toggle('is-tight', fits && minSlot === COE_STEP_MIN_SLOT && slot < 62);
+      band.classList.toggle('is-tight', fits && ((minSlot === COE_STEP_MIN_SLOT && slot < 62) || (minSlot === STEP_MIN_SLOT && slot < 88)));
       if (!fits) return;
       const shift = chart.canvas.getBoundingClientRect().left - band.getBoundingClientRect().left;
       band.querySelectorAll('[data-step-stages]').forEach((step) => {
@@ -912,48 +912,6 @@ function initArpp(panel) {
       });
     }
   }
-
-  // Composition charts: count per group, IPA value in the tooltip, each bar opening its row.
-  const groupChart = (canvasId, prefix, { horizontal = false, rowHeight = 34, color } = {}) => {
-    const canvas = panel.querySelector(`#${canvasId}`);
-    const groups = readJson(canvas, 'series', []);
-    if (!canvas) return;
-    if (!groups.length) {
-      renderEmptyState(canvas);
-      return;
-    }
-    sizeChartHost(canvas.parentElement, horizontal
-      ? { horizontal: true, rows: groups.length, min: 160, max: 360, rowHeight }
-      : { min: 170, max: 190 });
-    mount(canvas, () => {
-      const tokens = chartTokens();
-      const chart = new window.Chart(canvas, {
-        type: 'bar',
-        data: {
-          labels: groups.map((g) => g.name),
-          datasets: [{ label: 'Listed projects', data: groups.map((g) => ensureNumber(g.count)), backgroundColor: color?.(tokens) ?? tokens.primary, maxBarThickness: horizontal ? 22 : 44 }]
-        },
-        options: {
-          indexAxis: horizontal ? 'y' : 'x',
-          layout: { padding: horizontal ? { right: 36, top: 4 } : undefined },
-          scales: barScales({ horizontal }),
-          plugins: {
-            tooltip: {
-              callbacks: {
-                label: (item) => `${item.formattedValue} project${item.parsed[horizontal ? 'x' : 'y'] === 1 ? '' : 's'} · IPA ${groups[item.dataIndex]?.value ?? ''}`
-              }
-            }
-          }
-        }
-      });
-      enableBarClick(chart, (index) => drillAction(panel, `${prefix}:${groups[index]?.key ?? ''}`));
-      return chart;
-    });
-  };
-
-  groupChart('arpp-by-cfa-chart', 'cfa', { horizontal: true });
-  groupChart('arpp-by-category-chart', 'cat');
-  groupChart('arpp-by-band-chart', 'band', { color: (tokens) => tokens.primarySoft });
 }
 // END SECTION
 
