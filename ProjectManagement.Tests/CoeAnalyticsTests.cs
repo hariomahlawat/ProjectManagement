@@ -133,7 +133,11 @@ public sealed class CoeAnalyticsTests : IDisposable
 
         var result = await _service.BuildCoeAsync(Today, CancellationToken.None);
 
-        Assert.Equal(3, result.TotalCoeProjects);
+        // Cancelled projects are neither shown nor counted; only the slides' notes name them.
+        Assert.Equal(2, result.TotalCoeProjects);
+        Assert.Equal((1, 1), (result.OngoingCount, result.CompletedCount));
+        Assert.Equal(new[] { "Cancelled" }, result.CancelledProjectNames);
+        Assert.DoesNotContain(result.SubcategoryProjects.SelectMany(bucket => bucket.Projects), project => project.Name == "Cancelled");
 
         Assert.Equal(StageCodes.All.Length, result.ByStage.Count);
         var stageBucket = Assert.Single(result.ByStage
@@ -144,15 +148,15 @@ public sealed class CoeAnalyticsTests : IDisposable
             Assert.Equal(0, bucket.ProjectCount);
         });
 
-        var aiBucket = Assert.Single(result.SubcategoriesByLifecycle.Where(s => s.Name == "AI Innovation"));
-        Assert.Equal(1, aiBucket.Ongoing);
-        Assert.Equal(0, aiBucket.Completed);
-        Assert.Equal(0, aiBucket.Cancelled);
+        var aiBucket = Assert.Single(result.SubcategoryProjects.Where(s => s.SubcategoryName == "AI Innovation"));
+        Assert.Equal((1, 0), (aiBucket.OngoingCount, aiBucket.CompletedCount));
 
-        var roboticsBucket = Assert.Single(result.SubcategoriesByLifecycle.Where(s => s.Name == "Robotics"));
-        Assert.Equal(0, roboticsBucket.Ongoing);
-        Assert.Equal(1, roboticsBucket.Completed);
-        Assert.Equal(1, roboticsBucket.Cancelled);
+        var roboticsBucket = Assert.Single(result.SubcategoryProjects.Where(s => s.SubcategoryName == "Robotics"));
+        Assert.Equal((0, 1), (roboticsBucket.OngoingCount, roboticsBucket.CompletedCount));
+
+        // The steps over the chart are counted from the rows they open.
+        var steps = AnalyticsSteps.Coe(result);
+        Assert.Equal(new[] { ("Before AoN", 1), ("AoN to supply order", 0), ("Development", 0), ("After development", 0) }, steps.Select(step => (step.Name, step.Count)));
     }
 
     [Fact]
@@ -178,22 +182,21 @@ public sealed class CoeAnalyticsTests : IDisposable
         await _pageModel.OnGetAsync("coe", CancellationToken.None);
         var coe = _pageModel.Coe!;
 
-        // The chart and the drill-down both name the parent row for what it is.
-        Assert.Contains(coe.SubcategoriesByLifecycle, bucket => bucket.Name == "CoE (no sub-category)" && bucket.Ongoing == 1);
-        Assert.DoesNotContain(coe.SubcategoriesByLifecycle, bucket => bucket.Name == "CoE");
+        // The parent row is named for what it is and stands last.
+        Assert.Equal(new[] { "CoE Mid Term", "CoE Short Term", "CoE (no sub-category)" }, coe.SubcategoryProjects.Select(bucket => bucket.SubcategoryName));
         var parentRow = Assert.Single(coe.SubcategoryProjects, bucket => bucket.WithoutSubcategory);
         Assert.Equal("CoE (no sub-category)", parentRow.SubcategoryName);
         Assert.Equal("Parent one", Assert.Single(parentRow.Projects).Name);
 
         Assert.Equal(2, coe.SubcategoryCount);
-        // The sentence accounts for every CoE project; there is no row of cards.
-        var say = string.Concat(_pageModel.Say.Select(part => part.Text));
-        Assert.StartsWith($"{coe.OngoingCount} of the {coe.TotalCoeProjects} Centre of Excellence (AR/VR) projects ", say);
-        Assert.Contains($"{coe.CompletedCount} ", say);
+        // The sentence says where every CoE project sits.
+        Assert.Equal(
+            "3 Centre of Excellence (AR/VR) projects in 2 sub-categories; one project is in neither.",
+            string.Concat(_pageModel.Say.Select(part => part.Text)));
     }
 
     [Fact]
-    public async Task BuildCoeAsync_ReturnsAllSubcategoriesWithoutGrouping()
+    public async Task BuildCoeAsync_ListsEverySubcategory_LargestFirst()
     {
         var coeRoot = new ProjectCategory { Name = "Centres of Excellence" };
         _db.ProjectCategories.Add(coeRoot);
@@ -216,23 +219,16 @@ public sealed class CoeAnalyticsTests : IDisposable
                 CreatedAt = DateTime.UtcNow
             });
         }
+        _db.Projects.Add(new Project { Name = "Second", CategoryId = children[^1].Id, LifecycleStatus = ProjectLifecycleStatus.Active, CreatedByUserId = "user" });
 
         await _db.SaveChangesAsync();
 
         var result = await _service.BuildCoeAsync(Today, CancellationToken.None);
 
-        Assert.Equal(12, result.TotalCoeProjects);
-        Assert.Equal(11, result.SubcategoriesByLifecycle.Count);
-        var otherBucket = Assert.Single(result.SubcategoriesByLifecycle.Where(bucket => bucket.Name == "Other"));
-        Assert.Equal(0, otherBucket.Ongoing);
-        Assert.Equal(2, otherBucket.Completed);
-        Assert.Equal(0, otherBucket.Cancelled);
-        var orderedNames = result.SubcategoriesByLifecycle
-            .Where(bucket => bucket.Name != "Other")
-            .Select(b => b.Name)
-            .ToList();
-        var sortedNames = orderedNames.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).Take(10).ToList();
-        Assert.Equal(sortedNames, orderedNames);
+        Assert.Equal(13, result.TotalCoeProjects);
+        Assert.Equal(
+            new[] { "Sub 11" }.Concat(Enumerable.Range(0, 11).Select(i => $"Sub {i:D2}")),
+            result.SubcategoryProjects.Select(bucket => bucket.SubcategoryName));
     }
 
     [Fact]
@@ -256,7 +252,7 @@ public sealed class CoeAnalyticsTests : IDisposable
 
         Assert.False(result.HasCoeProjects);
         Assert.Empty(result.ByStage);
-        Assert.False(result.HasSubcategoryBreakdown);
+        Assert.Empty(result.SubcategoryProjects);
     }
 
     [Fact]
@@ -408,6 +404,7 @@ public sealed class CoeAnalyticsTests : IDisposable
         _db.Projects.AddRange(
             new Project { Name = "CoE active", CategoryId = ai.Id, LifecycleStatus = ProjectLifecycleStatus.Active, CreatedByUserId = "user" },
             new Project { Name = "CoE completed", CategoryId = coeRoot.Id, LifecycleStatus = ProjectLifecycleStatus.Completed, CreatedByUserId = "user" },
+            new Project { Name = "CoE cancelled", CategoryId = ai.Id, LifecycleStatus = ProjectLifecycleStatus.Cancelled, CreatedByUserId = "user" },
             new Project { Name = "CoE archived", CategoryId = ai.Id, LifecycleStatus = ProjectLifecycleStatus.Active, CreatedByUserId = "user", IsArchived = true },
             new Project { Name = "General", CategoryId = general.Id, LifecycleStatus = ProjectLifecycleStatus.Active, CreatedByUserId = "user" });
         await _db.SaveChangesAsync();
@@ -541,13 +538,12 @@ public sealed class CoeAnalyticsTests : IDisposable
 
         Assert.Equal(new[] { "earlier", "dcd-fresh", "dcd-repeat" }, result.ArVrOutsideCoe.Select(group => group.Key));
         var earlier = result.ArVrOutsideCoe[0];
-        Assert.Equal(5, earlier.Count);
-        Assert.Equal("3 completed · 1 ongoing · 1 cancelled", earlier.Hint);
-        // Completed first, oldest first; then ongoing with its stage; cancelled last.
-        Assert.Equal(new[] { "No category VR", "VR Medical", "VR Sniper", "VR Tac RPA", "AR Dropped" }, earlier.Projects.Select(project => project.ProjectName));
+        Assert.Equal(4, earlier.Count);
+        Assert.Equal("3 completed · 1 ongoing", earlier.Hint);
+        // Completed first, oldest first; then ongoing with its stage; the cancelled one is not shown.
+        Assert.Equal(new[] { "No category VR", "VR Medical", "VR Sniper", "VR Tac RPA" }, earlier.Projects.Select(project => project.ProjectName));
         Assert.Equal("Completed 2019", earlier.Projects[0].Detail);
         Assert.Equal("Ongoing · " + StageCodes.DisplayNameOf(StageCodes.FS), earlier.Projects[3].Detail);
-        Assert.Equal("Cancelled", earlier.Projects[4].Detail);
 
         var fresh = result.ArVrOutsideCoe[1];
         Assert.Equal("DCD fresh VR", Assert.Single(fresh.Projects).ProjectName); // a DCD child category rolls up to DCD

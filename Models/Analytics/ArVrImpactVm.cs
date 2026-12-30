@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using ProjectManagement.Areas.ProjectOfficeReports.Domain;
 
 namespace ProjectManagement.Models.Analytics;
 
@@ -23,6 +25,7 @@ public sealed class ArVrImpactVm
     /// <summary>Units delivered in the calendar year of the "as of" date.</summary>
     public int ProliferationThisYear { get; init; }
     public int ProliferationCurrentYear { get; init; }
+    public int ProliferationPreviousYear => ProliferationByYear.FirstOrDefault(point => point.Year == ProliferationCurrentYear - 1)?.Total ?? 0;
     public IReadOnlyList<ArVrProliferationYearVm> ProliferationByYear { get; init; } = Array.Empty<ArVrProliferationYearVm>();
     /// <summary>One row per year (latest first): units delivered, then the projects with their units and receiving units.</summary>
     public IReadOnlyList<AnalyticsBoardGroupVm> ProliferationBoard { get; init; } = Array.Empty<AnalyticsBoardGroupVm>();
@@ -37,7 +40,11 @@ public sealed class ArVrImpactVm
     public int TrainingProjects { get; init; }
     /// <summary>People trained in the training year of the "as of" date.</summary>
     public int TrainingPeopleThisYear { get; init; }
-    public string TrainingCurrentYearLabel { get; init; } = string.Empty;
+    /// <summary>The calendar year in which the current training year starts.</summary>
+    public int TrainingCurrentStartYear { get; init; }
+    public string TrainingCurrentYearLabel => TrainingReach.TrainingYearLabel(TrainingCurrentStartYear);
+    public string TrainingPreviousYearLabel => TrainingReach.TrainingYearLabel(TrainingCurrentStartYear - 1);
+    public int TrainingPeoplePreviousYear => TrainingByYear.FirstOrDefault(point => point.StartYear == TrainingCurrentStartYear - 1)?.People ?? 0;
     public IReadOnlyList<ArVrTrainingYearVm> TrainingByYear { get; init; } = Array.Empty<ArVrTrainingYearVm>();
     /// <summary>One row per training year (latest first): people trained, then the projects with their courses and people. A course linked to several projects appears under each, so the project figures can add up to more than the row.</summary>
     public IReadOnlyList<AnalyticsBoardGroupVm> TrainingBoard { get; init; } = Array.Empty<AnalyticsBoardGroupVm>();

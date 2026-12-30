@@ -141,7 +141,7 @@ function paintCategoryDots(scope) {
 
 // END SECTION
 
-// SECTION: Steps above a stage chart (Ongoing phases, ARPP progress)
+// SECTION: Steps above a stage chart (Ongoing phases, CoE and ARPP progress)
 // The steps and their stages come from the server (AnalyticsSteps.cs) through data-phases and the
 // buttons above the chart. On the page the buttons stand over their stages; a downloaded picture has
 // no buttons, so there the same steps are drawn as brackets under the axis.
@@ -197,8 +197,10 @@ function phaseBracketsPlugin(axis, phases) {
 // Stands each step over its stages. It follows the chart's own layout, so it is right at any width;
 // when the bars are too close for the names, the steps fall back to a plain row.
 const STEP_MIN_SLOT = 90;
+// The CoE steps carry only a short name and span, so they fit over narrower bars.
+const COE_STEP_MIN_SLOT = 56;
 
-function stepsPlugin(panel, axis) {
+function stepsPlugin(panel, axis, minSlot = STEP_MIN_SLOT) {
   const band = panel.querySelector('[data-chart-steps]');
   const indexOf = new Map(axis.map((stage, index) => [stage.code.toUpperCase(), index]));
   return {
@@ -208,7 +210,7 @@ function stepsPlugin(panel, axis) {
       // The PNG export draws a copy of the chart on its own canvas: leave the page alone.
       if (!band || !x || !band.parentElement?.contains(chart.canvas)) return;
       const slot = (x.right - x.left) / Math.max(1, axis.length);
-      const fits = slot >= STEP_MIN_SLOT;
+      const fits = slot >= minSlot;
       band.classList.toggle('is-aligned', fits);
       if (!fits) return;
       const shift = chart.canvas.getBoundingClientRect().left - band.getBoundingClientRect().left;
@@ -749,9 +751,18 @@ function initArVrImpact(panel) {
 // SECTION: CoE mode
 function initCoe(panel) {
   initArVrImpact(panel);
+  enableSteps(panel);
+  // What the AR/VR projects delivered: a year opens its row below, a total goes to its card.
+  panel.querySelectorAll('[data-opens-row]').forEach((figure) => {
+    figure.addEventListener('click', () => drillAction(panel, figure.dataset.opensRow)?.());
+  });
+  panel.querySelectorAll('[data-opens-card]').forEach((figure) => {
+    figure.addEventListener('click', () => document.getElementById(figure.dataset.opensCard)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  });
 
   const stageCanvas = panel.querySelector('#coe-by-stage-chart');
   const stageSeries = readJson(stageCanvas, 'series', []);
+  const phases = readJson(stageCanvas, 'phases', []);
   if (stageCanvas) {
     if (!stageSeries.length) {
       renderEmptyState(stageCanvas);
@@ -770,68 +781,20 @@ function initCoe(panel) {
               data: axis.map((stage) => stageSeries
                 .filter((p) => String(p.stageKey).toUpperCase() === stage.code.toUpperCase())
                 .reduce((sum, p) => sum + ensureNumber(p.projectCount ?? p.value), 0)),
-              // Ongoing blue, as in the lifecycle chart beside it: the CoE green reads as "Completed" there.
+              // Ongoing blue, as in the sub-category bars above it: the CoE green reads as "Completed" there.
               backgroundColor: lifecycleColor('Ongoing', tokens)
             }]
           },
           options: {
             scales: barScales(),
-            plugins: { tooltip: { callbacks: { title: stageTooltipTitle(axis), label: (item) => `${item.formattedValue} ongoing` } } }
-          }
+            plugins: {
+              pmPhaseBrackets: { display: false },
+              tooltip: { callbacks: { title: stageTooltipTitle(axis), label: (item) => `${item.formattedValue} ongoing` } }
+            }
+          },
+          plugins: [phaseBracketsPlugin(axis, phases), stepsPlugin(panel, axis, COE_STEP_MIN_SLOT)]
         });
         enableBarClick(chart, (index) => drillAction(panel, `stage:${axis[index]?.code ?? ''}`));
-        return chart;
-      });
-    }
-  }
-
-  const subcategoryCanvas = panel.querySelector('#coe-subcategories-by-lifecycle-chart');
-  const rows = readJson(subcategoryCanvas, 'series', []);
-  if (subcategoryCanvas) {
-    if (!rows.length) {
-      renderEmptyState(subcategoryCanvas);
-    } else {
-      const statuses = ['Ongoing', 'Completed', 'Cancelled'];
-      const keyOf = { Ongoing: 'ongoing', Completed: 'completed', Cancelled: 'cancelled' };
-      sizeChartHost(subcategoryCanvas.parentElement, { horizontal: true, rows: rows.length, min: 220, max: 460, rowHeight: 38 });
-      mount(subcategoryCanvas, () => {
-        const tokens = chartTokens();
-        const datasets = statuses.map((status) => ({
-          label: status,
-          data: rows.map((row) => ensureNumber(row[keyOf[status]])),
-          backgroundColor: lifecycleColor(status, tokens),
-          stack: 'lifecycle',
-          maxBarThickness: 24
-        }));
-        const chart = new window.Chart(subcategoryCanvas, {
-          type: 'bar',
-          data: { labels: rows.map((row) => row.name ?? ''), datasets },
-          options: {
-            indexAxis: 'y',
-            layout: { padding: { right: 36, top: 4 } },
-            interaction: { mode: 'index', intersect: true },
-            scales: barScales({ horizontal: true, stacked: true }),
-            plugins: {
-              tooltip: {
-                callbacks: {
-                  label(item) {
-                    const total = ensureNumber(rows[item.dataIndex]?.total);
-                    const share = total ? Math.round((item.parsed.x / total) * 100) : 0;
-                    return `${item.dataset.label}: ${item.formattedValue}${total ? ` (${share}%)` : ''}`;
-                  },
-                  footer: (items) => `Total: ${ensureNumber(rows[items?.[0]?.dataIndex]?.total)}`
-                }
-              }
-            }
-          }
-        });
-        enableBarClick(chart, (index) => drillAction(panel, `sub:${rows[index]?.key ?? rows[index]?.name ?? ''}`));
-        renderLegend(panel.querySelector('[data-legend="coe-subcategories-by-lifecycle-chart"]'), chart, datasets.map((dataset, index) => ({
-          label: dataset.label,
-          color: dataset.backgroundColor,
-          value: dataset.data.reduce((sum, value) => sum + value, 0),
-          datasetIndex: index
-        })));
         return chart;
       });
     }

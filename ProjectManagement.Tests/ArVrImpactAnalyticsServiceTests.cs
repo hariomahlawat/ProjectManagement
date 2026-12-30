@@ -96,6 +96,7 @@ public sealed class ArVrImpactAnalyticsServiceTests : IDisposable
             vm.ProliferationByProject.Select(item => (item.Name, item.Sdd, item.Abw515, item.Total)));
         Assert.Equal(vm.ProliferationUnitsDelivered, vm.ProliferationByProject.Sum(item => item.Total));
         Assert.Equal(2, vm.ProliferationThisYear);
+        Assert.Equal(0, vm.ProliferationPreviousYear); // nothing in 2025: not the last year with a record
         Assert.Equal(2026, vm.ProliferationCurrentYear);
 
         var row2023 = vm.ProliferationBoard.Single(group => group.Key == "2023");
@@ -129,6 +130,7 @@ public sealed class ArVrImpactAnalyticsServiceTests : IDisposable
         Assert.Equal(31, vm.TrainingPeople);
         Assert.Equal(2, vm.TrainingProjects);
         Assert.Equal(6, vm.TrainingPeopleThisYear);
+        Assert.Equal(("2025-26", 0), (vm.TrainingPreviousYearLabel, vm.TrainingPeoplePreviousYear));
         Assert.Equal("2026-27", vm.TrainingCurrentYearLabel);
 
         var row2024 = vm.TrainingBoard.Single(group => group.Key == "2024");

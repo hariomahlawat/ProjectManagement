@@ -60,11 +60,10 @@ public sealed record DashboardCoeVm(
     int Total,
     int Ongoing,
     int Completed,
-    int Cancelled,
     IReadOnlyList<DashboardCoeSubcategoryVm> Subcategories,
     bool HasMoreSubcategories);
 
-public sealed record DashboardCoeSubcategoryVm(string Name, int Ongoing, int Completed, int Cancelled, int Total);
+public sealed record DashboardCoeSubcategoryVm(string Name, int Ongoing, int Completed, int Total);
 
 /// <param name="LastYears">The ten years ending with <paramref name="Year"/>, oldest first; a year with no completion counts zero.</param>
 public sealed record DashboardCompletedVm(
@@ -181,14 +180,13 @@ public sealed class DashboardAnalyticsService : IDashboardAnalyticsService
             return null;
         }
 
-        var rows = coe.SubcategoriesByLifecycle;
+        var rows = coe.SubcategoryProjects;
         return new DashboardCoeVm(
             coe.TotalCoeProjects,
             coe.OngoingCount,
             coe.CompletedCount,
-            rows.Sum(row => row.Cancelled),
             rows.Take(MaxCoeSubcategories)
-                .Select(row => new DashboardCoeSubcategoryVm(row.Name, row.Ongoing, row.Completed, row.Cancelled, row.Total))
+                .Select(row => new DashboardCoeSubcategoryVm(row.SubcategoryName, row.OngoingCount, row.CompletedCount, row.Projects.Count))
                 .ToList(),
             rows.Count > MaxCoeSubcategories);
     }

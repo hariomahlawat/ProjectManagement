@@ -423,7 +423,7 @@ public sealed class CoeSlidesTests
 
     private static CoeAnalyticsVm SampleCoe() => new()
     {
-        TotalCoeProjects = 6,
+        TotalCoeProjects = 5,
         OngoingCount = 3,
         CompletedCount = 2,
         SubcategoryProjects = new[]
@@ -440,10 +440,10 @@ public sealed class CoeSlidesTests
             {
                 new CoeProjectSummaryVm(1, "VR Driving", "Completed", "Completed"),
                 new CoeProjectSummaryVm(2, "AR Maint", "Ongoing", "Feasibility Study", StageCodes.FS),
-                new CoeProjectSummaryVm(3, "VR Gunnery", "Ongoing", "Development", StageCodes.DEVP, new DateOnly(2027, 3, 31)),
-                new CoeProjectSummaryVm(4, "VR Dropped", "Cancelled", "Cancelled")
-            }, OngoingCount: 2, CompletedCount: 1, CancelledCount: 1)
+                new CoeProjectSummaryVm(3, "VR Gunnery", "Ongoing", "Development", StageCodes.DEVP, new DateOnly(2027, 3, 31))
+            }, OngoingCount: 2, CompletedCount: 1)
         },
+        CancelledProjectNames = new[] { "VR Dropped" },
         ArVrCompleted = new[]
         {
             new ArVrCompletedGroupVm("CoE (AR/VR)", new[] { new ArVrCompletedProjectVm(1, "VR Driving", 2025), new ArVrCompletedProjectVm(5, "VR Navigation", 2026) }),

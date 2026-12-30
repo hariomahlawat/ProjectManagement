@@ -30,7 +30,7 @@ public class DashboardAnalyticsServiceTests
         Assert.Equal((11, 21, 5, 1, 1), (arpp.NewCount, arpp.CommittedLiabilityCount, arpp.CarryForwardCount, arpp.CancelledCount, arpp.DelistedCount));
 
         var coe = Assert.IsType<DashboardCoeVm>(result.Coe);
-        Assert.Equal((18, 15, 2, 1), (coe.Total, coe.Ongoing, coe.Completed, coe.Cancelled));
+        Assert.Equal((17, 15, 2), (coe.Total, coe.Ongoing, coe.Completed));
         // Three sub-category rows fit the card; the card says there are more. It gives no number: the
         // chart rows it reads are capped, with the tail merged into one "Other" row.
         Assert.Equal(new[] { "CoE Mid Term", "CoE Short Term", "CoE Long Term" }, coe.Subcategories.Select(row => row.Name));
@@ -161,17 +161,20 @@ public class DashboardAnalyticsServiceTests
 
         public CoeAnalyticsVm Coe { get; set; } = new()
         {
-            TotalCoeProjects = 18,
+            TotalCoeProjects = 17,
             OngoingCount = 15,
             CompletedCount = 2,
-            SubcategoriesByLifecycle = new[]
+            SubcategoryProjects = new[]
             {
-                new CoeSubcategoryLifecycleVm("CoE Mid Term", 8, 0, 1, 9),
-                new CoeSubcategoryLifecycleVm("CoE Short Term", 4, 2, 0, 6),
-                new CoeSubcategoryLifecycleVm("CoE Long Term", 2, 0, 0, 2),
-                new CoeSubcategoryLifecycleVm("CoE (no sub-category)", 1, 0, 0, 1)
+                CoeRow("CoE Mid Term", 8, 0),
+                CoeRow("CoE Short Term", 4, 2),
+                CoeRow("CoE Long Term", 2, 0),
+                CoeRow("CoE (no sub-category)", 1, 0)
             }
         };
+
+        private static CoeSubcategoryProjectsVm CoeRow(string name, int ongoing, int completed) =>
+            new(name, Enumerable.Range(1, ongoing + completed).Select(id => new CoeProjectSummaryVm(id, "P", "", "")).ToList(), ongoing, completed);
 
         public Task<OngoingAnalyticsVm> BuildOngoingAsync(IReadOnlyCollection<int> selectedParentCategoryIds, IReadOnlyList<int> orderedParentCategoryIds, DateOnly referenceDateIst, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

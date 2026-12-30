@@ -10,15 +10,13 @@ public sealed class CoeAnalyticsVm
     // SECTION: Chart datasets
     public IReadOnlyList<CoeStageBucketVm> ByStage { get; init; } = Array.Empty<CoeStageBucketVm>();
 
-    public IReadOnlyList<CoeSubcategoryLifecycleVm> SubcategoriesByLifecycle { get; init; } = Array.Empty<CoeSubcategoryLifecycleVm>();
     // END SECTION
 
     // SECTION: Aggregate helpers
+    /// <summary>Ongoing and completed projects. Cancelled ones are not shown or counted anywhere on this mode.</summary>
     public int TotalCoeProjects { get; init; }
 
     public bool HasCoeProjects => TotalCoeProjects > 0;
-
-    public bool HasSubcategoryBreakdown => SubcategoriesByLifecycle.Count > 0;
 
     // SECTION: Headline figures
     public int OngoingCount { get; init; }
@@ -27,7 +25,10 @@ public sealed class CoeAnalyticsVm
     // END SECTION
     // END SECTION
 
-    // SECTION: Sub-category project listings
+    /// <summary>The cancelled CoE projects by name, for the slides' speaker notes only.</summary>
+    public IReadOnlyList<string> CancelledProjectNames { get; init; } = Array.Empty<string>();
+
+    // SECTION: Sub-category project listings (largest first, those with no sub-category last)
     public IReadOnlyList<CoeSubcategoryProjectsVm> SubcategoryProjects { get; init; } =
         Array.Empty<CoeSubcategoryProjectsVm>();
 
@@ -45,11 +46,6 @@ public sealed class CoeAnalyticsVm
 
     // SECTION: In-page drill-down for the stage chart (ongoing CoE projects by current stage)
     public IReadOnlyList<AnalyticsBoardGroupVm> StageBoard { get; init; } = Array.Empty<AnalyticsBoardGroupVm>();
-    // END SECTION
-
-    // SECTION: The chart's combined "Other" bucket (sub-categories beyond the top ten), as one drill-down row
-    public const string OverflowSubcategoryKey = "__other__";
-    public CoeSubcategoryProjectsVm? OverflowProjects { get; init; }
     // END SECTION
 
     // SECTION: AR/VR projects outside the CoE categories (by technical category), listed by name
@@ -92,20 +88,6 @@ public sealed record CoeStageBucketVm(
     int ProjectCount);
 // END SECTION
 
-// SECTION: CoE sub-category dataset
-/// <summary>One bar of the lifecycle chart. <paramref name="Key"/> is the sub-category name, or <see cref="CoeAnalyticsVm.OverflowSubcategoryKey"/> for the combined "Other" bucket.</summary>
-public sealed record CoeSubcategoryLifecycleVm(
-    string Name,
-    int Ongoing,
-    int Completed,
-    int Cancelled,
-    int Total,
-    string? Key = null)
-{
-    public string DrillKey => Key ?? Name;
-}
-// END SECTION
-
 // SECTION: CoE sub-category project listing dataset
 /// <summary>Projects in one CoE sub-category with their lifecycle counts, resolved once from the lifecycle status.</summary>
 public sealed record CoeSubcategoryProjectsVm(
@@ -113,7 +95,6 @@ public sealed record CoeSubcategoryProjectsVm(
     IReadOnlyList<CoeProjectSummaryVm> Projects,
     int OngoingCount = 0,
     int CompletedCount = 0,
-    int CancelledCount = 0,
     bool WithoutSubcategory = false);
 
 public sealed record CoeProjectSummaryVm(

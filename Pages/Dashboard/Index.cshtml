@@ -347,12 +347,11 @@
                                     <div class="db-coe-rows">
                                         @foreach (var row in coe.Subcategories)
                                         {
-                                            <div class="db-coe-row" title="@row.Name: @row.Ongoing ongoing, @row.Completed completed, @row.Cancelled cancelled">
+                                            <div class="db-coe-row" title="@row.Name: @row.Ongoing ongoing, @row.Completed completed">
                                                 <span>@row.Name</span>
                                                 <div class="db-coe-row__bar" aria-hidden="true">
                                                     @if (row.Ongoing > 0) { <i class="is-ongoing" style="--seg-share:@row.Ongoing"></i> }
                                                     @if (row.Completed > 0) { <i class="is-completed" style="--seg-share:@row.Completed"></i> }
-                                                    @if (row.Cancelled > 0) { <i class="is-cancelled" style="--seg-share:@row.Cancelled"></i> }
                                                     @if (coeMax > row.Total) { <i class="is-rest" style="--seg-share:@(coeMax - row.Total)"></i> }
                                                 </div>
                                                 <strong>@row.Total</strong>
@@ -362,7 +361,6 @@
                                     <p class="db-analytics__note db-coe-key">
                                         <span class="is-ongoing">Ongoing</span>
                                         <span class="is-completed">Completed</span>
-                                        @if (coe.Cancelled > 0) { <span class="is-cancelled">Cancelled</span> }
                                         @if (coe.HasMoreSubcategories) { <em>+ more in Analytics</em> }
                                     </p>
                                 }

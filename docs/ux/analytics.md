@@ -62,7 +62,15 @@ the page; only the ARPP mode checks a further policy.
     the latest full band's average. The bands are built once on the server
     (`PortfolioAnalyticsService.BuildYearBands`, `CompletedYearBandVm`) and the rows below switch
     to one row per band. Completions dated after the current year are left out of the bands.
-  - CoE (AR/VR): the sentence gives ongoing, completed and cancelled of the total. Below the sub-category board, "AR/VR projects started before the CoE
+  - CoE (AR/VR): cancelled projects are neither shown nor counted, here, on the tab's count and on the
+    Dashboard card; only the slides' speaker notes name them. The sentence gives the projects and their
+    sub-categories. **CoE projects by sub-category** gives ongoing and completed (with this year's) as
+    figures that are also the key to the bars below them, one row per sub-category, largest first, the
+    projects with no sub-category last; a row opens its projects. Beside it, **What AR/VR projects have
+    delivered** (`_CoeDelivered`) gives the totals of the two yearly cards at the foot of the page: a
+    total goes to its card, this year's figure opens its row. They stand there only, not in both places.
+    The stage chart carries the steps Before AoN, AoN to supply order, Development and After development
+    (`AnalyticsSteps.Coe`), with its list beside it from 1200px. Below, "AR/VR projects started before the CoE
     nomination" lists by name the AR/VR projects (technical category) that are not in a CoE
     category, in three always-present groups: those started before the formal CoE (AR/VR)
     nomination, and the AR/VR projects under DCD as fresh projects and as repeat builds (the
@@ -74,9 +82,9 @@ the page; only the ARPP mode checks a further policy.
     each project it is linked to). A bar opens that year's row of projects. Each card is built and
     drawn only for a user its tracker's own view policy admits (ViewProliferationTracker,
     ViewTrainingTracker), checked server-side on the page. Each group lists completed projects first, oldest completion first, then ongoing with
-    their current stage, then cancelled. These are not part of the CoE counts.
+    their current stage. These are not part of the CoE counts.
     A project filed straight under a CoE parent category (a CoE category whose own parent is not
-    one) reads "<parent> (no sub-category)" in the chart and the board, and is not counted as a
+    one) reads "<parent> (no sub-category)", and is not counted as a
     sub-category.
   - ARPP: the sentence gives the listed projects, their IPA and how many were delisted (and, for a past
     year, the date the figures stand for). The steps above the chart are Before AoN, AoN to supply order
@@ -104,7 +112,7 @@ the page; only the ARPP mode checks a further policy.
 - **Drill-downs**: the year, stage and sub-category boards are expandable rows
   (`<details class="analytics-drill__row">`): name, a proportional bar, category counts, the total,
   then the project list with links to each project's overview. No horizontal strips of tall cards.
-  A CoE project row shows its current stage only while it is ongoing; completed and cancelled
+  A CoE project row shows its current stage only while it is ongoing; completed
   projects are identified by their lifecycle alone.
 - **Insights** has one stage cycle-time chart with two toggles (Median / Mean; All projects / By
   parent category / By cost band) and the category filter, followed by "Where time goes": the

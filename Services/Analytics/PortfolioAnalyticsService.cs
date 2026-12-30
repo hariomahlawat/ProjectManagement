@@ -50,7 +50,6 @@ namespace ProjectManagement.Services.Analytics
     {
         // SECTION: Analytics constants
         private const string DefaultCoeSubcategoryName = "Unspecified";
-        private const int MaxCoeSubcategoryBuckets = 10;
         private const string UnassignedStageCode = "UNASSIGNED";
         private const string UnassignedStageName = "Unassigned";
         // END SECTION
@@ -714,7 +713,6 @@ namespace ProjectManagement.Services.Analytics
             }
 
             var stageBuckets = await BuildCoeStageBucketsAsync(coeCategoryIds, referenceDateIst, cancellationToken);
-            var subcategoryBreakdown = await BuildCoeSubcategoryBreakdownAsync(coeProjectsQuery, coeParentIds, cancellationToken);
             var subcategoryProjects = await BuildCoeSubcategoryProjectsAsync(coeProjectsQuery, coeParentIds, referenceDateIst, cancellationToken);
 
             // SECTION: Headline figures
@@ -727,17 +725,22 @@ namespace ProjectManagement.Services.Analytics
                 cancellationToken);
             // END SECTION
 
+            // Named in the slides' speaker notes only.
+            var cancelledNames = (await CoeProjectsQuery(coeCategoryIds, cancelled: true).Select(p => p.Name).ToListAsync(cancellationToken))
+                .Select(ProjectNameOf)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
             return new CoeAnalyticsVm
             {
                 ByStage = stageBuckets,
-                SubcategoriesByLifecycle = subcategoryBreakdown,
                 SubcategoryProjects = subcategoryProjects,
                 StageBoard = BuildCoeStageBoard(subcategoryProjects),
-                OverflowProjects = BuildCoeOverflowProjects(subcategoryBreakdown, subcategoryProjects),
                 TotalCoeProjects = totalCoeProjects,
                 OngoingCount = ongoingCount,
                 CompletedCount = completedCount,
                 CompletedThisYearCount = completedThisYear,
+                CancelledProjectNames = cancelledNames,
                 ArVrOutsideCoe = arVrOutsideCoe,
                 ArVrCompleted = BuildArVrCompleted(await LoadCoeCompletedAsync(coeProjectsQuery, cancellationToken), arVrCompletedOutside)
             };
@@ -761,6 +764,7 @@ namespace ProjectManagement.Services.Analytics
                     .AsNoTracking()
                     .Where(p => !p.IsDeleted
                         && !p.IsArchived
+                        && p.LifecycleStatus != ProjectLifecycleStatus.Cancelled
                         && p.TechnicalCategoryId.HasValue
                         && technicalIds.Contains(p.TechnicalCategoryId.Value)
                         && (!p.CategoryId.HasValue || !coeCategoryIds.Contains(p.CategoryId.Value)))
@@ -797,9 +801,9 @@ namespace ProjectManagement.Services.Analytics
             AnalyticsBoardGroupVm Group(string key, string name)
             {
                 var members = placed.Where(item => item.Key == key).Select(item => item.Row).ToList();
-                // Completed projects first, oldest completion first; then ongoing, then cancelled, each by name.
+                // Completed projects first, oldest completion first; then ongoing, by name.
                 var projects = members
-                    .OrderBy(row => LifecycleRank(row.LifecycleStatus))
+                    .OrderBy(row => row.LifecycleStatus != ProjectLifecycleStatus.Completed)
                     .ThenBy(row => row.LifecycleStatus == ProjectLifecycleStatus.Completed ? row.CompletedYear ?? int.MaxValue : 0)
                     .ThenBy(row => row.Name, StringComparer.OrdinalIgnoreCase)
                     .Select(row => new AnalyticsBoardProjectVm(
@@ -809,7 +813,6 @@ namespace ProjectManagement.Services.Analytics
                     .ToList();
                 var completed = members.Count(row => row.LifecycleStatus == ProjectLifecycleStatus.Completed);
                 var ongoing = members.Count(row => row.LifecycleStatus == ProjectLifecycleStatus.Active);
-                var cancelled = members.Count(row => row.LifecycleStatus == ProjectLifecycleStatus.Cancelled);
                 completedByGroup.Add(new ArVrCompletedGroupVm(name, members
                     .Where(row => row.LifecycleStatus == ProjectLifecycleStatus.Completed)
                     .Select(row => new ArVrCompletedProjectVm(row.Id, ProjectNameOf(row.Name), row.CompletedYear))
@@ -819,8 +822,7 @@ namespace ProjectManagement.Services.Analytics
                     : string.Join(" · ", new[]
                     {
                         completed > 0 ? $"{completed} completed" : null,
-                        ongoing > 0 ? $"{ongoing} ongoing" : null,
-                        cancelled > 0 ? $"{cancelled} cancelled" : null
+                        ongoing > 0 ? $"{ongoing} ongoing" : null
                     }.Where(part => part is not null));
                 return new AnalyticsBoardGroupVm(key, name, projects.Count, projects, hint);
             }
@@ -840,8 +842,6 @@ namespace ProjectManagement.Services.Analytics
             {
                 case ProjectLifecycleStatus.Completed:
                     return row.CompletedYear.HasValue ? $"Completed {row.CompletedYear}" : "Completed";
-                case ProjectLifecycleStatus.Cancelled:
-                    return "Cancelled";
                 default:
                     var stage = ResolvePresentStage(new ProjectStageSnapshot(row.LifecycleStatus, row.WorkflowVersion, row.Stages), referenceDateIst);
                     var stageName = string.IsNullOrWhiteSpace(stage.CurrentStageCode)
@@ -850,13 +850,6 @@ namespace ProjectManagement.Services.Analytics
                     return stageName is null ? "Ongoing" : $"Ongoing · {stageName}";
             }
         }
-
-        private static int LifecycleRank(ProjectLifecycleStatus status) => status switch
-        {
-            ProjectLifecycleStatus.Completed => 0,
-            ProjectLifecycleStatus.Active => 1,
-            _ => 2
-        };
 
         private sealed record ArVrProjectRow(
             int Id,
@@ -869,11 +862,13 @@ namespace ProjectManagement.Services.Analytics
             IReadOnlyList<StageSnapshot> Stages);
         // END SECTION
 
-        private IQueryable<Project> CoeProjectsQuery(List<int> coeCategoryIds) =>
+        // Cancelled projects are not shown or counted on the CoE mode (owner, 30 Dec 2026).
+        private IQueryable<Project> CoeProjectsQuery(List<int> coeCategoryIds, bool cancelled = false) =>
             _db.Projects
                 .AsNoTracking()
                 .Where(p => !p.IsDeleted
                     && !p.IsArchived
+                    && (p.LifecycleStatus == ProjectLifecycleStatus.Cancelled) == cancelled
                     && p.CategoryId.HasValue
                     && coeCategoryIds.Contains(p.CategoryId.Value));
 
@@ -938,81 +933,6 @@ namespace ProjectManagement.Services.Analytics
                         ProjectCount: count);
                 })
                 .ToList();
-            // END SECTION
-        }
-
-        private static async Task<IReadOnlyList<CoeSubcategoryLifecycleVm>> BuildCoeSubcategoryBreakdownAsync(
-            IQueryable<Project> coeProjectsQuery,
-            IReadOnlySet<int> coeParentIds,
-            CancellationToken cancellationToken)
-        {
-            // SECTION: CoE sub-category aggregation
-            var lifecycleSnapshots = await coeProjectsQuery
-                .Select(p => new
-                {
-                    p.CategoryId,
-                    CategoryName = p.Category != null ? p.Category.Name : null,
-                    p.LifecycleStatus
-                })
-                .ToListAsync(cancellationToken);
-
-            var groupedBuckets = lifecycleSnapshots
-                .Select(item => new
-                {
-                    Subcategory = CoeSubcategoryName(item.CategoryId, item.CategoryName, coeParentIds),
-                    item.LifecycleStatus
-                })
-                .GroupBy(item => item.Subcategory)
-                .Select(g => new
-                {
-                    Subcategory = g.Key,
-                    Ongoing = g.Count(item => item.LifecycleStatus == ProjectLifecycleStatus.Active),
-                    Completed = g.Count(item => item.LifecycleStatus == ProjectLifecycleStatus.Completed),
-                    Cancelled = g.Count(item => item.LifecycleStatus == ProjectLifecycleStatus.Cancelled)
-                })
-                .ToList();
-
-            if (groupedBuckets.Count == 0)
-            {
-                return Array.Empty<CoeSubcategoryLifecycleVm>();
-            }
-
-            var orderedBuckets = groupedBuckets
-                .Select(bucket => new
-                {
-                    bucket.Subcategory,
-                    bucket.Ongoing,
-                    bucket.Completed,
-                    bucket.Cancelled,
-                    Total = bucket.Ongoing + bucket.Completed + bucket.Cancelled
-                })
-                .OrderByDescending(bucket => bucket.Total)
-                .ThenBy(bucket => bucket.Subcategory, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            var primaryBuckets = orderedBuckets
-                .Take(MaxCoeSubcategoryBuckets)
-                .Select(bucket => new CoeSubcategoryLifecycleVm(
-                    bucket.Subcategory,
-                    bucket.Ongoing,
-                    bucket.Completed,
-                    bucket.Cancelled,
-                    bucket.Total))
-                .ToList();
-
-            var overflow = orderedBuckets.Skip(MaxCoeSubcategoryBuckets).ToList();
-            if (overflow.Count > 0)
-            {
-                primaryBuckets.Add(new CoeSubcategoryLifecycleVm(
-                    "Other",
-                    overflow.Sum(bucket => bucket.Ongoing),
-                    overflow.Sum(bucket => bucket.Completed),
-                    overflow.Sum(bucket => bucket.Cancelled),
-                    overflow.Sum(bucket => bucket.Total),
-                    CoeAnalyticsVm.OverflowSubcategoryKey));
-            }
-
-            return primaryBuckets;
             // END SECTION
         }
 
@@ -1092,42 +1012,14 @@ namespace ProjectManagement.Services.Analytics
                         .ToList(),
                     OngoingCount: group.Count(item => item.LifecycleStatus == ProjectLifecycleStatus.Active),
                     CompletedCount: group.Count(item => item.LifecycleStatus == ProjectLifecycleStatus.Completed),
-                    CancelledCount: group.Count(item => item.LifecycleStatus == ProjectLifecycleStatus.Cancelled),
                     WithoutSubcategory: group.All(item => item.WithoutSubcategory)))
-                .OrderBy(bucket => bucket.SubcategoryName, StringComparer.OrdinalIgnoreCase)
+                // Largest first; the projects with no sub-category are not one, so they come last.
+                .OrderBy(bucket => bucket.WithoutSubcategory)
+                .ThenByDescending(bucket => bucket.Projects.Count)
+                .ThenBy(bucket => bucket.SubcategoryName, StringComparer.OrdinalIgnoreCase)
                 .ToList();
             // END SECTION
         }
-
-        // SECTION: CoE overflow drill-down (the sub-categories folded into the chart's "Other" bucket, as one row)
-        private static CoeSubcategoryProjectsVm? BuildCoeOverflowProjects(
-            IReadOnlyList<CoeSubcategoryLifecycleVm> buckets,
-            IReadOnlyList<CoeSubcategoryProjectsVm> projectsBySubcategory)
-        {
-            if (!buckets.Any(bucket => bucket.Key == CoeAnalyticsVm.OverflowSubcategoryKey))
-            {
-                return null;
-            }
-
-            var charted = buckets
-                .Where(bucket => bucket.Key != CoeAnalyticsVm.OverflowSubcategoryKey)
-                .Select(bucket => bucket.Name)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var folded = projectsBySubcategory
-                .Where(bucket => !charted.Contains(bucket.SubcategoryName))
-                .ToList();
-
-            return new CoeSubcategoryProjectsVm(
-                $"Other ({folded.Count} sub-categories)",
-                folded
-                    .SelectMany(bucket => bucket.Projects.Select(project => project with { CurrentStage = $"{bucket.SubcategoryName} · {project.CurrentStage}" }))
-                    .OrderBy(project => project.Name, StringComparer.OrdinalIgnoreCase)
-                    .ToList(),
-                folded.Sum(bucket => bucket.OngoingCount),
-                folded.Sum(bucket => bucket.CompletedCount),
-                folded.Sum(bucket => bucket.CancelledCount));
-        }
-        // END SECTION
 
         // SECTION: CoE stage drill-down (ongoing projects grouped by current stage, workflow order; no stage = the chart's Unassigned bar)
         private static IReadOnlyList<AnalyticsBoardGroupVm> BuildCoeStageBoard(IReadOnlyList<CoeSubcategoryProjectsVm> buckets)
@@ -1240,7 +1132,6 @@ namespace ProjectManagement.Services.Analytics
         private static CoeAnalyticsVm BuildEmptyCoeAnalyticsVm(IReadOnlyList<AnalyticsBoardGroupVm> arVrOutsideCoe, IReadOnlyList<ArVrCompletedGroupVm> arVrCompletedOutside) => new()
         {
             ByStage = Array.Empty<CoeStageBucketVm>(),
-            SubcategoriesByLifecycle = Array.Empty<CoeSubcategoryLifecycleVm>(),
             SubcategoryProjects = Array.Empty<CoeSubcategoryProjectsVm>(),
             TotalCoeProjects = 0,
             ArVrOutsideCoe = arVrOutsideCoe,
