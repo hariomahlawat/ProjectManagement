@@ -6,7 +6,6 @@
 
 @{
     var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-    var overviewUrl = Url.Page("/Projects/Overview");
     var buckets = Model.SubcategoryProjects;
     var maxBucket = buckets.Count > 0 ? buckets.Max(bucket => bucket.Projects.Count) : 0;
     var impact = ViewData["CoeArVrImpact"] is ArVrImpactVm { ShowsAnything: true } shown ? shown : null;
@@ -52,7 +51,7 @@
                   @foreach (var project in bucket.Projects)
                   {
                     <li>
-                      <a href="@overviewUrl?id=@project.Id">@project.Name</a>
+                      <a asp-page="/Projects/Overview" asp-route-id="@project.Id" target="_blank" rel="noopener" title="Opens in a new tab">@project.Name</a>
                       <span class="analytics-drill__status @(project.LifecycleStatus == "Ongoing" ? "is-ongoing" : "is-completed")">@project.LifecycleStatus</span>
                       @* A finished project is identified by its lifecycle; its last stage is not shown. *@
                       @if (project.LifecycleStatus == "Ongoing")
@@ -104,7 +103,7 @@
                   data-series='@Html.Raw(JsonSerializer.Serialize(Model.StageBoard.Count > 0 ? Model.ByStage : Array.Empty<CoeStageBucketVm>(), json))'></canvas>
         </div>
       </div>
-      @await Html.PartialAsync("Partials/_BoardRows", (Model.StageBoard, "stage", overviewUrl, "Projects in each stage"))
+      @await Html.PartialAsync("Partials/_BoardRows", (Model.StageBoard, "stage", "Projects in each stage"))
     </div>
   </article>
   <!-- END SECTION -->
@@ -118,7 +117,7 @@
       </div>
     </header>
     @* The three groups are always drawn, at zero when empty, so the structure reads the same on every portfolio. *@
-    @await Html.PartialAsync("Partials/_BoardRows", (Model.ArVrOutsideCoe, "arvr", overviewUrl, ""))
+    @await Html.PartialAsync("Partials/_BoardRows", (Model.ArVrOutsideCoe, "arvr", ""))
   </article>
   <!-- END SECTION -->
 

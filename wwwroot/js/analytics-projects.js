@@ -53,17 +53,29 @@ function openRow(row) {
   for (let fold = row; fold; fold = fold.parentElement?.closest('details')) fold.open = true;
 }
 
+const scrollBehavior = () => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
+// The one way a figure, bar or sentence link shows its rows: the rows it opened last time are closed
+// again (rows the reader opened stay), the first one stops just below the page header (scroll-margin
+// in analytics.css) and takes the keyboard focus.
+let shownRows = [];
+function showRows(rows) {
+  if (!rows.length) return;
+  shownRows.filter((row) => !rows.includes(row)).forEach((row) => { row.open = false; });
+  shownRows = [...rows.filter((row) => !row.open), ...shownRows.filter((row) => rows.includes(row) && row.open)];
+  rows.forEach(openRow);
+  const [first] = rows;
+  first.querySelector('summary')?.focus({ preventScroll: true });
+  first.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
+  rows.forEach((row) => row.classList.remove('is-flash'));
+  void first.offsetWidth; // restart the highlight
+  rows.forEach((row) => row.classList.add('is-flash'));
+}
+
 function drillAction(scope, key) {
   const row = (scope ?? document).querySelector(`[data-drill-key="${CSS.escape(key)}"]`);
   if (!row) return null;
-  return () => {
-    openRow(row);
-    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    row.classList.remove('is-flash');
-    void row.offsetWidth; // restart the highlight
-    row.classList.add('is-flash');
-    row.querySelector('summary')?.focus({ preventScroll: true });
-  };
+  return () => showRows([row]);
 }
 // END SECTION
 const chartRegistry = new Map(); // canvas id → () => Chart, so a theme switch can redraw
@@ -240,10 +252,7 @@ function enableSteps(panel, prefix = 'stage') {
     const rows = [...step.dataset.stepStages.split(','), step.dataset.stepAlso ?? '']
       .map((code) => panel.querySelector(`[data-drill-key="${CSS.escape(`${prefix}:${code.trim()}`)}"]`))
       .filter(Boolean);
-    step.addEventListener('click', () => {
-      rows.forEach(openRow);
-      rows[0]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
+    step.addEventListener('click', () => showRows(rows));
   });
 }
 // END SECTION
@@ -355,6 +364,11 @@ function initOngoingStageFilterPopover(panel) {
   });
   setOpen(false);
   updateSummary();
+  // As in enableAutoSubmit: after Back, the ticks must match the chart that is shown.
+  window.addEventListener('pageshow', () => {
+    form.reset();
+    updateSummary();
+  });
 }
 // END SECTION
 
@@ -741,7 +755,13 @@ function initCoe(panel) {
     figure.addEventListener('click', () => drillAction(panel, figure.dataset.opensRow)?.());
   });
   panel.querySelectorAll('[data-opens-card]').forEach((figure) => {
-    figure.addEventListener('click', () => document.getElementById(figure.dataset.opensCard)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    figure.addEventListener('click', () => {
+      const card = document.getElementById(figure.dataset.opensCard);
+      if (!card) return;
+      card.tabIndex = -1;
+      card.focus({ preventScroll: true });
+      card.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+    });
   });
 
   const stageCanvas = panel.querySelector('#coe-by-stage-chart');
@@ -1082,6 +1102,10 @@ function enableAutoSubmit(scope) {
       if (form?.requestSubmit) form.requestSubmit();
       else form?.submit();
     });
+  });
+  // After Back the browser puts the last choice into the picker, beside figures for the earlier one.
+  window.addEventListener('pageshow', () => {
+    scope.querySelectorAll('[data-auto-submit="change"]').forEach((element) => element.closest('form')?.reset());
   });
 }
 // END SECTION

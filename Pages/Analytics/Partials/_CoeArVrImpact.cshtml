@@ -4,7 +4,6 @@
 
 @{
     var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-    var overviewUrl = Url.Page("/Projects/Overview");
 }
 
 <!-- SECTION: AR/VR proliferation and training (every AR/VR project, in or out of a CoE category); each card only for a caller its tracker's view policy admits. The totals stand at the top of the page (_CoeDelivered) -->
@@ -31,7 +30,7 @@
               data-empty-message="No approved proliferation records for AR/VR projects yet."
               data-series='@Html.Raw(JsonSerializer.Serialize(Model.ProliferationByYear, json))'></canvas>
     </div>
-    @await Html.PartialAsync("Partials/_BoardRows", (Model.ProliferationBoard, "prolif-year", overviewUrl, "Units delivered each year"))
+    @await Html.PartialAsync("Partials/_BoardRows", (Model.ProliferationBoard, "prolif-year", "Units delivered each year"))
   </article>
   }
 
@@ -57,7 +56,7 @@
               data-empty-message="No training linked to AR/VR projects yet."
               data-series='@Html.Raw(JsonSerializer.Serialize(Model.TrainingByYear, json))'></canvas>
     </div>
-    @await Html.PartialAsync("Partials/_BoardRows", (Model.TrainingBoard, "training-year", overviewUrl, "People trained each year"))
+    @await Html.PartialAsync("Partials/_BoardRows", (Model.TrainingBoard, "training-year", "People trained each year"))
   </article>
   }
 </div>
