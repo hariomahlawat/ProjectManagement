@@ -125,22 +125,42 @@ project page too.
   the sender, with the reason when rejected. Both open the project's drawer, and are written in
   the same transaction as the change.
 
+**The list first** (owner decision, 30 Dec 2026; replaces the bar, the role top section and the
+five-year list above).
+
+- The page opens on the list. Its tabs (*Projects*, *Completed per year*) and search share one row,
+  the status buttons follow, and nothing stands above them but the title, one sentence and, only
+  when an update waits, one line: the HoD's own to decide, or for Project Office and Project
+  Officers (their own projects, named one by one) what waits for the HoD.
+- It opens on **recently completed projects** (`IndexModel.IsRecentView`): completed this year or in
+  the two years before (`ProjectTotRegisterFactsBuilder.RecentYears`), Not required left out, those
+  still to finish first. Calendar years, because most projects carry only a completion year. A
+  project with no completion year recorded is not in this view; *All* and the status buttons list it. Older
+  projects may simply have no ToT data, so nothing asks for them; *All* lists them.
+- A search or filter covers every project, unless the recent button is chosen with it
+  (`Show=recent`). `Show=all` is every project and `Show=years` the chart tab. The export follows
+  the view on screen: the same projects, in name order. Taking off the last filter leads to *All*. The old `LongWaiting` parameter is ignored.
+- A year on the chart opens its projects. Phones show the years as a list of links; elsewhere the
+  same list comes forward when the keyboard reaches it.
+- The drawer closes with Esc (unsaved edits still ask first) and returns the keyboard to the row; it
+  states the status once. The Export dialog closes as the download starts.
+
 ### Register facts (`Areas/ProjectOfficeReports/Application/ProjectTotRegisterFacts.cs`)
 
-`ProjectTotRegisterFactsService.GetAsync(filter)` reads the tracker rows once
-(`ProjectTotTrackerReadService`) and `ProjectTotRegisterFactsBuilder` resolves, with today in IST:
+`ProjectTotRegisterFactsBuilder` resolves the rows of `ProjectTotTrackerReadService`, with today in
+IST (`ProjectTotRegisterFactsService.GetAsync(filter)` does both for other callers):
 
 | Fact | Rule |
 | --- | --- |
 | `Status`, `StatusLabel` | The ToT status; a project with no ToT record is Not started |
 | `ProjectCompletedYear` | The project's completion date's year, else its recorded completion year |
 | `YearsSinceProjectCompleted` | Today's year minus that year, in calendar years |
-| `IsLongWaiting` | Not started and the project completed more than five calendar years ago (`LongWaitingYears`) |
+| `IsRecent` | The project completed this year or in the two calendar years before it (`RecentYears`), and ToT is not Not required |
 | `Started`, `Completed` | ToT dates at their precision ("2004", "Nov 2025", "15 Oct 2026") |
 | `YearsFromProjectToTot` | For Completed: ToT completion year minus the project's completion year |
 | `Pending` | A request waiting for the HoD: proposed status, submitter, time, and only the fields it changes (status, started, completed, MET details and date, first production model and date), now against proposed |
 | `LastDecision` | The latest approved or rejected request: who and when. Its reason is in the ToT history (`ProjectTotTrackerReadService.GetHistoryAsync`) |
-| `Position` | Need ToT (all but Not required), Completed with its percentage, In progress, Not started, Not required, Waiting for decision, Long waiting |
+| `Position` | Need ToT (all but Not required), Completed, In progress, Not started, Not known, Not required, Waiting for decision, Recent and how many of those are completed |
 
 ### Deployment and rollback
 

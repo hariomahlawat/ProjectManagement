@@ -18,7 +18,7 @@ public sealed record ProjectTotRegisterFacts(
     string StatusLabel,
     int? ProjectCompletedYear,
     int? YearsSinceProjectCompleted,
-    bool IsLongWaiting,
+    bool IsRecent,
     string? Started,
     string? Completed,
     int? YearsFromProjectToTot,
@@ -53,20 +53,11 @@ public sealed record ProjectTotPosition(
     int NotStarted,
     int NotRequired,
     int WaitingForDecision,
-    int LongWaiting,
     int NotKnown = 0,
-    int NotStartedNoYear = 0)
+    int Recent = 0,
+    int RecentCompleted = 0)
 {
-    public static ProjectTotPosition Empty { get; } = new(0, 0, 0, 0, 0, 0, 0);
-
-    /// <summary>Not started, and the project was completed at most five years ago. A project with no
-    /// recorded completion year is not here: how long it has waited is unknown.</summary>
-    public int NotStartedRecent => NotStarted - LongWaiting - NotStartedNoYear;
-
-    /// <summary>Completed as a whole percentage of Need ToT; null when nothing needs ToT.</summary>
-    public int? CompletedPercent => NeedTot == 0
-        ? null
-        : (int)Math.Round(Completed * 100m / NeedTot, MidpointRounding.AwayFromZero);
+    public static ProjectTotPosition Empty { get; } = new(0, 0, 0, 0, 0, 0);
 }
 
 public sealed record ProjectTotRegister(
@@ -76,10 +67,13 @@ public sealed record ProjectTotRegister(
 public static class ProjectTotRegisterFactsBuilder
 {
     /// <summary>
-    /// A project is long waiting when ToT has not started and the project was completed more
-    /// than this many years ago, counted in calendar years (owner decision, 5 Nov 2026).
+    /// The page follows the projects completed this year or in the two years before it: older ones
+    /// may simply have no ToT data (owner decision, 30 Dec 2026). Calendar years, because most
+    /// projects carry only a completion year.
     /// </summary>
-    public const int LongWaitingYears = 5;
+    public const int RecentYears = 2;
+
+    public static int RecentSinceYear(DateOnly today) => today.Year - RecentYears;
 
     public static ProjectTotRegister Build(IReadOnlyList<ProjectTotTrackerRow>? rows, DateOnly today)
     {
@@ -97,7 +91,7 @@ public static class ProjectTotRegisterFactsBuilder
         var status = row.TotStatus ?? ProjectTotStatus.NotStarted;
         var projectYear = row.ProjectCompletedOn?.Year ?? row.ProjectCompletedYear;
         int? yearsSince = projectYear is { } year ? Math.Max(0, today.Year - year) : null;
-        var isLongWaiting = status == ProjectTotStatus.NotStarted && yearsSince > LongWaitingYears;
+        var isRecent = status != ProjectTotStatus.NotRequired && projectYear >= RecentSinceYear(today);
 
         int? yearsToTot = status == ProjectTotStatus.Completed && row.TotCompletedOn is { } totDone && projectYear is { } projectDone
             ? totDone.Year - projectDone
@@ -110,7 +104,7 @@ public static class ProjectTotRegisterFactsBuilder
             ProjectTotPresentation.StatusLabel(status),
             projectYear,
             yearsSince,
-            isLongWaiting,
+            isRecent,
             FormatPartial(row.TotStartedOn, row.TotStartDatePrecision),
             FormatPartial(row.TotCompletedOn, row.TotCompletionDatePrecision),
             yearsToTot,
@@ -118,13 +112,6 @@ public static class ProjectTotRegisterFactsBuilder
             BuildLastDecision(row),
             status == ProjectTotStatus.Completed ? row.TotCompletedOn : null,
             row.LeadPoUserId);
-    }
-
-    /// <summary>The rows whose project is long waiting (see <see cref="ProjectTotRegisterFacts.IsLongWaiting"/>).</summary>
-    public static IReadOnlyList<ProjectTotTrackerRow> KeepLongWaiting(IReadOnlyList<ProjectTotTrackerRow> rows, DateOnly today)
-    {
-        ArgumentNullException.ThrowIfNull(rows);
-        return rows.Where(row => BuildFacts(row, today).IsLongWaiting).ToList();
     }
 
     public static ProjectTotPosition BuildPosition(IReadOnlyList<ProjectTotRegisterFacts> projects)
@@ -142,9 +129,9 @@ public static class ProjectTotRegisterFactsBuilder
             NotStarted: projects.Count(p => p.Status == ProjectTotStatus.NotStarted),
             NotRequired: notRequired,
             WaitingForDecision: projects.Count(p => p.Pending is not null),
-            LongWaiting: projects.Count(p => p.IsLongWaiting),
             NotKnown: projects.Count(p => p.Status == ProjectTotStatus.NotKnown),
-            NotStartedNoYear: projects.Count(p => p.Status == ProjectTotStatus.NotStarted && p.YearsSinceProjectCompleted is null));
+            Recent: projects.Count(p => p.IsRecent),
+            RecentCompleted: projects.Count(p => p.IsRecent && p.Status == ProjectTotStatus.Completed));
     }
 
     /// <summary>

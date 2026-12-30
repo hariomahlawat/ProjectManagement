@@ -147,13 +147,24 @@
     .project-tot-drawer__footer .btn {
         flex: 1 1 auto;
     }
+
+    /* Room for a thumb. */
+    .project-tot-drawer .btn,
+    .project-tot-additional > summary {
+        min-height: 2.75rem;
+    }
+
+    .project-tot-offcanvas .offcanvas-header .btn-close {
+        width: 2.75rem;
+        height: 2.75rem;
+        padding: 0;
+    }
 }
 
 .project-tot-footer-group{display:flex;justify-content:flex-end;gap:.5rem;width:100%;flex-wrap:wrap}.project-tot-remark-editor{border-top:1px solid var(--bs-border-color);padding-top:1rem}.project-tot-additional>summary{cursor:pointer;font-weight:600}.project-tot-drawer [data-tot-success],.project-tot-drawer [data-tot-global-error]{position:sticky;top:0;z-index:2}
 
-/* Readable sizes (13px minimum): the project name under the title, the status badge and section headings. */
-#offcanvasTot .offcanvas-header p.text-muted,
-.project-tot-drawer .badge {
+/* Readable sizes (13px minimum): the project name under the title and section headings. */
+#offcanvasTot .offcanvas-header p.text-muted {
     font-size: 0.8125rem;
 }
 

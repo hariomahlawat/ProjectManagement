@@ -247,9 +247,9 @@ public sealed class ProjectTotExcelWorkbookBuilder : IProjectTotExcelWorkbookBui
             parts.Add("MET completed only");
         }
 
-        if (filter.LongWaitingOnly)
+        if (filter.ProjectCompletedSinceYear is { } sinceYear)
         {
-            parts.Add("Not started, over five years");
+            parts.Add($"Project completed since {sinceYear.ToString(CultureInfo.InvariantCulture)}");
         }
 
         return parts.Count == 0 ? "(not set)" : string.Join("; ", parts);

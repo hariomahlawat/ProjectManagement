@@ -24,7 +24,7 @@
 /* The canvas gets its own box below the title, so it never runs past the card. */
 .tot-summary__chart-host {
     position: relative;
-    height: 240px;
+    height: 360px;
 }
 
 .tot-summary__chart-message {
@@ -85,204 +85,96 @@ body .modal-backdrop {
             line-height: 1;
         }
 
-/* The ToT page's overview: one bar with its labels, what needs attention, the chart, then the
-   register. */
-.tot-overview {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    margin: 0 0 1.5rem;
-}
-
-/* The parts of the bar and their marks in the labels. */
-.tot-part--completed {
-    background: var(--pm-success-contrast);
-}
-
-.tot-part--inprogress {
-    background: var(--pm-chart-primary);
-}
-
-.tot-part--long {
-    background: var(--pm-chart-cat-other);
-}
-
-.tot-part--notstarted {
-    background: var(--pm-warning-soft-border);
-}
-
-.tot-part--noyear {
-    background: var(--pm-border-strong);
-}
-
-.tot-part--notknown {
-    background: var(--pm-chart-cat-neutral);
-}
-
-/* Not started is one number; how long the projects have waited stands beside it. */
-.pm-split-key .tot-notstarted {
-    flex-wrap: wrap;
-    column-gap: 1.1rem;
-}
-
-.tot-notstarted__parts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1.25rem;
-}
-
-.tot-notstarted__parts > span {
-    display: flex;
-    align-items: baseline;
-    gap: 0.55rem;
-}
-
-.tot-overview__note {
-    display: block;
-    font-size: 0.8125rem;
-    color: var(--pm-text-muted);
-}
-
-.tot-overview__note {
-    margin: 0;
-}
-
-.tot-register__heading {
-    font-size: 1.05rem;
-    font-weight: 600;
-    margin: 0 0 0.5rem;
-}
-
-/* The role top section: what this reader should look at first. */
-.tot-attention {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-}
-
-.tot-attention > .tot-register__heading {
-    margin-bottom: 0;
-}
-
-/* An empty attention card, as one line: no blank box beside a full one. */
-.tot-attention__clear {
+/* One line, only when an update waits for a decision. */
+.tot-waiting {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    margin: 0;
+    gap: 0.65rem;
     padding: 0.6rem 1rem;
-    border: 1px solid var(--pm-border);
+    border: 1px solid var(--pm-warning-soft-border);
     border-radius: 0.75rem;
-    background: var(--pm-card);
-    color: var(--pm-text-muted);
-    font-size: 0.875rem;
-}
-
-.tot-attention__clear .bi {
-    color: var(--pm-success);
-    font-size: 1rem;
-}
-
-.tot-attention__grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-    gap: 1rem;
-}
-
-.tot-attention__card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 1rem 1.1rem;
-    border: 1px solid var(--pm-border);
-    border-radius: 0.75rem;
-    background: var(--pm-card);
-}
-
-.tot-attention__card--decide {
-    border-color: var(--pm-info-soft-border);
-}
-
-.tot-attention__card--waiting {
-    border-color: var(--pm-warning-soft-border);
-}
-
-.tot-attention__head {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 0.5rem;
-}
-
-.tot-attention__head h3 {
+    background: var(--pm-warning-soft-bg);
     font-size: 0.9375rem;
+}
+
+.tot-waiting p {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.tot-waiting a {
+    flex: 0 0 auto;
     font-weight: 600;
-    margin: 0;
 }
 
-.tot-attention__count {
-    font-weight: 700;
-    color: var(--pm-text-strong, var(--pm-text));
-}
-
-.tot-attention__hint,
-.tot-attention__meta {
-    font-size: 0.8125rem;
-    color: var(--pm-text-muted);
-    margin: 0;
-}
-
-.tot-attention__list {
+/* The years as a list: on phones in place of the chart; elsewhere only when the keyboard
+   reaches it, because a bar on the chart cannot take focus. */
+.tot-years {
     list-style: none;
     margin: 0;
     padding: 0;
 }
 
-.tot-attention__list li + li {
+.tot-years li + li {
     border-top: 1px solid var(--pm-border-subtle);
 }
 
-.tot-attention__item {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    padding: 0.5rem 0;
-    color: inherit;
+.tot-years a {
+    display: grid;
+    grid-template-columns: 3rem minmax(0, 1fr) 2rem;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.75rem;
+    color: var(--pm-text);
     text-decoration: none;
 }
 
-.tot-attention__item--row {
-    flex-direction: row;
-    justify-content: space-between;
-    gap: 0.75rem;
+.tot-years strong {
+    text-align: right;
 }
 
-.tot-attention__item:hover .tot-attention__name,
-.tot-attention__item:focus-visible .tot-attention__name {
-    text-decoration: underline;
+.tot-years__track > span {
+    display: block;
+    height: 0.6rem;
+    border-radius: 0 0.2rem 0.2rem 0;
+    background: var(--pm-chart-primary);
 }
 
-.tot-attention__name {
-    font-size: 0.875rem;
-    font-weight: 500;
+@media (min-width: 576px) {
+    .tot-years:not(:focus-within) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .tot-years {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 1.25rem;
+        padding-top: 0.75rem;
+    }
+
+    .tot-years li + li {
+        border-top: 0;
+    }
+
+    .tot-years a {
+        grid-template-columns: auto auto;
+        gap: 0.4rem;
+    }
+
+    .tot-years__track {
+        display: none;
+    }
 }
 
-.tot-attention__item--row .tot-attention__meta {
-    white-space: nowrap;
-}
-
-.tot-attention__change {
-    font-size: 0.875rem;
-}
-
-.tot-attention__more {
-    font-size: 0.875rem;
-    font-weight: 600;
-}
-
-/* The register: a heading with search, status buttons with counts, the filters in use, the table. */
+/* The register: the tabs with search, status buttons with counts, the filters in use, the table. */
 .tot-register-section {
-    /* The filter and sort links open the page here; clear the sticky bar. */
+    /* Older links end in #tot-register; clear the sticky bar. */
     scroll-margin-top: 5rem;
     display: flex;
     flex-direction: column;
@@ -295,6 +187,10 @@ body .modal-backdrop {
     justify-content: space-between;
     align-items: center;
     gap: 0.75rem;
+}
+
+.tot-register__bar .pm-module-tabs {
+    margin-bottom: 0;
 }
 
 .tot-register__search {
@@ -482,13 +378,27 @@ body .modal-backdrop {
 }
 
 /* =========================================================
-   Phones: no year chart, full-width search, one scrolling row of status buttons,
+   Phones: the years as a list, full-width search, one scrolling row of status buttons,
    and a card per project (the table's own cells, labelled; empty ones drop out). The sortable
    headers stay as a small "sort by" row.
    ========================================================= */
 @media (max-width: 575.98px) {
-    .tot-summary__chart {
+    .tot-summary__chart-host,
+    .tot-summary__chart-btn {
         display: none;
+    }
+
+    /* Room for a thumb. */
+    .tot-register__search .form-control,
+    .tot-register__search .btn,
+    .tot-status-button,
+    .tot-chip,
+    .tot-waiting a,
+    .tot-table thead th a,
+    .tot-table__project {
+        display: inline-flex;
+        align-items: center;
+        min-height: 2.75rem;
     }
 
     .tot-register__bar {

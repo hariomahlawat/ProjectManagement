@@ -26,7 +26,7 @@ an official mark.
 | `pm-split`, `pm-split-key` | One bar for the parts of a whole, and a label with its number for each part. The numbers are in the labels, so the bar is hidden from screen readers. |
 
 Do not add a row of figure cards. Where the parts of a whole matter, draw one bar with its labels,
-as Proliferation and Transfer of Technology do.
+as Proliferation does.
 
 ## Pages
 
@@ -34,7 +34,7 @@ as Proliferation and Transfer of Technology do.
 | --- | --- |
 | IPR | The filings pending for more than three years, linked to the Action list; the granted total with its emblem beside the tabs. |
 | Proliferation | How many projects and years; under it the total, split between SDD and 515 ABW, beside the search for one project (first on phones). Records to check are one line with one link. Its other pages use the same top and tabs. |
-| Transfer of Technology | The share of the projects that need it that have finished; one bar under it: completed, in progress, not started (over and up to five years, and any with no completion year recorded), not known. Every label but the last two parts of "not started" opens those projects. |
+| Transfer of Technology | How many of the recently completed projects that need it have completed it. No bar: the list follows at once, opening on those projects, and the per-year chart has its own tab ([tot.md](tot.md)). |
 | Visits (and Visit types) | The visits and visitors of the last 12 months; the filters on one line below. |
 | Activities | What the list holds; it follows Visits, so the two stay alike. |
 | Analytics | One sentence for each of its five modes; the figures that belong to a chart sit on that chart. |

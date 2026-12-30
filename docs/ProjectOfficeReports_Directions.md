@@ -45,7 +45,7 @@ Navigation is generated dynamically by `RoleBasedNavigationProvider`, which hide
 
 - **Domain** – `ProjectTot` and `ProjectTotRequest` extend the core project model; tracker snapshots map onto `ProjectTotTrackerRow`. (see Models/ProjectTot.cs lines 1-37)
 - **Services** – `ProjectTotTrackerReadService` builds resilient snapshots, retrying with narrower column sets when legacy databases lack recent schema additions. `ProjectTotExportService` generates Excel digests. `ProjectTotService` writes request decisions with concurrency protection. (see Areas/ProjectOfficeReports/Application/ProjectTotTrackerReadService.cs lines 19-200)
-- **Page** – `Tot/Index.cshtml` offers cards/list view toggles, filters for ToT status/request state/pending requests/date ranges, remark drawers via `IRemarkService`, submit/approve modals, and export functionality. Authorization ensures only submitters/approvers see the correct modals. (see Areas/ProjectOfficeReports/Pages/Tot/Index.cshtml.cs lines 24-260)
+- **Page** – `Tot/Index.cshtml` offers one list (recently completed projects first), filters for ToT status/request state/pending requests/date ranges, a completed-per-year tab, a shared drawer for details, updates, decisions and remarks, and an Excel export (docs/ux/tot.md). Authorization decides who may update and decide. (see Areas/ProjectOfficeReports/Pages/Tot/Index.cshtml.cs lines 24-260)
 
 ## Proliferation tracker
 

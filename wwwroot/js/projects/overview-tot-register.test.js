@@ -87,11 +87,11 @@ test('another row switches the drawer to that project and its rights', async () 
 });
 
 test('closing the drawer takes the project out of the address, so a reload does not open it again', async () => {
-  const { window } = run({ openOnLoad: true, projectId: '630', search: '?LongWaiting=true&SelectedProjectId=630#tot-register' });
+  const { window } = run({ openOnLoad: true, projectId: '630', search: '?OnlyPending=true&SelectedProjectId=630#tot-register' });
   await settle();
   window.document.getElementById('offcanvasTot').dispatchEvent(new window.Event('hidden.bs.offcanvas'));
 
-  assert.equal(window.location.search, '?LongWaiting=true');
+  assert.equal(window.location.search, '?OnlyPending=true');
   assert.equal(window.location.hash, '#tot-register');
 });
 
@@ -223,3 +223,74 @@ test('a selected project in the address opens on load', async () => {
   assert.equal(shown(), 1);
   assert.deepEqual(calls, ['/ProjectOfficeReports/Tot?handler=TotDetails&id=631']);
 });
+
+test('closing the drawer returns the keyboard to the row it was opened from', async () => {
+  const { window } = run();
+  const row = window.document.querySelector('#row-631');
+  row.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+  await settle();
+  window.document.getElementById('offcanvasTot').dispatchEvent(new window.Event('hidden.bs.offcanvas'));
+
+  assert.equal(window.document.activeElement, row);
+});
+
+test('Esc on a question asked over the drawer does not close the drawer behind it', async () => {
+  const { window } = run();
+  const drawer = window.document.getElementById('offcanvasTot');
+  const question = window.document.createElement('dialog');
+  question.setAttribute('open', '');
+  drawer.append(question);
+  const hide = () => {
+    const event = new window.Event('hide.bs.offcanvas', { cancelable: true });
+    drawer.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  assert.equal(hide(), true);
+  question.remove();
+  assert.equal(hide(), false);
+});
+
+// The drawer as a user meets it: edits or a reason typed, Esc, the question, the answer.
+function drawerWithEdits(answer) {
+  const { window, calls } = run();
+  const doc = window.document;
+  const drawer = doc.getElementById('offcanvasTot');
+  const asked = [];
+  window.PrismConfirm = { show: (options) => { asked.push(options.title); return Promise.resolve(answer); } };
+  const hide = () => {
+    const event = new window.Event('hide.bs.offcanvas', { cancelable: true });
+    drawer.dispatchEvent(event);
+    if (!event.defaultPrevented) drawer.dispatchEvent(new window.Event('hidden.bs.offcanvas'));
+    return !event.defaultPrevented;
+  };
+  const open = window.bootstrap.Offcanvas.getOrCreateInstance;
+  let closed = 0;
+  window.bootstrap.Offcanvas.getOrCreateInstance = (element) => ({ ...open(element), hide: () => { if (hide()) closed += 1; } });
+  return { window, doc, calls, asked, hide, closed: () => closed };
+}
+
+for (const [answer, name] of [[false, 'keep editing'], [true, 'discard']]) {
+  test(`unsaved edits: the question comes after the key press, then ${name}`, async () => {
+    const { doc, window, calls, asked, hide, closed } = drawerWithEdits(answer);
+    doc.querySelector('#row-631').dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    await settle();
+    await settle();
+    doc.querySelector('[data-tot-edit-button]').click();
+    const status = doc.querySelector('[data-tot-status]');
+    status.add(new window.Option('Completed', 'Completed'));
+    status.value = 'Completed';
+
+    assert.equal(hide(), false, 'the close is held');
+    assert.equal(asked.length, 0, 'not asked during the key press, which would close the question too');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(asked.length, 1);
+    assert.equal(closed(), answer ? 1 : 0);
+
+    // Discarded edits are gone: opening again reads the stored details.
+    const before = calls.length;
+    doc.querySelector('#row-631').click();
+    await settle();
+    assert.equal(calls.length - before, answer ? 1 : 0);
+  });
+}

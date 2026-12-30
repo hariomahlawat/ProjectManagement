@@ -8,6 +8,20 @@
     const input = form?.querySelector('[data-tot-live-search]');
     if (!(form instanceof HTMLFormElement) || !(input instanceof HTMLInputElement)) return;
 
+    // On a phone the status buttons are one scrolling row: bring the chosen one into it.
+    function showChosenStatus() {
+        const chosen = document.querySelector('.tot-status-button[aria-current]');
+        const row = chosen?.parentElement;
+        if (row && row.scrollWidth > row.clientWidth) row.scrollLeft = chosen.offsetLeft - row.offsetLeft - 16;
+    }
+    showChosenStatus();
+
+    // The workbook downloads in place, so the dialog has nothing more to say.
+    document.querySelector('[data-tot-export-form]')?.addEventListener('submit', (event) => {
+        const dialog = event.target.closest('.modal');
+        if (dialog) window.setTimeout(() => window.bootstrap?.Modal.getInstance(dialog)?.hide(), 0);
+    });
+
     let timer = 0;
     let sequence = 0;
 
@@ -58,6 +72,7 @@
             const existing = document.querySelector('[data-tot-register]');
             if (!next || !existing) throw new Error('No register in the response.');
             existing.replaceWith(next);
+            showChosenStatus();
             carrySearch(params.get('SearchTerm') ?? '');
             const exportButton = document.querySelector('[data-tot-export-button]');
             if (exportButton) exportButton.disabled = next.dataset.totCount === '0';
