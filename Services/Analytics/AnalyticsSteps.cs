@@ -59,10 +59,12 @@ public static class AnalyticsSteps
     /// </summary>
     public static IReadOnlyList<AnalyticsStepVm> Completed(CompletedAnalyticsVm completed)
     {
-        IReadOnlyList<string> YearsIn(int from, int to) => completed.PerYear
-            .Where(point => point.Year >= from && point.Year <= to)
-            .OrderByDescending(point => point.Year)
-            .Select(point => point.Year.ToString(CultureInfo.InvariantCulture))
+        // Every year of the span has its place on the axis, also one without a completion.
+        var firstYear = completed.PerYear.Count > 0 ? completed.PerYear.Min(point => point.Year) : 0;
+        IReadOnlyList<string> YearsIn(int from, int to) => Enumerable
+            .Range(Math.Max(from, firstYear), Math.Max(0, to - Math.Max(from, firstYear) + 1))
+            .Reverse()
+            .Select(year => year.ToString(CultureInfo.InvariantCulture))
             .ToList();
 
         var full = completed.YearBands.Where(band => !band.IsCurrentYear).OrderBy(band => band.FromYear).ToList();
@@ -103,10 +105,13 @@ public static class AnalyticsSteps
         int At(IReadOnlyList<string> keys) => arpp.StandingBoard
             .Where(group => keys.Contains(group.Key, StringComparer.OrdinalIgnoreCase))
             .Sum(group => group.Count);
-        AnalyticsStepVm Stages(string key, string name, StagePhase phase)
+        // On a past 31 March the exact stage may not be known although the step is ("SoW or AoN" is before
+        // AoN): such a project counts in its step, as on the slides, and stands in the Not known row.
+        AnalyticsStepVm Stages(string key, string name, StagePhase phase, ArppProgressBucket bucket)
         {
             var definition = StagePhases.Describe(phase);
-            return new AnalyticsStepVm(key, name, At(definition.StageCodes), definition.Span, definition.Span, definition.StageCodes);
+            var stageNotKnown = arpp.ProjectLines.Count(line => line.StageCode == NotKnownKey && line.Bucket == bucket);
+            return new AnalyticsStepVm(key, name, At(definition.StageCodes) + stageNotKnown, definition.Span, definition.Span, definition.StageCodes, stageNotKnown > 0 ? NotKnownKey : null);
         }
         AnalyticsStepVm WithOrders(AnalyticsStepVm step, decimal value)
         {
@@ -118,9 +123,9 @@ public static class AnalyticsSteps
 
         return new[]
         {
-            Stages("pre-aon", "Before AoN", StagePhase.PreAon),
-            Stages("aon-to-so", "AoN to supply order", StagePhase.Procurement),
-            WithOrders(Stages("development", "Development", StagePhase.Development), arpp.InDevelopmentSupplyOrderValue),
+            Stages("pre-aon", "Before AoN", StagePhase.PreAon, ArppProgressBucket.PreAon),
+            Stages("aon-to-so", "AoN to supply order", StagePhase.Procurement, ArppProgressBucket.AonToSupplyOrder),
+            WithOrders(Stages("development", "Development", StagePhase.Development, ArppProgressBucket.UnderDevelopment), arpp.InDevelopmentSupplyOrderValue),
             WithOrders(new AnalyticsStepVm("completed", "Completed", At(completed), "", "", completed), arpp.CompletedSupplyOrderValue)
         };
     }

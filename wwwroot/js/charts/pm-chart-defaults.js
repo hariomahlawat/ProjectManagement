@@ -266,6 +266,7 @@ export const valueLabelsPlugin = {
       return;
     }
 
+    const totals = [];
     for (let index = 0; index < labelCount; index += 1) {
       let total = 0;
       let outerEdge = null;
@@ -294,7 +295,7 @@ export const valueLabelsPlugin = {
             ? length >= textWidth + 10 * s && thickness >= 14 * s
             : length >= 18 * s && thickness >= textWidth + 4 * s;
           if (fits) {
-            ctx.fillStyle = t.labelOnFill;
+            ctx.fillStyle = readableOn(bar.options?.backgroundColor, t);
             ctx.textAlign = 'center';
             const cx = horizontal ? (props.x + props.base) / 2 : props.x;
             const cy = horizontal ? props.y : (props.y + props.base) / 2;
@@ -311,13 +312,41 @@ export const valueLabelsPlugin = {
         ctx.textAlign = 'left';
         ctx.fillText(formatTotal(total, index), outerEdge + 8 * s, anchor.y);
       } else {
-        ctx.textAlign = 'center';
-        ctx.fillText(formatTotal(total, index), anchor.x, outerEdge - 10 * s);
+        totals.push({ total, text: formatTotal(total, index), x: anchor.x, y: outerEdge - 10 * s });
       }
     }
+    // Over narrow bars (many years on a phone) the larger totals keep their numbers and one that would
+    // run into them is left out; the row below the chart still gives it.
+    ctx.textAlign = 'center';
+    const placedTotals = [];
+    totals.sort((a, b) => b.total - a.total).forEach((item) => {
+      const half = ctx.measureText(item.text).width / 2 + s;
+      if (placedTotals.some((p) => Math.abs(p.x - item.x) < p.half + half && Math.abs(p.y - item.y) < 12 * s)) return;
+      placedTotals.push({ ...item, half });
+      ctx.fillText(item.text, item.x, item.y);
+    });
     ctx.restore();
   }
 };
+
+// The number inside a bar: the usual on-fill colour, or the other one where the fill is too close to
+// it (white on a light tint).
+function luminance(color) {
+  const hex = /^#([0-9a-f]{6})$/i.exec(String(color ?? '').trim());
+  if (!hex) return null;
+  const [r, g, b] = [0, 2, 4]
+    .map((at) => parseInt(hex[1].slice(at, at + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function readableOn(fill, t) {
+  const back = luminance(fill);
+  const usual = luminance(t.labelOnFill);
+  if (back === null || usual === null) return t.labelOnFill;
+  const contrast = (Math.max(back, usual) + 0.05) / (Math.min(back, usual) + 0.05);
+  return contrast < 3 ? t.label : t.labelOnFill;
+}
 
 function drawDoughnutCentre(chart, ctx, t, options, font, s) {
   const meta = chart.getDatasetMeta(0);

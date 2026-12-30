@@ -213,17 +213,35 @@ function phaseBracketsPlugin(axis, phases) {
 
 // Stands each step over its stages. It follows the chart's own layout, so it is right at any width;
 // when the bars are too close for the names, the steps fall back to a plain row.
-const STEP_MIN_SLOT = 90;
+const STEP_MIN_SLOT = 74;
 // The CoE steps carry only a short name and span, so they fit over narrower bars.
-const COE_STEP_MIN_SLOT = 56;
+const COE_STEP_MIN_SLOT = 48;
 // The periods over the completed years are wider than their names; only the current year stands on one bar.
-const YEAR_STEP_MIN_SLOT = 44;
+const YEAR_STEP_MIN_SLOT = 30;
 
 function stepsPlugin(panel, axis, minSlot = STEP_MIN_SLOT) {
   const band = panel.querySelector('[data-chart-steps]');
   const indexOf = new Map(axis.map((stage, index) => [stage.code.toUpperCase(), index]));
   return {
     id: 'pmSteps',
+    // With a series switched off by its key, a figure counts the bars that are left. Its small line
+    // (days waiting, order value, a year) is for all projects, so it steps back meanwhile.
+    beforeLayout(chart) {
+      if (!band || !panel.contains(chart.canvas)) return;
+      const hidden = chart.data.datasets.filter((_, index) => !chart.isDatasetVisible(index));
+      band.classList.toggle('is-filtered', hidden.length > 0);
+      band.querySelectorAll('[data-step-stages]').forEach((step) => {
+        const figure = step.querySelector('strong');
+        figure.dataset.all ??= figure.textContent;
+        const codes = step.dataset.stepStages.split(',');
+        if (step.dataset.stepAlso === 'UNASSIGNED') codes.push('UNASSIGNED');
+        const away = codes
+          .map((code) => indexOf.get(code.trim().toUpperCase()))
+          .filter((index) => index !== undefined)
+          .reduce((sum, index) => sum + hidden.reduce((s, dataset) => s + ensureNumber(dataset.data[index]), 0), 0);
+        figure.textContent = String(ensureNumber(figure.dataset.all) - away);
+      });
+    },
     afterLayout(chart) {
       const x = chart.scales?.x;
       // The PNG export draws a copy of the chart on its own canvas: leave the page alone.
@@ -231,6 +249,7 @@ function stepsPlugin(panel, axis, minSlot = STEP_MIN_SLOT) {
       const slot = (x.right - x.left) / Math.max(1, axis.length);
       const fits = slot >= minSlot;
       band.classList.toggle('is-aligned', fits);
+      band.classList.toggle('is-tight', fits && minSlot === COE_STEP_MIN_SLOT && slot < 62);
       if (!fits) return;
       const shift = chart.canvas.getBoundingClientRect().left - band.getBoundingClientRect().left;
       band.querySelectorAll('[data-step-stages]').forEach((step) => {
@@ -560,6 +579,23 @@ function initCompletedViews(panel, draws) {
 // END SECTION
 
 // SECTION: Completed mode
+// The years on the axis: in full where they fit, then as '14, and on a phone every fifth one.
+function yearScales(years) {
+  const scales = barScales({ stacked: true });
+  scales.x.ticks = {
+    ...scales.x.ticks,
+    maxRotation: 0,
+    callback(_value, index) {
+      const slot = this.width / years.length;
+      const short = `'${String(years[index]).slice(-2)}`;
+      if (slot >= 34) return String(years[index]);
+      if (slot >= 22) return short;
+      return years[index] % 5 === 0 ? short : '';
+    }
+  };
+  return scales;
+}
+
 function initCompleted(panel) {
   const data = readJson(panel, 'completedAnalytics', null);
   if (!data) return;
@@ -577,8 +613,11 @@ function initCompleted(panel) {
       renderEmptyState(perYearCanvas);
     } else {
       const phases = readJson(perYearCanvas, 'phases', []);
-      // The current year keeps its place also before its first completion: its step stands over it.
-      const years = Array.from(new Set([...perYearPoints.map((p) => p.year), ...phases.flatMap((step) => step.stageCodes.map(Number))])).sort((a, b) => a - b);
+      // Every year from the first to the last, so a year without a completion shows as a gap; the current
+      // year keeps its place also before its first one: its step stands over it.
+      const known = [...perYearPoints.map((p) => p.year), ...phases.flatMap((step) => step.stageCodes.map(Number))];
+      const firstYear = Math.min(...known);
+      const years = Array.from({ length: Math.max(...known) - firstYear + 1 }, (_, index) => firstYear + index);
       const axis = years.map((year) => ({ code: String(year) }));
       const categories = orderCategories(perYearPoints.map((p) => p.categoryName ?? 'Unassigned'));
       const legend = panel.querySelector('[data-legend="completedPerYearChart"]');
@@ -598,7 +637,7 @@ function initCompleted(panel) {
           data: { labels: years, datasets },
           options: {
             interaction: { mode: 'index', intersect: true },
-            scales: barScales({ stacked: true }),
+            scales: yearScales(years),
             plugins: {
               pmPhaseBrackets: { display: false },
               tooltip: {
@@ -999,6 +1038,10 @@ function initInsights(panel) {
 
   sizeChartHost(canvas.parentElement, { min: 300, max: 340 });
 
+  const sentence = document.querySelector('.pm-top__say');
+  const medianSentence = [...(sentence?.childNodes ?? [])];
+  const meanSentence = panel.querySelector('template[data-cycle-say="mean"]');
+
   // The large figures belong to all projects together; the list follows the measure in every view.
   const showMeasure = () => {
     panel.querySelectorAll('[data-cycle-figures]').forEach((figures) => {
@@ -1007,6 +1050,10 @@ function initInsights(panel) {
     panel.querySelectorAll('[data-cycle-list]').forEach((list) => {
       list.hidden = list.dataset.cycleList !== state.measure;
     });
+    // The sentence at the top follows the measure too: "typically" is the median.
+    if (meanSentence && sentence) {
+      sentence.replaceChildren(...(state.measure === 'mean' ? [...meanSentence.content.cloneNode(true).childNodes] : medianSentence));
+    }
   };
 
   const draw = () => mount(canvas, () => {

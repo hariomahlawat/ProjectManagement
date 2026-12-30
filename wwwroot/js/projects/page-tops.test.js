@@ -118,3 +118,12 @@ test('one routine brings rows into view, below the sticky header and with the ke
   assert.doesNotMatch(script, /block: 'center'/);
   assert.match(read('wwwroot/css/analytics.css'), /\.analytics-drill__row, \.analytics-card \{ scroll-margin-top: 112px; \}/);
 });
+
+test('a number inside a bar is dark on a light tint and stays white on the category colours', async () => {
+  const { readableOn } = await import(`data:text/javascript,${encodeURIComponent(read('wwwroot/js/charts/pm-chart-defaults.js'))}`);
+  const light = { label: '#0f172a', labelOnFill: '#ffffff' };
+  for (const fill of ['#2563eb', '#16a34a', '#d97706']) assert.equal(readableOn(fill, light), '#ffffff', fill);
+  for (const fill of ['#93b4f6', '#9aa3b2']) assert.equal(readableOn(fill, light), '#0f172a', fill);
+  assert.equal(readableOn('#3f5f94', { label: '#f0f2f4', labelOnFill: '#0e0f11' }), '#f0f2f4');
+  assert.equal(readableOn('not a colour', light), '#ffffff');
+});

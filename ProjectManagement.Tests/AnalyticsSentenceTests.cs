@@ -95,11 +95,13 @@ public sealed class AnalyticsSentenceTests : IDisposable
         Assert.Equal(new[] { "Before 2016", "2016 to 2020", "2021 to 2025", "2026" }, steps.Select(step => step.Name));
         Assert.Equal(new[] { 3, 8, 31, 7 }, steps.Select(step => step.Count));
         Assert.Equal(new[] { "since 1992", "1.6 a year", "6.2 a year", "so far" }, steps.Select(step => step.Hint));
-        Assert.Equal(years.Select(year => year.Item1.ToString()).Reverse(), steps.Reverse().SelectMany(step => step.StageCodes));
+        // Every year has its place on the axis, latest first, also one without a completion.
+        Assert.Equal(Enumerable.Range(1992, 35).Reverse().Select(year => year.ToString()), steps.Reverse().SelectMany(step => step.StageCodes));
 
         // The current year keeps its step before its first completion; an empty band has none.
         var quiet = AnalyticsSteps.Completed(Completed(3, (2022, 3)));
         Assert.Equal(new[] { "2021 to 2025", "2026" }, quiet.Select(step => step.Name));
+        Assert.Equal(new[] { "2025", "2024", "2023", "2022" }, quiet[0].StageCodes);
         Assert.Equal(new[] { "2026" }, quiet[^1].StageCodes);
         Assert.Empty(AnalyticsSteps.Completed(Completed(0)));
     }

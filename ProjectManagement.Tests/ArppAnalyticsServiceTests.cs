@@ -234,7 +234,8 @@ public sealed class ArppAnalyticsServiceTests
             Row(3, "SoW or AoN", ArppCategory.New, 10_000_000m),
             Row(4, "Ordered by then", ArppCategory.New, 10_000_000m),
             Row(5, "Done by then", ArppCategory.New, 10_000_000m),
-            Row(6, "Completed, year only", ArppCategory.New, 10_000_000m));
+            Row(6, "Completed, year only", ArppCategory.New, 10_000_000m),
+            Row(7, "Every stage done", ArppCategory.New, 10_000_000m));
         // Today every one of them is further on; the page must not use today's position for a past year.
         var fy = new FakeFyUpdate(new[] { 2026, 2025 },
             Update(1, "Was at Bid", ProjectLifecycleStatus.Active, StageCodes.DEVP, supplyOrderAmount: 7_000_000m),
@@ -242,7 +243,8 @@ public sealed class ArppAnalyticsServiceTests
             Update(3, "SoW or AoN", ProjectLifecycleStatus.Active, StageCodes.BID),
             Update(4, "Ordered by then", ProjectLifecycleStatus.Completed, null, supplyOrderAmount: 6_000_000m),
             Update(5, "Done by then", ProjectLifecycleStatus.Completed, null, supplyOrderAmount: 5_000_000m),
-            Update(6, "Completed, year only", ProjectLifecycleStatus.Completed, null));
+            Update(6, "Completed, year only", ProjectLifecycleStatus.Completed, null),
+            Update(7, "Every stage done", ProjectLifecycleStatus.Active, StageCodes.TOT));
         var yearEnd = new DateOnly(2026, 3, 31);
         var positions = new FakePositions(
             Position(1, LifecycleAsOf.Active, Known(StageCodes.BID), pastAon: true, supplyOrder: false, aonDate: new DateOnly(2026, 2, 24)),
@@ -250,13 +252,14 @@ public sealed class ArppAnalyticsServiceTests
             Position(3, LifecycleAsOf.Active, Range(StageCodes.SOW, StageCodes.AON), pastAon: false, supplyOrder: false),
             Position(4, LifecycleAsOf.Active, Known(StageCodes.DEVP), pastAon: true, supplyOrder: true, soDate: new DateOnly(2026, 1, 5)),
             Position(5, LifecycleAsOf.Completed, StagePositionAsOf.None, pastAon: true, supplyOrder: null),
-            Position(6, LifecycleAsOf.NotKnown, StagePositionAsOf.None, pastAon: null, supplyOrder: null));
+            Position(6, LifecycleAsOf.NotKnown, StagePositionAsOf.None, pastAon: null, supplyOrder: null),
+            Position(7, LifecycleAsOf.Active, Concluded, pastAon: true, supplyOrder: true));
 
         var vm = await new ArppAnalyticsService(db, library, fy, positions).BuildAsync(2025, Today);
 
         Assert.Equal(yearEnd, positions.AskedFor);
         Assert.Equal(yearEnd, vm.AsOfDate);
-        Assert.Equal(1, vm.CompletedCount);
+        Assert.Equal(2, vm.CompletedCount);                  // done, and every stage finished though not yet closed
         Assert.Equal(5_000_000m, vm.CompletedSupplyOrderValue);
         Assert.Equal(1, vm.SupplyOrderCount);                // ordered by then, though completed today
         Assert.Equal(6_000_000m, vm.SupplyOrderValue);
@@ -265,6 +268,12 @@ public sealed class ArppAnalyticsServiceTests
         Assert.Equal(1, vm.NotKnownCount);                   // completed, year only
         Assert.Equal(1, vm.CardNotKnownCount);
         Assert.Equal(vm.ListedCount, vm.CompletedCount + vm.SupplyOrderCount + vm.AonToSupplyOrderCount + vm.PreAonCount + vm.CardNotKnownCount);
+
+        // The steps on the page say what the slides and the Dashboard say, also for a project whose exact
+        // stage is not known: it stands in the Not known row, which its step opens too.
+        var steps = AnalyticsSteps.Arpp(vm);
+        Assert.Equal(new[] { vm.PreAonCount, vm.AonToSupplyOrderCount, vm.SupplyOrderCount, vm.CompletedCount }, steps.Select(step => step.Count));
+        Assert.Equal(new[] { "NOT_KNOWN", null, null, null }, steps.Select(step => step.AlsoOpens));
 
         var notKnown = vm.StandingBoard.Single(group => group.Key == "NOT_KNOWN");
         Assert.Equal("Not known on 31 Mar 2026", notKnown.Name);
@@ -434,6 +443,9 @@ public sealed class ArppAnalyticsServiceTests
 
     private static StagePositionAsOf Known(string code) =>
         new(true, code, StageCodes.DisplayNameOf(code), new[] { new ProjectLifecycleStageSnapshot(code, StageCodes.DisplayNameOf(code), StageStatus.InProgress, 0, null, true) }, false);
+
+    private static StagePositionAsOf Concluded { get; } =
+        new(true, null, "Workflow concluded", Array.Empty<ProjectLifecycleStageSnapshot>(), true);
 
     private static StagePositionAsOf Range(string from, string to) =>
         new(false, null, $"{StageCodes.DisplayNameOf(from)} or {StageCodes.DisplayNameOf(to)}",
