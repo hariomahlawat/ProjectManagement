@@ -68,16 +68,6 @@ public sealed class ArppIpaIntegrationPresentationContractTests
     }
 
     [Fact]
-    public void DataQualityReporting_UsesAuditLogs_NotUnsupportedStageLogAction()
-    {
-        var synchronizer = ReadRepoFile("Services", "Arpp", "ArppIpaStageSynchronizer.cs");
-
-        Assert.Contains("_db.AuditLogs", synchronizer, StringComparison.Ordinal);
-        Assert.Contains("Arpp.IpaStageDataQualityIssue", synchronizer, StringComparison.Ordinal);
-        Assert.DoesNotContain("Action = DataQualityLogAction", synchronizer, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void Timeline_PresentsInitialAuthorityAndSuppressesManualStageActions()
     {
         var markup = ReadRepoFile("Pages", "Shared", "_ProjectTimeline.cshtml");

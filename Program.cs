@@ -3170,7 +3170,8 @@ using (var scope = app.Services.CreateScope())
 
     // SECTION: ARPP-derived IPA stage reconciliation
     // This idempotent startup pass repairs projects linked before the lifecycle
-    // synchronization rule was introduced. Normal verification and reconciliation
+    // synchronization rule was introduced, and removes a recorded start later than the
+    // ARPP date. Normal verification and reconciliation
     // flows keep the stage current transactionally after this initial repair.
     var ipaStageSynchronization = await services
         .GetRequiredService<IArppIpaStageSynchronizer>()
@@ -3196,7 +3197,8 @@ using (var scope = app.Services.CreateScope())
                 ["ChangedProjectCount"] = ipaStageSynchronization.ChangedProjectCount.ToString(),
                 ["EvaluatedProjectCount"] = ipaStageSynchronization.EvaluatedProjectCount.ToString(),
                 ["EarliestCompletionDate"] = earliestCompletionDate.ToString("yyyy-MM-dd"),
-                ["LatestCompletionDate"] = latestCompletionDate.ToString("yyyy-MM-dd")
+                ["LatestCompletionDate"] = latestCompletionDate.ToString("yyyy-MM-dd"),
+                ["RemovedStarts"] = ipaStageSynchronization.DescribeRemovedStarts()
             });
     }
     else
@@ -3220,32 +3222,6 @@ using (var scope = app.Services.CreateScope())
                 ["SupersededRequestCount"] = ipaStageSynchronization.SupersededRequestCount.ToString(),
                 ["SourceAction"] = "StartupRepair"
             });
-    }
-
-    if (ipaStageSynchronization.DataQualityIssueCount > 0)
-    {
-        app.Logger.LogWarning(
-            "Detected {IssueCount} IPA lifecycle data-quality issue(s): recorded actual start falls after the ARPP-derived completion date.",
-            ipaStageSynchronization.DataQualityIssueCount);
-
-        foreach (var issue in ipaStageSynchronization.DataQualityIssues)
-        {
-            await services.GetRequiredService<IAuditService>().LogAsync(
-                action: "Arpp.IpaStageDataQualityIssue",
-                message: $"IPA actual start is later than the ARPP-derived completion date for project {issue.ProjectId}.",
-                level: "Warning",
-                userName: "PRISM system",
-                data: new Dictionary<string, string?>
-                {
-                    ["ProjectId"] = issue.ProjectId.ToString(),
-                    ["ActualStart"] = issue.ActualStart.ToString("yyyy-MM-dd"),
-                    ["CompletionDate"] = issue.CompletionDate.ToString("yyyy-MM-dd"),
-                    ["AuthorityIssueId"] = issue.SourceIssueId.ToString(),
-                    ["AuthorityDocument"] = issue.SourceDocumentLabel,
-                    ["AuthorityIssueDate"] = issue.SourceIssueDate.ToString("yyyy-MM-dd"),
-                    ["SourceAction"] = "StartupRepair"
-                });
-        }
     }
 }
 

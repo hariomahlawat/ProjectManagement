@@ -592,12 +592,6 @@ public sealed class ArppCommandService : IArppCommandService
     private static IReadOnlyList<string> BuildVerificationWarnings(ArppIpaStageSynchronizationResult synchronization)
     {
         var warnings = new List<string>();
-        if (synchronization.DataQualityIssueCount > 0)
-        {
-            warnings.Add(
-                $"{synchronization.DataQualityIssueCount} linked {Pluralize(synchronization.DataQualityIssueCount, "project has", "projects have")} an IPA actual start later than the ARPP date. The completion date was applied; the start date is recorded in the audit log for correction.");
-        }
-
         if (synchronization.SupersededRequestCount > 0)
         {
             warnings.Add(
