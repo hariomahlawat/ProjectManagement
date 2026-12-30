@@ -22,7 +22,7 @@ an official mark.
 | `pm-top`, `pm-top__text`, `pm-top__say` | The title, then one plain sentence. No small capitals above the title, no icon. |
 | `pm-top-alert` | The part of the sentence that needs action: a link that opens exactly the records it counts. Left out when the count is zero. |
 | `pm-top__actions` | The buttons, main one last. On phones the main button takes the room the others leave. |
-| `pm-module-tabs` | Underlined tabs for the pages or views of one module. |
+| `pm-module-tabs` | Rounded glass tabs for the pages or views of one module: a tinted bar with the open tab raised (owner, 30 Dec 2026). |
 | `pm-split`, `pm-split-key` | One bar for the parts of a whole, and a label with its number for each part. The numbers are in the labels, so the bar is hidden from screen readers. |
 
 Do not add a row of figure cards. Where the parts of a whole matter, draw one bar with its labels,

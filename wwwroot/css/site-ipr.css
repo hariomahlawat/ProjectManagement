@@ -675,14 +675,12 @@ a.ipr-bars__item:focus-visible { background: var(--ipr-subtle); color: inherit; 
     justify-content: space-between;
     gap: 0.75rem 2rem;
     margin-bottom: 1.35rem;
-    border-bottom: 1px solid var(--pm-border-strong);
 }
 
 .ipr-tabline .ipr-views {
     flex: 0 1 auto;
     min-width: 0;
-    margin-bottom: -1px;
-    border-bottom: 0;
+    margin-bottom: 0;
 }
 
 .ipr-granted {
@@ -738,12 +736,10 @@ a.ipr-bars__item:focus-visible { background: var(--ipr-subtle); color: inherit; 
 @media (max-width: 767.98px) {
     .ipr-tabline {
         display: block;
-        border-bottom: 0;
     }
 
     .ipr-tabline .ipr-views {
         margin-bottom: 0.85rem;
-        border-bottom: 1px solid var(--pm-border-strong);
     }
 }
 
