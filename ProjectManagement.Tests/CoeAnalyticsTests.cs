@@ -232,6 +232,23 @@ public sealed class CoeAnalyticsTests : IDisposable
     }
 
     [Fact]
+    public async Task BuildCoeAsync_OnlyCancelledProjects_ShowsNone_ButTheSlideNotesStillNameThem()
+    {
+        var coeRoot = new ProjectCategory { Name = "CoE" };
+        _db.ProjectCategories.Add(coeRoot);
+        await _db.SaveChangesAsync();
+        _db.Projects.Add(new Project { Name = "VR Dropped", CategoryId = coeRoot.Id, LifecycleStatus = ProjectLifecycleStatus.Cancelled, CreatedByUserId = "user" });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.BuildCoeAsync(Today, CancellationToken.None);
+
+        Assert.False(result.HasCoeProjects);
+        Assert.Empty(result.SubcategoryProjects);
+        var slides = ProjectManagement.Services.Analytics.Presentation.CoeSlidesDataBuilder.Build(Today, result, impact: null);
+        Assert.Equal(new[] { "VR Dropped" }, slides.CancelledLeftOut);
+    }
+
+    [Fact]
     public async Task BuildCoeAsync_NoCoeCategoriesReturnsEmpty()
     {
         var generalCategory = new ProjectCategory { Name = "General" };

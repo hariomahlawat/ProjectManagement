@@ -706,10 +706,16 @@ namespace ProjectManagement.Services.Analytics
             var coeProjectsQuery = CoeProjectsQuery(coeCategoryIds);
             var coeParentIds = await LoadCoeParentCategoryIdsAsync(coeCategoryIds, cancellationToken);
 
+            // Named in the slides' speaker notes only, also when no other CoE project is left.
+            var cancelledNames = (await CoeProjectsQuery(coeCategoryIds, cancelled: true).Select(p => p.Name).ToListAsync(cancellationToken))
+                .Select(ProjectNameOf)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
             var totalCoeProjects = await coeProjectsQuery.CountAsync(cancellationToken);
             if (totalCoeProjects == 0)
             {
-                return BuildEmptyCoeAnalyticsVm(arVrOutsideCoe, arVrCompletedOutside);
+                return BuildEmptyCoeAnalyticsVm(arVrOutsideCoe, arVrCompletedOutside, cancelledNames);
             }
 
             var stageBuckets = await BuildCoeStageBucketsAsync(coeCategoryIds, referenceDateIst, cancellationToken);
@@ -724,12 +730,6 @@ namespace ProjectManagement.Services.Analytics
                     && (p.CompletedYear ?? (p.CompletedOn.HasValue ? p.CompletedOn.Value.Year : (int?)null)) == currentYear,
                 cancellationToken);
             // END SECTION
-
-            // Named in the slides' speaker notes only.
-            var cancelledNames = (await CoeProjectsQuery(coeCategoryIds, cancelled: true).Select(p => p.Name).ToListAsync(cancellationToken))
-                .Select(ProjectNameOf)
-                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
-                .ToList();
 
             return new CoeAnalyticsVm
             {
@@ -1129,8 +1129,9 @@ namespace ProjectManagement.Services.Analytics
 
         private static string ProjectNameOf(string? name) => string.IsNullOrWhiteSpace(name) ? "Untitled project" : name.Trim();
 
-        private static CoeAnalyticsVm BuildEmptyCoeAnalyticsVm(IReadOnlyList<AnalyticsBoardGroupVm> arVrOutsideCoe, IReadOnlyList<ArVrCompletedGroupVm> arVrCompletedOutside) => new()
+        private static CoeAnalyticsVm BuildEmptyCoeAnalyticsVm(IReadOnlyList<AnalyticsBoardGroupVm> arVrOutsideCoe, IReadOnlyList<ArVrCompletedGroupVm> arVrCompletedOutside, IReadOnlyList<string>? cancelledNames = null) => new()
         {
+            CancelledProjectNames = cancelledNames ?? Array.Empty<string>(),
             ByStage = Array.Empty<CoeStageBucketVm>(),
             SubcategoryProjects = Array.Empty<CoeSubcategoryProjectsVm>(),
             TotalCoeProjects = 0,
