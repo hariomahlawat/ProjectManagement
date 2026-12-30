@@ -204,7 +204,8 @@ public sealed class ProjectTotExcelWorkbookBuilder : IProjectTotExcelWorkbookBui
 
     private static string FormatTotStatus(ProjectTotStatus? status)
     {
-        return status is { } value ? ProjectTotPresentation.StatusLabel(value) : "—";
+        // No record reads as Not started, as on the page.
+        return ProjectTotPresentation.StatusLabel(status ?? ProjectTotStatus.NotStarted);
     }
 
     private static string FormatStatusFilter(ProjectTotStatus? status)

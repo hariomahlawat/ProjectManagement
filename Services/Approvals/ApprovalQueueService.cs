@@ -497,12 +497,14 @@ public sealed class ApprovalQueueService : IApprovalQueueService
     // SECTION: ToT request list
     private IQueryable<TotRequestRow> BuildTotRequestQuery(ApprovalQueueQuery query)
     {
+        // A request on a project that is archived, in Trash, active again or a repeat build cannot be
+        // applied, so it does not wait here. It is kept, and returns if the project does.
+        var projects = _db.Projects.AsNoTracking().Where(ProjectTotApplicabilityPolicy.EligibleProjectPredicate);
         var baseQuery = from req in _db.ProjectTotRequests.AsNoTracking()
-                        join project in _db.Projects.AsNoTracking() on req.ProjectId equals project.Id
+                        join project in projects on req.ProjectId equals project.Id
                         join user in _db.Users.AsNoTracking() on req.SubmittedByUserId equals user.Id into userGroup
                         from user in userGroup.DefaultIfEmpty()
                         where req.DecisionState == ProjectTotRequestDecisionState.Pending
-                              && !project.IsBuild
                         select new TotRequestRow(
                             req.Id,
                             req.ProjectId,

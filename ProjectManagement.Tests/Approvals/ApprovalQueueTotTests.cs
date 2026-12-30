@@ -34,6 +34,29 @@ public sealed class ApprovalQueueTotTests
         Assert.Equal(expected, detail!.Item.RequestedAtUtc);
     }
 
+    [Theory]
+    [InlineData("archived")]
+    [InlineData("trash")]
+    [InlineData("active again")]
+    [InlineData("repeat build")]
+    public async Task ARequestThatCannotBeApplied_DoesNotWait_ButIsKept(string change)
+    {
+        await using var db = await SeedAsync();
+        var query = new ApprovalQueueQuery { Type = ApprovalQueueType.TotRequest };
+        var before = await Queue(db).GetPendingCountAsync(Hod);
+        var project = await db.Projects.SingleAsync();
+        project.IsArchived = change == "archived";
+        project.IsDeleted = change == "trash";
+        project.IsBuild = change == "repeat build";
+        project.LifecycleStatus = change == "active again" ? ProjectLifecycleStatus.Active : ProjectLifecycleStatus.Completed;
+        await db.SaveChangesAsync();
+
+        Assert.Equal(1, before);
+        Assert.Empty(await Queue(db).GetPendingAsync(query, Hod));
+        Assert.Equal(0, await Queue(db).GetPendingCountAsync(Hod));
+        Assert.Equal(ProjectTotRequestDecisionState.Pending, (await db.ProjectTotRequests.SingleAsync()).DecisionState);
+    }
+
     private static ApprovalQueueService Queue(ApplicationDbContext db)
         => new(db, new PlanCompareService(db), new StageApprovalSequenceService(
             db, new ProjectStageWorkflowPolicy(db, new WorkflowStageMetadataProvider()), new ProjectFactsReadService(db)));

@@ -11,6 +11,7 @@ using ProjectManagement.Areas.ProjectOfficeReports.Proliferation.ViewModels;
 using ProjectManagement.Data;
 using ProjectManagement.Models;
 using ProjectManagement.Services.Dashboard;
+using ProjectManagement.Utilities.PartialDates;
 using Xunit;
 
 namespace ProjectManagement.Tests.Dashboard;
@@ -66,6 +67,28 @@ public sealed class OpsSignalsServiceTests
         // Units in Aug–Oct against none in May–Jul.
         Assert.Equal("New in the last 3 months", proliferation.DeltaLabel);
         Assert.Null(proliferation.DeltaBasis);
+    }
+
+    [Fact]
+    public async Task TotCompletedInAYearOnly_CountsInTheTotal_NotInAMonth()
+    {
+        await using var db = NewDb();
+        Project Done(int id, DateOnly on, PartialDatePrecision precision) => new()
+        {
+            Id = id, Name = $"Project {id}", CreatedByUserId = "seed", RowVersion = new byte[] { 1 },
+            LifecycleStatus = ProjectLifecycleStatus.Completed,
+            Tot = new ProjectTot { ProjectId = id, Status = ProjectTotStatus.Completed, CompletedOn = on, CompletionDatePrecision = precision }
+        };
+        db.Projects.AddRange(
+            Done(1, new DateOnly(2025, 12, 31), PartialDatePrecision.Year),
+            Done(2, new DateOnly(2025, 12, 31), PartialDatePrecision.Month),
+            Done(3, new DateOnly(2026, 3, 4), PartialDatePrecision.Day));
+        await db.SaveChangesAsync();
+
+        var tot = (await NewService(db).GetAsync(From, To, "hod", CancellationToken.None)).Tiles.Single(tile => tile.Key == "tot");
+
+        Assert.Equal(3, tot.Value);
+        Assert.Equal(2, tot.Sparkline!.Sum());
     }
 
     private static ProliferationGranular Entry(DateOnly on, int quantity, ApprovalStatus status, int projectId = 1) => new()
