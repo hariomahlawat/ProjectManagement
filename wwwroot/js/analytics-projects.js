@@ -239,7 +239,10 @@ function stepsPlugin(panel, axis, minSlot = STEP_MIN_SLOT) {
           .map((code) => indexOf.get(code.trim().toUpperCase()))
           .filter((index) => index !== undefined)
           .reduce((sum, index) => sum + hidden.reduce((s, dataset) => s + ensureNumber(dataset.data[index]), 0), 0);
-        figure.textContent = String(ensureNumber(figure.dataset.all) - away);
+        // Of the Not known row only some projects belong to a step: those are counted by category.
+        const also = step.dataset.stepAlsoCounts ? JSON.parse(step.dataset.stepAlsoCounts) : {};
+        const alsoAway = hidden.reduce((sum, dataset) => sum + ensureNumber(also[dataset.label]), 0);
+        figure.textContent = String(ensureNumber(figure.dataset.all) - away - alsoAway);
       });
     },
     afterLayout(chart) {

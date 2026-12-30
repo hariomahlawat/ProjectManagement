@@ -110,8 +110,12 @@ public static class AnalyticsSteps
         AnalyticsStepVm Stages(string key, string name, StagePhase phase, ArppProgressBucket bucket)
         {
             var definition = StagePhases.Describe(phase);
-            var stageNotKnown = arpp.ProjectLines.Count(line => line.StageCode == NotKnownKey && line.Bucket == bucket);
-            return new AnalyticsStepVm(key, name, At(definition.StageCodes) + stageNotKnown, definition.Span, definition.Span, definition.StageCodes, stageNotKnown > 0 ? NotKnownKey : null);
+            var stageNotKnown = arpp.ProjectLines
+                .Where(line => line.StageCode == NotKnownKey && line.Bucket == bucket)
+                .GroupBy(line => line.Category)
+                .ToDictionary(group => group.Key, group => group.Count());
+            var step = new AnalyticsStepVm(key, name, At(definition.StageCodes) + stageNotKnown.Values.Sum(), definition.Span, definition.Span, definition.StageCodes);
+            return stageNotKnown.Count > 0 ? step with { AlsoOpens = NotKnownKey, AlsoCounts = stageNotKnown } : step;
         }
         AnalyticsStepVm WithOrders(AnalyticsStepVm step, decimal value)
         {

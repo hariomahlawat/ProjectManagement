@@ -274,6 +274,9 @@ public sealed class ArppAnalyticsServiceTests
         var steps = AnalyticsSteps.Arpp(vm);
         Assert.Equal(new[] { vm.PreAonCount, vm.AonToSupplyOrderCount, vm.SupplyOrderCount, vm.CompletedCount }, steps.Select(step => step.Count));
         Assert.Equal(new[] { "NOT_KNOWN", null, null, null }, steps.Select(step => step.AlsoOpens));
+        // By category, under the names of the chart's series: a category switched off leaves the figure too.
+        Assert.Equal(steps[0].Count, vm.StandingBoard.Where(group => steps[0].StageCodes.Contains(group.Key)).Sum(group => group.Count) + steps[0].AlsoCounts!.Values.Sum());
+        Assert.All(steps[0].AlsoCounts!.Keys, category => Assert.Contains(category, vm.StageCategoryOrder));
 
         var notKnown = vm.StandingBoard.Single(group => group.Key == "NOT_KNOWN");
         Assert.Equal("Not known on 31 Mar 2026", notKnown.Name);
