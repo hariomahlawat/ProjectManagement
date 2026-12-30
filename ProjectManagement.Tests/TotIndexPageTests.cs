@@ -256,7 +256,7 @@ public sealed class TotIndexPageTests
         var details = await DetailsAsync(db, 632, "hod", "HoD");
 
         Assert.Equal("Not started", details.GetProperty("summary").GetProperty("statusLabel").GetString());
-        Assert.Equal("Not started", details.GetProperty("card").GetProperty("title").GetString());
+        Assert.Equal("Not started", details.GetProperty("card").GetProperty("Title").GetString());
     }
 
     [Fact]
