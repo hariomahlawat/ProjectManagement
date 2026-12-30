@@ -65,7 +65,7 @@ function createDom(state = {}, url = 'http://localhost/ProjectOfficeReports/Ipr?
       <span data-ipr-range-chip class="d-none"><span data-ipr-range-chip-label></span><button data-ipr-range-chip-clear></button></span>
       <span data-ipr-result-count></span>
       <button data-ipr-clear class="d-none"></button>
-      <table><tbody data-ipr-rows>${rows}</tbody></table>
+      <table><thead><tr>${['title', 'project', 'type', 'status', 'filed', 'granted'].map(key => `<th><button data-ipr-sort="${key}"><i></i></button></th>`).join('')}</tr></thead><tbody data-ipr-rows>${rows}</tbody></table>
       <div data-ipr-empty class="d-none"><h3 data-ipr-empty-title></h3><p data-ipr-empty-hint></p></div>
       <div data-ipr-panel-scrim hidden></div>
       <aside data-ipr-panel hidden tabindex="-1">
@@ -97,7 +97,7 @@ const count = (dom, selector) => dom.window.document.querySelector(`${selector} 
 
 test('register shows the positive count by default and counts each status', () => {
   const dom = createDom();
-  assert.deepEqual(visibleIds(dom), [1, 2, 4]);
+  assert.deepEqual(visibleIds(dom), [4, 2, 1]);
   assert.equal(count(dom, '[data-ipr-filter-status="counted"]'), '3');
   assert.equal(count(dom, '[data-ipr-filter-status="Filed"]'), '2');
   assert.equal(count(dom, '[data-ipr-filter-status="Granted"]'), '1');
@@ -162,7 +162,7 @@ test('category, flags and year combine and map to linkage and evidence parameter
   const dom = createDom();
   const doc = dom.window.document;
   doc.querySelector('[data-ipr-filter-flag="missing"]').click();
-  assert.deepEqual(visibleIds(dom), [2, 4]);
+  assert.deepEqual(visibleIds(dom), [4, 2]);
   doc.querySelector('[data-ipr-filter-type="Patent"]').click();
   assert.deepEqual(visibleIds(dom), [4]);
   doc.querySelector('[data-ipr-filter-flag="unassigned"]').click();
@@ -194,7 +194,7 @@ test('a date window narrows the rows by filed date, shows as a chip and stays in
 
   // Removing the chip restores the full register in place.
   doc.querySelector('[data-ipr-range-chip-clear]').click();
-  assert.deepEqual(visibleIds(dom), [1, 4]);
+  assert.deepEqual(visibleIds(dom), [4, 1]);
   assert.equal(new URL(dom.window.location.href).searchParams.has('from'), false);
 });
 
@@ -218,8 +218,13 @@ test('search matches title, filing number and project', async () => {
   assert.deepEqual(visibleIds(dom), [2]);
   assert.equal(new URL(dom.window.location.href).searchParams.get('query'), 'drill');
 
-  // Like the server, a term must sit inside one field; it never spans title and number.
-  input.value = 'simulator P-001';
+  // Like the server: every word must appear, in any order and in any field.
+  input.value = ' simulator  driving P-001';
+  input.dispatchEvent(new dom.window.Event('input'));
+  await new Promise(resolve => setTimeout(resolve, 200));
+  assert.deepEqual(visibleIds(dom), [1]);
+
+  input.value = 'simulator P-004';
   input.dispatchEvent(new dom.window.Event('input'));
   await new Promise(resolve => setTimeout(resolve, 200));
   assert.deepEqual(visibleIds(dom), []);
@@ -228,6 +233,47 @@ test('search matches title, filing number and project', async () => {
   input.dispatchEvent(new dom.window.Event('input'));
   await new Promise(resolve => setTimeout(resolve, 200));
   assert.deepEqual(visibleIds(dom), [1]);
+});
+
+test('a heading sorts the list, a second click turns it around, and the address keeps it', () => {
+  const dom = createDom();
+  const doc = dom.window.document;
+  const heading = key => doc.querySelector(`[data-ipr-sort="${key}"]`);
+  const sortParam = () => new URL(dom.window.location.href).searchParams.get('sort');
+  assert.deepEqual(visibleIds(dom), [4, 2, 1]);
+  assert.equal(heading('filed').closest('th').getAttribute('aria-sort'), 'descending');
+  assert.equal(sortParam(), null);
+
+  heading('title').click();
+  assert.deepEqual(visibleIds(dom), [2, 1, 4]);
+  assert.equal(sortParam(), 'title');
+  assert.equal(heading('filed').closest('th').hasAttribute('aria-sort'), false);
+  heading('title').click();
+  assert.deepEqual(visibleIds(dom), [4, 1, 2]);
+  assert.equal(sortParam(), '-title');
+
+  // Records without a project or grant date stay last both ways.
+  heading('project').click();
+  assert.deepEqual(visibleIds(dom), [2, 1, 4]);
+  heading('project').click();
+  assert.deepEqual(visibleIds(dom), [1, 2, 4]);
+  heading('granted').click();
+  assert.equal(visibleIds(dom)[0], 2);
+  assert.equal(sortParam(), '-granted');
+  heading('granted').click();
+  assert.equal(visibleIds(dom)[0], 2);
+
+  assert.deepEqual(visibleIds(createDom({ sort: 'filed' })), [1, 2, 4]);
+  assert.deepEqual(visibleIds(createDom({ sort: 'nonsense' })), [4, 2, 1]);
+});
+
+test('the PDF menu does not open the record', () => {
+  const dom = createDom();
+  const doc = dom.window.document;
+  const cell = doc.querySelector('[data-ipr-row] td');
+  cell.insertAdjacentHTML('beforeend', '<div data-ipr-pdf-menu><button type="button">2 PDFs</button></div>');
+  cell.querySelector('[data-ipr-pdf-menu] button').click();
+  assert.equal(doc.querySelector('[data-ipr-panel]').hidden, true);
 });
 
 test('group by project inserts one header per project, unlinked first', () => {
@@ -243,7 +289,7 @@ test('pending age band keeps pending filings of that age and maps to the pending
   assert.equal(dom.window.document.querySelector('[data-ipr-age-chip-label]').textContent, 'Pending over 5 years');
   assert.equal(new URL(dom.window.location.href).searchParams.get('pendingAge'), 'OverFiveYears');
   dom.window.document.querySelector('[data-ipr-age-chip-clear]').click();
-  assert.deepEqual(visibleIds(dom), [1, 2, 4]);
+  assert.deepEqual(visibleIds(dom), [4, 2, 1]);
   assert.equal(new URL(dom.window.location.href).searchParams.get('pendingAge'), null);
 });
 

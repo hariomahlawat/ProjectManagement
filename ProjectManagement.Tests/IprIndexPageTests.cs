@@ -42,6 +42,16 @@ public sealed class IprIndexPageTests
     private static bool Dropped(IDictionary<string, string?> route, string key)
         => !route.TryGetValue(key, out var value) || value is null;
 
+    [Theory]
+    [InlineData("title", "title")]
+    [InlineData(" -Granted ", "-granted")]
+    [InlineData("-filed", null)]
+    [InlineData("--title", null)]
+    [InlineData("nonsense", null)]
+    [InlineData(null, null)]
+    public void NormalizeSort_KeepsKnownColumnsOnly(string? value, string? expected)
+        => Assert.Equal(expected, IndexModel.NormalizeSort(value));
+
     [Fact]
     public void ChipRoutes_DropTheDateWindow_AndKeepTheBasisOnlyForAYear()
     {

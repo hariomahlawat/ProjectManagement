@@ -86,6 +86,14 @@ public sealed partial class IndexModel
 
     private const string ClosedStatusScope = "Closed";
 
+    // Only a known column, with or without "-"; the default order needs no value.
+    internal static string? NormalizeSort(string? value)
+    {
+        var sort = value?.Trim().ToLowerInvariant() ?? string.Empty;
+        var key = sort.StartsWith('-') ? sort[1..] : sort;
+        return sort != "-filed" && SortColumns.Any(column => column.Key == key) ? sort : null;
+    }
+
     private void NormalizeFilters()
     {
         if (!string.IsNullOrWhiteSpace(StatusScope))
@@ -153,6 +161,7 @@ public sealed partial class IndexModel
             Group = "project";
         }
 
+        Sort = NormalizeSort(Sort);
         Group = Group?.Trim().ToLowerInvariant() switch
         {
             "project" => "project",

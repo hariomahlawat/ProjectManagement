@@ -31,7 +31,7 @@ and Granted are the positive count, Rejected and Withdrawn are closed history.
 ## The register (`/ProjectOfficeReports/Ipr`)
 
 - Every record loads at once; there is no paging. Filters apply instantly in the browser:
-  search (title, filing number, project), **All / Patents / Copyrights**, **Filed / Pending /
+  search (title, filing number, project; every word must appear, in any order), **All / Patents / Copyrights**, **Filed / Pending /
   Granted / Closed** (each with its count), **Missing evidence**, **Not linked to a project**,
   **Filed in** (year) and **Group by** (project, status or filing year). A project or pending-age
   filter arriving from a link shows as a removable chip.
@@ -40,7 +40,7 @@ and Granted are the positive count, Rejected and Withdrawn are closed history.
 - The browser does not re-derive the counting rule: each row carries `data-counted` and
   `data-closed` from `IprStatusPolicy`.
 - The URL keeps the server's parameter names (`query`, `types`, `statuses`, `year`, `dateBasis`,
-  `linkage`, `evidence`, `pendingAge`, `projectId`, `group`, `selectedRecordId`), so reloads,
+  `linkage`, `evidence`, `pendingAge`, `projectId`, `group`, `sort`, `selectedRecordId`), so reloads,
   shared links and Export agree with what is on screen. `pendingAge` bands (under 1 year, 1–3,
   3–5, over 5 years since filing) are defined once in `IprQueryFilter.PendingAgeRange` and handed
   to the browser. Old `pageNumber` / `pageSize` links still open the page; the values are ignored.
@@ -50,7 +50,11 @@ and Granted are the positive count, Rejected and Withdrawn are closed history.
   filter drawer: to change the scope, return to the Register (the scope bar's **Change in
   Register** link keeps it).
 - Columns: record (title and filing number), project, category, status (with the pending age),
-  filed, granted, evidence ("1 PDF" or "Missing"). On phones only the record and status show;
+  filed, granted, PDF. Each heading except PDF sorts the list; a second click turns the order
+  around (`sort=title`, `sort=-granted`; filed, newest first, is the default and needs no value).
+  Records without the value stay at the end; with Group by, the order holds inside each group.
+  **Open PDF** opens the file in a new tab without opening the record; with several files it is a
+  small menu of their names and dates. On phones only the record and status show;
   the record panel carries the rest.
 - **Record panel**: choosing a row opens it over the page (Escape or the backdrop closes it):
   facts, filed-to-outcome progress, evidence PDFs and notes. **Edit**, **Record grant** (pending

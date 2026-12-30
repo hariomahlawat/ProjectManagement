@@ -49,6 +49,10 @@
 {
     <input type="hidden" name="Group" value="@Model.Group" />
 }
+@if (!string.IsNullOrWhiteSpace(Model.Sort))
+{
+    <input type="hidden" name="Sort" value="@Model.Sort" />
+}
 @if (!string.IsNullOrWhiteSpace(Model.AttentionIssue))
 {
     <input type="hidden" name="AttentionIssue" value="@Model.AttentionIssue" />
