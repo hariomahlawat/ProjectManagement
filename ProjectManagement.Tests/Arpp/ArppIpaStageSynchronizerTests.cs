@@ -50,7 +50,6 @@ public sealed class ArppIpaStageSynchronizerTests
         Assert.Equal(new DateOnly(2026, 2, 26), change.CompletionDate);
         Assert.Equal(1, change.SourceIssueId);
         Assert.Equal("Original ARPP", change.SourceDocumentLabel);
-        Assert.Empty(result.DataQualityIssues);
 
         var stage = await db.ProjectStages.SingleAsync();
         Assert.Equal(StageStatus.Completed, stage.Status);
@@ -80,7 +79,6 @@ public sealed class ArppIpaStageSynchronizerTests
 
         var change = Assert.Single(result.Changes);
         Assert.True(change.StageCreated);
-        Assert.Empty(result.DataQualityIssues);
 
         var stage = await db.ProjectStages.SingleAsync();
         Assert.Equal(StageCodes.IPA, stage.StageCode);
@@ -92,54 +90,33 @@ public sealed class ArppIpaStageSynchronizerTests
     }
 
     [Fact]
-    public async Task SynchronizeProjects_PreservesInvalidActualStart_AndRecordsDataQualityIssueOnce()
+    public async Task SynchronizeProjects_RemovesAStartLaterThanTheArppDate_AlsoWhenAlreadyCompletedOnIt()
     {
         await using var db = CreateContext();
-        db.Projects.Add(new Project { Id = 1, Name = "Project One", CreatedByUserId = "seed" });
-        db.ProjectStages.Add(new ProjectStage
+        db.Projects.AddRange(
+            new Project { Id = 1, Name = "In progress", CreatedByUserId = "seed" },
+            new Project { Id = 2, Name = "Left over from the old rule", CreatedByUserId = "seed" },
+            new Project { Id = 3, Name = "Started on the day", CreatedByUserId = "seed" });
+        var arppDate = new DateOnly(2026, 4, 10);
+        db.ProjectStages.AddRange(
+            new ProjectStage { ProjectId = 1, StageCode = StageCodes.IPA, SortOrder = 2, Status = StageStatus.InProgress, ActualStart = new DateOnly(2026, 5, 1) },
+            new ProjectStage { ProjectId = 2, StageCode = StageCodes.IPA, SortOrder = 2, Status = StageStatus.Completed, ActualStart = new DateOnly(2026, 5, 1), CompletedOn = arppDate },
+            new ProjectStage { ProjectId = 3, StageCode = StageCodes.IPA, SortOrder = 2, Status = StageStatus.Completed, ActualStart = arppDate, CompletedOn = arppDate });
+        for (var id = 1; id <= 3; id++)
         {
-            ProjectId = 1,
-            StageCode = StageCodes.IPA,
-            SortOrder = 2,
-            Status = StageStatus.InProgress,
-            ActualStart = new DateOnly(2026, 5, 1)
-        });
-        AddPublishedPosition(db, 1, 1, new DateOnly(2026, 4, 10), 0, ArppCategory.CarryForward);
+            AddPublishedPosition(db, id, id, arppDate, id - 1, ArppCategory.CarryForward);
+        }
+
         await db.SaveChangesAsync();
 
-        var first = await new ArppIpaStageSynchronizer(db)
-            .SynchronizeProjectsAsync([1]);
+        var first = await new ArppIpaStageSynchronizer(db).SynchronizeProjectsAsync([1, 2, 3]);
+        var second = await new ArppIpaStageSynchronizer(db).SynchronizeProjectsAsync([1, 2, 3]);
 
-        var issue = Assert.Single(first.DataQualityIssues);
-        Assert.Equal(new DateOnly(2026, 5, 1), issue.ActualStart);
-        Assert.Equal(new DateOnly(2026, 4, 10), issue.CompletionDate);
-
-        db.AuditLogs.Add(new AuditLog
-        {
-            Action = "Arpp.IpaStageDataQualityIssue",
-            Level = "Warning",
-            Message = "Recorded IPA actual start is later than the authoritative completion date.",
-            DataJson = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string?>
-            {
-                ["ProjectId"] = "1",
-                ["ActualStart"] = "2026-05-01",
-                ["CompletionDate"] = "2026-04-10"
-            })
-        });
-        await db.SaveChangesAsync();
-
-        var second = await new ArppIpaStageSynchronizer(db)
-            .SynchronizeProjectsAsync([1]);
-        Assert.Empty(second.DataQualityIssues);
-
-        var stage = await db.ProjectStages.SingleAsync();
-        Assert.Equal(new DateOnly(2026, 5, 1), stage.ActualStart);
-        Assert.Equal(new DateOnly(2026, 4, 10), stage.CompletedOn);
-        Assert.Equal(StageStatus.Completed, stage.Status);
-
-        Assert.DoesNotContain(
-            await db.StageChangeLogs.ToListAsync(),
-            log => string.Equals(log.Action, "ArppDataQuality", StringComparison.Ordinal));
+        Assert.Equal(new[] { 1, 2 }, first.Changes.Select(change => change.ProjectId).Order());
+        Assert.Empty(second.Changes);
+        var stages = await db.ProjectStages.AsNoTracking().OrderBy(stage => stage.ProjectId).ToListAsync();
+        Assert.All(stages, stage => Assert.Equal((StageStatus.Completed, arppDate), (stage.Status, stage.CompletedOn!.Value)));
+        Assert.Equal(new DateOnly?[] { null, null, arppDate }, stages.Select(stage => stage.ActualStart));
     }
 
     [Fact]
@@ -283,7 +260,6 @@ public sealed class ArppIpaStageSynchronizerTests
             .SynchronizeProjectsAsync([1]);
 
         Assert.Empty(result.Changes);
-        Assert.Empty(result.DataQualityIssues);
         var stage = await db.ProjectStages.SingleAsync();
         Assert.Equal(StageStatus.NotStarted, stage.Status);
         Assert.Null(stage.CompletedOn);
@@ -303,7 +279,6 @@ public sealed class ArppIpaStageSynchronizerTests
 
         Assert.Single(first.Changes);
         Assert.Empty(second.Changes);
-        Assert.Empty(second.DataQualityIssues);
         Assert.Single(await db.ProjectStages.ToListAsync());
     }
 
@@ -339,7 +314,7 @@ public sealed class ArppIpaStageSynchronizerTests
     [Theory]
     [InlineData(5)]
     [InlineData(20)]
-    public async Task SynchronizeProjects_RevisedAuthorityPreservesGenuineStartAndReportsNewInversion(int revisedDay)
+    public async Task SynchronizeProjects_RevisedAuthorityKeepsAPossibleStart_AndRemovesOneLaterThanTheNewDate(int revisedDay)
     {
         await using var db = CreateContext();
         db.Projects.Add(new Project { Id = 1, Name = "Project One", CreatedByUserId = "seed" });
@@ -358,20 +333,10 @@ public sealed class ArppIpaStageSynchronizerTests
         publishedIssue.RevisionNumber++;
         await db.SaveChangesAsync();
 
-        var result = await synchronizer.SynchronizeProjectsAsync([1]);
+        await synchronizer.SynchronizeProjectsAsync([1]);
         var stage = await db.ProjectStages.SingleAsync();
-        Assert.Equal(genuineStart, stage.ActualStart);
+        Assert.Equal(revisedDay < genuineStart.Day ? null : genuineStart, stage.ActualStart);
         Assert.Equal(publishedIssue.IssueDate, stage.CompletedOn);
-        if (revisedDay < genuineStart.Day)
-        {
-            var conflict = Assert.Single(result.DataQualityIssues);
-            Assert.Equal(genuineStart, conflict.ActualStart);
-            Assert.Equal(publishedIssue.IssueDate, conflict.CompletionDate);
-        }
-        else
-        {
-            Assert.Empty(result.DataQualityIssues);
-        }
     }
 
     [Fact]

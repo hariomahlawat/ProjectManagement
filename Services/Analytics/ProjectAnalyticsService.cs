@@ -395,7 +395,8 @@ public sealed class ProjectAnalyticsService : IProjectAnalyticsService
                 && projectStarts.TryGetValue(row.StageCode ?? string.Empty, out var start)
                     ? start
                     : (EffectiveStageStart?)null))
-            .Where(item => item.Start.HasValue)
+            // A start after the end is a wrong date, not a stage of 0 days: it measures nothing.
+            .Where(item => item.Start.HasValue && item.Start.Value.Date <= item.Row.CompletedOn!.Value)
             .Select(item => new StageTimeSpanRow(
                 item.Row.ProjectId,
                 item.Row.StageCode,

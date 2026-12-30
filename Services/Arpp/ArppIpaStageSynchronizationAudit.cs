@@ -27,7 +27,6 @@ internal static class ArppIpaStageSynchronizationAudit
         ArgumentNullException.ThrowIfNull(sourceIssueIds);
 
         if (synchronization.Changes.Count == 0 &&
-            synchronization.DataQualityIssues.Count == 0 &&
             synchronization.SupersededRequestCount == 0)
         {
             return;
@@ -69,27 +68,6 @@ internal static class ArppIpaStageSynchronizationAudit
                     data: new Dictionary<string, string?>
                     {
                         ["SupersededRequestCount"] = synchronization.SupersededRequestCount.ToString(CultureInfo.InvariantCulture),
-                        ["SourceAction"] = sourceAction,
-                        ["SourceIssueIds"] = issueIds
-                    });
-            }
-
-            foreach (var issue in synchronization.DataQualityIssues)
-            {
-                await audit.LogAsync(
-                    action: "Arpp.IpaStageDataQualityIssue",
-                    message: $"IPA actual start is later than the ARPP-derived completion date for project {issue.ProjectId}.",
-                    level: "Warning",
-                    userId: userId,
-                    userName: userName,
-                    data: new Dictionary<string, string?>
-                    {
-                        ["ProjectId"] = issue.ProjectId.ToString(CultureInfo.InvariantCulture),
-                        ["ActualStart"] = issue.ActualStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                        ["CompletionDate"] = issue.CompletionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                        ["AuthorityIssueId"] = issue.SourceIssueId.ToString(CultureInfo.InvariantCulture),
-                        ["AuthorityDocument"] = issue.SourceDocumentLabel,
-                        ["AuthorityIssueDate"] = issue.SourceIssueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                         ["SourceAction"] = sourceAction,
                         ["SourceIssueIds"] = issueIds
                     });
