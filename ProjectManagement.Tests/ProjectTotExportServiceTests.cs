@@ -217,13 +217,16 @@ public sealed class ProjectTotExportServiceTests
     }
 
     [Fact]
-    public async Task ExportAsync_LongWaitingOnly_KeepsTheSameProjectsAsTheRegister()
+    public async Task ExportAsync_ProjectCompletedSinceYear_KeepsTheSameProjectsAsTheRegister()
     {
         await using var context = CreateContext();
         context.Projects.AddRange(
             new Project { Id = 30, Name = "Completed 1998, not started", LifecycleStatus = ProjectLifecycleStatus.Completed, CompletedYear = 1998, Tot = new ProjectTot { ProjectId = 30, Status = ProjectTotStatus.NotStarted } },
             new Project { Id = 31, Name = "Completed 2024, not started", LifecycleStatus = ProjectLifecycleStatus.Completed, CompletedYear = 2024, Tot = new ProjectTot { ProjectId = 31, Status = ProjectTotStatus.NotStarted } },
-            new Project { Id = 32, Name = "Completed 2005, ToT done", LifecycleStatus = ProjectLifecycleStatus.Completed, CompletedYear = 2005, Tot = new ProjectTot { ProjectId = 32, Status = ProjectTotStatus.Completed, CompletedOn = new DateOnly(2006, 1, 1), CompletionDatePrecision = PartialDatePrecision.Year } });
+            new Project { Id = 32, Name = "Completed 2005, ToT done", LifecycleStatus = ProjectLifecycleStatus.Completed, CompletedYear = 2005, Tot = new ProjectTot { ProjectId = 32, Status = ProjectTotStatus.Completed, CompletedOn = new DateOnly(2006, 1, 1), CompletionDatePrecision = PartialDatePrecision.Year } },
+            new Project { Id = 33, Name = "Completed 2025, not required", LifecycleStatus = ProjectLifecycleStatus.Completed, CompletedYear = 2025, Tot = new ProjectTot { ProjectId = 33, Status = ProjectTotStatus.NotRequired } },
+            // The completion date wins over the recorded year.
+            new Project { Id = 34, Name = "Completed on a 2019 date", LifecycleStatus = ProjectLifecycleStatus.Completed, CompletedOn = new DateOnly(2019, 6, 1), CompletedYear = 2025 });
         await context.SaveChangesAsync();
 
         var workbookBuilder = new RecordingProjectTotWorkbookBuilder();
@@ -233,12 +236,12 @@ public sealed class ProjectTotExportServiceTests
             FakeClock.AtUtc(new DateTimeOffset(2026, 11, 5, 8, 0, 0, TimeSpan.Zero)));
 
         var result = await service.ExportAsync(
-            new ProjectTotExportRequest(null, null, null, null, null, null, "export-user", LongWaitingOnly: true),
+            new ProjectTotExportRequest(null, null, null, null, null, null, "export-user", RequiresTotOnly: true, ProjectCompletedSinceYear: 2024),
             CancellationToken.None);
 
         Assert.True(result.Success);
-        Assert.True(workbookBuilder.Context!.Filter.LongWaitingOnly);
-        Assert.Equal(30, Assert.Single(workbookBuilder.Context.Rows).ProjectId);
+        Assert.Equal(2024, workbookBuilder.Context!.Filter.ProjectCompletedSinceYear);
+        Assert.Equal(31, Assert.Single(workbookBuilder.Context.Rows).ProjectId);
     }
 
     private static ApplicationDbContext CreateContext()

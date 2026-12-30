@@ -86,7 +86,7 @@ public sealed class IndexModel : PageModel
     [BindProperty(SupportsGet = true)]
     public int? SelectedProjectId { get; set; }
 
-    /// <summary>Register order: name (default), status, tot (ToT completion), project (project completion).</summary>
+    /// <summary>Register order: name (default; the recent view opens with the projects still to finish), status, tot (ToT completion), project (project completion).</summary>
     [BindProperty(SupportsGet = true)]
     public string? Sort { get; set; }
 
@@ -94,9 +94,30 @@ public sealed class IndexModel : PageModel
     [BindProperty(SupportsGet = true)]
     public string? Dir { get; set; }
 
-    /// <summary>Only Not started projects completed more than five years ago (the role section's "See all").</summary>
+    /// <summary>
+    /// Which part of the page: "recent" (projects completed since <see cref="RecentSinceYear"/>),
+    /// "all", "noyear" (no completion year recorded), or "years" (the completed-per-year tab). Nothing given: recent, unless a filter or a
+    /// search is in use, which always covers every project.
+    /// </summary>
     [BindProperty(SupportsGet = true)]
-    public bool LongWaiting { get; set; }
+    public string? Show { get; set; }
+
+    public bool ShowYears => ShowIs("years");
+
+    /// <summary>Projects that need ToT but have no completion year, so the recent view cannot place them.</summary>
+    public bool IsNoYearView => ShowIs("noyear");
+
+    public bool IsRecentView => ShowIs("recent") || (!ShowIs("all") && !IsNoYearView && !ShowYears && !HasStatusFilter && !HasOtherFilter);
+
+    private bool HasStatusFilter => TotStatusFilter.HasValue || RequiresTotOnly || OnlyPending;
+
+    /// <summary>A filter the status buttons keep.</summary>
+    public bool HasOtherFilter => SearchTerm is not null || RequestStateFilter.HasValue || MetCompletedOnly || CompletedFrom.HasValue || CompletedTo.HasValue;
+
+    private bool ShowIs(string value) => string.Equals(Show, value, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>First project completion year of the recent view.</summary>
+    public int RecentSinceYear { get; private set; }
 
     [BindProperty(SupportsGet = true)]
     public ViewModeOption ViewMode { get; set; } = ViewModeOption.Cards;
@@ -129,19 +150,17 @@ public sealed class IndexModel : PageModel
 
     public TotRoleView RoleView { get; private set; } = TotRoleView.Viewer;
 
-    /// <summary>A Project Officer maintains only the projects they lead, so their top section lists only those.</summary>
+    /// <summary>A Project Officer maintains only the projects they lead, so only their own updates are named as waiting.</summary>
     public bool OwnProjectsOnly { get; private set; }
 
     /// <summary>Requests waiting for the HoD, oldest first.</summary>
     public IReadOnlyList<ProjectTotRegisterFacts> WaitingForDecision { get; private set; } = Array.Empty<ProjectTotRegisterFacts>();
 
-    /// <summary>
-    /// The first five long-waiting projects, longest waiting first; <see cref="LongWaitingCount"/> is
-    /// all of them. A Project Officer gets every one they lead: "See all" would show everyone's.
-    /// </summary>
-    public IReadOnlyList<ProjectTotRegisterFacts> LongWaitingProjects { get; private set; } = Array.Empty<ProjectTotRegisterFacts>();
+    /// <summary>Completions per year for the second tab (<see cref="ShowYears"/>).</summary>
+    public IReadOnlyList<(int Year, int Count)> YearlyCompletions { get; private set; } = Array.Empty<(int, int)>();
 
-    public int LongWaitingCount { get; private set; }
+    /// <summary>The name on the drawer when the address opens a project, whether or not it is listed.</summary>
+    public string? SelectedProjectName { get; private set; }
 
     /// <summary>The listed projects' facts, for the Project completed and Note columns.</summary>
     public IReadOnlyDictionary<int, ProjectTotRegisterFacts> RowFacts { get; private set; } = new Dictionary<int, ProjectTotRegisterFacts>();
@@ -165,10 +184,12 @@ public sealed class IndexModel : PageModel
         "status" => "status",
         "tot" => "tot",
         "project" => "project",
-        _ => "name"
+        "name" => "name",
+        // The recent view opens with the projects still to finish.
+        _ => IsRecentView ? "progress" : "name"
     };
 
-    public bool SortDescending => string.Equals(Dir, "desc", StringComparison.OrdinalIgnoreCase);
+    public bool SortDescending => SortKey != "progress" && string.Equals(Dir, "desc", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The register's current filters and order, as link values (no selected project).</summary>
     public Dictionary<string, object?> RegisterRoute()
@@ -190,10 +211,10 @@ public sealed class IndexModel : PageModel
         Add(nameof(OnlyPending), OnlyPending ? "true" : null);
         Add(nameof(RequiresTotOnly), RequiresTotOnly ? "true" : null);
         Add(nameof(MetCompletedOnly), MetCompletedOnly ? "true" : null);
-        Add(nameof(LongWaiting), LongWaiting ? "true" : null);
+        Add(nameof(Show), ShowIs("recent") ? "recent" : ShowIs("all") ? "all" : IsNoYearView ? "noyear" : null);
         Add(nameof(CompletedFrom), DayValue(CompletedFrom));
         Add(nameof(CompletedTo), DayValue(CompletedTo));
-        Add(nameof(Sort), SortKey == "name" ? null : SortKey);
+        Add(nameof(Sort), SortKey == "progress" || (SortKey == "name" && !IsRecentView) ? null : SortKey);
         Add(nameof(Dir), SortDescending ? "desc" : null);
         return route;
     }
@@ -216,9 +237,6 @@ public sealed class IndexModel : PageModel
 
         return route;
     }
-
-    /// <summary>The five latest ToT completions.</summary>
-    public IReadOnlyList<ProjectTotRegisterFacts> RecentlyCompleted { get; private set; } = Array.Empty<ProjectTotRegisterFacts>();
 
     public bool CanSubmit { get; private set; }
 
@@ -368,9 +386,10 @@ public sealed class IndexModel : PageModel
             userId,
             RequestStateFilter,
             OnlyPending,
-            RequiresTotOnly,
+            RequiresTotOnly || IsRecentView || IsNoYearView,
             MetCompletedOnly,
-            LongWaiting);
+            IsRecentView ? ProjectTotRegisterFactsBuilder.RecentSinceYear(Today()) : null,
+            IsNoYearView);
 
         var result = await _exportService.ExportAsync(request, cancellationToken);
         if (!result.Success || result.File is null)
@@ -492,64 +511,46 @@ public sealed class IndexModel : PageModel
             RequestStateFilter = null;
         }
 
+        var today = Today();
+        RecentSinceYear = ProjectTotRegisterFactsBuilder.RecentSinceYear(today);
         var filter = new ProjectTotTrackerFilter
         {
             TotStatus = TotStatusFilter,
             RequestState = OnlyPending ? null : RequestStateFilter,
             OnlyPendingRequests = OnlyPending,
-            RequiresTotOnly = RequiresTotOnly,
+            RequiresTotOnly = RequiresTotOnly || IsRecentView || IsNoYearView,
+            ProjectCompletedSinceYear = IsRecentView ? RecentSinceYear : null,
+            NoProjectCompletionYear = IsNoYearView,
             MetCompletedOnly = MetCompletedOnly,
             CompletedFrom = CompletedFrom,
             CompletedTo = CompletedTo,
             SearchTerm = SearchTerm
         };
 
-        Projects = await _trackerService.GetAsync(filter, cancellationToken);
-        Summary = TotTrackerSummary.FromProjects(Projects);
-
-        var register = await new ProjectTotRegisterFactsService(_trackerService, _clock)
-            .GetAsync(new ProjectTotTrackerFilter(), cancellationToken);
+        // SECTION: Every ToT project, whatever the filters: the sentence, what is waiting, the years.
+        var allRows = await _trackerService.GetAsync(new ProjectTotTrackerFilter(), cancellationToken);
+        var register = ProjectTotRegisterFactsBuilder.Build(allRows, today);
         Position = register.Position;
-        Narrative = ProjectTotOverview.Narrative(Position);
+        Narrative = ProjectTotOverview.Narrative(Position, RecentSinceYear);
+        if (ShowYears)
+        {
+            YearlyCompletions = ProjectTotOverview.BuildYearlyCompletions(allRows);
+        }
 
-        // SECTION: The role top section, from the same facts.
         RoleView = CanApprove ? TotRoleView.Approver : CanSubmit ? TotRoleView.Maintainer : TotRoleView.Viewer;
-        var facts = register.Projects;
         OwnProjectsOnly = RoleView == TotRoleView.Maintainer && !ProjectOfficeReportsPolicies.CanSubmitTotForAnyProject(User);
         var userId = CurrentUserId();
-        bool ForThisReader(ProjectTotRegisterFacts p)
-            => !OwnProjectsOnly || ProjectOfficeReportsPolicies.CanSubmitTotFor(User, userId, p.LeadPoUserId);
-        WaitingForDecision = facts
-            .Where(ForThisReader)
+        WaitingForDecision = register.Projects
             .Where(p => p.Pending is not null)
+            .Where(p => !OwnProjectsOnly || ProjectOfficeReportsPolicies.CanSubmitTotFor(User, userId, p.LeadPoUserId))
             .OrderBy(p => p.Pending!.SubmittedOnUtc)
             .ThenBy(p => p.ProjectName, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        var longWaiting = facts
-            .Where(p => p.IsLongWaiting)
-            .OrderBy(p => p.ProjectCompletedYear)
-            .ThenBy(p => p.ProjectName, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        var readersLongWaiting = longWaiting.Where(ForThisReader).ToList();
-        LongWaitingCount = readersLongWaiting.Count;
-        LongWaitingProjects = OwnProjectsOnly ? readersLongWaiting : readersLongWaiting.Take(5).ToList();
-        RecentlyCompleted = facts
-            .Where(p => p.CompletedOn.HasValue)
-            .OrderByDescending(p => p.CompletedOn)
-            .ThenBy(p => p.ProjectName, StringComparer.OrdinalIgnoreCase)
-            .Take(5)
-            .ToList();
-
-        if (LongWaiting)
-        {
-            // The same rule the export applies (ProjectTotRegisterFactsBuilder.KeepLongWaiting).
-            var ids = longWaiting.Select(p => p.ProjectId).ToHashSet();
-            Projects = Projects.Where(p => ids.Contains(p.ProjectId)).ToList();
-            Summary = TotTrackerSummary.FromProjects(Projects);
-        }
+        SelectedProjectName = register.Projects.FirstOrDefault(p => p.ProjectId == SelectedProjectId)?.ProjectName;
 
         // SECTION: The register table: facts per row, optional columns, order, status counts.
-        var today = DateOnly.FromDateTime(ProjectManagement.Infrastructure.IstClock.ToIst(_clock.UtcNow.UtcDateTime));
+        Projects = await _trackerService.GetAsync(filter, cancellationToken);
+        Summary = TotTrackerSummary.FromProjects(Projects);
         var rowFacts = Projects.ToDictionary(row => row.ProjectId, row => ProjectTotRegisterFactsBuilder.BuildFacts(row, today));
         RowFacts = rowFacts;
         ShowStartedColumn = rowFacts.Values.Any(f => f.Status == ProjectTotStatus.InProgress);
@@ -558,10 +559,9 @@ public sealed class IndexModel : PageModel
 
         // Each count describes the page its button opens. Waiting for decision drops any
         // latest-request filter, so it is counted without one; the other buttons keep it.
-        var statusFree = TotStatusFilter is null && !RequiresTotOnly && !OnlyPending && !LongWaiting && RequestStateFilter is null;
-        var countRows = statusFree
-            ? Projects
-            : await _trackerService.GetAsync(filter with { TotStatus = null, RequiresTotOnly = false, OnlyPendingRequests = false, RequestState = null }, cancellationToken);
+        var countRows = !HasOtherFilter
+            ? allRows
+            : await _trackerService.GetAsync(filter with { TotStatus = null, RequiresTotOnly = false, OnlyPendingRequests = false, RequestState = null, ProjectCompletedSinceYear = null, NoProjectCompletionYear = false }, cancellationToken);
         var requestRows = RequestStateFilter is { } requestState
             ? countRows.Where(row => row.RequestState == requestState).ToList()
             : countRows;
@@ -572,6 +572,9 @@ public sealed class IndexModel : PageModel
         StatusCounts = counted.Position with { WaitingForDecision = waiting };
         StatusCountAll = counted.Projects.Count;
     }
+
+    private DateOnly Today()
+        => DateOnly.FromDateTime(ProjectManagement.Infrastructure.IstClock.ToIst(_clock.UtcNow.UtcDateTime));
 
     public static string StatusChipClass(ProjectTotStatus status) => status switch
     {
@@ -598,6 +601,11 @@ public sealed class IndexModel : PageModel
     {
         IOrderedEnumerable<ProjectTotTrackerRow> ordered = SortKey switch
         {
+            // Still to finish first (In progress, Not started, Not known), then the completed ones;
+            // the latest completed project first in each.
+            "progress" => rows
+                .OrderBy(row => ProgressRank(facts[row.ProjectId].Status))
+                .ThenByDescending(row => facts[row.ProjectId].ProjectCompletedYear),
             // The order a reader expects: Completed, In progress, Not started, Not known, Not required.
             "status" => Order(rows, row => StatusRank(facts[row.ProjectId].Status)),
             "tot" => Order(rows, row => row.TotStatus == ProjectTotStatus.Completed ? row.TotCompletedOn : null),
@@ -625,6 +633,14 @@ public sealed class IndexModel : PageModel
         _ => 4
     };
 
+    private static int ProgressRank(ProjectTotStatus status) => status switch
+    {
+        ProjectTotStatus.InProgress => 0,
+        ProjectTotStatus.NotStarted => 1,
+        ProjectTotStatus.NotKnown => 2,
+        _ => 3
+    };
+
     private IActionResult PermissionDenied(string actionDescription, string policy, int? projectId)
     {
         var userId = _userManager.GetUserId(User) ?? "anonymous";
@@ -649,6 +665,7 @@ public sealed class IndexModel : PageModel
             TotStatusFilter,
             RequestStateFilter,
             SearchTerm,
+            Show,
             OnlyPending,
             RequiresTotOnly,
             MetCompletedOnly,

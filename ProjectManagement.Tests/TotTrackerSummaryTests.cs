@@ -61,21 +61,18 @@ public sealed class TotTrackerSummaryTests
     }
 
     [Theory]
-    [InlineData(118, 65, "55% of the 118 completed projects that need it have finished.")]
-    [InlineData(300, 299, "99% of the 300 completed projects that need it have finished.")]
-    [InlineData(300, 1, "1% of the 300 completed projects that need it have finished.")]
-    [InlineData(10, 10, "All 10 completed projects that need it have finished.")]
-    [InlineData(10, 0, "None of the 10 completed projects that need it has finished.")]
-    [InlineData(1, 1, "The one completed project that needs it has finished.")]
-    [InlineData(1, 0, "The one completed project that needs it has not finished.")]
-    [InlineData(0, 0, "No completed project needs Transfer of Technology yet.")]
-    public void Narrative_GivesTheShareOfTheProjectsThatNeedTot(int needTot, int completed, string expected)
+    [InlineData(6, 3, "Of the 6 projects completed since 2024 that need it, 3 have completed Transfer of Technology.")]
+    [InlineData(6, 1, "Of the 6 projects completed since 2024 that need it, 1 has completed Transfer of Technology.")]
+    [InlineData(6, 6, "All 6 projects completed since 2024 that need Transfer of Technology have completed it.")]
+    [InlineData(6, 0, "None of the 6 projects completed since 2024 that need Transfer of Technology has completed it.")]
+    [InlineData(1, 1, "The one project completed since 2024 that needs Transfer of Technology has completed it.")]
+    [InlineData(1, 0, "The one project completed since 2024 that needs Transfer of Technology has not completed it.")]
+    [InlineData(0, 0, "No project completed since 2024 needs Transfer of Technology yet.")]
+    public void Narrative_TellsOfTheRecentlyCompletedProjects(int recent, int completed, string expected)
     {
-        var position = new ProjectTotPosition(
-            NeedTot: needTot, Completed: completed, InProgress: 0, NotStarted: needTot - completed,
-            NotRequired: 21, WaitingForDecision: 0, LongWaiting: 0);
+        var position = ProjectTotPosition.Empty with { NeedTot = 118, Completed = 65, Recent = recent, RecentCompleted = completed };
 
-        Assert.Equal(expected, ProjectTotOverview.Narrative(position));
+        Assert.Equal(expected, ProjectTotOverview.Narrative(position, 2024));
     }
 
     [Theory]
@@ -96,7 +93,8 @@ public sealed class TotTrackerSummaryTests
     public void RowNote_ForWaitingProjects()
     {
         var today = new DateOnly(2026, 11, 5);
-        Assert.Equal("Waiting 28 years", ProjectTotOverview.RowNote(ProjectTotRegisterFactsBuilder.BuildFacts(CreateRow(1, ProjectTotStatus.NotStarted, null, projectCompletedYear: 1998), today)));
+        // Old projects may simply have no data, so nothing is said of how long they have waited.
+        Assert.Null(ProjectTotOverview.RowNote(ProjectTotRegisterFactsBuilder.BuildFacts(CreateRow(1, ProjectTotStatus.NotStarted, null, projectCompletedYear: 1998), today)));
         Assert.Null(ProjectTotOverview.RowNote(ProjectTotRegisterFactsBuilder.BuildFacts(CreateRow(2, ProjectTotStatus.NotStarted, null, projectCompletedYear: 2024), today)));
         Assert.Equal("Waiting for a decision", ProjectTotOverview.RowNote(ProjectTotRegisterFactsBuilder.BuildFacts(CreateRow(3, ProjectTotStatus.NotStarted, ProjectTotRequestDecisionState.Pending, projectCompletedYear: 1998), today)));
     }

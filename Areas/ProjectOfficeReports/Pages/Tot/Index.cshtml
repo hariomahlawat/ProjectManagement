@@ -27,7 +27,8 @@
             <h1>Transfer of Technology</h1>
             <p class="pm-top__say">@Model.Narrative</p>
         </div>
-        @if (Model.CanSubmit)
+        @* It exports the list, so the chart tab does not have it. *@
+        @if (Model.CanSubmit && !Model.ShowYears)
         {
         <div class="pm-top__actions">
             @* Disabled when nothing matches; the live search turns it back on (tot-register.js). *@
@@ -60,275 +61,146 @@
         </div>
     }
 
-    @{
-        var position = Model.Position;
+    @* One line, only when an update waits for a decision. *@
+    @if (Model.WaitingForDecision.Count > 0 && !Model.OnlyPending && Model.RoleView != ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Viewer)
+    {
+        var decides = Model.RoleView == ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Approver;
+        var waitsFor = decides ? "your decision" : "the HoD";
+        var first = Model.WaitingForDecision[0];
+        <div class="tot-waiting">
+            <i class="bi bi-hourglass-split" aria-hidden="true"></i>
+            @if (Model.WaitingForDecision.Count == 1)
+            {
+                <p><strong>1 update is waiting for @waitsFor:</strong> @first.ProjectName, @ProjectTotOverview.ChangeSummary(first.Pending!)</p>
+                <a asp-page="./Index" asp-route-SelectedProjectId="@first.ProjectId"
+                   data-tot-open-project-id="@first.ProjectId" data-tot-project-name="@first.ProjectName">Open<span class="visually-hidden"> @first.ProjectName</span></a>
+            }
+            else if (Model.OwnProjectsOnly)
+            {
+                @* Named here, not linked to the list: that shows everyone's waiting updates. *@
+                <p><strong>@Model.WaitingForDecision.Count updates for your projects are waiting for @waitsFor:</strong>
+                    @for (var i = 0; i < Model.WaitingForDecision.Count; i++)
+                    {
+                        var own = Model.WaitingForDecision[i];
+                        <a asp-page="./Index" asp-route-SelectedProjectId="@own.ProjectId"
+                           data-tot-open-project-id="@own.ProjectId" data-tot-project-name="@own.ProjectName">@own.ProjectName</a>@(i < Model.WaitingForDecision.Count - 1 ? "," : string.Empty)
+                    }
+                </p>
+            }
+            else
+            {
+                <p><strong>@Model.WaitingForDecision.Count updates are waiting for @waitsFor.</strong></p>
+                <a asp-page="./Index" asp-route-OnlyPending="true">Show them</a>
+            }
+        </div>
     }
-    <section class="tot-overview" aria-labelledby="tot-position-heading">
-        <h2 class="visually-hidden" id="tot-position-heading">Position</h2>
-        @* One bar for the projects that need ToT; each label opens those projects in the register. *@
-        @if (position.NeedTot > 0)
-        {
-            <div class="pm-split" aria-hidden="true">
-                @foreach (var part in new[]
-                {
-                    (Count: position.Completed, Key: "completed"),
-                    (Count: position.InProgress, Key: "inprogress"),
-                    (Count: position.LongWaiting, Key: "long"),
-                    (Count: position.NotStartedRecent, Key: "notstarted"),
-                    (Count: position.NotStartedNoYear, Key: "noyear"),
-                    (Count: position.NotKnown, Key: "notknown")
-                }.Where(part => part.Count > 0))
-                {
-                    <span class="tot-part--@part.Key" style="flex-grow:@part.Count"></span>
-                }
-            </div>
-            <ul class="pm-split-key">
-                <li><a asp-page="./Index" asp-fragment="tot-register" asp-route-TotStatusFilter="Completed"><i class="tot-part--completed" aria-hidden="true"></i><strong>@position.Completed</strong> completed</a></li>
-                @if (position.InProgress > 0)
-                {
-                    <li><a asp-page="./Index" asp-fragment="tot-register" asp-route-TotStatusFilter="InProgress"><i class="tot-part--inprogress" aria-hidden="true"></i><strong>@position.InProgress</strong> in progress</a></li>
-                }
-                @if (position.NotStarted > 0)
-                {
-                    <li class="tot-notstarted">
-                        <a asp-page="./Index" asp-fragment="tot-register" asp-route-TotStatusFilter="NotStarted"><strong>@position.NotStarted</strong> not started</a>
-                        <span class="tot-notstarted__parts">
-                            @if (position.LongWaiting > 0)
-                            {
-                                <a asp-page="./Index" asp-fragment="tot-register" asp-route-LongWaiting="true"><i class="tot-part--long" aria-hidden="true"></i>@position.LongWaiting over five years</a>
-                            }
-                            @if (position.NotStartedRecent > 0)
-                            {
-                                <span><i class="tot-part--notstarted" aria-hidden="true"></i>@position.NotStartedRecent up to five years</span>
-                            }
-                            @if (position.NotStartedNoYear > 0)
-                            {
-                                <span><i class="tot-part--noyear" aria-hidden="true"></i>@position.NotStartedNoYear with no completion year</span>
-                            }
-                        </span>
-                    </li>
-                }
-                @if (position.NotKnown > 0)
-                {
-                    <li><a asp-page="./Index" asp-fragment="tot-register" asp-route-TotStatusFilter="NotKnown"><i class="tot-part--notknown" aria-hidden="true"></i><strong>@position.NotKnown</strong> not known</a></li>
-                }
-            </ul>
-        }
-        @if (position.NotRequired > 0)
-        {
-            <p class="tot-overview__note">
-                @position.NotRequired @(position.NotRequired == 1 ? "project does" : "projects do") not require ToT and @(position.NotRequired == 1 ? "is" : "are") not counted.
-                <a asp-page="./Index" asp-fragment="tot-register" asp-route-TotStatusFilter="NotRequired">Show @(position.NotRequired == 1 ? "it" : "them")</a>
-            </p>
-        }
 
-        @{
-            var role = Model.RoleView;
-            var istLabel = (DateTime? utc) => ProjectManagement.Services.Projects.ProjectTotPresentation.FormatMoment(utc);
-            // A card with nothing in it becomes one line above the grid, so it never leaves a blank
-            // box beside a full one; the cards that remain share (or take) the width.
-            var showDecide = role is ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Approver or ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Maintainer && Model.WaitingForDecision.Count > 0;
-            var showRecent = role == ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Viewer && Model.RecentlyCompleted.Count > 0;
-            var showLong = Model.LongWaitingCount > 0;
-            var allClear = new List<string>();
-            if (role == ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Approver && !showDecide) allClear.Add("Nothing is waiting for your decision.");
-            if (role == ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Maintainer && !showDecide) allClear.Add(Model.OwnProjectsOnly ? "No update for your projects is waiting for the HoD." : "No update is waiting for the HoD.");
-            if (role == ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Viewer && !showRecent) allClear.Add("No ToT completions recorded yet.");
-            if (!showLong) allClear.Add(Model.OwnProjectsOnly
-                ? "None of your projects completed over five years ago is still waiting to start ToT."
-                : "No project completed over five years ago is still waiting to start ToT.");
-        }
-        <div class="tot-attention" aria-labelledby="tot-attention-heading">
-            <h2 class="tot-register__heading" id="tot-attention-heading">
-                @(role switch
-                {
-                    ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Approver => "Needs attention",
-                    ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Maintainer => Model.OwnProjectsOnly ? "Your projects" : "To keep the register right",
-                    _ => "At a glance"
-                })
-            </h2>
-            @foreach (var line in allClear)
-            {
-                <p class="tot-attention__clear"><i class="bi bi-check2-circle" aria-hidden="true"></i> @line</p>
-            }
-            @if (showDecide || showRecent || showLong)
-            {
-            <div class="tot-attention__grid">
-                @if (role == ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Approver && showDecide)
-                {
-                    <section class="tot-attention__card tot-attention__card--decide" aria-labelledby="tot-attention-decide">
-                        <div class="tot-attention__head">
-                            <h3 id="tot-attention-decide">Waiting for your decision</h3>
-                            <span class="tot-attention__count">@Model.WaitingForDecision.Count</span>
-                        </div>
-                            <ul class="tot-attention__list">
-                                @foreach (var item in Model.WaitingForDecision)
-                                {
-                                    <li>
-                                        <a class="tot-attention__item" asp-page="./Index" asp-route-SelectedProjectId="@item.ProjectId"
-                                           data-tot-open-project-id="@item.ProjectId" data-tot-project-name="@item.ProjectName">
-                                            <span class="tot-attention__name">@item.ProjectName</span>
-                                            <span class="tot-attention__change">@ProjectTotOverview.ChangeSummary(item.Pending!)</span>
-                                            <span class="tot-attention__meta">@item.Pending!.SubmittedBy · @istLabel(item.Pending!.SubmittedOnUtc)</span>
-                                        </a>
-                                    </li>
-                                }
-                            </ul>
-                    </section>
-                }
-                @if (showRecent)
-                {
-                    <section class="tot-attention__card" aria-labelledby="tot-attention-recent">
-                        <div class="tot-attention__head">
-                            <h3 id="tot-attention-recent">Recently completed</h3>
-                        </div>
-                            <ul class="tot-attention__list">
-                                @foreach (var item in Model.RecentlyCompleted)
-                                {
-                                    <li>
-                                        <a class="tot-attention__item tot-attention__item--row" asp-page="./Index" asp-route-SelectedProjectId="@item.ProjectId"
-                                           data-tot-open-project-id="@item.ProjectId" data-tot-project-name="@item.ProjectName">
-                                            <span class="tot-attention__name">@item.ProjectName</span>
-                                            <span class="tot-attention__meta">@item.Completed</span>
-                                        </a>
-                                    </li>
-                                }
-                            </ul>
-                    </section>
-                }
-
-                @if (showLong)
-                {
-                <section class="tot-attention__card tot-attention__card--waiting" aria-labelledby="tot-attention-long">
-                    <div class="tot-attention__head">
-                        <h3 id="tot-attention-long">Not started, over five years</h3>
-                        <span class="tot-attention__count">@Model.LongWaitingCount</span>
-                    </div>
-                    @if (role == ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Maintainer)
-                    {
-                        <p class="tot-attention__hint">Record a start, or propose Not required or Not known. Each goes to the HoD.</p>
-                    }
-                    else if (role == ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Approver)
-                    {
-                        <p class="tot-attention__hint">Still expected, Not required, or Not known? Project Office proposes; you approve, or update it yourself.</p>
-                    }
-                        <ul class="tot-attention__list">
-                            @foreach (var item in Model.LongWaitingProjects)
-                            {
-                                <li>
-                                    <a class="tot-attention__item tot-attention__item--row" asp-page="./Index" asp-route-SelectedProjectId="@item.ProjectId"
-                                       data-tot-open-project-id="@item.ProjectId" data-tot-project-name="@item.ProjectName">
-                                        <span class="tot-attention__name">@item.ProjectName</span>
-                                        <span class="tot-attention__meta">completed @item.ProjectCompletedYear</span>
-                                    </a>
-                                </li>
-                            }
-                        </ul>
-                        @if (Model.LongWaitingCount > Model.LongWaitingProjects.Count)
-                        {
-                            <a class="tot-attention__more" asp-page="./Index" asp-fragment="tot-register" asp-route-LongWaiting="true">See all @Model.LongWaitingCount</a>
-                        }
-                </section>
-                }
-
-                @if (role == ProjectManagement.Areas.ProjectOfficeReports.Pages.Tot.IndexModel.TotRoleView.Maintainer && showDecide)
-                {
-                    <section class="tot-attention__card tot-attention__card--decide" aria-labelledby="tot-attention-sent">
-                        <div class="tot-attention__head">
-                            <h3 id="tot-attention-sent">Waiting for the HoD</h3>
-                            <span class="tot-attention__count">@Model.WaitingForDecision.Count</span>
-                        </div>
-                            <ul class="tot-attention__list">
-                                @foreach (var item in Model.WaitingForDecision)
-                                {
-                                    <li>
-                                        <a class="tot-attention__item" asp-page="./Index" asp-route-SelectedProjectId="@item.ProjectId"
-                                           data-tot-open-project-id="@item.ProjectId" data-tot-project-name="@item.ProjectName">
-                                            <span class="tot-attention__name">@item.ProjectName</span>
-                                            <span class="tot-attention__change">Proposed: @ProjectTotOverview.ChangeSummary(item.Pending!)</span>
-                                            <span class="tot-attention__meta">@item.Pending!.SubmittedBy · since @istLabel(item.Pending!.SubmittedOnUtc)</span>
-                                        </a>
-                                    </li>
-                                }
-                            </ul>
-                            <p class="tot-attention__hint mb-0">Sent by mistake? The HoD can reject it with a reason.</p>
-                    </section>
-                }
-            </div>
-            }
-        </div>
-
-        @* Not on phones: a year axis that narrow cannot be read (tot.css). *@
-        <div class="tot-summary__chart card">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-start mb-2">
-                    <div>
-                        <h2 class="tot-summary__chart-title mb-1">ToT completed per year</h2>
-                        <p class="tot-summary__chart-caption mb-0">How many projects completed ToT in each year.</p>
-                    </div>
-                    <button type="button"
-                            id="tot-chart-download"
-                            class="btn btn-light btn-sm tot-summary__chart-btn"
-                            title="Download chart"
-                            aria-label="Download chart as PNG">
-                        <i class="bi bi-download" aria-hidden="true"></i>
-                    </button>
-                </div>
-                <div class="tot-summary__chart-host" id="tot-yearly-chart-host">
-                    <canvas id="tot-yearly-chart" aria-label="ToT completed per year" role="img"></canvas>
-                </div>
-                <p class="tot-summary__chart-message text-muted mb-0" id="tot-yearly-chart-message" role="status" hidden></p>
-            </div>
-        </div>
-    </section>
-
-    <section class="tot-register-section" id="tot-register" aria-labelledby="tot-register-heading">
+    <section class="tot-register-section" id="tot-register" aria-label="@(Model.ShowYears ? "ToT completed per year" : "Projects")">
         <div class="tot-register__bar">
-            <h2 class="tot-register__heading mb-0" id="tot-register-heading">Register</h2>
-            <form method="get" action="#tot-register" class="tot-register__search" role="search" data-tot-search>
-                @* Only the filters in use, so no empty value is ever sent for a yes/no filter. *@
-                @foreach (var (name, value) in Model.RegisterRouteWith((nameof(Model.SearchTerm), null)))
-                {
-                    <input type="hidden" name="@name" value="@value" />
-                }
-                <label class="visually-hidden" for="tot-register-search">Search projects or units</label>
-                <input id="tot-register-search"
-                       name="SearchTerm"
-                       value="@Model.SearchTerm"
-                       class="form-control"
-                       type="search"
-                       autocomplete="off"
-                       placeholder="Search projects or units"
-                       data-tot-live-search />
-                <button type="submit" class="btn btn-outline-secondary">Search</button>
-                <button type="button"
-                        class="btn btn-outline-secondary"
-                        data-bs-toggle="modal"
-                        data-bs-target="#tot-filter-modal">
-                    More filters
-                </button>
-            </form>
+            <nav class="pm-module-tabs" aria-label="Transfer of Technology views">
+                <a asp-page="./Index" class="@(Model.ShowYears ? null : "is-active")" aria-current="@(Model.ShowYears ? null : "page")">Projects</a>
+                <a asp-page="./Index" asp-route-Show="years" class="@(Model.ShowYears ? "is-active" : null)" aria-current="@(Model.ShowYears ? "page" : null)">Completed per year</a>
+            </nav>
+            @if (!Model.ShowYears)
+            {
+                <form method="get" class="tot-register__search" role="search" data-tot-search>
+                    @* Only the filters in use, so no empty value is ever sent for a yes/no filter. *@
+                    @foreach (var (name, value) in Model.RegisterRouteWith((nameof(Model.SearchTerm), null)))
+                    {
+                        <input type="hidden" name="@name" value="@value" />
+                    }
+                    <label class="visually-hidden" for="tot-register-search">Search projects or units</label>
+                    <input id="tot-register-search"
+                           name="SearchTerm"
+                           value="@Model.SearchTerm"
+                           class="form-control"
+                           type="search"
+                           autocomplete="off"
+                           placeholder="Search projects or units"
+                           data-tot-live-search />
+                    <button type="submit" class="btn btn-outline-secondary">Search</button>
+                    <button type="button"
+                            class="btn btn-outline-secondary"
+                            data-bs-toggle="modal"
+                            data-bs-target="#tot-filter-modal">
+                        More filters
+                    </button>
+                </form>
+            }
         </div>
-        <partial name="_TotRegister" model="Model" />
+        @if (Model.ShowYears)
+        {
+            var completedTotal = Model.YearlyCompletions.Sum(point => point.Count);
+            var largestYear = Math.Max(1, Model.YearlyCompletions.Select(point => point.Count).DefaultIfEmpty(0).Max());
+            // The script puts the year chosen on the chart in place of 0000.
+            string YearUrl(int year) => Url.Page("./Index", new
+            {
+                TotStatusFilter = nameof(ProjectTotStatus.Completed),
+                CompletedFrom = $"{year:0000}-01-01",
+                CompletedTo = $"{year:0000}-12-31"
+            }) ?? string.Empty;
+            @* Phones show the years as a list: an axis that narrow cannot be read (tot.css). The same
+               list comes forward when the keyboard reaches it, since a bar cannot take focus. *@
+            <div class="tot-summary__chart card">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start mb-2">
+                        <div>
+                            <h2 class="tot-summary__chart-title mb-1">ToT completed per year</h2>
+                            <p class="tot-summary__chart-caption mb-0">@(completedTotal switch { 0 => "No project has completed ToT yet.", 1 => "1 project in all. Select a year to see its projects.", _ => $"{completedTotal} projects in all. Select a year to see its projects." })</p>
+                        </div>
+                        <button type="button"
+                                id="tot-chart-download"
+                                class="btn btn-light btn-sm tot-summary__chart-btn"
+                                title="Download chart"
+                                aria-label="Download chart as PNG">
+                            <i class="bi bi-download" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <div class="tot-summary__chart-host" id="tot-yearly-chart-host" data-tot-year-url="@YearUrl(0)">
+                        <canvas id="tot-yearly-chart" aria-label="ToT completed per year" role="img"></canvas>
+                    </div>
+                    <ol class="tot-years" aria-label="Projects that completed ToT, by year">
+                        @foreach (var (year, count) in Model.YearlyCompletions.Where(point => point.Count > 0).Reverse())
+                        {
+                            <li>
+                                <a href="@YearUrl(year)">
+                                    <span>@year.ToString(System.Globalization.CultureInfo.InvariantCulture)</span>
+                                    <span class="tot-years__track" aria-hidden="true"><span style="width:@((count * 100 / largestYear).ToString(System.Globalization.CultureInfo.InvariantCulture))%"></span></span>
+                                    <strong>@count<span class="visually-hidden"> @(count == 1 ? "project" : "projects")</span></strong>
+                                </a>
+                            </li>
+                        }
+                    </ol>
+                    <p class="tot-summary__chart-message text-muted mb-0" id="tot-yearly-chart-message" role="status" hidden></p>
+                </div>
+            </div>
+        }
+        else
+        {
+            <partial name="_TotRegister" model="Model" />
+        }
     </section>
 </div>
 
 <!-- filter modal -->
-<partial name="_TotFiltersModal" model="Model" />
+@if (!Model.ShowYears)
+{
+    <partial name="_TotFiltersModal" model="Model" />
+}
 
 <!-- export modal: only for those who may export, as the button -->
-@if (Model.CanSubmit)
+@if (Model.CanSubmit && !Model.ShowYears)
 {
 <div class="modal fade" id="tot-export-modal" tabindex="-1" aria-labelledby="tot-export-modal-label" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
-            <form method="post" asp-page-handler="Export" data-tot-carries-search>
+            <form method="post" asp-page-handler="Export" data-tot-carries-search data-tot-export-form>
                 <div class="modal-header">
                     <h2 class="modal-title fs-5" id="tot-export-modal-label">Export ToT data</h2>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    <p class="text-muted mb-3">The current filters will be sent along, so export matches what you see.</p>
+                    <p class="text-muted mb-3">The workbook holds the same projects as the list on screen, in name order.</p>
                     <input type="hidden" asp-for="SelectedProjectId" />
                     <input type="hidden" asp-for="TotStatusFilter" />
                     <input type="hidden" asp-for="RequestStateFilter" />
@@ -336,7 +208,7 @@
                     <input type="hidden" asp-for="OnlyPending" />
                     <input type="hidden" asp-for="RequiresTotOnly" />
                     <input type="hidden" asp-for="MetCompletedOnly" />
-                    <input type="hidden" asp-for="LongWaiting" />
+                    <input type="hidden" asp-for="Show" />
                     @* The export reads its own window (Export.*), prefilled from the page's in OnGet. *@
                     <input type="hidden" name="CompletedFrom" value="@completedFromValue" />
                     <input type="hidden" name="CompletedTo" value="@completedToValue" />
@@ -363,14 +235,14 @@
      id="offcanvasTot"
      aria-labelledby="offcanvasTotLabel"
      data-bs-backdrop="static"
-     data-bs-keyboard="false"
+     data-bs-keyboard="true"
      data-project-id="@Model.TotDrawerView.ProjectId"
      data-tot-endpoint="@Model.TotDrawerView.Endpoint"
      data-tot-open-on-load="@(Model.SelectedProjectId.HasValue ? "true" : "false")">
     <div class="offcanvas-header">
         <div>
             <h2 id="offcanvasTotLabel" class="h5 mb-0">Transfer of Technology</h2>
-            <p class="text-muted small mb-0 mt-1" data-tot-project-name>@Model.Projects.FirstOrDefault(p => p.ProjectId == Model.SelectedProjectId)?.ProjectName</p>
+            <p class="text-muted small mb-0 mt-1" data-tot-project-name>@Model.SelectedProjectName</p>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
     </div>
@@ -384,6 +256,9 @@
     <script type="module" src="~/js/pages/project-office-reports/tot.js" asp-append-version="true"></script>
     <script src="~/js/projects/overview-tot.js" asp-append-version="true"></script>
     <script src="~/js/pages/project-office-reports/tot-register.js" asp-append-version="true"></script>
-    <script src="~/lib/chart.js/chart.umd.js"></script>
-    <script type="module" src="~/js/pages/project-office-reports/tot-chart.js" asp-append-version="true"></script>
+    @if (Model.ShowYears)
+    {
+        <script src="~/lib/chart.js/chart.umd.js"></script>
+        <script type="module" src="~/js/pages/project-office-reports/tot-chart.js" asp-append-version="true"></script>
+    }
 }

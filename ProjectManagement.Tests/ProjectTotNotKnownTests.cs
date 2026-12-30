@@ -201,22 +201,19 @@ public sealed class ProjectTotNotKnownTests
 
         Assert.Equal(3, register.Position.NeedTot);
         Assert.Equal(1, register.Position.NotKnown);
-        Assert.Equal("33% of the 3 completed projects that need it have finished.", ProjectTotOverview.Narrative(register.Position));
     }
 
     [Fact]
-    public void RegisterFacts_CountNotKnownApartAndNeverAsLongWaiting()
+    public void RegisterFacts_CountNotKnownApart()
     {
         var register = ProjectTotRegisterFactsBuilder.Build(
             new[] { Row(1, ProjectTotStatus.NotKnown, projectCompletedYear: 1998), Row(2, ProjectTotStatus.NotStarted, projectCompletedYear: 1998) },
             new DateOnly(2026, 11, 5));
 
-        Assert.False(register.Projects.Single(p => p.ProjectId == 1).IsLongWaiting);
         Assert.Equal("Not known", register.Projects.Single(p => p.ProjectId == 1).StatusLabel);
         Assert.Equal(2, register.Position.NeedTot);
         Assert.Equal(1, register.Position.NotKnown);
         Assert.Equal(1, register.Position.NotStarted);
-        Assert.Equal(1, register.Position.LongWaiting);
     }
 
     private static ProjectTotTrackerRow Row(int id, ProjectTotStatus status, int? projectCompletedYear = null)

@@ -196,7 +196,7 @@ public sealed class TotIndexPageTests
     [InlineData("office", "Project Office", IndexModel.TotRoleView.Maintainer)]
     [InlineData("po-1", "Project Officer", IndexModel.TotRoleView.Maintainer)]
     [InlineData("comdt", "Comdt", IndexModel.TotRoleView.Viewer)]
-    public async Task TopSection_FollowsTheReadersRole(string userId, string role, IndexModel.TotRoleView expected)
+    public async Task WaitingLine_FollowsTheReadersRole(string userId, string role, IndexModel.TotRoleView expected)
     {
         await using var db = await SeedAsync();
         var page = CreatePage(db, userId, role);
@@ -207,43 +207,151 @@ public sealed class TotIndexPageTests
     }
 
     [Fact]
-    public async Task TopSection_Lists_ComeFromTheRegisterFacts()
+    public async Task WaitingLine_NamesTheUpdate_AndForAProjectOfficerOnlyTheirOwn()
     {
         await using var db = await SeedAsync();
         await SaveAsync(db, 630, "office", "Project Office", ProjectTotStatus.NotRequired);
-        var page = CreatePage(db, "hod", "HoD");
-
-        await page.OnGetAsync(CancellationToken.None);
-
-        var waiting = Assert.Single(page.WaitingForDecision);
-        Assert.Equal(630, waiting.ProjectId);
-        Assert.Equal("Not started → Not required", ProjectTotOverview.ChangeSummary(waiting.Pending!));
-        // 630 (2015) and 631 (2016) have waited over five years; 632 (2024) has not.
-        Assert.Equal(new[] { 630, 631 }, page.LongWaitingProjects.Select(p => p.ProjectId));
-        Assert.Equal(2, page.LongWaitingCount);
-        Assert.Equal(new[] { 634, 633 }, page.RecentlyCompleted.Select(p => p.ProjectId));
-    }
-
-    [Fact]
-    public async Task TopSection_ProjectOfficer_SeesOnlyProjectsTheyLead()
-    {
-        await using var db = await SeedAsync();
-        await SaveAsync(db, 630, "office", "Project Office", ProjectTotStatus.NotRequired);
+        var hod = CreatePage(db, "hod", "HoD");
         var officer = CreatePage(db, "po-1", "Project Officer");
         var office = CreatePage(db, "office", "Project Office");
 
+        await hod.OnGetAsync(CancellationToken.None);
         await officer.OnGetAsync(CancellationToken.None);
         await office.OnGetAsync(CancellationToken.None);
 
+        var waiting = Assert.Single(hod.WaitingForDecision);
+        Assert.Equal(630, waiting.ProjectId);
+        Assert.Equal("Not started → Not required", ProjectTotOverview.ChangeSummary(waiting.Pending!));
         Assert.True(officer.OwnProjectsOnly);
-        Assert.Equal(new[] { 631 }, officer.LongWaitingProjects.Select(p => p.ProjectId));
-        Assert.Equal(1, officer.LongWaitingCount);
         Assert.Empty(officer.WaitingForDecision);
-        // The figures above still cover every project.
-        Assert.Equal(2, officer.Position.LongWaiting);
         Assert.False(office.OwnProjectsOnly);
-        Assert.Equal(2, office.LongWaitingCount);
         Assert.Single(office.WaitingForDecision);
+    }
+
+    [Fact]
+    public async Task Opening_ShowsRecentlyCompletedProjects_ThoseStillToFinishFirst()
+    {
+        await using var db = await SeedAsync();
+        db.Projects.AddRange(
+            RecentProject(640, "A done", 2026, ProjectTotStatus.Completed),
+            RecentProject(641, "B not known", 2026, ProjectTotStatus.NotKnown),
+            RecentProject(642, "C not required", 2026, ProjectTotStatus.NotRequired),
+            RecentProject(643, "D not started", 2025, ProjectTotStatus.NotStarted),
+            RecentProject(644, "E under way", 2024, ProjectTotStatus.InProgress));
+        await db.SaveChangesAsync();
+        var page = CreatePage(db, "comdt", "Comdt");
+
+        await page.OnGetAsync(CancellationToken.None);
+
+        Assert.True(page.IsRecentView);
+        Assert.Equal(2024, page.RecentSinceYear);
+        Assert.Equal(new[] { 644, 643, 632, 641, 640 }, page.Projects.Select(p => p.ProjectId));
+        Assert.Equal(5, page.StatusCounts.Recent);
+        Assert.Equal(10, page.StatusCountAll);
+        Assert.Equal("Of the 5 projects completed since 2024 that need it, 1 has completed Transfer of Technology.", page.Narrative);
+        Assert.Empty(page.RegisterRoute());
+    }
+
+    [Fact]
+    public async Task SearchAndFilters_CoverEveryProject_UnlessRecentIsChosen()
+    {
+        await using var db = await SeedAsync();
+        var search = CreatePage(db, "comdt", "Comdt");
+        search.SearchTerm = "project";
+        await search.OnGetAsync(CancellationToken.None);
+        Assert.False(search.IsRecentView);
+        Assert.Equal(new[] { 630, 631, 632 }, search.Projects.Select(p => p.ProjectId));
+        Assert.Equal(1, search.StatusCounts.Recent);
+
+        var recent = CreatePage(db, "comdt", "Comdt");
+        recent.SearchTerm = "project";
+        recent.Show = "recent";
+        recent.Sort = "name";
+        await recent.OnGetAsync(CancellationToken.None);
+        Assert.Equal(632, Assert.Single(recent.Projects).ProjectId);
+        // The links carry the choice, and the order when it is not the view's own.
+        Assert.Equal("recent", recent.RegisterRoute()[nameof(recent.Show)]);
+        Assert.Equal("name", recent.RegisterRoute()[nameof(recent.Sort)]);
+    }
+
+    [Fact]
+    public async Task NoYearView_ListsTheProjectsTheRecentViewCannotPlace()
+    {
+        await using var db = await SeedAsync();
+        var needs = RecentProject(650, "No year", 2026, ProjectTotStatus.NotStarted);
+        var notRequired = RecentProject(651, "No year, not required", 2026, ProjectTotStatus.NotRequired);
+        needs.CompletedYear = notRequired.CompletedYear = null;
+        db.Projects.AddRange(needs, notRequired);
+        await db.SaveChangesAsync();
+        var opening = CreatePage(db, "comdt", "Comdt");
+        var export = new StubProjectTotExportService();
+        var page = CreatePage(db, "hod", "HoD", export: export);
+        page.TempData = new TempDataDictionary(page.HttpContext, new NoTempData());
+        page.Show = "noyear";
+
+        await opening.OnGetAsync(CancellationToken.None);
+        await page.OnGetAsync(CancellationToken.None);
+        await page.OnPostExportAsync(CancellationToken.None);
+
+        Assert.DoesNotContain(opening.Projects, p => p.ProjectId == 650);
+        Assert.Equal(1, opening.Position.NoCompletionYear);
+        Assert.Equal(650, Assert.Single(page.Projects).ProjectId);
+        Assert.Equal("noyear", page.RegisterRoute()[nameof(page.Show)]);
+        Assert.True(export.Last!.NoProjectCompletionYear);
+        Assert.True(export.Last.RequiresTotOnly);
+    }
+
+    [Fact]
+    public async Task YearsTab_GivesTheCompletionsPerYear()
+    {
+        await using var db = await SeedAsync();
+        var page = CreatePage(db, "comdt", "Comdt");
+        page.Show = "years";
+
+        await page.OnGetAsync(CancellationToken.None);
+
+        Assert.True(page.ShowYears);
+        Assert.False(page.IsRecentView);
+        Assert.Equal(new[] { 2020, 2025 }, page.YearlyCompletions.Where(p => p.Count > 0).Select(p => p.Year));
+    }
+
+    [Theory]
+    [InlineData(null, null, 2024)]
+    [InlineData("all", null, null)]
+    [InlineData(null, "project", null)]
+    [InlineData("recent", "project", 2024)]
+    public async Task Export_CarriesTheViewOnScreen(string? show, string? search, int? expectedSince)
+    {
+        await using var db = await SeedAsync();
+        var export = new StubProjectTotExportService();
+        var page = CreatePage(db, "hod", "HoD", export: export);
+        page.TempData = new TempDataDictionary(page.HttpContext, new NoTempData());
+        page.Show = show;
+        page.SearchTerm = search;
+
+        await page.OnPostExportAsync(CancellationToken.None);
+
+        Assert.Equal(expectedSince, export.Last!.ProjectCompletedSinceYear);
+        Assert.Equal(expectedSince.HasValue, export.Last.RequiresTotOnly);
+    }
+
+    private static Project RecentProject(int id, string name, int year, ProjectTotStatus status) => new()
+    {
+        Id = id,
+        Name = name,
+        CreatedByUserId = "office",
+        CreatedAt = new DateTime(year, 1, 1),
+        LifecycleStatus = ProjectLifecycleStatus.Completed,
+        CompletedYear = year,
+        RowVersion = new byte[] { 1 },
+        Tot = new ProjectTot { ProjectId = id, Status = status }
+    };
+
+    private sealed class NoTempData : ITempDataProvider
+    {
+        public IDictionary<string, object> LoadTempData(HttpContext context) => new Dictionary<string, object>();
+
+        public void SaveTempData(HttpContext context, IDictionary<string, object> values) { }
     }
 
     [Fact]
@@ -259,19 +367,6 @@ public sealed class TotIndexPageTests
         Assert.Equal("Not started", details.GetProperty("card").GetProperty("Title").GetString());
     }
 
-    [Fact]
-    public async Task LongWaitingFilter_ShowsOnlyThoseProjects()
-    {
-        await using var db = await SeedAsync();
-        var page = CreatePage(db, "comdt", "Comdt");
-        page.LongWaiting = true;
-
-        await page.OnGetAsync(CancellationToken.None);
-
-        Assert.Equal(new[] { 630, 631 }, page.Projects.Select(p => p.ProjectId).OrderBy(id => id));
-        Assert.Equal(5, page.Position.NeedTot);
-    }
-
     [Theory]
     [InlineData(null, null, new[] { 630, 633, 634, 631, 632 })]          // name: "Another…", "Completed in 2020", "Completed in 2025", "Own project", "Recent project"
     [InlineData("project", "desc", new[] { 632, 634, 633, 631, 630 })]  // project completed 2024, 2022, 2019, 2016, 2015
@@ -281,6 +376,7 @@ public sealed class TotIndexPageTests
     {
         await using var db = await SeedAsync();
         var page = CreatePage(db, "comdt", "Comdt");
+        page.Show = "all";
         page.Sort = sort;
         page.Dir = dir;
 
@@ -344,6 +440,7 @@ public sealed class TotIndexPageTests
         db.ChangeTracker.Clear();
 
         var all = CreatePage(db, "comdt", "Comdt");
+        all.Show = "all";
         await all.OnGetAsync(CancellationToken.None);
         Assert.True(all.ShowStartedColumn);
 
@@ -464,12 +561,12 @@ public sealed class TotIndexPageTests
         return db;
     }
 
-    private static IndexModel CreatePage(ApplicationDbContext db, string userId, string role, RecordingRemarkService? remarks = null)
+    private static IndexModel CreatePage(ApplicationDbContext db, string userId, string role, RecordingRemarkService? remarks = null, StubProjectTotExportService? export = null)
     {
         var page = new IndexModel(
             db,
             new ProjectTotTrackerReadService(db),
-            new StubProjectTotExportService(),
+            export ?? new StubProjectTotExportService(),
             new RoleAuthorizationService(),
             CreateUserManager(db),
             new FixedClock(Now),
@@ -550,8 +647,13 @@ public sealed class TotIndexPageTests
 
     private sealed class StubProjectTotExportService : IProjectTotExportService
     {
+        public ProjectTotExportRequest? Last { get; private set; }
+
         public Task<ProjectTotExportResult> ExportAsync(ProjectTotExportRequest request, CancellationToken cancellationToken)
-            => Task.FromResult(ProjectTotExportResult.Failure("Not supported in tests."));
+        {
+            Last = request;
+            return Task.FromResult(ProjectTotExportResult.Failure("Not supported in tests."));
+        }
     }
 
     private sealed class FixedClock : IClock

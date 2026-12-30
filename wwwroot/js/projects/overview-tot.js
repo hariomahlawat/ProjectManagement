@@ -168,18 +168,13 @@
         });
         toggle(host, host.children.length === 0);
     }
-    function badgeClass(status) {
-        return { Completed:'text-bg-success', InProgress:'text-bg-info', NotRequired:'text-bg-secondary', NotStarted:'text-bg-warning' }[status] || 'text-bg-secondary';
-    }
     function renderSummary(payload) {
         const summary = payload?.summary;
         if (summary) {
             const statusLabel = root?.querySelector('[data-tot-status-label]');
             const summaryText = root?.querySelector('[data-tot-summary-text]');
-            const statusBadge = root?.querySelector('[data-tot-status-badge]');
             if (statusLabel) statusLabel.textContent = summary.statusLabel || 'Not started';
-            if (summaryText) summaryText.textContent = summary.summary || '';
-            if (statusBadge) { statusBadge.textContent = summary.statusLabel || 'Not started'; statusBadge.className = `badge rounded-pill ${badgeClass(payload.input?.status)}`; }
+            message(summaryText, summary.summary);
             renderFacts(summary.facts);
         }
         renderPending(payload?.pendingApproval ? payload.pending : null);
@@ -267,7 +262,7 @@
         renderPending(null);
         renderHistory([]);
         renderFacts([]);
-        ['[data-tot-status-label]', '[data-tot-summary-text]', '[data-tot-status-badge]', '[data-tot-latest-remark]', '[data-tot-latest-remark-meta]']
+        ['[data-tot-status-label]', '[data-tot-summary-text]', '[data-tot-latest-remark]', '[data-tot-latest-remark-meta]']
             .forEach((selector) => { const el = root?.querySelector(selector); if (el) el.textContent = ''; });
         root?.querySelectorAll('[data-tot-project-field]').forEach((field) => { field.value = ''; });
         if (decideVersion) decideVersion.value = '';
@@ -398,11 +393,20 @@
                 window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
             }
         } catch { /* leave the address as it is */ }
-        if (changed) window.location.reload();
+        if (changed) { window.location.reload(); return; }
+        // Back to the row it was opened from; the live search may have drawn that row again.
+        if (opener?.isConnected) {
+            opener.focus({ preventScroll: true });
+            return;
+        }
+        // Opened from the address (a notice, a link): the row may be far down, or not listed at all.
+        (document.querySelector(`.tot-table [data-tot-open-project-id="${projectId}"]`)
+            ?? document.querySelector('[data-tot-live-search]'))?.focus();
     });
 
     // Register rows open the drawer in place; their link (with SelectedProjectId) still works
     // without the script, or when opened in a new tab.
+    let opener = null;
     function openProject(id, name) {
         if (!Number.isInteger(id) || id <= 0) return;
         if (id !== projectId) {
@@ -419,6 +423,7 @@
         const trigger = event.target instanceof Element ? event.target.closest('[data-tot-open-project-id]') : null;
         if (!trigger) return;
         event.preventDefault();
+        opener = trigger;
         openProject(Number.parseInt(trigger.getAttribute('data-tot-open-project-id') || '0', 10), trigger.getAttribute('data-tot-project-name') || '');
     });
     offcanvas.addEventListener('show.bs.offcanvas', () => { setRemarkMode(false); setEditMode(false); lastLoad = loadDetails(); });
@@ -426,20 +431,32 @@
     // drawer closed again only if the user agrees.
     let closeApproved = false;
     offcanvas.addEventListener('hide.bs.offcanvas', (event) => {
+        // Esc on a question asked over the drawer answers that question only.
+        if (offcanvas.querySelector('dialog[open]')) {
+            event.preventDefault();
+            return;
+        }
         const hasRemarkDraft = remarking && (remarkBody?.value?.trim()?.length || 0) > 0;
-        if (closeApproved || !(hasUnsavedDetails() || hasRemarkDraft)) {
+        const hasDecisionReason = !!decideReason?.value?.trim() && !decideForm?.classList.contains('d-none');
+        if (closeApproved || !(hasUnsavedDetails() || hasRemarkDraft || hasDecisionReason)) {
             closeApproved = false;
             return;
         }
         event.preventDefault();
-        askConfirm({
+        // Asked once this event is over: Esc closes the newest dialog, so a question opened
+        // during the key press would be closed by the same press.
+        new Promise((resolve) => { window.setTimeout(resolve, 0); }).then(() => askConfirm({
             tone: 'warning',
             title: 'Discard the unsaved Transfer of Technology changes?',
             message: 'Your edits in this drawer have not been saved.',
             confirmText: 'Discard changes',
             cancelText: 'Keep editing'
-        }).then((accepted) => {
+        })).then((accepted) => {
             if (!accepted) return;
+            // Really discarded: the next opening reads the stored details again.
+            loaded = false;
+            if (decideReason) decideReason.value = '';
+            if (remarkBody) remarkBody.value = '';
             closeApproved = true;
             bootstrap.Offcanvas.getOrCreateInstance(offcanvas).hide();
         });

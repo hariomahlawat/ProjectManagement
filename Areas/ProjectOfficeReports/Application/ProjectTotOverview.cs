@@ -7,29 +7,31 @@ using ProjectManagement.Models;
 namespace ProjectManagement.Areas.ProjectOfficeReports.Application;
 
 /// <summary>
-/// The ToT page's overview: the opening sentence over the position counts, and the completions
-/// per year for the chart. Counts come from <see cref="ProjectTotRegisterFactsBuilder"/>.
+/// The ToT page's opening sentence, the completions per year for its chart, and the short texts
+/// of its list. Counts come from <see cref="ProjectTotRegisterFactsBuilder"/>.
 /// </summary>
 public static class ProjectTotOverview
 {
     /// <summary>
-    /// "55% of the 118 completed projects that need it have finished." The counts are in the
-    /// labels under the bar, so the sentence gives only the share.
+    /// "Of the 6 projects completed since 2024 that need it, 3 have completed Transfer of
+    /// Technology." Only recently completed projects: they are the ones to follow.
     /// </summary>
-    public static string Narrative(ProjectTotPosition position)
+    public static string Narrative(ProjectTotPosition position, int sinceYear)
     {
         ArgumentNullException.ThrowIfNull(position);
 
-        var total = position.NeedTot.ToString(CultureInfo.InvariantCulture);
-        return (position.NeedTot, position.Completed) switch
+        var since = $"completed since {sinceYear.ToString(CultureInfo.InvariantCulture)}";
+        var need = position.Recent.ToString(CultureInfo.InvariantCulture);
+        var done = position.RecentCompleted.ToString(CultureInfo.InvariantCulture);
+        return (position.Recent, position.RecentCompleted) switch
         {
-            (0, _) => "No completed project needs Transfer of Technology yet.",
-            (1, 0) => "The one completed project that needs it has not finished.",
-            (1, _) => "The one completed project that needs it has finished.",
-            (_, 0) => $"None of the {total} completed projects that need it has finished.",
-            var (need, done) when need == done => $"All {total} completed projects that need it have finished.",
-            // Never "0%" when some have finished, nor "100%" when some have not.
-            _ => $"{Math.Clamp(position.CompletedPercent ?? 0, 1, 99).ToString(CultureInfo.InvariantCulture)}% of the {total} completed projects that need it have finished."
+            (0, _) => $"No project {since} needs Transfer of Technology yet.",
+            (1, 0) => $"The one project {since} that needs Transfer of Technology has not completed it.",
+            (1, _) => $"The one project {since} that needs Transfer of Technology has completed it.",
+            (_, 0) => $"None of the {need} projects {since} that need Transfer of Technology has completed it.",
+            var (all, finished) when all == finished => $"All {need} projects {since} that need Transfer of Technology have completed it.",
+            (_, 1) => $"Of the {need} projects {since} that need it, 1 has completed Transfer of Technology.",
+            _ => $"Of the {need} projects {since} that need it, {done} have completed Transfer of Technology."
         };
     }
 
@@ -81,8 +83,8 @@ public static class ProjectTotOverview
     }
 
     /// <summary>
-    /// The register's Note for a project, or null: a request waiting, how long a not-started
-    /// project has waited, or how long after the project's completion ToT was completed.
+    /// The register's Note for a project, or null: a request waiting or rejected, or how long
+    /// after the project's completion ToT was completed.
     /// </summary>
     public static string? RowNote(ProjectTotRegisterFacts facts)
     {
@@ -100,11 +102,6 @@ public static class ProjectTotOverview
             return rejected.DecidedOnUtc is { } on
                 ? $"Request rejected {ProjectManagement.Infrastructure.IstClock.ToIst(DateTime.SpecifyKind(on, DateTimeKind.Utc)).ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}"
                 : "Request rejected";
-        }
-
-        if (facts.IsLongWaiting && facts.YearsSinceProjectCompleted is { } waited)
-        {
-            return $"Waiting {waited.ToString(CultureInfo.InvariantCulture)} years";
         }
 
         return facts.YearsFromProjectToTot switch

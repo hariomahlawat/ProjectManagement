@@ -9,7 +9,7 @@ const script = fs.readFileSync(path.join(__dirname, '..', 'pages', 'project-offi
 const page = `
   <form method="get" data-tot-search>
     <input type="hidden" name="TotStatusFilter" value="Completed" />
-    <input type="hidden" name="LongWaiting" value="" />
+    <input type="hidden" name="OnlyPending" value="" />
     <input name="SearchTerm" data-tot-live-search />
   </form>
   <button data-tot-export-button disabled>Export</button>
@@ -49,7 +49,7 @@ test('typing refreshes the register in place and keeps the address current', asy
   assert.equal(url.searchParams.get('handler'), 'Register');
   assert.equal(url.searchParams.get('SearchTerm'), 'drona');
   assert.equal(url.searchParams.get('TotStatusFilter'), 'Completed', 'other filters are kept');
-  assert.equal(url.searchParams.has('LongWaiting'), false, 'empty fields are left out');
+  assert.equal(url.searchParams.has('OnlyPending'), false, 'empty fields are left out');
   assert.equal(window.document.querySelector('.count').textContent, '3 projects');
   assert.equal(window.location.search, '?TotStatusFilter=Completed&SearchTerm=drona');
   assert.equal(window.document.activeElement === input || window.document.body.contains(input), true, 'the search box is not replaced');
@@ -110,4 +110,21 @@ test('Export follows the register: on when a search finds projects, off when non
   input.dispatchEvent(new window.Event('input'));
   await wait(350);
   assert.equal(exportButton.disabled, true);
+});
+
+test('the Export dialog closes once the download is asked for', async () => {
+  const { window } = run(() => ok(html('n')));
+  const doc = window.document;
+  const dialog = doc.createElement('div');
+  dialog.className = 'modal';
+  dialog.innerHTML = '<form data-tot-export-form></form>';
+  doc.body.append(dialog);
+  let hidden = 0;
+  window.bootstrap = { Modal: { getInstance: (el) => (el === dialog ? { hide: () => { hidden += 1; } } : null) } };
+  window.eval(script);
+
+  doc.querySelector('[data-tot-export-form]').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await wait(20);
+
+  assert.equal(hidden, 1);
 });

@@ -178,6 +178,16 @@ public class ProjectTotTrackerReadService
             query = query.Where(p => p.Tot != null && p.Tot.CompletedOn.HasValue && p.Tot.CompletedOn.Value <= completedTo);
         }
 
+        if (filter.NoProjectCompletionYear)
+        {
+            query = query.Where(p => p.CompletedOn == null && p.CompletedYear == null);
+        }
+
+        if (filter.ProjectCompletedSinceYear is { } sinceYear)
+        {
+            query = query.Where(p => (p.CompletedOn.HasValue ? p.CompletedOn.Value.Year : p.CompletedYear) >= sinceYear);
+        }
+
         if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
         {
             var term = filter.SearchTerm.Trim();
@@ -485,11 +495,13 @@ public sealed record ProjectTotTrackerFilter
     public DateOnly? CompletedTo { get; init; }
 
     /// <summary>
-    /// Only Not started projects completed more than five years ago. It needs today's date, so the
-    /// query ignores it: callers apply it after loading with
-    /// <see cref="ProjectTotRegisterFactsBuilder.KeepLongWaiting"/> (the register and the export).
+    /// Only projects completed in this year or later (the completion date's year, else the recorded
+    /// year), as <see cref="ProjectTotRegisterFacts.ProjectCompletedYear"/>.
     /// </summary>
-    public bool LongWaitingOnly { get; init; }
+    public int? ProjectCompletedSinceYear { get; init; }
+
+    /// <summary>Only projects with no completion date or year recorded.</summary>
+    public bool NoProjectCompletionYear { get; init; }
 }
 
 public sealed record ProjectTotHistoryEntry(

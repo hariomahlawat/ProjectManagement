@@ -103,7 +103,7 @@ test('project overview manage permission is gated by the canonical ToT applicabi
 test('the ToT overview names the denominator: the projects that need ToT', () => {
   const indexView = read('Areas/ProjectOfficeReports/Pages/Tot/Index.cshtml');
   const narrative = read('Areas/ProjectOfficeReports/Application/ProjectTotOverview.cs');
-  assert.match(narrative, /% of the \{total\} completed projects that need it have finished/);
+  assert.match(narrative, /Of the \{need\} projects \{since\} that need it, \{done\} have completed Transfer of Technology/);
   assert.match(indexView, /pm-top__say">@Model\.Narrative</);
 });
 

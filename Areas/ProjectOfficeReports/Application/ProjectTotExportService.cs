@@ -41,13 +41,6 @@ public sealed class ProjectTotExportService : IProjectTotExportService
         var filter = validation.Filter!;
         var rows = await _trackerService.GetAsync(filter, cancellationToken);
         var generatedAt = _clock.UtcNow;
-        if (filter.LongWaitingOnly)
-        {
-            // The same rule as the register's "See all" (today in IST).
-            rows = ProjectTotRegisterFactsBuilder.KeepLongWaiting(
-                rows, DateOnly.FromDateTime(ProjectManagement.Infrastructure.IstClock.ToIst(generatedAt.UtcDateTime)));
-        }
-
         var content = _workbookBuilder.Build(new ProjectTotExcelWorkbookContext(rows, generatedAt, filter));
         var fileName = BuildFileName(generatedAt);
         var file = new ProjectTotExportFile(fileName, content, ProjectTotExportFile.ExcelContentType);
@@ -93,7 +86,8 @@ public sealed class ProjectTotExportService : IProjectTotExportService
             OnlyPendingRequests = request.OnlyPendingRequests,
             RequiresTotOnly = request.RequiresTotOnly,
             MetCompletedOnly = request.MetCompletedOnly,
-            LongWaitingOnly = request.LongWaitingOnly,
+            ProjectCompletedSinceYear = request.ProjectCompletedSinceYear,
+            NoProjectCompletionYear = request.NoProjectCompletionYear,
             SearchTerm = normalizedSearchTerm,
             StartedFrom = request.StartedFrom,
             StartedTo = request.StartedTo,
@@ -124,7 +118,8 @@ public sealed record ProjectTotExportRequest(
     bool OnlyPendingRequests = false,
     bool RequiresTotOnly = false,
     bool MetCompletedOnly = false,
-    bool LongWaitingOnly = false);
+    int? ProjectCompletedSinceYear = null,
+    bool NoProjectCompletionYear = false);
 
 public sealed record ProjectTotExportFile(string FileName, byte[] Content, string ContentType)
 {

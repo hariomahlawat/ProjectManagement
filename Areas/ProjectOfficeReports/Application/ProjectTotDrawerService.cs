@@ -539,12 +539,9 @@ public sealed class ProjectTotDrawerService
 
         var summary = tot.Status switch
         {
-            ProjectTotStatus.NotRequired => "Transfer of Technology is not required for this project.",
-            ProjectTotStatus.NotStarted => "Transfer of Technology has not started.",
-            ProjectTotStatus.InProgress => "Transfer of Technology is in progress.",
-            ProjectTotStatus.Completed => "Transfer of Technology is completed.",
             ProjectTotStatus.NotKnown => "It is not known whether Transfer of Technology took place.",
-            _ => "Transfer of Technology details are unavailable."
+            // The status says the rest; the dates are among the facts.
+            _ => string.Empty
         };
         return new { hasRecord = true, statusLabel = ProjectTotPresentation.StatusLabel(tot.Status), summary, facts };
     }

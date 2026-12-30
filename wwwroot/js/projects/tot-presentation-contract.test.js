@@ -52,16 +52,16 @@ test('the register keeps its search box when nothing matches', () => {
   assert.equal(index.match(/data-bs-target="#tot-filter-modal"/g)?.length, 1);
 });
 
-test('the long-waiting scope survives the filter and export dialogs', () => {
+test('the chosen view survives the filter and export dialogs', () => {
   const filters = read('Areas/ProjectOfficeReports/Pages/Tot/_TotFiltersModal.cshtml');
   const index = read('Areas/ProjectOfficeReports/Pages/Tot/Index.cshtml');
   // The dialog carries the register's own route (filters in use, scope and sort), dropping only
   // what it edits itself.
   assert.match(filters, /Model\.RegisterRouteWith\(/);
-  assert.doesNotMatch(filters, /nameof\(Model\.LongWaiting\), null/);
+  assert.doesNotMatch(filters, /nameof\(Model\.Show\), null/);
   const exportForm = index.slice(index.indexOf('asp-page-handler="Export"'));
-  assert.match(exportForm, /<input type="hidden" asp-for="LongWaiting" \/>/);
-  // The search form carries the register's route too (LongWaiting included), never empty booleans.
+  assert.match(exportForm, /<input type="hidden" asp-for="Show" \/>/);
+  // The search form carries the register's route too (the chosen view included), never empty booleans.
   const search = index.slice(index.indexOf('data-tot-search'), index.indexOf('data-tot-live-search'));
   assert.match(search, /Model\.RegisterRouteWith\(\(nameof\(Model\.SearchTerm\), null\)\)/);
   assert.doesNotMatch(search, /value="@\(Model\.\w+ \? "true" : null\)"/);
@@ -85,7 +85,8 @@ test('on a phone each register row is a labelled card and empty values drop out'
   assert.match(phone, /td\[data-label\]::before \{\s*content: attr\(data-label\);/);
   assert.match(phone, /td\.is-empty \{\s*display: none;/);
   assert.match(phone, /\.tot-status-buttons \{\s*flex-wrap: nowrap;\s*overflow-x: auto;/);
-  assert.match(phone, /\.tot-summary__chart \{\s*display: none;/);
+  // The years are a list there: an axis that narrow cannot be read.
+  assert.match(phone, /\.tot-summary__chart-host,\s*\.tot-summary__chart-btn \{\s*display: none;/);
 });
 
 test('the old tracker styles are gone', () => {
@@ -97,23 +98,19 @@ test('the old tracker styles are gone', () => {
   }
 });
 
-test('final polish: empty attention cards, zero parts, sort arrow and short bars', () => {
+test('the list comes first: no figures or cards above it, and the chart has its own tab', () => {
   const index = read('Areas/ProjectOfficeReports/Pages/Tot/Index.cshtml');
   const register = read('Areas/ProjectOfficeReports/Pages/Tot/_TotRegister.cshtml');
   const chart = read('wwwroot/js/pages/project-office-reports/tot-chart.js');
 
-  // An empty attention card is one line above the grid, never a blank box beside a full one.
-  assert.match(index, /class="tot-attention__clear"/);
-  assert.doesNotMatch(index, /tot-attention__empty/);
-  assert.match(index, /Nothing is waiting for your decision\./);
-
-  // The bar and its labels leave out a part with nothing in it, and give the not-started total.
-  assert.match(index, /\.Where\(part => part\.Count > 0\)/);
-  for (const count of ['InProgress', 'NotStarted', 'LongWaiting', 'NotKnown']) {
-    assert.ok(index.includes(`@if (position.${count} > 0)`), `${count} is shown only above zero`);
-  }
-  assert.match(index, /asp-route-TotStatusFilter="NotStarted"><strong>@position\.NotStarted<\/strong> not started/);
-  assert.match(index, /asp-route-LongWaiting="true"><i class="tot-part--long"/);
+  assert.doesNotMatch(index, /pm-split|tot-attention|LongWaiting|over five years/);
+  assert.match(index, /<nav class="pm-module-tabs"/);
+  // The waiting line takes no space when nothing waits.
+  assert.match(index, /@if \(Model\.WaitingForDecision\.Count > 0 && [^\n]*\)\s*\{/);
+  // A year is a link for the keyboard and the phone, and a bar opens the same list.
+  assert.match(index, /<ol class="tot-years"/);
+  assert.match(index, /data-tot-year-url="@YearUrl\(0\)"/);
+  assert.match(chart, /totYearUrl/);
 
   // The sort mark is the app's icon, not a text arrow.
   assert.match(register, /bi-arrow-up/);
@@ -123,16 +120,20 @@ test('final polish: empty attention cards, zero parts, sort arrow and short bars
   assert.match(chart, /borderSkipped: "start"/);
 });
 
-test('links that change the list come back to the list, and Export is only for those who may use it', () => {
+test('the panel closes with Esc on both pages and says the status once', () => {
+  for (const rel of ['Areas/ProjectOfficeReports/Pages/Tot/Index.cshtml', 'Pages/Projects/_ProjectWorkspaceHosts.cshtml']) {
+    const view = read(rel);
+    assert.match(view.slice(view.indexOf('id="offcanvasTot"')), /^[^>]*data-bs-keyboard="true"/, rel);
+  }
+  assert.doesNotMatch(read('Pages/Projects/_ProjectTotDrawer.cshtml'), /data-tot-status-badge/);
+});
+
+test('the list keeps its address, and Export is only for those who may use it', () => {
   const index = read('Areas/ProjectOfficeReports/Pages/Tot/Index.cshtml');
   const register = read('Areas/ProjectOfficeReports/Pages/Tot/_TotRegister.cshtml');
   assert.match(index, /<section class="tot-register-section" id="tot-register"/);
-  for (const link of index.matchAll(/<a [^>]*asp-route-(?:TotStatusFilter|LongWaiting)=[^>]*>/g)) {
-    assert.match(link[0], /asp-fragment="tot-register"/);
-  }
   // Only the shared helper and the project links build an address themselves.
   assert.equal(register.match(/Url\.Page\(/g).length, 2);
-  assert.match(register, /#tot-register/);
-  assert.match(index, /@if \(Model\.CanSubmit\)\s*\{\s*<div class="pm-top__actions">/);
-  assert.match(index, /@if \(Model\.CanSubmit\)\s*\{\s*<div class="modal fade" id="tot-export-modal"/);
+  assert.match(index, /@if \(Model\.CanSubmit && !Model\.ShowYears\)\s*\{\s*<div class="pm-top__actions">/);
+  assert.match(index, /@if \(Model\.CanSubmit && !Model\.ShowYears\)\s*\{\s*<div class="modal fade" id="tot-export-modal"/);
 });

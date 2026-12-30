@@ -31,6 +31,12 @@ function showMessage(text) {
     setState(text);
 }
 
+// A year opens the list of its projects.
+function openYear(row) {
+    const url = document.getElementById("tot-yearly-chart-host")?.dataset.totYearUrl;
+    if (url && row?.count > 0) window.location.assign(url.replaceAll("0000", String(row.year)));
+}
+
 function render() {
     const canvas = document.getElementById("tot-yearly-chart");
     if (!canvas || !loaded) return;
@@ -62,6 +68,10 @@ function render() {
         },
         options: {
             interaction: { mode: "index", intersect: false },
+            onClick: (_event, elements) => openYear(rows[elements[0]?.index]),
+            onHover: (_event, elements, { canvas: target }) => {
+                target.style.cursor = rows[elements[0]?.index]?.count > 0 ? "pointer" : "";
+            },
             scales: barScales()
         }
     });

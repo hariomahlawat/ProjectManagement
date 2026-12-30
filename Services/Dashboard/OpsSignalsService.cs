@@ -320,7 +320,7 @@ public sealed class OpsSignalsService : IOpsSignalsService
                     DeltaLabel = totLabel,
                     DeltaBasis = Basis(totPct, totLabel, deltaBasis),
                     DeltaPeriods = deltaPeriods,
-                    LinkUrl = "/ProjectOfficeReports/Tot",
+                    LinkUrl = "/ProjectOfficeReports/Tot?TotStatusFilter=Completed",
                     Icon = "bi-arrow-left-right"
                 },
                 new()

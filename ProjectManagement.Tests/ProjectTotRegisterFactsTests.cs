@@ -13,27 +13,24 @@ public sealed class ProjectTotRegisterFactsTests
     private static readonly DateOnly Today = new(2026, 11, 5);
 
     [Theory]
-    [InlineData(1998, true)]
-    [InlineData(2020, true)]   // six calendar years ago
-    [InlineData(2021, false)]  // five: not more than five
-    [InlineData(2026, false)]
-    public void NotStarted_IsLongWaiting_WhenTheProjectWasCompletedMoreThanFiveYearsAgo(int projectYear, bool expected)
+    [InlineData(ProjectTotStatus.NotStarted, 2026, true)]
+    [InlineData(ProjectTotStatus.Completed, 2024, true)]    // this year and the two before it
+    [InlineData(ProjectTotStatus.NotStarted, 2023, false)]
+    [InlineData(ProjectTotStatus.InProgress, 1998, false)]
+    [InlineData(ProjectTotStatus.NotRequired, 2026, false)] // nothing to follow
+    public void IsRecent_FollowsTheYearTheProjectWasCompleted(ProjectTotStatus status, int projectYear, bool expected)
     {
-        var facts = ProjectTotRegisterFactsBuilder.BuildFacts(
-            Row(ProjectTotStatus.NotStarted, projectCompletedYear: projectYear), Today);
+        var facts = ProjectTotRegisterFactsBuilder.BuildFacts(Row(status, projectCompletedYear: projectYear), Today);
 
-        Assert.Equal(expected, facts.IsLongWaiting);
+        Assert.Equal(expected, facts.IsRecent);
         Assert.Equal(Today.Year - projectYear, facts.YearsSinceProjectCompleted);
     }
 
     [Fact]
-    public void LongWaiting_NeedsNotStartedAndAKnownProjectYear()
+    public void IsRecent_NeedsAKnownProjectYear()
     {
-        Assert.False(ProjectTotRegisterFactsBuilder.BuildFacts(Row(ProjectTotStatus.InProgress, projectCompletedYear: 2005), Today).IsLongWaiting);
-        Assert.False(ProjectTotRegisterFactsBuilder.BuildFacts(Row(ProjectTotStatus.NotRequired, projectCompletedYear: 2005), Today).IsLongWaiting);
-
         var noYear = ProjectTotRegisterFactsBuilder.BuildFacts(Row(ProjectTotStatus.NotStarted), Today);
-        Assert.False(noYear.IsLongWaiting);
+        Assert.False(noYear.IsRecent);
         Assert.Null(noYear.YearsSinceProjectCompleted);
     }
 
@@ -41,20 +38,20 @@ public sealed class ProjectTotRegisterFactsTests
     public void ProjectCompletedOn_WinsOverTheRecordedYear()
     {
         var facts = ProjectTotRegisterFactsBuilder.BuildFacts(
-            Row(ProjectTotStatus.NotStarted, projectCompletedOn: new DateOnly(2019, 6, 1), projectCompletedYear: 2023), Today);
+            Row(ProjectTotStatus.NotStarted, projectCompletedOn: new DateOnly(2019, 6, 1), projectCompletedYear: 2025), Today);
 
         Assert.Equal(2019, facts.ProjectCompletedYear);
-        Assert.True(facts.IsLongWaiting);
+        Assert.False(facts.IsRecent);
     }
 
     [Fact]
     public void NoTotRecord_CountsAsNotStarted()
     {
-        var facts = ProjectTotRegisterFactsBuilder.BuildFacts(Row(null, projectCompletedYear: 2010), Today);
+        var facts = ProjectTotRegisterFactsBuilder.BuildFacts(Row(null, projectCompletedYear: 2025), Today);
 
         Assert.Equal(ProjectTotStatus.NotStarted, facts.Status);
         Assert.Equal("Not started", facts.StatusLabel);
-        Assert.True(facts.IsLongWaiting);
+        Assert.True(facts.IsRecent);
     }
 
     [Fact]
@@ -189,37 +186,18 @@ public sealed class ProjectTotRegisterFactsTests
         var rows = new List<ProjectTotTrackerRow>();
         rows.AddRange(Enumerable.Range(0, 65).Select(_ => Row(ProjectTotStatus.Completed, projectCompletedYear: 2015)));
         rows.AddRange(Enumerable.Range(0, 23).Select(_ => Row(ProjectTotStatus.NotStarted, projectCompletedYear: 2014)));
-        rows.AddRange(Enumerable.Range(0, 30).Select(_ => Row(ProjectTotStatus.NotStarted, projectCompletedYear: 2022)));
+        rows.AddRange(Enumerable.Range(0, 30).Select(_ => Row(ProjectTotStatus.NotStarted, projectCompletedYear: 2025)));
+        rows.Add(Row(ProjectTotStatus.Completed, projectCompletedYear: 2024));
+        rows.Add(Row(ProjectTotStatus.NotRequired, projectCompletedYear: 2025));
         rows.AddRange(Enumerable.Range(0, 21).Select(_ => Row(ProjectTotStatus.NotRequired, projectCompletedYear: 2010)));
         rows.Add(Row(ProjectTotStatus.InProgress, requestState: ProjectTotRequestDecisionState.Pending, requestedStatus: ProjectTotStatus.Completed));
 
         var register = ProjectTotRegisterFactsBuilder.Build(rows, Today);
 
-        Assert.Equal(140, register.Projects.Count);
+        Assert.Equal(142, register.Projects.Count);
         Assert.Equal(new ProjectTotPosition(
-            NeedTot: 119, Completed: 65, InProgress: 1, NotStarted: 53, NotRequired: 21,
-            WaitingForDecision: 1, LongWaiting: 23), register.Position);
-        Assert.Equal(55, register.Position.CompletedPercent);
-        Assert.Equal(30, register.Position.NotStartedRecent);
-    }
-
-    // A not-started project with no recorded completion year is never reported as "up to five years".
-    [Fact]
-    public void Position_CountsNotStartedWithNoCompletionYearApart()
-    {
-        var register = ProjectTotRegisterFactsBuilder.Build(new[]
-        {
-            Row(ProjectTotStatus.NotStarted, projectCompletedYear: 2010),
-            Row(ProjectTotStatus.NotStarted, projectCompletedYear: Today.Year),
-            Row(ProjectTotStatus.NotStarted),
-            Row(null),
-            Row(ProjectTotStatus.InProgress)
-        }, Today);
-
-        Assert.Equal(4, register.Position.NotStarted);
-        Assert.Equal(1, register.Position.LongWaiting);
-        Assert.Equal(1, register.Position.NotStartedRecent);
-        Assert.Equal(2, register.Position.NotStartedNoYear);
+            NeedTot: 120, Completed: 66, InProgress: 1, NotStarted: 53, NotRequired: 22,
+            WaitingForDecision: 1, Recent: 31, RecentCompleted: 1, NoCompletionYear: 1), register.Position);
     }
 
     [Fact]
@@ -229,7 +207,6 @@ public sealed class ProjectTotRegisterFactsTests
 
         Assert.Empty(register.Projects);
         Assert.Equal(ProjectTotPosition.Empty, register.Position);
-        Assert.Null(register.Position.CompletedPercent);
     }
 
     private static int _nextId;
