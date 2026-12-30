@@ -150,7 +150,7 @@
     function populateForm(input) {
         if (!input) return;
         setValue('Status', input.status || 'NotStarted');
-        ['StartYear','StartMonth','StartDay','CompletionYear','CompletionMonth','CompletionDay','MetDetails','MetCompletedOn','FirstProductionModelManufacturedOn']
+        ['Version','StartYear','StartMonth','StartDay','CompletionYear','CompletionMonth','CompletionDay','MetDetails','MetCompletedOn','FirstProductionModelManufacturedOn']
             .forEach((name) => setValue(name, input[name.charAt(0).toLowerCase() + name.slice(1)]));
         setValue('FirstProductionModelManufactured', input.firstProductionModelManufactured == null ? '' : input.firstProductionModelManufactured);
         updateConditionalFields();

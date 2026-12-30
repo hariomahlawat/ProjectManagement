@@ -117,6 +117,14 @@ the figures and the register still cover every project. Closing the drawer takes
 out of the address. A project with no ToT record is called Not started in the drawer and on the
 project page too.
 
+- **Two editors.** The drawer's form carries the version of the values it was filled from
+  (`ProjectTotService.VersionOf`, a hash of the recorded values). A save or submission over newer
+  values is refused with a message. Every ToT write locks the project's row first. A form opened
+  before this check existed carries no version and is accepted, so an upgrade breaks no open page.
+- **Notices** (`ProjectTotNotices`): a submission tells every active HoD account; the decision tells
+  the sender, with the reason when rejected. Both open the project's drawer, and are written in
+  the same transaction as the change.
+
 ### Register facts (`Areas/ProjectOfficeReports/Application/ProjectTotRegisterFacts.cs`)
 
 `ProjectTotRegisterFactsService.GetAsync(filter)` reads the tracker rows once

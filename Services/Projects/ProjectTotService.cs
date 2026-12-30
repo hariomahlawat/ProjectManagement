@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using ProjectManagement.Data;
+using ProjectManagement.Infrastructure;
 using ProjectManagement.Models;
 using ProjectManagement.Services;
 using ProjectManagement.Services.Authorization;
@@ -19,18 +20,60 @@ public sealed class ProjectTotService
 
     private readonly ApplicationDbContext _db;
     private readonly IClock _clock;
+    private readonly ProjectTotNotices? _notices;
 
-    public ProjectTotService(ApplicationDbContext db, IClock clock)
+    public ProjectTotService(ApplicationDbContext db, IClock clock, ProjectTotNotices? notices = null)
     {
         _db = db;
         _clock = clock;
+        _notices = notices;
+    }
+
+    public const string ChangedElsewhereMessage =
+        "Someone else changed this project's Transfer of Technology details while you were editing, so nothing was saved. Press Cancel to see the current details, then make your change again.";
+
+    /// <summary>
+    /// Identifies the recorded values a form was filled from. A save that presents an older one is
+    /// refused, so two people editing one project cannot overwrite each other unseen. No record
+    /// reads the same as an empty Not started one, as everywhere else.
+    /// </summary>
+    public static string VersionOf(ProjectTot? tot)
+    {
+        var values = string.Join('\u001f', new object?[]
+        {
+            (int)(tot?.Status ?? ProjectTotStatus.NotStarted),
+            tot?.StartedOn?.DayNumber,
+            (int)(tot?.StartDatePrecision ?? PartialDatePrecision.None),
+            tot?.CompletedOn?.DayNumber,
+            (int)(tot?.CompletionDatePrecision ?? PartialDatePrecision.None),
+            tot?.MetCompletedOn?.DayNumber,
+            tot?.FirstProductionModelManufactured,
+            tot?.FirstProductionModelManufacturedOn?.DayNumber,
+            tot?.MetDetails
+        });
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(values)));
+    }
+
+    // One ToT write per project at a time: the values checked are still the values replaced.
+    private async Task<RelationalTransactionScope> BeginAsync(int projectId, CancellationToken cancellationToken)
+    {
+        var scope = await RelationalTransactionScope.CreateAsync(_db.Database, cancellationToken);
+        if (_db.Database.IsNpgsql())
+        {
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM \"Projects\" WHERE \"Id\" = {projectId} FOR UPDATE",
+                cancellationToken);
+        }
+
+        return scope;
     }
 
     public async Task<ProjectTotUpdateResult> UpdateAsync(
         int projectId,
         ProjectTotUpdateRequest request,
         string actorUserId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? expectedVersion = null)
     {
         if (string.IsNullOrWhiteSpace(actorUserId))
         {
@@ -42,6 +85,7 @@ public sealed class ProjectTotService
             throw new ArgumentNullException(nameof(request));
         }
 
+        await using var transaction = await BeginAsync(projectId, cancellationToken);
         var project = await _db.Projects
             .Include(p => p.Tot)
             .Include(p => p.TotRequest)
@@ -64,6 +108,11 @@ public sealed class ProjectTotService
             return ProjectTotUpdateResult.Conflict(PendingRequestMessage);
         }
 
+        if (expectedVersion is not null && expectedVersion != VersionOf(project.Tot))
+        {
+            return ProjectTotUpdateResult.Conflict(ChangedElsewhereMessage);
+        }
+
         var todayLocal = GetTodayInIst();
         var validation = ValidateRequest(request, todayLocal, out var normalizedRequest);
         if (!validation.IsSuccess)
@@ -74,6 +123,7 @@ public sealed class ProjectTotService
         ApplyTotUpdate(project, normalizedRequest, actorUserId);
         WriteAudit(project.Id, ProjectTotAuditActions.Updated, actorUserId, reason: null, normalizedRequest);
         await _db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return ProjectTotUpdateResult.Success();
     }
@@ -88,15 +138,16 @@ public sealed class ProjectTotService
         ProjectTotUpdateRequest request,
         string actorUserId,
         bool actorCanApprove,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? expectedVersion = null)
     {
         if (actorCanApprove)
         {
-            var update = await UpdateAsync(projectId, request, actorUserId, cancellationToken);
+            var update = await UpdateAsync(projectId, request, actorUserId, cancellationToken, expectedVersion);
             return new ProjectTotSaveResult(update.Status, SubmittedForApproval: false, update.ErrorMessage);
         }
 
-        var submit = await SubmitRequestAsync(projectId, request, actorUserId, cancellationToken);
+        var submit = await SubmitRequestAsync(projectId, request, actorUserId, cancellationToken, expectedVersion);
         var status = submit.Status switch
         {
             ProjectTotRequestActionStatus.Success => ProjectTotUpdateStatus.Success,
@@ -105,7 +156,9 @@ public sealed class ProjectTotService
             _ => ProjectTotUpdateStatus.ValidationFailed
         };
 
-        var message = status == ProjectTotUpdateStatus.Conflict ? PendingRequestMessage : submit.ErrorMessage;
+        var message = status == ProjectTotUpdateStatus.Conflict && submit.ErrorMessage != ChangedElsewhereMessage
+            ? PendingRequestMessage
+            : submit.ErrorMessage;
         return new ProjectTotSaveResult(status, SubmittedForApproval: status == ProjectTotUpdateStatus.Success, message);
     }
 
@@ -113,7 +166,8 @@ public sealed class ProjectTotService
         int projectId,
         ProjectTotUpdateRequest request,
         string submittedByUserId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? expectedVersion = null)
     {
         if (string.IsNullOrWhiteSpace(submittedByUserId))
         {
@@ -125,6 +179,7 @@ public sealed class ProjectTotService
             throw new ArgumentNullException(nameof(request));
         }
 
+        await using var transaction = await BeginAsync(projectId, cancellationToken);
         var project = await _db.Projects
             .Include(p => p.Tot)
             .Include(p => p.TotRequest)
@@ -148,6 +203,13 @@ public sealed class ProjectTotService
         }
 
         var totRequest = project.TotRequest;
+        if (totRequest?.DecisionState != ProjectTotRequestDecisionState.Pending
+            && expectedVersion is not null
+            && expectedVersion != VersionOf(project.Tot))
+        {
+            return ProjectTotRequestActionResult.Conflict(ChangedElsewhereMessage);
+        }
+
         if (totRequest is null)
         {
             totRequest = new ProjectTotRequest
@@ -181,7 +243,16 @@ public sealed class ProjectTotService
         totRequest.RowVersion = Guid.NewGuid().ToByteArray();
         WriteAudit(project.Id, ProjectTotAuditActions.Submitted, submittedByUserId, reason: null, normalizedRequest);
 
-        await _db.SaveChangesAsync(cancellationToken);
+        if (_notices is null)
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        else
+        {
+            await _notices.SaveSubmittedAsync(project, totRequest, cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
 
         return ProjectTotRequestActionResult.Success();
     }
@@ -214,6 +285,7 @@ public sealed class ProjectTotService
             return ProjectTotRequestActionResult.Forbidden("You are not authorised to approve Transfer of Technology updates.");
         }
 
+        await using var transaction = await BeginAsync(projectId, cancellationToken);
         var project = await _db.Projects
             .Include(p => p.Tot)
             .Include(p => p.TotRequest)
@@ -285,7 +357,16 @@ public sealed class ProjectTotService
             decidedValues,
             request.SubmittedByUserId);
 
-        await _db.SaveChangesAsync(cancellationToken);
+        if (_notices is null)
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        else
+        {
+            await _notices.SaveDecidedAsync(project, request, normalizedReason, cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
 
         return ProjectTotRequestActionResult.Success();
     }

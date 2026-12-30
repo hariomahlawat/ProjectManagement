@@ -55,6 +55,44 @@ public sealed class ProjectTotDrawerServiceTests
     }
 
     [Fact]
+    public async Task Save_FromAFormOpenedBeforeSomeoneElsesSave_IsRefused()
+    {
+        await using var db = await SeedAsync();
+        var service = new ProjectTotDrawerService(db, new FixedClock(Now));
+        var hod = Access(canManage: true, canApprove: true);
+        var version = Json(await service.GetDetailsAsync(901, hod, CancellationToken.None)).GetProperty("input").GetProperty("version").GetString();
+        ProjectTotDrawerInput Input(ProjectTotStatus status, string? from) => new() { ProjectId = 901, Status = status, Version = from };
+
+        var first = await service.SaveAsync(901, Input(ProjectTotStatus.NotRequired, version), hod, CancellationToken.None);
+        db.ChangeTracker.Clear();
+        var second = await service.SaveAsync(901, Input(ProjectTotStatus.NotKnown, version), hod, CancellationToken.None);
+        db.ChangeTracker.Clear();
+        var submitted = await service.SaveAsync(901, Input(ProjectTotStatus.NotKnown, version), Access(canManage: true), CancellationToken.None);
+        db.ChangeTracker.Clear();
+
+        Assert.Equal(StatusCodes.Status200OK, first.StatusCode);
+        Assert.Equal(StatusCodes.Status409Conflict, second.StatusCode);
+        Assert.Equal(StatusCodes.Status409Conflict, submitted.StatusCode);
+        Assert.Contains("Someone else changed", Json(second).GetProperty("error").GetString());
+        Assert.Contains("Someone else changed", Json(submitted).GetProperty("error").GetString());
+        Assert.Equal(ProjectTotStatus.NotRequired, (await db.ProjectTots.SingleAsync(t => t.ProjectId == 901)).Status);
+
+        // The details read again carry the new version, and that save goes through.
+        var current = Json(await service.GetDetailsAsync(901, hod, CancellationToken.None)).GetProperty("input").GetProperty("version").GetString();
+        db.ChangeTracker.Clear();
+        Assert.Equal(StatusCodes.Status200OK, (await service.SaveAsync(901, Input(ProjectTotStatus.NotKnown, current), hod, CancellationToken.None)).StatusCode);
+    }
+
+    [Fact]
+    public void Version_ReadsNoRecordAsAnEmptyNotStartedOne()
+    {
+        Assert.Equal(ProjectTotServiceVersion(null), ProjectTotServiceVersion(new ProjectTot { Status = ProjectTotStatus.NotStarted }));
+        Assert.NotEqual(ProjectTotServiceVersion(null), ProjectTotServiceVersion(new ProjectTot { Status = ProjectTotStatus.NotRequired }));
+
+        static string ProjectTotServiceVersion(ProjectTot? tot) => ProjectManagement.Services.Projects.ProjectTotService.VersionOf(tot);
+    }
+
+    [Fact]
     public async Task Save_ByASubmitter_GoesForApproval()
     {
         await using var db = await SeedAsync();
