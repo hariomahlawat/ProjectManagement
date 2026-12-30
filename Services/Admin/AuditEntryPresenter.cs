@@ -205,6 +205,16 @@ public static class AuditEntryPresenter
             Add(AuditRecordKinds.ArppIssue, rows.Select(row => (row.Id.ToString(CultureInfo.InvariantCulture), row.Name)));
         }
 
+        var iprIds = IntKeys(AuditRecordKinds.IprRecord);
+        if (iprIds.Length > 0)
+        {
+            var rows = await db.IprRecords.AsNoTracking()
+                .Where(item => iprIds.Contains(item.Id))
+                .Select(item => new { item.Id, Name = item.Title ?? item.IprFilingNumber })
+                .ToListAsync(cancellationToken);
+            Add(AuditRecordKinds.IprRecord, rows.Select(row => (row.Id.ToString(CultureInfo.InvariantCulture), row.Name)));
+        }
+
         async Task AddListAsync<T>(string kind, IQueryable<T> source, Func<IQueryable<T>, int[], Task<List<(int Id, string Name)>>> load)
         {
             var ids = IntKeys(kind);

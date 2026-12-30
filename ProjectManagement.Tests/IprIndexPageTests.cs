@@ -967,7 +967,7 @@ public sealed class IprIndexPageTests
         var pathResolver = new UploadPathResolver(uploadRootProvider);
         var storage = new IprAttachmentStorage(uploadRootProvider, pathResolver, options);
         var ingestion = new StubDocRepoIngestionService();
-        var service = new IprWriteService(db, clock, storage, options, ingestion, NullLogger<IprWriteService>.Instance);
+        var service = new IprWriteService(db, clock, storage, options, ingestion, new IprRecordingAudit(), new Activities.TestUserContext("editor"), NullLogger<IprWriteService>.Instance);
         return (service, root);
     }
 

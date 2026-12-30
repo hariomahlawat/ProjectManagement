@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Data.Common;
 using System.Globalization;
 using System.IO;
@@ -29,6 +30,8 @@ public sealed class IprWriteService : IIprWriteService
     private readonly IprAttachmentStorage _storage;
     private readonly IprAttachmentOptions _options;
     private readonly IDocRepoIngestionService _docRepoIngestionService;
+    private readonly IAuditService _audit;
+    private readonly IUserContext _userContext;
     private readonly ILogger<IprWriteService>? _logger;
 
     public IprWriteService(
@@ -37,6 +40,8 @@ public sealed class IprWriteService : IIprWriteService
     IprAttachmentStorage storage,
     IOptions<IprAttachmentOptions> options,
     IDocRepoIngestionService docRepoIngestionService,
+    IAuditService audit,
+    IUserContext userContext,
     ILogger<IprWriteService>? logger = null)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
@@ -44,6 +49,8 @@ public sealed class IprWriteService : IIprWriteService
         _storage = storage ?? throw new ArgumentNullException(nameof(storage));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         _docRepoIngestionService = docRepoIngestionService ?? throw new ArgumentNullException(nameof(docRepoIngestionService));
+        _audit = audit ?? throw new ArgumentNullException(nameof(audit));
+        _userContext = userContext ?? throw new ArgumentNullException(nameof(userContext));
         _logger = logger;
     }
 
@@ -75,6 +82,7 @@ public sealed class IprWriteService : IIprWriteService
                 ex);
         }
 
+        await AuditAsync("Ipr.RecordCreated", normalized.Entity);
         return normalized.Entity;
     }
 
@@ -99,6 +107,8 @@ public sealed class IprWriteService : IIprWriteService
         ValidateStatus(normalized.Status, normalized.FiledAtUtc, normalized.GrantedAtUtc);
 
         _db.Entry(existing).Property(x => x.RowVersion).OriginalValue = record.RowVersion;
+
+        var changes = DescribeChanges(existing, normalized.Entity);
 
         existing.IprFilingNumber = normalized.IprFilingNumber;
         existing.Title = normalized.Title;
@@ -125,6 +135,11 @@ public sealed class IprWriteService : IIprWriteService
                 IprValidationCode.DuplicateFilingNumber,
                 "An IPR record with the same filing number and type already exists.",
                 ex);
+        }
+
+        if (changes.Count > 0)
+        {
+            await AuditAsync("Ipr.RecordUpdated", existing, "Changes", string.Join("; ", changes));
         }
 
         return existing;
@@ -165,6 +180,7 @@ public sealed class IprWriteService : IIprWriteService
             _storage.Delete(key);
         }
 
+        await AuditAsync("Ipr.RecordDeleted", record, "PdfCount", attachmentKeys.Count.ToString(CultureInfo.InvariantCulture));
         return true;
     }
 
@@ -219,6 +235,8 @@ public sealed class IprWriteService : IIprWriteService
             throw;
         }
 
+        await AuditAsync("Ipr.AttachmentAdded", record, "FileName", attachment.OriginalFileName);
+
         if (string.Equals(storageResult.ContentType, "application/pdf", StringComparison.OrdinalIgnoreCase))
         {
             try
@@ -247,12 +265,15 @@ public sealed class IprWriteService : IIprWriteService
             throw new InvalidOperationException(RowVersionRequiredMessage);
         }
 
-        var attachment = await _db.IprAttachments.FirstOrDefaultAsync(x => x.Id == attachmentId, cancellationToken);
+        var attachment = await _db.IprAttachments
+            .Include(x => x.Record)
+            .FirstOrDefaultAsync(x => x.Id == attachmentId, cancellationToken);
         if (attachment is null)
         {
             return false;
         }
 
+        var record = attachment.Record;
         var storageKey = attachment.StorageKey;
         _db.Entry(attachment).Property(x => x.RowVersion).OriginalValue = rowVersion;
         _db.IprAttachments.Remove(attachment);
@@ -268,7 +289,61 @@ public sealed class IprWriteService : IIprWriteService
         }
 
         _storage.Delete(storageKey);
+        await AuditAsync("Ipr.AttachmentRemoved", record, "FileName", attachment.OriginalFileName);
         return true;
+    }
+
+    // Best effort, as for other edits: the change is already saved, so a failed audit entry is
+    // logged and never shown to the user as a failed save.
+    private async Task AuditAsync(string action, IprRecord record, string? key = null, string? value = null)
+    {
+        var data = new Dictionary<string, string?>
+        {
+            ["IprRecordId"] = record.Id.ToString(CultureInfo.InvariantCulture),
+            ["FilingNumber"] = record.IprFilingNumber,
+            ["Title"] = record.Title,
+            ["Type"] = record.Type.ToString()
+        };
+        if (key is not null)
+        {
+            data[key] = value;
+        }
+
+        try
+        {
+            await _audit.LogAsync(action, userId: _userContext.UserId, userName: _userContext.User.Identity?.Name, data: data);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "The audit entry {Action} for IPR record {RecordId} could not be written.", action, record.Id);
+        }
+    }
+
+    // What an edit changed, in the words the audit log shows. Long texts are named, not repeated.
+    private static List<string> DescribeChanges(IprRecord before, IprRecord after)
+    {
+        var changes = new List<string>();
+
+        void Add(string label, string? from, string? to)
+        {
+            if (!string.Equals(from ?? string.Empty, to ?? string.Empty, StringComparison.Ordinal))
+            {
+                changes.Add($"{label}: {(string.IsNullOrEmpty(from) ? "none" : from)} → {(string.IsNullOrEmpty(to) ? "none" : to)}");
+            }
+        }
+
+        static string? Day(DateTimeOffset? value) => value?.UtcDateTime.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
+
+        Add("Filing number", before.IprFilingNumber, after.IprFilingNumber);
+        Add("Title", before.Title, after.Title);
+        Add("Category", before.Type.ToString(), after.Type.ToString());
+        Add("Status", IprStatusPolicy.Normalize(before.Status).ToString(), after.Status.ToString());
+        Add("Filed on", Day(before.FiledAtUtc), Day(after.FiledAtUtc));
+        Add("Granted on", Day(before.GrantedAtUtc), Day(after.GrantedAtUtc));
+        Add("Filed by", before.FiledBy, after.FiledBy);
+        if (before.ProjectId != after.ProjectId) changes.Add("Project link changed");
+        if (!string.Equals(before.Notes ?? string.Empty, after.Notes ?? string.Empty, StringComparison.Ordinal)) changes.Add("Remarks changed");
+        return changes;
     }
 
     private async Task EnsureUniqueFilingNumberAsync(string filingNumber, IprType type, int? excludeId, CancellationToken cancellationToken)

@@ -28,6 +28,7 @@ public static class AuditRecordKinds
     public const string Holiday = "Holiday";
     public const string Celebration = "Celebration";
     public const string CollageSticker = "CollageSticker";
+    public const string IprRecord = "IprRecord";
 
     private static readonly IReadOnlyDictionary<string, string> TypeLabels =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -46,7 +47,8 @@ public static class AuditRecordKinds
             [ActivityType] = "Activity type",
             [Holiday] = "Holiday",
             [Celebration] = "Celebration",
-            [CollageSticker] = "Collage sticker"
+            [CollageSticker] = "Collage sticker",
+            [IprRecord] = "IPR record"
         };
 
     /// <summary>Entity types stored by <see cref="AdminAuditService"/> that name a list item.</summary>
@@ -218,6 +220,11 @@ public static partial class AuditEntryDescriber
             return DescribeArpp(code, message, payload);
         }
 
+        if (code.StartsWith("Ipr.", StringComparison.OrdinalIgnoreCase))
+        {
+            return DescribeIpr(code, message, payload);
+        }
+
         if (string.Equals(code, "project.video.upload", StringComparison.OrdinalIgnoreCase))
         {
             var match = message is null ? null : VideoRegex().Match(message);
@@ -356,6 +363,31 @@ public static partial class AuditEntryDescriber
             (0, _) => $"{Count(removed, "project")} removed.",
             _ => $"{Count(added, "project")} added and {removed} removed."
         };
+    }
+
+    private static AuditEntryText DescribeIpr(string code, string? message, AdminAuditPayload payload)
+    {
+        var number = payload.Field("FilingNumber");
+        var record = payload.Field("IprRecordId") is { } id
+            ? new AuditRecordRef(AuditRecordKinds.IprRecord, id, payload.Field("Title") ?? number)
+            : null;
+        var filing = number is null ? null : $"{payload.Field("Type") ?? "Filing"} number {number}";
+        var file = payload.Field("FileName");
+
+        var detail = code["Ipr.".Length..] switch
+        {
+            "RecordCreated" => filing is null ? null : EndSentence(filing),
+            "RecordUpdated" => payload.Field("Changes") is { } changes ? EndSentence(changes) : null,
+            "RecordDeleted" => filing is null
+                ? null
+                : int.TryParse(payload.Field("PdfCount"), out var pdfs) && pdfs > 0
+                    ? $"{filing}, with {Count(pdfs, "PDF")}."
+                    : EndSentence(filing),
+            "AttachmentAdded" => file is null ? null : $"Attached {file}.",
+            "AttachmentRemoved" => file is null ? null : $"Removed {file}.",
+            _ => Clean(message, code)
+        };
+        return new AuditEntryText(detail, record);
     }
 
     private static AuditEntryText DescribeArpp(string code, string? message, AdminAuditPayload payload)
