@@ -50,6 +50,7 @@
     const addRemarkButton = root?.querySelector('[data-tot-add-remark]');
     const cancelRemarkButton = root?.querySelector('[data-tot-remark-cancel]');
     const remarkBody = root?.querySelector('[data-tot-remark-body]');
+    const remarkType = root?.querySelector('[data-tot-remark-type]');
     const remarkError = root?.querySelector('[data-tot-remark-error]');
     const pendingBox = root?.querySelector('[data-tot-pending]');
     const pendingTitle = root?.querySelector('[data-tot-pending-title]');
@@ -95,12 +96,18 @@
         toggle(editFooter, !value);
         if (value) statusInput?.focus();
     }
+    // Every remark starts Internal; External is chosen each time.
+    function resetRemarkType() {
+        const internal = remarkType?.querySelector('input[value="Internal"]');
+        if (internal instanceof HTMLInputElement) internal.checked = true;
+    }
     function setRemarkMode(value) {
         remarking = value;
         toggle(remarkForm, !value);
         if (!editing) toggle(summaryFooter, value);
         if (!value) {
             if (remarkBody) remarkBody.value = '';
+            resetRemarkType();
             message(remarkError, '');
         } else {
             remarkBody?.focus();
@@ -248,7 +255,10 @@
         if (decideForm instanceof HTMLFormElement) decideForm.action = handlerUrl('TotDecide');
         root?.querySelectorAll('[data-tot-project-field]').forEach((field) => { field.value = String(projectId); });
         if (openProjectLink instanceof HTMLAnchorElement) openProjectLink.href = `/Projects/Overview/${encodeURIComponent(projectId)}`;
-        toggle(addRemarkButton, !payload?.canManage);
+        toggle(addRemarkButton, !payload?.canRemark);
+        // The Internal / External choice is for those who may add external remarks (the HoD).
+        toggle(remarkType, !payload?.canRemarkExternal);
+        if (remarkType) remarkType.disabled = !payload?.canRemarkExternal;
         if (projectNameLabel && payload?.projectName) projectNameLabel.textContent = payload.projectName;
     }
     // Forget the project shown so far: its text, history, pending request and every action. Used
@@ -270,6 +280,7 @@
         if (decideReason) decideReason.value = '';
         message(decideError, '');
         if (remarkBody) remarkBody.value = '';
+        resetRemarkType();
     }
     function updateCard(payload) {
         if (!payload || !card) return;

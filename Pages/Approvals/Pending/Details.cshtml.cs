@@ -152,6 +152,8 @@ public sealed class DetailsModel : PageModel
     public string FormatDate(DateOnly? value, PartialDatePrecision precision)
         => PartialDateDisplay.Format(value, precision) ?? "—";
 
+    public string FormatYesNo(bool? value) => value switch { true => "Yes", false => "No", _ => "—" };
+
     public string FormatDateTime(DateTimeOffset? value)
         => value.HasValue
             ? IstClock.ToIst(value.Value).ToString("dd MMM yyyy, h:mm tt", CultureInfo.InvariantCulture)

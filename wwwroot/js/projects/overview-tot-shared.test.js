@@ -19,6 +19,10 @@ const markup = `
           <form class="d-none" data-tot-remark-form action="/ProjectOfficeReports/Tot?handler=TotRemark">
             <input type="hidden" name="projectId" data-tot-project-field />
             <textarea name="body" data-tot-remark-body></textarea>
+            <fieldset class="d-none" data-tot-remark-type disabled>
+              <input type="radio" name="type" value="Internal" checked />
+              <input type="radio" name="type" value="External" />
+            </fieldset>
           </form>
         </section>
         <section class="d-none" data-tot-edit-view>
@@ -71,8 +75,35 @@ test('the drawer works without a project card and uses its host page endpoint', 
   assert.equal($('[data-tot-edit-button]').classList.contains('d-none'), true);
 });
 
+test('Project Office may update but adds no remark', async () => {
+  const { window } = run({ success: true, canManage: true, canRemark: false, canRemarkExternal: false, pendingApproval: false, input: { status: 'NotStarted' }, summary: { statusLabel: 'Not started', facts: [] } });
+  await settle();
+
+  assert.equal(window.document.querySelector('[data-tot-edit-button]').classList.contains('d-none'), false);
+  assert.equal(window.document.querySelector('[data-tot-add-remark]').classList.contains('d-none'), true);
+});
+
+test('the remark type is offered to the HoD only, and starts Internal each time', async () => {
+  const details = (canRemarkExternal) => ({ success: true, canManage: true, canRemark: true, canRemarkExternal, pendingApproval: false, input: { status: 'NotStarted' }, summary: { statusLabel: 'Not started', facts: [] } });
+  const hod = run(details(true)).window;
+  const officer = run(details(false)).window;
+  await settle();
+  const type = (window) => new window.FormData(window.document.querySelector('[data-tot-remark-form]')).get('type');
+
+  assert.equal(hod.document.querySelector('[data-tot-remark-type]').classList.contains('d-none'), false);
+  assert.equal(type(hod), 'Internal');
+  hod.document.querySelector('input[value="External"]').checked = true;
+  assert.equal(type(hod), 'External');
+  hod.document.querySelector('[data-tot-add-remark]').click();
+  hod.document.getElementById('offcanvasTot').dispatchEvent(new hod.Event('show.bs.offcanvas'));
+  assert.equal(type(hod), 'Internal');
+
+  assert.equal(officer.document.querySelector('[data-tot-remark-type]').classList.contains('d-none'), true);
+  assert.equal(type(officer), null);
+});
+
 test('a project the user may manage shows Update details and Add remark', async () => {
-  const { window } = run({ success: true, canManage: true, pendingApproval: false, input: { status: 'NotStarted' }, summary: { statusLabel: 'Not started', facts: [] } });
+  const { window } = run({ success: true, canManage: true, canRemark: true, pendingApproval: false, input: { status: 'NotStarted' }, summary: { statusLabel: 'Not started', facts: [] } });
   await settle();
 
   assert.equal(window.document.querySelector('[data-tot-edit-button]').classList.contains('d-none'), false);

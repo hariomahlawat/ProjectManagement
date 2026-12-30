@@ -472,10 +472,10 @@ public sealed class IndexModel : PageModel
         int id,
         [FromForm] int projectId,
         [FromForm] string? body,
+        [FromForm] RemarkType? type,
         CancellationToken ct)
     {
-        var roles = User.FindAll(ClaimTypes.Role).Select(claim => claim.Value);
-        return ToJson(await TotDrawer().AddRemarkAsync(id, projectId, body, roles, _remarkService, await DrawerAccessAsync(), ct));
+        return ToJson(await TotDrawer().AddRemarkAsync(id, projectId, body, type, _remarkService, await DrawerAccessAsync(), ct));
     }
 
     private ProjectTotDrawerService TotDrawer()
@@ -494,7 +494,10 @@ public sealed class IndexModel : PageModel
                 && ProjectOfficeReportsPolicies.CanSubmitTotFor(User, userId, project.LeadPoUserId)),
             CanApprove,
             User.IsInRole(RoleNames.Admin),
-            User.IsInRole(RoleNames.HoD));
+            User.IsInRole(RoleNames.HoD))
+        {
+            RoleNames = User.FindAll(ClaimTypes.Role).Select(claim => claim.Value).ToArray()
+        };
     }
 
     private static JsonResult ToJson(ProjectTotDrawerResponse response)

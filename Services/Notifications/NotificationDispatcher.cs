@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ProjectManagement.Data;
+using ProjectManagement.Infrastructure;
 using ProjectManagement.Hubs;
 using ProjectManagement.Models;
 using ProjectManagement.Models.Notifications;
@@ -149,6 +150,18 @@ public sealed class NotificationDispatcher : BackgroundService
                 }
 
                 var deliveredUtc = _clock.UtcNow.UtcDateTime;
+
+                // The business may withdraw a queued notice after it was claimed here (a decision
+                // closes the request it asked about). Both change this row first, so one waits for
+                // the other: a withdrawn notice is not written, and one written first is there for
+                // the decision to mark read.
+                await using var delivery = await RelationalTransactionScope.CreateAsync(db.Database, stoppingToken);
+                if (!await TryTakeForDeliveryAsync(db, dispatch.Id, deliveredUtc, stoppingToken))
+                {
+                    _logger.LogInformation("Notification dispatch {DispatchId} was withdrawn before delivery.", dispatch.Id);
+                    continue;
+                }
+
                 var notification = new Notification
                 {
                     RecipientUserId = dispatch.RecipientUserId,
@@ -174,10 +187,14 @@ public sealed class NotificationDispatcher : BackgroundService
                 try
                 {
                     await db.SaveChangesAsync(stoppingToken);
+                    await delivery.CommitAsync(stoppingToken);
                     notificationsToDeliver.Add(notification);
                 }
                 catch (DbUpdateException)
                 {
+                    // PostgreSQL refuses every further statement in a failed transaction.
+                    await delivery.RollbackAsync(CancellationToken.None);
+
                     // A second app instance may have materialised this durable dispatch, or an
                     // equivalent producer fingerprint, after our pre-check. Unique indexes on
                     // SourceDispatchId and recipient/fingerprint make the operation idempotent.
@@ -318,6 +335,22 @@ public sealed class NotificationDispatcher : BackgroundService
 
         await db.SaveChangesAsync(cancellationToken);
         return inMemoryRows;
+    }
+
+    private static async Task<bool> TryTakeForDeliveryAsync(
+        ApplicationDbContext db,
+        int dispatchId,
+        DateTime deliveredUtc,
+        CancellationToken cancellationToken)
+    {
+        var pending = db.NotificationDispatches
+            .Where(d => d.Id == dispatchId && d.DispatchedUtc == null && d.DeadLetteredUtc == null);
+
+        return db.Database.IsRelational()
+            ? await pending.ExecuteUpdateAsync(
+                setters => setters.SetProperty(d => d.DispatchedUtc, deliveredUtc),
+                cancellationToken) == 1
+            : await pending.AsNoTracking().AnyAsync(cancellationToken);
     }
 
     private static async Task<bool> NotificationExistsAsync(

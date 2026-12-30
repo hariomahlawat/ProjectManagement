@@ -156,17 +156,17 @@ public sealed class TotIndexPageTests
     }
 
     [Theory]
-    [InlineData("office", "Project Office", 630, RemarkActorRole.ProjectOffice, RemarkType.External)]
-    [InlineData("hod", "HoD", 630, RemarkActorRole.HeadOfDepartment, RemarkType.Internal)]
-    [InlineData("po-1", "Project Officer", 631, RemarkActorRole.ProjectOfficer, RemarkType.Internal)]
+    [InlineData("hod", "HoD", 630, null, RemarkActorRole.HeadOfDepartment, RemarkType.Internal)]
+    [InlineData("hod", "HoD", 630, RemarkType.External, RemarkActorRole.HeadOfDepartment, RemarkType.External)]
+    [InlineData("po-1", "Project Officer", 631, null, RemarkActorRole.ProjectOfficer, RemarkType.Internal)]
     public async Task Remarks_GoThroughTheRemarkService_WithTheAuthorsRole(
-        string userId, string role, int projectId, RemarkActorRole expectedRole, RemarkType expectedType)
+        string userId, string role, int projectId, RemarkType? chosen, RemarkActorRole expectedRole, RemarkType expectedType)
     {
         await using var db = await SeedAsync();
         var remarks = new RecordingRemarkService();
         var page = CreatePage(db, userId, role, remarks);
 
-        var result = Assert.IsType<JsonResult>(await page.OnPostTotRemarkAsync(projectId, projectId, "Checked with the user unit.", CancellationToken.None));
+        var result = Assert.IsType<JsonResult>(await page.OnPostTotRemarkAsync(projectId, projectId, "Checked with the user unit.", chosen, CancellationToken.None));
 
         Assert.Equal(StatusCodes.Status200OK, result.StatusCode ?? StatusCodes.Status200OK);
         var request = Assert.Single(remarks.Created);
@@ -177,14 +177,16 @@ public sealed class TotIndexPageTests
         Assert.Equal("Checked with the user unit.", request.Body);
     }
 
-    [Fact]
-    public async Task Remarks_AreRefusedWhereTheUserMayNotUpdate()
+    [Theory]
+    [InlineData("office", "Project Office", 630)] // may update ToT; external remarks are the HoD's
+    [InlineData("po-1", "Project Officer", 630)] // not their project
+    public async Task Remarks_AreRefusedToThoseWhoMayNotAddThem(string userId, string role, int projectId)
     {
         await using var db = await SeedAsync();
         var remarks = new RecordingRemarkService();
 
-        var result = Assert.IsType<JsonResult>(await CreatePage(db, "po-1", "Project Officer", remarks)
-            .OnPostTotRemarkAsync(630, 630, "Not my project.", CancellationToken.None));
+        var result = Assert.IsType<JsonResult>(await CreatePage(db, userId, role, remarks)
+            .OnPostTotRemarkAsync(projectId, projectId, "Not mine to add.", null, CancellationToken.None));
 
         Assert.Equal(StatusCodes.Status403Forbidden, result.StatusCode);
         Assert.Empty(remarks.Created);

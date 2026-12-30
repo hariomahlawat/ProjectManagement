@@ -489,6 +489,11 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             null);
     }
 
+    // Stored without a zone, so read back as neither UTC nor local; left to the implicit
+    // conversion it would count as the server's own time and show 5:30 h early.
+    private static DateTimeOffset Utc(DateTime value)
+        => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
+
     // SECTION: ToT request list
     private IQueryable<TotRequestRow> BuildTotRequestQuery(ApprovalQueueQuery query)
     {
@@ -528,7 +533,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             row.ProjectName,
             row.SubmittedByUserId,
             ResolveUserDisplayName(row.SubmittedByFullName, row.SubmittedByUserName, row.SubmittedByEmail),
-            row.SubmittedOnUtc,
+            Utc(row.SubmittedOnUtc),
             summary,
             ApprovalQueueModule.ProjectOfficeReports,
             ProjectTotRequestDecisionState.Pending.ToString(),
@@ -580,7 +585,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             row.ProjectName,
             row.SubmittedByUserId,
             ResolveUserDisplayName(row.SubmittedByFullName, row.SubmittedByUserName, row.SubmittedByEmail),
-            row.CreatedOnUtc,
+            Utc(row.CreatedOnUtc),
             summary,
             ApprovalQueueModule.ProjectOfficeReports,
             ApprovalStatus.Pending.ToString(),
@@ -631,7 +636,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             row.ProjectName,
             row.SubmittedByUserId,
             ResolveUserDisplayName(row.SubmittedByFullName, row.SubmittedByUserName, row.SubmittedByEmail),
-            row.CreatedOnUtc,
+            Utc(row.CreatedOnUtc),
             summary,
             ApprovalQueueModule.ProjectOfficeReports,
             ApprovalStatus.Pending.ToString(),
@@ -1352,7 +1357,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             project.Name,
             request.SubmittedByUserId,
             ResolveUserDisplayName(requester.FullName, requester.UserName, requester.Email),
-            request.SubmittedOnUtc,
+            Utc(request.SubmittedOnUtc),
             $"Transfer of Technology status update to {ProjectTotPresentation.StatusLabel(request.ProposedStatus)}.",
             ApprovalQueueModule.ProjectOfficeReports,
             request.DecisionState.ToString(),
@@ -1440,7 +1445,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             project.Name,
             record.SubmittedByUserId,
             ResolveUserDisplayName(requester.FullName, requester.UserName, requester.Email),
-            record.CreatedOnUtc,
+            Utc(record.CreatedOnUtc),
             $"{record.Source.ToDisplayName()} yearly proliferation {record.Year}.",
             ApprovalQueueModule.ProjectOfficeReports,
             record.ApprovalStatus.ToString(),
@@ -1515,7 +1520,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             project.Name,
             record.SubmittedByUserId,
             ResolveUserDisplayName(requester.FullName, requester.UserName, requester.Email),
-            record.CreatedOnUtc,
+            Utc(record.CreatedOnUtc),
             $"{record.Source.ToDisplayName()} proliferation on {record.ProliferationDate:dd MMM yyyy}.",
             ApprovalQueueModule.ProjectOfficeReports,
             record.ApprovalStatus.ToString(),
@@ -2034,7 +2039,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
         string? SubmittedByFullName,
         string? SubmittedByUserName,
         string? SubmittedByEmail,
-        DateTimeOffset SubmittedOnUtc,
+        DateTime SubmittedOnUtc,
         byte[] RowVersion);
 
     private sealed record ProliferationYearlyRow(
@@ -2048,7 +2053,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
         string? SubmittedByFullName,
         string? SubmittedByUserName,
         string? SubmittedByEmail,
-        DateTimeOffset CreatedOnUtc,
+        DateTime CreatedOnUtc,
         byte[] RowVersion);
 
     private sealed record ProliferationGranularRow(
@@ -2063,7 +2068,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
         string? SubmittedByFullName,
         string? SubmittedByUserName,
         string? SubmittedByEmail,
-        DateTimeOffset CreatedOnUtc,
+        DateTime CreatedOnUtc,
         byte[] RowVersion);
 
     private sealed record ActivityDeleteRow(

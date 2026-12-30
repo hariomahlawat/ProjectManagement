@@ -52,6 +52,33 @@ public sealed class ProjectTotNoticesTests
         Assert.Equal(("po", "hod", title, summary), (row.RecipientUserId, row.ActorUserId, row.Title, row.Summary));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Deciding_ClosesTheHodNotices_OfThatProjectOnly(bool approve)
+    {
+        await using var db = await SeedAsync();
+        await Service(db).SubmitRequestAsync(71, InProgressJune(), "po");
+        db.Notifications.AddRange(Notice(71, "hod"), Notice(71, "hod-gone"), Notice(72, "hod"));
+        await db.SaveChangesAsync();
+        var version = (await db.ProjectTotRequests.AsNoTracking().SingleAsync()).RowVersion;
+
+        await Service(db).DecideRequestAsync(71, approve, "admin", true, false, version, approve ? null : "Check the date");
+
+        db.ChangeTracker.Clear();
+        var notices = await db.Notifications.ToListAsync();
+        Assert.All(notices.Where(n => n.ProjectId == 71), n => Assert.True(n.ReadUtc is not null && n.SeenUtc is not null));
+        Assert.Null(notices.Single(n => n.ProjectId == 72).ReadUtc);
+        // The one still waiting to be sent is not sent; the sender's decision notice is.
+        Assert.NotNull((await db.NotificationDispatches.SingleAsync(d => d.Kind == NotificationKind.TotUpdateSubmitted)).DispatchedUtc);
+        Assert.Null((await db.NotificationDispatches.SingleAsync(d => d.RecipientUserId == "po")).DispatchedUtc);
+
+        static Notification Notice(int projectId, string to) => new()
+        {
+            RecipientUserId = to, Kind = NotificationKind.TotUpdateSubmitted, ProjectId = projectId, CreatedUtc = DateTime.UtcNow
+        };
+    }
+
     [Fact]
     public async Task ADirectSave_AndARefusedSubmission_TellNobody()
     {

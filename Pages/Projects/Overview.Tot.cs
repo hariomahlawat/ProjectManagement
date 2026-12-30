@@ -62,13 +62,13 @@ public partial class OverviewModel
         int id,
         [FromForm] int projectId,
         [FromForm] string? body,
+        [FromForm] ProjectManagement.Models.Remarks.RemarkType? type,
         CancellationToken ct)
     {
         // Through the remark service, like the project page's Remarks panel: creation audit and
         // notifications included. Resolved per request so the page's constructor stays as it is.
         var remarks = HttpContext.RequestServices.GetRequiredService<IRemarkService>();
-        var roles = User.FindAll(System.Security.Claims.ClaimTypes.Role).Select(claim => claim.Value);
-        return ToJson(await TotDrawer().AddRemarkAsync(id, projectId, body, roles, remarks, TotDrawerAccess(), ct));
+        return ToJson(await TotDrawer().AddRemarkAsync(id, projectId, body, type, remarks, TotDrawerAccess(), ct));
     }
 
     /// <summary>The shared drawer, as this page shows it: one project, with a link to the register.</summary>
@@ -99,7 +99,10 @@ public partial class OverviewModel
             CanManageTotFromOverviewAsync,
             ApprovalAuthorization.CanApproveProjectChanges(User),
             User.IsInRole("Admin"),
-            User.IsInRole("HoD"));
+            User.IsInRole("HoD"))
+        {
+            RoleNames = User.FindAll(System.Security.Claims.ClaimTypes.Role).Select(claim => claim.Value).ToArray()
+        };
 
     private static JsonResult ToJson(ProjectTotDrawerResponse response)
         => new(response.Body) { StatusCode = response.StatusCode };

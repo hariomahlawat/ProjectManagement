@@ -27,7 +27,11 @@ public sealed record ProjectTotDrawerAccess(
     Func<Project, CancellationToken, Task<bool>> CanManageAsync,
     bool CanApprove,
     bool IsAdmin,
-    bool IsHoD);
+    bool IsHoD)
+{
+    /// <summary>The user's role names; they decide whether a remark may be added, and of which type.</summary>
+    public IReadOnlyCollection<string> RoleNames { get; init; } = Array.Empty<string>();
+}
 
 /// <summary>A drawer response: an HTTP status and the JSON body the drawer script reads.</summary>
 public sealed record ProjectTotDrawerResponse(int StatusCode, object Body)
@@ -117,6 +121,8 @@ public sealed class ProjectTotDrawerService
                 projectId,
                 projectName = project.Name,
                 canManage = false,
+                canRemark = false,
+                canRemarkExternal = false,
                 pendingApproval = false,
                 pending = (object?)null,
                 history = Array.Empty<object>(),
@@ -147,6 +153,9 @@ public sealed class ProjectTotDrawerService
         var tot = project.Tot;
         var status = tot?.Status ?? ProjectTotStatus.NotStarted;
         var canManage = await access.CanManageAsync(project, ct);
+        var remarkActor = canManage && applicabilityError is null && !string.IsNullOrWhiteSpace(access.UserId)
+            ? ResolveRemarkActor(access.UserId, access.RoleNames, project.LeadPoUserId)
+            : null;
         var history = await new ProjectTotTrackerReadService(_db).GetHistoryAsync(projectId, 10, ct);
         // Rows saved before precision was tracked carry a full date; show all of it.
         var startPrecision = EffectivePrecision(tot?.StartDatePrecision);
@@ -158,6 +167,8 @@ public sealed class ProjectTotDrawerService
             projectId,
             projectName = project.Name,
             canManage,
+            canRemark = CanRemark(remarkActor),
+            canRemarkExternal = CanRemarkExternally(remarkActor),
             pendingApproval = pending is not null,
             pending = pending is null ? null : BuildPendingPayload(tot, pending, submittedBy, access.CanApprove),
             history = history.Select(BuildHistoryPayload).ToArray(),
@@ -372,14 +383,14 @@ public sealed class ProjectTotDrawerService
     /// <summary>
     /// Adds a ToT remark through <see cref="IRemarkService"/>, so it gets the remark's creation
     /// audit and notifications. The author's remark role follows the user's roles: the lead
-    /// Project Officer counts as Project Officer for this project only; Project Office remarks
-    /// are external, everyone else's internal.
+    /// Project Officer counts as Project Officer for this project only. External remarks are the
+    /// HoD's to make (owner rule), so Project Office and Main Office add none here.
     /// </summary>
     public async Task<ProjectTotDrawerResponse> AddRemarkAsync(
         int projectId,
         int postedProjectId,
         string? body,
-        IEnumerable<string> userRoleNames,
+        RemarkType? type,
         IRemarkService remarks,
         ProjectTotDrawerAccess access,
         CancellationToken ct)
@@ -418,10 +429,21 @@ public sealed class ProjectTotDrawerService
             return ProjectTotDrawerResponse.Error(StatusCodes.Status403Forbidden, "Sign in again to add a remark.");
         }
 
-        var actor = ResolveRemarkActor(access.UserId, userRoleNames, project.LeadPoUserId);
-        if (actor is null)
+        var actor = ResolveRemarkActor(access.UserId, access.RoleNames, project.LeadPoUserId);
+        if (actor is null || !CanRemark(actor))
         {
             return ProjectTotDrawerResponse.Error(StatusCodes.Status403Forbidden, "You do not have permission to add remarks.");
+        }
+
+        var remarkType = type ?? RemarkType.Internal;
+        if (remarkType is not (RemarkType.Internal or RemarkType.External))
+        {
+            return ProjectTotDrawerResponse.Error(StatusCodes.Status400BadRequest, "Choose Internal or External for the remark.");
+        }
+
+        if (remarkType == RemarkType.External && !CanRemarkExternally(actor))
+        {
+            return ProjectTotDrawerResponse.Error(StatusCodes.Status403Forbidden, "Only the HoD can add an external remark.");
         }
 
         try
@@ -430,7 +452,7 @@ public sealed class ProjectTotDrawerService
                 new CreateRemarkRequest(
                     projectId,
                     actor,
-                    actor.ActorRole is RemarkActorRole.ProjectOffice or RemarkActorRole.MainOffice ? RemarkType.External : RemarkType.Internal,
+                    remarkType,
                     RemarkScope.TransferOfTechnology,
                     normalized,
                     DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(_clock.UtcNow.UtcDateTime, TimeZoneHelper.GetIst())),
@@ -446,6 +468,15 @@ public sealed class ProjectTotDrawerService
 
         return ProjectTotDrawerResponse.Ok(new { success = true, message = "Transfer of Technology remark added." });
     }
+
+    private static bool CanRemark(RemarkActorContext? actor)
+        => actor is not null && actor.ActorRole is not (RemarkActorRole.ProjectOffice or RemarkActorRole.MainOffice);
+
+    // The same roles the project page's Remarks panel offers External to.
+    private static bool CanRemarkExternally(RemarkActorContext? actor)
+        => actor is not null && actor.Roles.Any(role => role is RemarkActorRole.HeadOfDepartment
+            or RemarkActorRole.Commandant
+            or RemarkActorRole.Administrator);
 
     internal static RemarkActorContext? ResolveRemarkActor(string userId, IEnumerable<string> userRoleNames, string? leadPoUserId)
     {
@@ -472,9 +503,9 @@ public sealed class ProjectTotDrawerService
             {
                 RemarkActorRole.Administrator,
                 RemarkActorRole.HeadOfDepartment,
+                RemarkActorRole.ProjectOfficer,
                 RemarkActorRole.ProjectOffice,
-                RemarkActorRole.MainOffice,
-                RemarkActorRole.ProjectOfficer
+                RemarkActorRole.MainOffice
             }
             .FirstOrDefault(roles.Contains, roles.First());
         return new RemarkActorContext(userId, primary, roles.ToList());
