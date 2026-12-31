@@ -222,6 +222,73 @@ namespace ProjectManagement.Services.Projects
                 });
         }
 
+        /// <summary>The stored figure of a procurement stage: an amount, the supply order date, or null.</summary>
+        public async Task<object?> GetProcurementFactAsync(int projectId, string stageCode, CancellationToken ct = default)
+            => ValueOf(await FindProcurementFactAsync(projectId, stageCode, ct));
+
+        /// <summary>Removes a figure recorded in error; what it was stays in the audit log.</summary>
+        public async Task ClearProcurementFactAsync(int projectId, string stageCode, string userId, CancellationToken ct = default)
+        {
+            if (stageCode == StageCodes.IPA &&
+                await _db.ArppPublishedEntries.AsNoTracking().AnyAsync(entry => entry.ProjectId == projectId, ct))
+            {
+                throw new ArppManagedIpaException(projectId);
+            }
+
+            var fact = await FindProcurementFactAsync(projectId, stageCode, ct);
+            if (fact is null)
+            {
+                return;
+            }
+
+            var name = stageCode switch
+            {
+                StageCodes.IPA => "IpaCost",
+                StageCodes.AON => "AonCost",
+                StageCodes.BM => "BenchmarkCost",
+                StageCodes.COB => "L1Cost",
+                StageCodes.PNC => "PncCost",
+                _ => "SupplyOrderDate"
+            };
+            var previous = ValueOf(fact) is DateOnly day
+                ? day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                : Convert.ToString(ValueOf(fact), CultureInfo.InvariantCulture);
+
+            _db.Remove(fact);
+            await _db.SaveChangesAsync(ct);
+
+            await _audit.LogAsync(
+                $"ProjectFacts.{name}Cleared",
+                userId: userId,
+                data: new Dictionary<string, string?>
+                {
+                    ["ProjectId"] = projectId.ToString(CultureInfo.InvariantCulture),
+                    [$"Previous{name}"] = previous
+                });
+        }
+
+        private async Task<ProjectFactBase?> FindProcurementFactAsync(int projectId, string stageCode, CancellationToken ct) => stageCode switch
+        {
+            StageCodes.IPA => await _db.ProjectIpaFacts.SingleOrDefaultAsync(x => x.ProjectId == projectId, ct),
+            StageCodes.AON => await _db.ProjectAonFacts.SingleOrDefaultAsync(x => x.ProjectId == projectId, ct),
+            StageCodes.BM => await _db.ProjectBenchmarkFacts.SingleOrDefaultAsync(x => x.ProjectId == projectId, ct),
+            StageCodes.COB => await _db.ProjectCommercialFacts.SingleOrDefaultAsync(x => x.ProjectId == projectId, ct),
+            StageCodes.PNC => await _db.ProjectPncFacts.SingleOrDefaultAsync(x => x.ProjectId == projectId, ct),
+            StageCodes.SO => await _db.ProjectSupplyOrderFacts.SingleOrDefaultAsync(x => x.ProjectId == projectId, ct),
+            _ => throw new ArgumentOutOfRangeException(nameof(stageCode), stageCode, "No procurement figure belongs to this stage.")
+        };
+
+        private static object? ValueOf(ProjectFactBase? fact) => fact switch
+        {
+            ProjectIpaFact ipa => ipa.IpaCost,
+            ProjectAonFact aon => aon.AonCost,
+            ProjectBenchmarkFact benchmark => benchmark.BenchmarkCost,
+            ProjectCommercialFact commercial => commercial.L1Cost,
+            ProjectPncFact pnc => pnc.PncCost,
+            ProjectSupplyOrderFact supplyOrder => supplyOrder.SupplyOrderDate,
+            _ => null
+        };
+
         private async Task<bool> UpsertMoneyFactAsync<TFact>(DbSet<TFact> set, int projectId, string userId, Action<TFact> update, CancellationToken ct)
             where TFact : ProjectFactBase, new()
         {
