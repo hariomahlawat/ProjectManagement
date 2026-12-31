@@ -72,7 +72,7 @@ public class PreviewModel : PageModel
             .Include(d => d.UploadedByUser)
             .FirstOrDefaultAsync(d => d.Id == documentId, cancellationToken);
 
-        if (document is null || document.Project is null)
+        if (document is null || document.Project is null || document.Project.IsDeleted)
         {
             return NotFound();
         }

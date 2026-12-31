@@ -605,6 +605,29 @@ public class PlanApprovalPublicationTests
     }
 
     [Fact]
+    public async Task DecisionCentre_LeavesOutAProjectInTrashAndShowsItAgainAfterRestore()
+    {
+        await using var connection = new SqliteConnection("DataSource=:memory:;Foreign Keys=False");
+        await connection.OpenAsync();
+        await using var db = new ApplicationDbContext(
+            new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite(connection).Options);
+        await db.Database.EnsureCreatedAsync();
+        await SeedAsync(db, true, false, true, false);
+        var queue = new ApprovalQueueService(db, new PlanCompareService(db), new StageApprovalSequenceService(
+            db, new ProjectStageWorkflowPolicy(db, new WorkflowStageMetadataProvider()), new ProjectFactsReadService(db)));
+        var reviewer = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.Role, "HoD") }, "Test"));
+        var project = await db.Projects.SingleAsync();
+
+        project.IsDeleted = true;
+        await db.SaveChangesAsync();
+        Assert.Equal(0, await queue.GetPendingCountAsync(reviewer));
+
+        project.IsDeleted = false;
+        await db.SaveChangesAsync();
+        Assert.Equal(1, await queue.GetPendingCountAsync(reviewer));
+    }
+
+    [Fact]
     public async Task DecisionCentreDetail_UsesOneSubmissionEpochForHeaderAndDates()
     {
         await using var connection = new SqliteConnection("DataSource=:memory:;Foreign Keys=False");

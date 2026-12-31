@@ -96,6 +96,12 @@ public sealed class ApprovalDecisionService
 
         try
         {
+            if (await IsOnTrashedProjectAsync(request, cancellationToken))
+            {
+                return ApprovalDecisionResult.ValidationFailed(
+                    "This project is in Trash, so its requests cannot be decided. They wait here again if it is restored.");
+            }
+
             return request.ApprovalType switch
             {
                 ApprovalQueueType.StageChange => await DecideStageChangeAsync(request, userId, isAdmin, isHoD, cancellationToken),
@@ -126,6 +132,30 @@ public sealed class ApprovalDecisionService
             _logger.LogError(ex, "Unexpected approval decision failure. Type={ApprovalType}, RequestId={RequestId}", request.ApprovalType, request.RequestId);
             return ApprovalDecisionResult.Error("The request could not be processed. No decision was recorded. Refresh and try again.");
         }
+    }
+
+    // The queue leaves these out; this answers a page that was open before the project went to Trash.
+    private async Task<bool> IsOnTrashedProjectAsync(ApprovalDecisionRequest request, CancellationToken cancellationToken)
+    {
+        var isGuid = Guid.TryParse(request.RequestId, out var guid);
+        if (!int.TryParse(request.RequestId, out var id) && !isGuid)
+        {
+            return false;
+        }
+
+        IQueryable<int>? projectIds = request.ApprovalType switch
+        {
+            ApprovalQueueType.StageChange => _db.StageChangeRequests.Where(r => r.Id == id).Select(r => r.ProjectId),
+            ApprovalQueueType.ProjectMeta => _db.ProjectMetaChangeRequests.Where(r => r.Id == id).Select(r => r.ProjectId),
+            ApprovalQueueType.PlanApproval => _db.PlanVersions.Where(r => r.Id == id).Select(r => r.ProjectId),
+            ApprovalQueueType.DocRequest => _db.ProjectDocumentRequests.Where(r => r.Id == id).Select(r => r.ProjectId),
+            ApprovalQueueType.ProliferationYearly => _db.ProliferationYearlies.Where(r => r.Id == guid).Select(r => r.ProjectId),
+            ApprovalQueueType.ProliferationGranular => _db.ProliferationGranularEntries.Where(r => r.Id == guid).Select(r => r.ProjectId),
+            _ => null
+        };
+
+        return projectIds is not null &&
+            await _db.Projects.AnyAsync(project => project.IsDeleted && projectIds.Contains(project.Id), cancellationToken);
     }
 
     private async Task<ApprovalDecisionResult> DecideStageChangeAsync(

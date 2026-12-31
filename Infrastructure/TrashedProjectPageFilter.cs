@@ -28,7 +28,7 @@ public sealed class TrashedProjectPageFilter : IAsyncPageFilter
     {
         var page = context.ActionDescriptor.ViewEnginePath;
         if (string.Equals(page, InTrashPage, StringComparison.OrdinalIgnoreCase) ||
-            !TryGetProjectId(context.RouteData.Values, out var projectId))
+            ProjectIds(context) is not { Count: > 0 } projectIds)
         {
             await next();
             return;
@@ -36,9 +36,9 @@ public sealed class TrashedProjectPageFilter : IAsyncPageFilter
 
         var trashed = await _db.Projects
             .AsNoTracking()
-            .Where(project => project.Id == projectId && project.IsDeleted)
-            .Select(project => new { project.LeadPoUserId })
-            .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+            .Where(project => projectIds.Contains(project.Id) && project.IsDeleted)
+            .Select(project => new { project.Id, project.LeadPoUserId })
+            .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
         if (trashed is null)
         {
             await next();
@@ -50,7 +50,7 @@ public sealed class TrashedProjectPageFilter : IAsyncPageFilter
         context.Result = string.Equals(page, OverviewPage, StringComparison.OrdinalIgnoreCase) &&
                          HttpMethods.IsGet(context.HttpContext.Request.Method) &&
                          MaySeeTrashNotice(context.HttpContext.User, trashed.LeadPoUserId)
-            ? new RedirectToPageResult(InTrashPage, new { id = projectId })
+            ? new RedirectToPageResult(InTrashPage, new { id = trashed.Id })
             : new NotFoundResult();
     }
 
@@ -59,11 +59,27 @@ public sealed class TrashedProjectPageFilter : IAsyncPageFilter
         (!string.IsNullOrEmpty(leadPoUserId) &&
          string.Equals(user.FindFirstValue(ClaimTypes.NameIdentifier), leadPoUserId, StringComparison.OrdinalIgnoreCase));
 
-    private static bool TryGetProjectId(RouteValueDictionary values, out int projectId)
+    // What the page was given counts as well as the address: some pages take ?id=7, and a posted
+    // field can differ from the route. Under /Projects an int "id" is always a project; other
+    // records have their own names or, like ARPP issues, a long id.
+    private static List<int> ProjectIds(PageHandlerExecutingContext context)
     {
-        var raw = values.TryGetValue("id", out var id) ? id
-            : values.TryGetValue("projectId", out var other) ? other : null;
-        return int.TryParse(Convert.ToString(raw, CultureInfo.InvariantCulture),
-            NumberStyles.None, CultureInfo.InvariantCulture, out projectId);
+        var ids = new List<int>();
+        foreach (var name in new[] { "id", "projectId" })
+        {
+            if (context.HandlerArguments.TryGetValue(name, out var bound) && bound is int argument)
+            {
+                ids.Add(argument);
+            }
+
+            if (context.RouteData.Values.TryGetValue(name, out var raw) &&
+                int.TryParse(Convert.ToString(raw, CultureInfo.InvariantCulture),
+                    NumberStyles.Integer, CultureInfo.InvariantCulture, out var routed))
+            {
+                ids.Add(routed);
+            }
+        }
+
+        return ids;
     }
 }

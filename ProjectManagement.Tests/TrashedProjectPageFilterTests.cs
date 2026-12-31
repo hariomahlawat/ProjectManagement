@@ -62,8 +62,26 @@ public sealed class TrashedProjectPageFilterTests
         Assert.IsType<NotFoundResult>(result);
     }
 
+    [Fact]
+    public async Task AProjectNamedInTheQueryOrAPostedField_IsFoundToo()
+    {
+        // /Projects/Documents/UploadRequest?id=7 has no id in its route.
+        var (query, queryRan) = await RunAsync("/Projects/Documents/UploadRequest", "POST", "HoD", "hod", new(),
+            new() { ["id"] = 7 });
+        var (posted, postedRan) = await RunAsync("/Projects/Procurement/Edit", "POST", "HoD", "hod",
+            new() { ["id"] = "8" }, new() { ["id"] = 7 });
+        var (signed, signedRan) = await RunAsync("/Projects/Overview", "POST", "HoD", "hod", new() { ["id"] = "+7" });
+
+        Assert.All(new[] { query, posted, signed }, result => Assert.IsType<NotFoundResult>(result));
+        Assert.False(queryRan || postedRan || signedRan);
+
+        // Another record's long id is not a project.
+        Assert.True((await RunAsync("/Projects/Arpp/Index", "GET", "HoD", "hod", new(), new() { ["id"] = 7L })).Ran);
+    }
+
     private static async Task<(IActionResult? Result, bool Ran)> RunAsync(
-        string page, string method, string role, string user, RouteValueDictionary route)
+        string page, string method, string role, string user, RouteValueDictionary route,
+        Dictionary<string, object?>? arguments = null)
     {
         await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -81,7 +99,7 @@ public sealed class TrashedProjectPageFilterTests
         var pageContext = new PageContext(new ActionContext(http, new RouteData(route),
             new CompiledPageActionDescriptor { ViewEnginePath = page }));
         var context = new PageHandlerExecutingContext(
-            pageContext, new List<IFilterMetadata>(), null, new Dictionary<string, object?>(), new object());
+            pageContext, new List<IFilterMetadata>(), null, arguments ?? new Dictionary<string, object?>(), new object());
         var ran = false;
         await new TrashedProjectPageFilter(db).OnPageHandlerExecutionAsync(context, () =>
         {

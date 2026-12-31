@@ -2919,7 +2919,7 @@ app.MapGet("/Projects/Documents/View", async (
         .Include(d => d.Project)
         .FirstOrDefaultAsync(d => d.Id == documentId, cancellationToken);
 
-    if (document is null || document.Project is null)
+    if (document is null || document.Project is null || document.Project.IsDeleted)
     {
         return Results.NotFound();
     }
@@ -3040,7 +3040,7 @@ app.MapGet("/Projects/Documents/Download", async (
         .Include(d => d.Project)
         .FirstOrDefaultAsync(d => d.Id == documentId, cancellationToken);
 
-    if (document is null || document.Project is null)
+    if (document is null || document.Project is null || document.Project.IsDeleted)
     {
         return Results.NotFound();
     }
