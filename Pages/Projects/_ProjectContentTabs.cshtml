@@ -136,8 +136,9 @@
                     role="tab"
                     aria-controls="content-technical"
                     aria-selected="@(technicalIsActive.ToString().ToLowerInvariant())"
+                    title="Hardware / technical specification"
                     data-content-tab="technical">
-                Hardware / technical specification
+                Specifications
                 @if (Model.TechnicalSpecificationItems.Count > 0)
                 {
                     <span class="project-content__count">@Model.TechnicalSpecificationItems.Count</span>

@@ -29,6 +29,11 @@ public partial class OverviewModel
         IsLegacy = Project?.IsLegacy == true,
         CanManageHistoricalStageHistory = CanManageHistoricalStageHistory,
         CurrentUserId = CurrentUserId,
+        PlanStatus = Portfolio.PlanStatus,
+        PlanApprovedOn = Portfolio.PlanStatus == "Approved" && Project?.PlanApprovedAt is DateTimeOffset approvedAt
+            ? DateOnly.FromDateTime(approvedAt.ToLocalTime().DateTime)
+            : null,
+        CanSupplyCompletionDates = CanPublishActualsDirectly || CanSubmitActualProposals,
         CompletionDetailsSubmittedStages = Backfill.PendingProposal is { NeedsResubmission: false }
             ? Backfill.Stages
                 .Where(stage => stage.HasProposal && stage.CompletedOn.HasValue)

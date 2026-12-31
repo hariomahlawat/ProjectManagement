@@ -70,11 +70,9 @@ public sealed class ProjectPortfolioPresentationVm
 
             if (IsWorkflowConcluded)
             {
-                return BackfillStageCount > 0
-                    ? $"Workflow concluded · {CompletionDetailsNeeded(BackfillStageCount)}"
-                    : IsTotOutstanding
-                        ? "Only Transfer of Technology remains"
-                        : "All applicable stages are complete or skipped";
+                return IsTotOutstanding
+                    ? "Only Transfer of Technology remains"
+                    : "All applicable stages are complete or skipped";
             }
 
             // The stage name is the card's title already; the detail says what is happening
@@ -93,9 +91,10 @@ public sealed class ProjectPortfolioPresentationVm
             {
                 parts.Add($"Next: {NextStage.Name}");
             }
-            else if (BackfillStageCount > 0)
+            else if (IsTotOutstanding)
             {
-                parts.Add(CompletionDetailsNeeded(BackfillStageCount));
+                // Missing completion dates are said by the banner and on the stage's own row.
+                parts.Add("Next: Transfer of Technology");
             }
 
             return parts.Count > 0 ? string.Join(" · ", parts) : StageStatusLabel(CurrentStage!.Status);
@@ -422,10 +421,6 @@ public sealed class ProjectPortfolioPresentationVm
         _ => "Stage update requested"
     };
 
-    /// <summary>"1 stage needs completion details" / "2 stages need completion details".</summary>
-    public static string CompletionDetailsNeeded(int count) =>
-        count == 1 ? "1 stage needs completion details" : $"{count} stages need completion details";
-
     /// <summary>The status a pending stage update asks for, in words.</summary>
     public static string RequestedStatusLabel(string? pendingStatus) => pendingStatus?.Trim().ToLowerInvariant() switch
     {
@@ -460,6 +455,9 @@ public sealed class ProjectOverviewAccessVm
     public bool CanApplyStageChangeDirectly => IsHoD;
 }
 
+/// <summary>One stage's actions, on its Timeline row or (prominent) in the current stage's card.</summary>
+public sealed record StageActionVm(TimelineItemVm Stage, int ProjectId, bool Prominent);
+
 public sealed class ProjectTimelinePanelVm
 {
     public const string TimelinePanelName = "timeline";
@@ -471,13 +469,39 @@ public sealed class ProjectTimelinePanelVm
     public bool IsLegacy { get; init; }
     public bool CanManageHistoricalStageHistory { get; init; }
 
+    /// <summary>The plan's approval state, and its date once approved, for the current stage's card.</summary>
+    public string PlanStatus { get; init; } = "Not approved";
+    public DateOnly? PlanApprovedOn { get; init; }
+
+    /// <summary>The viewer may supply missing completion dates (the server checks again).</summary>
+    public bool CanSupplyCompletionDates { get; init; }
+
     /// <summary>
-    /// Stages whose missing completion details are in the viewer's pending correction, which
-    /// can still be approved; their pill says "submitted" rather than "needed".
+    /// The stage in hand on an active project: the first in progress, otherwise the first that
+    /// is neither completed nor skipped. Null on a closed project or when every stage is done.
     /// </summary>
+    public TimelineItemVm? CurrentStage
+    {
+        get
+        {
+            if (LifecycleStatus != ProjectLifecycleStatus.Active)
+            {
+                return null;
+            }
+
+            var ordered = Timeline.Items.OrderBy(item => item.SortOrder).ToArray();
+            return ordered.FirstOrDefault(item => item.Status == StageStatus.InProgress)
+                ?? ordered.FirstOrDefault(item => item.Status is not StageStatus.Completed and not StageStatus.Skipped);
+        }
+    }
+
     /// <summary>The viewer, so their own pending request reads "by you".</summary>
     public string? CurrentUserId { get; init; }
 
+    /// <summary>
+    /// Stages whose missing completion details are in the viewer's pending correction, which
+    /// can still be approved; their row says "Date submitted" rather than "Add date".
+    /// </summary>
     public IReadOnlySet<string> CompletionDetailsSubmittedStages { get; init; } =
         new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 

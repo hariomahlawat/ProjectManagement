@@ -59,7 +59,7 @@
     }
 
     root.addEventListener('click', (event) => {
-        // Open the completed group before the browser follows the link, so the jump
+        // Open the folded later stages before the browser follows the link, so the jump
         // also works when the hash is unchanged (no hashchange event).
         const stageLink = event.target.closest('[data-timeline-stage-link]');
         if (stageLink) {
@@ -100,10 +100,10 @@
         }
     }
 
-    // SECTION: Completed-stage group (PO Timeline discovery C6.1)
-    // Settled stages render inside one collapsed <details>. A deep link or a
-    // status-line link to a stage inside it must open the group first, so the
-    // stage can be scrolled to and highlighted.
+    // SECTION: Folded later stages
+    // Later stages beyond the next two sit in a closed <details>. A deep link or a
+    // status-line link to one of them must open it first, so the stage can be
+    // scrolled to and highlighted.
     function stageCodeFromLocation() {
         try {
             const stage = new URLSearchParams(window.location.search || '').get('timeline-stage');
@@ -126,8 +126,7 @@
         const wanted = stageCode.toLowerCase();
         const stage = Array.from(root.querySelectorAll('[data-stage-row]'))
             .find((element) => (element.getAttribute('data-stage-row') || '').toLowerCase() === wanted);
-        // A deep link opens whichever fold holds the stage: completed or later stages.
-        const group = stage?.closest('[data-timeline-completed-group], [data-timeline-later-group]');
+        const group = stage?.closest('[data-timeline-later-group]');
         if (group && !group.open) {
             group.open = true;
         }

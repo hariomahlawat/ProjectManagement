@@ -15,11 +15,7 @@
     var isCancelledLifecycle = project?.LifecycleStatus == ProjectLifecycleStatus.Cancelled;
     var canEditTimeline = access.CanEditTimeline && isActiveLifecycle && project?.IsLegacy != true;
     var submissionBlocked = planState.HasPendingSubmission && !pendingOwnedByCurrentUser;
-    var completedStages = portfolio.CompletedStages;
-    var skippedStages = portfolio.SkippedStages;
     var resolvedStages = portfolio.ResolvedStages;
-    var fullyRecordedCompletedStages = portfolio.FullyRecordedCompletedStages;
-    var completedStagesRequiringBackfill = portfolio.CompletedStagesRequiringBackfill;
     var totalStages = portfolio.TotalStages;
     var progressMax = portfolio.ProgressMaximum;
     var pendingStageUpdateCount = Model.Timeline.PendingRequests.Count;
@@ -68,7 +64,7 @@
                  data-panel-project-id="@Model.Project!.Id"
                  data-default-panel="@defaultPanel"
                  data-lifecycle-status="@project!.LifecycleStatus.ToString().ToLowerInvariant()">
-                <div class="card-header pm-card-header flex-column gap-3">
+                <div class="card-header pm-card-header flex-column align-items-stretch gap-3">
                     <div class="d-flex flex-column gap-2">
                         <div class="d-flex flex-column flex-sm-row align-items-start gap-3 justify-content-between pm-panel-header-row">
                             <div class="flex-grow-1 w-100 min-w-0 pm-panel-header-main">
@@ -85,7 +81,10 @@
                                                 </span>
                                                 <div>
                                                     <h2 class="h5 pm-card-title mb-0">@(isActiveLifecycle ? "Timeline" : "Historical timeline")</h2>
-                                                    <p class="pm-card-subtitle mb-0">@timelineSubtitle</p>
+                                                    @if (!isActiveLifecycle)
+                                                    {
+                                                        <p class="pm-card-subtitle mb-0">@timelineSubtitle</p>
+                                                    }
                                                 </div>
                                             </div>
                                             <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-2 mt-2 mt-lg-0">
@@ -123,48 +122,39 @@
                                                 {
                                                     <span class="badge text-bg-secondary">Draft saved (not submitted)</span>
                                                 }
-                                                @if (isActiveLifecycle)
-                                                {
-                                                    @* One colour and one name for the same fact as the stage pill and banner (discovery C6.2). *@
-                                                    <span class="badge @(Model.Backfill.AwaitingApproval ? "bg-info-subtle text-info-emphasis border border-info-subtle" : "bg-warning-subtle text-warning-emphasis border border-warning-subtle")@(Model.HasBackfill ? string.Empty : " d-none")"
-                                                          data-backfill-summary>
-                                                        @(Model.Backfill.AwaitingApproval ? "Completion details submitted" : "Completion details needed")
-                                                    </span>
-                                                }
-                                                else if (isCancelledLifecycle)
+                                                @if (isCancelledLifecycle)
                                                 {
                                                     <span class="badge project-terminal-badge project-terminal-badge--cancelled">Cancelled</span>
                                                 }
                                             </div>
                                         </div>
                                         @{
-                                            @* The plan, schedule and next action, next to the work (they had their own
-                                               "Lifecycle position" card, which repeated the header and this panel).
-                                               Completed and cancelled projects keep them too, under the model's
-                                               historical labels; only the submission status is active-only. *@
-                                            var planFact = project?.PlanApprovedAt is DateTimeOffset approvedAt && portfolio.PlanStatus == "Approved"
-                                                ? "Approved on " + approvedAt.ToLocalTime().ToString("dd MMM yyyy")
-                                                : portfolio.PlanStatus;
-                                            <dl class="pm-timeline-facts" data-timeline-facts>
-                                                <div class="pm-timeline-facts__item">
-                                                    <dt>@(isActiveLifecycle ? "Plan" : portfolio.TimelinePlanLabel)</dt>
-                                                    <dd><strong>@planFact</strong> <span class="text-muted">@portfolio.PlanHealth</span></dd>
-                                                </div>
-                                                <div class="pm-timeline-facts__item@(portfolio.CurrentStageOverdueDays.HasValue ? " is-attention" : string.Empty)">
-                                                    <dt>@(isActiveLifecycle ? "Schedule" : portfolio.ScheduleStatusLabel)</dt>
-                                                    <dd><strong>@portfolio.ScheduleStatus</strong> <span class="text-muted">@portfolio.ScheduleDetail</span></dd>
-                                                </div>
-                                                <div class="pm-timeline-facts__item">
-                                                    <dt>@(isActiveLifecycle ? "Next" : portfolio.NextActionLabel)</dt>
-                                                    <dd>
-                                                        <strong>@portfolio.NextAction</strong>
-                                                        @if (!isActiveLifecycle)
-                                                        {
+                                            @* A closed project's plan, schedule and record action, under the model's
+                                               historical labels. An active project has them in the current stage's
+                                               card and on its own rows. *@
+                                            if (!isActiveLifecycle)
+                                            {
+                                                var planFact = project?.PlanApprovedAt is DateTimeOffset approvedAt && portfolio.PlanStatus == "Approved"
+                                                    ? "Approved on " + approvedAt.ToLocalTime().ToString("dd MMM yyyy")
+                                                    : portfolio.PlanStatus;
+                                                <dl class="pm-timeline-facts" data-timeline-facts>
+                                                    <div class="pm-timeline-facts__item">
+                                                        <dt>@portfolio.TimelinePlanLabel</dt>
+                                                        <dd><strong>@planFact</strong> <span class="text-muted">@portfolio.PlanHealth</span></dd>
+                                                    </div>
+                                                    <div class="pm-timeline-facts__item">
+                                                        <dt>@portfolio.ScheduleStatusLabel</dt>
+                                                        <dd><strong>@portfolio.ScheduleStatus</strong> <span class="text-muted">@portfolio.ScheduleDetail</span></dd>
+                                                    </div>
+                                                    <div class="pm-timeline-facts__item">
+                                                        <dt>@portfolio.NextActionLabel</dt>
+                                                        <dd>
+                                                            <strong>@portfolio.NextAction</strong>
                                                             <span class="text-muted">@portfolio.NextActionDetail</span>
-                                                        }
-                                                    </dd>
-                                                </div>
-                                            </dl>
+                                                        </dd>
+                                                    </div>
+                                                </dl>
+                                            }
                                             if (isActiveLifecycle)
                                             {
                                                 <partial name="_TimelineSubmissionStatus" model="submissionStatus" />
@@ -196,80 +186,6 @@
                                                 }
                                             </div>
                                         }
-                                        @* Actions sit with the Timeline content, under the status, so the header reads top to bottom. *@
-                                    <div class="pm-card-actions d-flex flex-wrap align-items-center gap-2@(timelineInitiallyActive ? string.Empty : " d-none")"
-                                         data-panel-section="timeline"
-                                         id="project-panel-section-timeline"
-                                         role="region"
-                                         aria-labelledby="project-panel-toggle-timeline"
-                                         aria-hidden="@(timelineInitiallyActive ? "false" : "true")">
-                                        @{
-                                            var canReviewTimeline = isActiveLifecycle && planState.HasPendingSubmission && isHoD;
-                                            // A private plan draft must not hide either editor: the actual-date
-                                            // editor is unrelated to the plan, and "Edit planned dates" reopens
-                                            // the same draft as "Continue editing". Each endpoint authorizes itself.
-                                            var canEditTimelinePlan = canEditTimeline;
-
-                                            // The editors a Project Officer uses every week are visible buttons, not
-                                            // menu items (discovery C2/C6.7); only rare actions stay in the menu.
-                                            if (canReviewTimeline)
-                                            {
-                                                <button class="btn btn-sm btn-primary"
-                                                        type="button"
-                                                        data-bs-toggle="offcanvas"
-                                                        data-bs-target="#offcanvasPlanReview"
-                                                        aria-controls="offcanvasPlanReview">
-                                                    Review &amp; approve plan
-                                                </button>
-                                            }
-                                            if (canEditTimelinePlan)
-                                            {
-                                                <button class="btn btn-sm btn-outline-primary"
-                                                        type="button"
-                                                        data-bs-toggle="offcanvas"
-                                                        data-bs-target="#offcanvasPlanEdit"
-                                                        aria-controls="offcanvasPlanEdit"
-                                                        data-timeline-action="edit-plan">
-                                                    <i class="bi bi-calendar-range" aria-hidden="true"></i> Edit planned dates
-                                                </button>
-                                                <button class="btn btn-sm btn-outline-primary"
-                                                        type="button"
-                                                        data-bs-toggle="offcanvas"
-                                                        data-bs-target="#offcanvasActualDates"
-                                                        aria-controls="offcanvasActualDates"
-                                                        data-timeline-action="correct-actuals">
-                                                    <i class="bi bi-calendar-check" aria-hidden="true"></i> Correct actual dates
-                                                </button>
-                                            }
-                                            if (canManageHistoricalStageHistory)
-                                            {
-                                                <!-- SECTION: Timeline actions menu -->
-                                                <div class="pm-card-menu dropdown">
-                                                    <button class="btn pm-card-menu-toggle"
-                                                            type="button"
-                                                            data-bs-toggle="dropdown"
-                                                            aria-expanded="false"
-                                                            aria-label="Timeline actions">
-                                                        <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
-                                                    </button>
-                                                    <ul class="dropdown-menu dropdown-menu-end">
-                                                        @if (canManageHistoricalStageHistory)
-                                                        {
-                                                            <li>
-                                                                <button class="dropdown-item"
-                                                                        type="button"
-                                                                        data-bs-toggle="offcanvas"
-                                                                        data-bs-target="#offcanvasHistoricalStages"
-                                                                        aria-controls="offcanvasHistoricalStages">
-                                                                    Manage historical stage data
-                                                                </button>
-                                                            </li>
-                                                        }
-                                                    </ul>
-                                                </div>
-                                            }
-                                        }
-                                    </div>
                                     </div>
                                 }
                                 <span id="remarks" class="page-anchor"></span>
@@ -318,35 +234,6 @@
                                 }
                             </div>
                         </div>
-                        @if (showTimeline && (isActiveLifecycle || hasRecordedStageHistory))
-                        {
-                            <div class="pm-card-meta w-100@(timelineInitiallyActive ? string.Empty : " d-none")"
-                                 data-panel-section="timeline"
-                                 id="project-panel-meta-timeline"
-                                 role="region"
-                                 aria-labelledby="project-panel-toggle-timeline"
-                                 aria-hidden="@(timelineInitiallyActive ? "false" : "true")">
-                                <progress class="pm-progress pm-progress-slim pm-progress-fixed-180"
-                                          value="@resolvedStages"
-                                          max="@progressMax"
-                                          aria-label="Timeline stages resolved">
-                                </progress>
-                                <span class="text-muted small">
-                                    @if (completedStagesRequiringBackfill > 0)
-                                    {
-                                        <text>@completedStages completed · @completedStagesRequiringBackfill @(completedStagesRequiringBackfill == 1 ? "needs" : "need") completion details@(skippedStages > 0 ? $" · {skippedStages} skipped" : string.Empty)</text>
-                                    }
-                                    else if (skippedStages == 0)
-                                    {
-                                        <text>@completedStages of @totalStages stages complete@(isCancelledLifecycle ? " before cancellation" : string.Empty)</text>
-                                    }
-                                    else
-                                    {
-                                        <text>@resolvedStages of @totalStages progressed · @completedStages completed · @skippedStages skipped@(isCancelledLifecycle ? " before cancellation" : string.Empty)</text>
-                                    }
-                                </span>
-                            </div>
-                        }
                     </div>
                 </div>
                 <div class="card-body pm-card-body">
@@ -400,6 +287,86 @@
                                         Another plan is already awaiting approval. You can keep editing your draft, but submitting is disabled until the review is complete.
                                     </div>
                                 }
+                                @if (isActiveLifecycle)
+                                {
+                                    <partial name="_CurrentStageCard" model="Model.TimelinePanel" />
+                                }
+                                <div class="pm-timeline-bar">
+                                    <progress class="pm-progress pm-progress-slim"
+                                              value="@resolvedStages"
+                                              max="@progressMax"
+                                              aria-label="Timeline stages done">
+                                    </progress>
+                                    <span class="pm-timeline-bar__text">@resolvedStages of @totalStages stages done@(isCancelledLifecycle ? " before cancellation" : string.Empty)</span>
+                                    <div class="pm-timeline-bar__actions">
+                                    @{
+                                        var canReviewTimeline = isActiveLifecycle && planState.HasPendingSubmission && isHoD;
+                                        // A private plan draft must not hide either editor: the actual-date
+                                        // editor is unrelated to the plan, and "Edit planned dates" reopens
+                                        // the same draft as "Continue editing". Each endpoint authorizes itself.
+                                        var canEditTimelinePlan = canEditTimeline;
+
+                                        // The editors a Project Officer uses every week are always visible, not
+                                        // menu items (discovery C2/C6.7); only rare actions stay in the menu.
+                                        if (canReviewTimeline)
+                                        {
+                                            <button class="btn btn-sm btn-primary"
+                                                    type="button"
+                                                    data-bs-toggle="offcanvas"
+                                                    data-bs-target="#offcanvasPlanReview"
+                                                    aria-controls="offcanvasPlanReview">
+                                                Review &amp; approve plan
+                                            </button>
+                                        }
+                                        if (canEditTimelinePlan)
+                                        {
+                                            <button class="btn btn-sm btn-link pm-timeline-link"
+                                                    type="button"
+                                                    data-bs-toggle="offcanvas"
+                                                    data-bs-target="#offcanvasPlanEdit"
+                                                    aria-controls="offcanvasPlanEdit"
+                                                    data-timeline-action="edit-plan">
+                                                Edit planned dates
+                                            </button>
+                                            <button class="btn btn-sm btn-link pm-timeline-link"
+                                                    type="button"
+                                                    data-bs-toggle="offcanvas"
+                                                    data-bs-target="#offcanvasActualDates"
+                                                    aria-controls="offcanvasActualDates"
+                                                    data-timeline-action="correct-actuals">
+                                                Correct actual dates
+                                            </button>
+                                        }
+                                        if (canManageHistoricalStageHistory)
+                                        {
+                                            <!-- SECTION: Timeline actions menu -->
+                                            <div class="pm-card-menu dropdown">
+                                                <button class="btn pm-card-menu-toggle"
+                                                        type="button"
+                                                        data-bs-toggle="dropdown"
+                                                        aria-expanded="false"
+                                                        aria-label="Timeline actions">
+                                                    <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                                                </button>
+                                                <ul class="dropdown-menu dropdown-menu-end">
+                                                    @if (canManageHistoricalStageHistory)
+                                                    {
+                                                        <li>
+                                                            <button class="dropdown-item"
+                                                                    type="button"
+                                                                    data-bs-toggle="offcanvas"
+                                                                    data-bs-target="#offcanvasHistoricalStages"
+                                                                    aria-controls="offcanvasHistoricalStages">
+                                                                Manage historical stage data
+                                                            </button>
+                                                        </li>
+                                                    }
+                                                </ul>
+                                            </div>
+                                        }
+                                    }
+                                    </div>
+                                </div>
                                 <partial name="_ProjectTimeline" model="Model.TimelinePanel" />
                             }
                         </div>

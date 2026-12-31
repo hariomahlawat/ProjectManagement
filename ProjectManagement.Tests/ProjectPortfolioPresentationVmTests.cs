@@ -66,6 +66,28 @@ public sealed class ProjectPortfolioPresentationVmTests
         Assert.Equal("No further lifecycle action", presentation.NextAction);
     }
 
+    // The missing date is said by the banner and on the stage's own row, so the stage tile
+    // says what comes next instead.
+    [Fact]
+    public void StageDetail_NamesTheNextStage_NotTheMissingDates()
+    {
+        var timeline = new TimelineVm
+        {
+            TotalStages = 3,
+            Items = new[]
+            {
+                new TimelineItemVm { Code = StageCodes.ATP, Name = "Acceptance Testing", SortOrder = 0, Status = StageStatus.Completed, RequiresBackfill = true },
+                new TimelineItemVm { Code = StageCodes.PAYMENT, Name = "Payment", SortOrder = 1, Status = StageStatus.InProgress },
+                new TimelineItemVm { Code = StageCodes.TOT, Name = "Transfer of Technology", SortOrder = 2, Status = StageStatus.NotStarted }
+            }
+        };
+
+        var presentation = ProjectPortfolioPresentationVm.Create(
+            new Project { Name = "Project", CreatedByUserId = "seed" }, timeline, hasBackfill: true);
+
+        Assert.Equal("Next: Transfer of Technology", presentation.CurrentStageDetail);
+    }
+
     [Fact]
     public void Create_KeepsNotStartedStageCurrentAndUsesStartLanguage()
     {

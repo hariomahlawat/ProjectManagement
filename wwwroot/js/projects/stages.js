@@ -51,21 +51,6 @@
     });
   }
 
-  function calculateDurationDays(startIso, endIso) {
-    if (!startIso || !endIso) {
-      return null;
-    }
-
-    const start = new Date(`${startIso}T00:00:00Z`);
-    const end = new Date(`${endIso}T00:00:00Z`);
-    const diff = end.getTime() - start.getTime();
-    if (Number.isNaN(diff) || diff < 0) {
-      return null;
-    }
-
-    return Math.floor(diff / 86400000) + 1;
-  }
-
   function postJson(path, body, token) {
     if (!path) {
       throw new Error('Path is required');
@@ -98,21 +83,6 @@
       body: body === undefined ? undefined : JSON.stringify(body),
       credentials: 'same-origin'
     });
-  }
-
-  function badgeClass(status) {
-    switch ((status || '').toLowerCase()) {
-      case 'completed':
-        return 'pm-pill pm-pill-success';
-      case 'inprogress':
-        return 'pm-pill pm-pill-primary';
-      case 'blocked':
-        return 'pm-pill pm-pill-warning';
-      case 'skipped':
-        return 'pm-pill pm-pill-muted';
-      default:
-        return 'pm-pill pm-pill-muted';
-    }
   }
 
   function ensureToastContainer() {
@@ -175,6 +145,14 @@
     window.location.reload();
   }
 
+  function refreshAfterDecision(decision, stageLabel, warnings) {
+    const approved = decision.toLowerCase() === 'approve';
+    const notes = (Array.isArray(warnings) ? warnings : [])
+      .filter((warning) => typeof warning === 'string' && warning.trim());
+    const outcome = `${approved ? 'Approved' : 'Rejected'} change for ${stageLabel}.`;
+    queueStageRefresh([outcome, ...notes].join(' '), notes.length > 0 ? 'warning' : approved ? 'success' : 'info');
+  }
+
   function showQueuedStageMessage() {
     let stored = null;
     try {
@@ -203,228 +181,6 @@
     const month = `${today.getMonth() + 1}`.padStart(2, '0');
     const day = `${today.getDate()}`.padStart(2, '0');
     return `${today.getFullYear()}-${month}-${day}`;
-  }
-
-  function computeNeedsStart(status, actualStart) {
-    const normalizedStatus = typeof status === 'string' ? status.trim().toLowerCase() : '';
-    return normalizedStatus === 'inprogress' && !actualStart;
-  }
-
-  function computeNeedsFinish(status, completedOn) {
-    const normalizedStatus = typeof status === 'string' ? status.trim().toLowerCase() : '';
-    return normalizedStatus === 'completed' && !completedOn;
-  }
-
-  function computeIncompleteState(status, actualStart, completedOn, requiresBackfill) {
-    const needsStart = computeNeedsStart(status, actualStart);
-    const needsFinish = computeNeedsFinish(status, completedOn);
-    return Boolean(requiresBackfill || needsStart || needsFinish);
-  }
-
-  function describeVariance(name, value) {
-    const magnitude = Math.abs(value);
-    if (value === 0) {
-      return {
-        text: `${name} on time`,
-        title: `${name} on time`,
-        cssClass: 'pm-chip pm-chip-on-time'
-      };
-    }
-
-    const sign = value > 0 ? '+' : '−';
-    const direction = value > 0 ? 'late' : 'early';
-    const plural = magnitude === 1 ? '' : 's';
-    return {
-      text: `${name} ${sign}${magnitude}d`,
-      title: `${name} ${magnitude} day${plural} ${direction}`,
-      cssClass: value > 0 ? 'pm-chip pm-chip-late' : 'pm-chip pm-chip-early'
-    };
-  }
-
-  // After an in-place update (for example an inline approval) the current stage can move.
-  // Same rule as the server (_ProjectTimeline.cshtml): the first stage in progress, otherwise
-  // the first stage that is neither completed nor skipped. The current not-started stage
-  // keeps its full card; other not-started stages without a pending update are compact.
-  // Only runs where the server marked a current stage (an active lifecycle).
-  function refreshCurrentStage() {
-    const rows = Array.from(document.querySelectorAll('[data-timeline-stage][data-stage-current]'));
-    if (!rows.some((row) => row.dataset.stageCurrent === 'true')) return;
-
-    const statusOf = (row) => (row.dataset.stageStatusValue || '').trim().toLowerCase();
-    const current = rows.find((row) => statusOf(row) === 'inprogress')
-      || rows.find((row) => !['completed', 'skipped'].includes(statusOf(row)));
-
-    rows.forEach((row) => {
-      const isCurrent = row === current;
-      row.dataset.stageCurrent = isCurrent ? 'true' : 'false';
-      if (statusOf(row) === 'notstarted') {
-        const hasPendingUpdate = Boolean(row.querySelector('.pm-stage-pending-update'));
-        row.classList.toggle('is-future', !isCurrent && !hasPendingUpdate);
-      }
-    });
-  }
-
-  function updateStageRow(stageCode, payloadStatus, updated) {
-    if (!stageCode) return;
-    const row = document.querySelector(`[data-stage-row="${escapeSelector(stageCode)}"]`);
-    if (!row) return;
-
-    const updatedStatus = (updated && updated.status) ? updated.status : payloadStatus;
-    const statusText = updatedStatus || payloadStatus;
-    const actualStartIso = updated?.actualStart ?? null;
-    const completedIso = updated?.completedOn ?? null;
-    const requiresBackfill = Boolean(updated?.requiresBackfill);
-    const startVariance = typeof updated?.startVarianceDays === 'number' ? updated.startVarianceDays : null;
-    const finishVariance = typeof updated?.finishVarianceDays === 'number' ? updated.finishVarianceDays : null;
-
-    const normalizedStatus = typeof statusText === 'string' ? statusText.trim().toLowerCase() : '';
-    row.classList.remove('is-complete', 'is-active', 'is-future');
-    if (normalizedStatus === 'completed') {
-      row.classList.add('is-complete');
-    } else if (normalizedStatus === 'inprogress') {
-      row.classList.add('is-active');
-    } else if (normalizedStatus === 'notstarted' && row.dataset.stageCurrent !== 'true') {
-      // The current stage keeps its full card even before it starts.
-      row.classList.add('is-future');
-    }
-    if (statusText) {
-      row.dataset.stageStatusValue = statusText;
-    }
-    refreshCurrentStage();
-
-    if (requiresBackfill) {
-      row.setAttribute('data-requires-backfill', 'true');
-    } else {
-      row.removeAttribute('data-requires-backfill');
-    }
-
-    const badge = row.querySelector('[data-stage-status-pill]');
-    if (badge) {
-      badge.textContent = statusLabel(statusText);
-      badge.className = badgeClass(statusText || '');
-      // The visible status text is the accessible name; a span's aria-label is unreliable.
-      badge.removeAttribute('aria-label');
-    }
-
-    const actualSpan = row.querySelector('[data-stage-actual-start]');
-    if (actualSpan) {
-      actualSpan.textContent = formatDate(actualStartIso);
-    }
-
-    const completedSpan = row.querySelector('[data-stage-completed]');
-    if (completedSpan) {
-      completedSpan.textContent = formatDate(completedIso);
-    }
-
-    const durationSpan = row.querySelector('[data-stage-duration]');
-    if (durationSpan) {
-      const days = calculateDurationDays(actualStartIso, completedIso);
-      if (days) {
-        durationSpan.textContent = `(${days} d)`;
-        durationSpan.classList.remove('d-none');
-      } else {
-        durationSpan.textContent = '';
-        durationSpan.classList.add('d-none');
-      }
-    }
-
-    const triggers = row.querySelectorAll('[data-direct-apply]');
-    triggers.forEach((trigger) => {
-      const triggerStatus = trigger.getAttribute('data-status');
-      if (triggerStatus === 'Completed') {
-        if (completedIso) {
-          trigger.setAttribute('data-default-date', completedIso);
-        } else {
-          trigger.removeAttribute('data-default-date');
-        }
-      } else if (triggerStatus === 'InProgress') {
-        if (actualStartIso) {
-          trigger.setAttribute('data-default-date', actualStartIso);
-        } else {
-          trigger.removeAttribute('data-default-date');
-        }
-      }
-    });
-
-    const needsStart = computeNeedsStart(statusText, actualStartIso);
-    const needsFinish = computeNeedsFinish(statusText, completedIso);
-
-    const incompleteBadge = row.querySelector('[data-stage-incomplete]');
-    if (incompleteBadge) {
-      const showIncomplete = computeIncompleteState(updatedStatus, actualStartIso, completedIso, requiresBackfill);
-      incompleteBadge.classList.toggle('d-none', !showIncomplete);
-    }
-
-    const dateHint = row.querySelector('[data-stage-date-hint]');
-    if (dateHint) {
-      if (needsStart && needsFinish) {
-        dateHint.textContent = 'Actual start and finish missing';
-        dateHint.classList.remove('d-none');
-      } else if (needsStart) {
-        dateHint.textContent = 'Actual start missing';
-        dateHint.classList.remove('d-none');
-      } else if (needsFinish) {
-        dateHint.textContent = 'Actual finish missing';
-        dateHint.classList.remove('d-none');
-      } else {
-        dateHint.textContent = '';
-        dateHint.classList.add('d-none');
-      }
-    }
-
-    const backfillPill = row.querySelector('[data-stage-backfill-pill]');
-    if (backfillPill) {
-      backfillPill.classList.toggle('d-none', !requiresBackfill);
-    }
-
-    const pendingFlag = row.querySelector('[data-stage-pending]');
-    if (pendingFlag && pendingFlag.classList.contains('pm-flag')) {
-      if (updated?.pendingStatus) {
-        const textParts = ['Awaiting HoD approval'];
-        if (updated.pendingDate) {
-          textParts.push(`· ${formatDate(updated.pendingDate)}`);
-        }
-        pendingFlag.textContent = textParts.join(' ');
-        pendingFlag.classList.remove('d-none');
-      } else if (!updated?.pendingStatus && !pendingFlag.textContent.trim()) {
-        pendingFlag.classList.add('d-none');
-      }
-    }
-
-    const startChip = row.querySelector('[data-stage-start-variance]');
-    if (startChip) {
-      if (startVariance === null || startVariance === undefined || Number.isNaN(startVariance)) {
-        startChip.classList.add('d-none');
-        startChip.textContent = '';
-      } else {
-        const details = describeVariance('Start', startVariance);
-        startChip.textContent = details.text;
-        startChip.className = details.cssClass;
-        startChip.setAttribute('title', details.title);
-        startChip.setAttribute('aria-label', details.title);
-        startChip.classList.remove('d-none');
-      }
-    }
-
-    const finishChip = row.querySelector('[data-stage-finish-variance]');
-    if (finishChip) {
-      if (finishVariance === null || finishVariance === undefined || Number.isNaN(finishVariance)) {
-        finishChip.classList.add('d-none');
-        finishChip.textContent = '';
-      } else {
-        const details = describeVariance('Finish', finishVariance);
-        finishChip.textContent = details.text;
-        finishChip.className = details.cssClass;
-        finishChip.setAttribute('title', details.title);
-        finishChip.setAttribute('aria-label', details.title);
-        finishChip.classList.remove('d-none');
-      }
-    }
-
-    const hasAnyBackfill = document.querySelector('[data-stage-backfill-pill]:not(.d-none)') !== null;
-    document.dispatchEvent(new CustomEvent('pm:backfill-state-changed', {
-      detail: { hasBackfill: hasAnyBackfill }
-    }));
   }
 
   function updatePendingBadge(stageCode, status, dateIso) {
@@ -545,15 +301,6 @@
 
     container.replaceChildren(header, list);
     container.classList.remove('d-none');
-  }
-
-  function handleWarnings(warnings) {
-    if (!Array.isArray(warnings)) return;
-    warnings.forEach((warning) => {
-      if (warning) {
-        showToast(warning, 'warning');
-      }
-    });
   }
 
   function bootDirectApply() {
@@ -1738,28 +1485,9 @@
           return;
         }
 
-        const updated = data.updated || null;
-        if (stageCode) {
-          updateStageRow(stageCode, updated?.status || null, updated);
-          updatePendingBadge(stageCode, null, null);
-          enableRequestButton(stageCode);
-        }
-
-        handleWarnings(data.warnings);
-
-        const decisionLower = decision.toLowerCase();
-        if (decisionLower === 'approve') {
-          showToast(`Approved change for ${stageLabel}.`, 'success');
-        } else {
-          showToast(`Rejected change for ${stageLabel}.`, 'info');
-        }
-
-        const item = document.querySelector(`[data-stage-request-item][data-request-id="${requestId}"]`);
-        if (item) {
-          item.remove();
-        }
-        const list = document.querySelector('[data-stage-decision-list]');
-        updateStageRequestsContainer(list);
+        // The current stage's card, the rows, the header and the banner can all change with one
+        // decision, so the page is drawn again by the server.
+        refreshAfterDecision(decision, stageLabel, data.warnings);
       } catch (error) {
         console.error(error);
         showToast('Unable to update the stage right now.', 'danger');
@@ -1891,25 +1619,10 @@
           return;
         }
 
-        const updated = data.updated || null;
-        if (stageCode) {
-          updateStageRow(stageCode, updated?.status || null, updated);
-          updatePendingBadge(stageCode, null, null);
-          enableRequestButton(stageCode);
-        }
-
-        handleWarnings(data.warnings);
-
-        const decisionLower = decision.toLowerCase();
-        if (decisionLower === 'approve') {
-          showToast(`Approved change for ${stageLabel}.`, 'success');
-        } else {
-          showToast(`Rejected change for ${stageLabel}.`, 'info');
-        }
-
-        item.remove();
+        // The current stage's card, the rows, the header and the banner can all change with one
+        // decision, so the page is drawn again by the server.
+        refreshAfterDecision(decision, stageLabel, data.warnings);
         removed = true;
-        updateStageRequestsContainer(list);
       } catch (error) {
         console.error(error);
         showToast('Unable to update the stage right now.', 'danger');

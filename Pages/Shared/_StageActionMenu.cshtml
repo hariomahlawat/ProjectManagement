@@ -1,0 +1,199 @@
+@model ProjectManagement.ViewModels.StageActionVm
+@using ProjectManagement.Models.Execution
+@{
+    // The HoD's stage actions: on each Timeline row and in the current stage's card.
+    // Rendered only for a HoD; the endpoints authorize each action themselves.
+    var s = Model.Stage;
+}
+<ul class="dropdown-menu dropdown-menu-end" data-stage-action-menu>
+  @if (s.HasPendingRequest && s.PendingRequestId is int requestId)
+  {
+    <li>
+      <button class="dropdown-item"
+              type="button"
+              data-stage-decision-inline
+              data-stage="@s.Code"
+              data-stage-name="@s.Name"
+              data-request-id="@requestId"
+              data-decision="Approve">
+        Approve
+      </button>
+    </li>
+    <li>
+      <button class="dropdown-item"
+              type="button"
+              data-stage-decision-inline
+              data-stage="@s.Code"
+              data-stage-name="@s.Name"
+              data-request-id="@requestId"
+              data-decision="Reject">
+        Reject
+      </button>
+    </li>
+    <li><hr class="dropdown-divider" /></li>
+  }
+    <li class="dropdown-header">Change stage</li>
+    @if (s.Status == StageStatus.NotStarted)
+    {
+      <li>
+        <button class="dropdown-item" type="button"
+                data-direct-apply
+                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
+                data-project="@Model.ProjectId"
+                data-stage="@s.Code"
+                data-stage-name="@s.Name"
+                data-status="InProgress"
+                data-default-date="@s.SuggestedStartDate?.ToString("yyyy-MM-dd")"
+                data-earliest-start="@s.EarliestAllowedStartDate?.ToString("yyyy-MM-dd")"
+                data-start-source="@s.SuggestedStartSourceName">
+          Start stage
+        </button>
+      </li>
+      <li>
+        <button class="dropdown-item" type="button"
+                data-direct-apply
+                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
+                data-project="@Model.ProjectId"
+                data-stage="@s.Code"
+                data-stage-name="@s.Name"
+                data-status="Completed"
+                data-direct-completion="true"
+                data-default-start-date="@s.SuggestedStartDate?.ToString("yyyy-MM-dd")"
+                data-earliest-start="@s.EarliestAllowedStartDate?.ToString("yyyy-MM-dd")"
+                data-start-source="@s.SuggestedStartSourceName">
+          Complete stage directly
+        </button>
+      </li>
+      <li>
+        <button class="dropdown-item" type="button"
+                data-direct-apply
+                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
+                data-project="@Model.ProjectId"
+                data-stage="@s.Code"
+                data-stage-name="@s.Name"
+                data-status="Blocked">
+          Mark blocked
+        </button>
+      </li>
+      <li>
+        <button class="dropdown-item" type="button"
+                data-direct-apply
+                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
+                data-project="@Model.ProjectId"
+                data-stage="@s.Code"
+                data-stage-name="@s.Name"
+                data-status="Skipped">
+          Skip stage
+        </button>
+      </li>
+    }
+    else if (s.Status == StageStatus.InProgress)
+    {
+      <li>
+        <button class="dropdown-item" type="button"
+                data-direct-apply
+                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
+                data-project="@Model.ProjectId"
+                data-stage="@s.Code"
+                data-stage-name="@s.Name"
+                data-status="Completed"
+                data-default-date="@s.CompletedOn?.ToString("yyyy-MM-dd")"
+                data-default-start-date="@((s.ActualStart ?? s.SuggestedStartDate)?.ToString("yyyy-MM-dd"))"
+                data-earliest-start="@s.EarliestAllowedStartDate?.ToString("yyyy-MM-dd")"
+                data-start-source="@s.SuggestedStartSourceName">
+          Complete stage
+        </button>
+      </li>
+      <li>
+        <button class="dropdown-item" type="button"
+                data-direct-apply
+                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
+                data-project="@Model.ProjectId"
+                data-stage="@s.Code"
+                data-stage-name="@s.Name"
+                data-status="Blocked">
+          Mark blocked
+        </button>
+      </li>
+      <li>
+        <button class="dropdown-item" type="button"
+                data-direct-apply
+                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
+                data-project="@Model.ProjectId"
+                data-stage="@s.Code"
+                data-stage-name="@s.Name"
+                data-status="Skipped">
+          Skip stage
+        </button>
+      </li>
+    }
+    else if (s.Status == StageStatus.Blocked)
+    {
+      <li>
+        <button class="dropdown-item" type="button"
+                data-direct-apply
+                data-project="@Model.ProjectId"
+                data-stage="@s.Code"
+                data-stage-name="@s.Name"
+                data-status="Reopen"
+                data-reopen-start="true"
+                data-actual-start="@s.ActualStart?.ToString("yyyy-MM-dd")"
+                data-default-date="@((s.ActualStart ?? (s.Status == StageStatus.Completed ? s.ReopenSuggestedStartDate : null))?.ToString("yyyy-MM-dd"))"
+                data-earliest-start="@s.EarliestAllowedStartDate?.ToString("yyyy-MM-dd")"
+                data-actual-today="@s.Today.ToString("yyyy-MM-dd")">
+          Reopen in progress
+        </button>
+      </li>
+      <li>
+        <button class="dropdown-item" type="button"
+                data-direct-apply
+                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
+                data-project="@Model.ProjectId"
+                data-stage="@s.Code"
+                data-stage-name="@s.Name"
+                data-status="Reopen">
+          Reset to not started
+        </button>
+      </li>
+      <li>
+        <button class="dropdown-item" type="button"
+                data-direct-apply
+                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
+                data-project="@Model.ProjectId"
+                data-stage="@s.Code"
+                data-stage-name="@s.Name"
+                data-status="Skipped">
+          Skip stage
+        </button>
+      </li>
+    }
+    else if (s.Status is StageStatus.Completed or StageStatus.Skipped)
+    {
+      <li>
+        <button class="dropdown-item" type="button"
+                data-direct-apply
+                data-project="@Model.ProjectId"
+                data-stage="@s.Code"
+                data-stage-name="@s.Name"
+                data-status="Reopen"
+                data-reopen-start="true"
+                data-actual-start="@s.ActualStart?.ToString("yyyy-MM-dd")"
+                data-default-date="@((s.ActualStart ?? (s.Status == StageStatus.Completed ? s.ReopenSuggestedStartDate : null))?.ToString("yyyy-MM-dd"))"
+                data-earliest-start="@s.EarliestAllowedStartDate?.ToString("yyyy-MM-dd")"
+                data-actual-today="@s.Today.ToString("yyyy-MM-dd")">
+          Reopen in progress
+        </button>
+      </li>
+      <li>
+        <button class="dropdown-item" type="button"
+                data-direct-apply
+                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
+                data-project="@Model.ProjectId"
+                data-stage="@s.Code"
+                data-stage-name="@s.Name"
+                data-status="Reopen">
+          Reset to not started
+        </button>
+      </li>
+    }
+</ul>

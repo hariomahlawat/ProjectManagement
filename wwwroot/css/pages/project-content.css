@@ -44,17 +44,10 @@
 
 .project-content__tabs {
     display: flex;
-    flex-wrap: nowrap;
+    /* The tabs wrap where they do not fit, so none is out of sight past the edge. */
+    flex-wrap: wrap;
     gap: .15rem;
     min-height: 2.8rem;
-    overflow-x: auto;
-    overflow-y: hidden;
-    overscroll-behavior-inline: contain;
-    scrollbar-width: thin;
-}
-
-.project-content__tabs::-webkit-scrollbar {
-    height: .35rem;
 }
 
 .project-content__tabs .nav-item {
@@ -68,8 +61,10 @@
     white-space: nowrap;
     color: var(--bs-secondary-color);
     font-weight: 600;
-    padding: .55rem .8rem;
+    font-size: .86rem;
+    padding: .55rem .55rem;
 }
+
 
 .project-content__tabs .nav-link.active {
     color: var(--bs-primary);
