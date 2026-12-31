@@ -69,7 +69,7 @@ public sealed class RemarkService : IRemarkService
 
         var project = await _db.Projects
             .AsNoTracking()
-            .Where(p => p.Id == request.ProjectId)
+            .Where(p => p.Id == request.ProjectId && !p.IsDeleted)
             .Select(p => new RemarkProjectInfo(p.Id, p.Name, p.LeadPoUserId, p.HodUserId))
             .FirstOrDefaultAsync(cancellationToken);
 

@@ -454,7 +454,7 @@ internal static class RemarkApi
 
         var project = await db.Projects
             .AsNoTracking()
-            .SingleOrDefaultAsync(p => p.Id == projectId, cancellationToken);
+            .SingleOrDefaultAsync(p => p.Id == projectId && !p.IsDeleted, cancellationToken);
         if (project is null)
         {
             return (null, Results.NotFound(new ProblemDetails

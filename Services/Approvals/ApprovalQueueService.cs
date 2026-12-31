@@ -233,7 +233,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
                         join project in _db.Projects.AsNoTracking() on req.ProjectId equals project.Id
                         join user in _db.Users.AsNoTracking() on req.RequestedByUserId equals user.Id into userGroup
                         from user in userGroup.DefaultIfEmpty()
-                        where req.DecisionStatus == PendingDecisionStatus
+                        where req.DecisionStatus == PendingDecisionStatus && !project.IsDeleted
                         select new StageChangeRow(
                             req.Id,
                             req.ProjectId,
@@ -318,7 +318,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
                         join project in _db.Projects.AsNoTracking() on req.ProjectId equals project.Id
                         join user in _db.Users.AsNoTracking() on req.RequestedByUserId equals user.Id into userGroup
                         from user in userGroup.DefaultIfEmpty()
-                        where req.DecisionStatus == ProjectMetaDecisionStatuses.Pending
+                        where req.DecisionStatus == ProjectMetaDecisionStatuses.Pending && !project.IsDeleted
                         select new MetaChangeRow(
                             req.Id,
                             req.ProjectId,
@@ -357,7 +357,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
                         join project in _db.Projects.AsNoTracking() on plan.ProjectId equals project.Id
                         join user in _db.Users.AsNoTracking() on plan.SubmittedByUserId equals user.Id into userGroup
                         from user in userGroup.DefaultIfEmpty()
-                        where plan.Status == PlanVersionStatus.PendingApproval
+                        where plan.Status == PlanVersionStatus.PendingApproval && !project.IsDeleted
                         select new PlanApprovalRow(
                             plan.Id,
                             plan.ProjectId,
@@ -448,7 +448,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
                         join project in _db.Projects.AsNoTracking() on req.ProjectId equals project.Id
                         join user in _db.Users.AsNoTracking() on req.RequestedByUserId equals user.Id into userGroup
                         from user in userGroup.DefaultIfEmpty()
-                        where req.Status == ProjectDocumentRequestStatus.Submitted
+                        where req.Status == ProjectDocumentRequestStatus.Submitted && !project.IsDeleted
                         select new DocumentRequestRow(
                             req.Id,
                             req.ProjectId,
@@ -552,7 +552,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
                         join project in _db.Projects.AsNoTracking() on yearly.ProjectId equals project.Id
                         join user in _db.Users.AsNoTracking() on yearly.SubmittedByUserId equals user.Id into userGroup
                         from user in userGroup.DefaultIfEmpty()
-                        where yearly.ApprovalStatus == ApprovalStatus.Pending
+                        where yearly.ApprovalStatus == ApprovalStatus.Pending && !project.IsDeleted
                         select new ProliferationYearlyRow(
                             yearly.Id,
                             yearly.ProjectId,
@@ -602,7 +602,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
                         join project in _db.Projects.AsNoTracking() on granular.ProjectId equals project.Id
                         join user in _db.Users.AsNoTracking() on granular.SubmittedByUserId equals user.Id into userGroup
                         from user in userGroup.DefaultIfEmpty()
-                        where granular.ApprovalStatus == ApprovalStatus.Pending
+                        where granular.ApprovalStatus == ApprovalStatus.Pending && !project.IsDeleted
                         select new ProliferationGranularRow(
                             granular.Id,
                             granular.ProjectId,

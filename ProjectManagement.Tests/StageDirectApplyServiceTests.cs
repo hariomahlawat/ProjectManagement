@@ -547,6 +547,22 @@ public partial class StageDirectApplyServiceTests
     }
 
     [Fact]
+    public async Task ApplyAsync_ProjectInTrash_IsNotFound()
+    {
+        await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        await SeedStageAsync(db, StageStatus.InProgress, new DateOnly(2024, 5, 1));
+        (await db.Projects.SingleAsync()).IsDeleted = true;
+        await db.SaveChangesAsync();
+        var clock = FakeClock.AtUtc(new DateTimeOffset(2024, 5, 10, 9, 30, 0, TimeSpan.Zero));
+        var policy = StageWorkflowTestFactory.CreatePolicy(db);
+        var service = new StageDirectApplyService(db, clock, new StageValidationService(db, clock, policy), new StageRulesService(db, policy), policy);
+
+        await Assert.ThrowsAsync<StageDirectApplyNotFoundException>(() => service.ApplyAsync(
+            1, StageCodes.IPA, "Completed", new DateOnly(2024, 5, 9), null, "hod-1", false, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task ApplyAsync_WhenRealignmentFails_RollsBackStageAndAuditChanges()
     {
         await using var connection = new SqliteConnection("DataSource=:memory:");

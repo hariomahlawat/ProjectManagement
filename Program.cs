@@ -1106,6 +1106,11 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizeFolder("/Dashboard");
     // SECTION: Protect the complete Projects/Publications route family.
     options.Conventions.AuthorizeFolder("/Projects/Publications");
+    // A project in Trash is closed on every project page, now and later.
+    options.Conventions.AddFolderApplicationModelConvention(
+        "/Projects",
+        model => model.Filters.Add(new Microsoft.AspNetCore.Mvc.TypeFilterAttribute(
+            typeof(ProjectManagement.Infrastructure.TrashedProjectPageFilter))));
     options.Conventions.AuthorizeAreaFolder("Admin", "/");
     options.Conventions.AuthorizeAreaFolder(
         "ProjectOfficeReports",
@@ -2914,7 +2919,7 @@ app.MapGet("/Projects/Documents/View", async (
         .Include(d => d.Project)
         .FirstOrDefaultAsync(d => d.Id == documentId, cancellationToken);
 
-    if (document is null || document.Project is null)
+    if (document is null || document.Project is null || document.Project.IsDeleted)
     {
         return Results.NotFound();
     }
@@ -3035,7 +3040,7 @@ app.MapGet("/Projects/Documents/Download", async (
         .Include(d => d.Project)
         .FirstOrDefaultAsync(d => d.Id == documentId, cancellationToken);
 
-    if (document is null || document.Project is null)
+    if (document is null || document.Project is null || document.Project.IsDeleted)
     {
         return Results.NotFound();
     }

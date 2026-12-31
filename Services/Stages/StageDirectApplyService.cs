@@ -169,7 +169,7 @@ public sealed class StageDirectApplyService
             .Include(p => p.ProjectStages)
             .SingleOrDefaultAsync(p => p.Id == projectId, ct);
 
-        if (project is null)
+        if (project is null || project.IsDeleted)
         {
             throw new StageDirectApplyNotFoundException();
         }

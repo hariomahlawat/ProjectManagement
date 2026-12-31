@@ -113,6 +113,12 @@
     background: var(--bs-primary-bg-subtle);
 }
 
+.project-command-header__case--archived {
+    border-color: var(--bs-warning-border-subtle);
+    color: var(--bs-warning-text-emphasis);
+    background: var(--bs-warning-bg-subtle);
+}
+
 .project-command-header__meta {
     display: flex;
     flex-wrap: wrap;
