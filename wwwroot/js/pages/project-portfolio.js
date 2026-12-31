@@ -179,12 +179,32 @@
     });
 
     // "All remarks" in the latest-update band shows the Remarks panel without opening the composer.
-    root.querySelectorAll('[data-project-open-remarks]').forEach((link) => {
-        link.addEventListener('click', (event) => {
-            event.preventDefault();
-            document.querySelector('[data-panel-target="remarks"]')?.click();
-            window.setTimeout(() => scrollToTarget('#remarks'), 80);
-        });
+    // On the page, because the band is replaced when a remark changes.
+    root.addEventListener('click', (event) => {
+        if (!event.target.closest?.('[data-project-open-remarks]')) return;
+        event.preventDefault();
+        document.querySelector('[data-panel-target="remarks"]')?.click();
+        window.setTimeout(() => scrollToTarget('#remarks'), 80);
+    });
+
+    // A remark was added, edited or deleted here: the band shows what the server now says.
+    let latestUpdateRequest = 0;
+    document.addEventListener('pm:remarks-changed', async () => {
+        latestUpdateRequest += 1;
+        const request = latestUpdateRequest;
+        try {
+            const response = await fetch(window.location.pathname, { credentials: 'same-origin' });
+            if (!response.ok) return;
+            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const fresh = page.querySelector('[data-latest-update]');
+            // Two quick changes: only the newest answer is shown.
+            const band = root.querySelector('[data-latest-update]');
+            if (!fresh || !band || request !== latestUpdateRequest) return;
+            band.replaceWith(document.importNode(fresh, true));
+            initializeLatestUpdate();
+        } catch (error) {
+            // The remark is saved; the band is right again on the next visit.
+        }
     });
 
     // The latest update is clamped to three lines; "Show more" appears only when it is cut.
