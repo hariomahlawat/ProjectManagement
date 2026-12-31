@@ -802,6 +802,10 @@
     }
 
     <partial name="_IprGuidanceModal" />
+    @if (Model.CanEdit && isRegister)
+    {
+        <partial name="_RecordGrantModal" model="Model" />
+    }
 </div>
 
 @section Scripts {

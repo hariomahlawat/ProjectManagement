@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -141,6 +142,56 @@ public sealed partial class IndexModel
         }
     }
 
+    // The Record grant dialog of the record panel. Whatever happens, the record's panel comes back.
+    public async Task<IActionResult> OnPostGrantAsync(CancellationToken cancellationToken)
+    {
+        var authResult = await _authorizationService.AuthorizeAsync(User, null, Policies.Ipr.Edit);
+        if (!authResult.Succeeded)
+        {
+            return Forbid();
+        }
+
+        NormalizeFilters();
+        RetainModelStateFor(nameof(Grant));
+        var recordRoute = GetRouteValues(new { tab = "records", selectedRecordId = Grant.Id }, includeModeAndId: false);
+
+        if (!ModelState.IsValid || Grant.GrantedOn is not { } grantedOn)
+        {
+            TempData["ToastError"] = "The grant was not saved. Enter the date of the grant.";
+            return RedirectToPage("./Index", recordRoute);
+        }
+
+        IprRecord? record;
+        try
+        {
+            record = await _writeService.RecordGrantAsync(Grant.Id, grantedOn, cancellationToken);
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["ToastError"] = $"The grant was not saved. {ex.Message}";
+            return RedirectToPage("./Index", recordRoute);
+        }
+
+        if (record is null)
+        {
+            TempData["ToastError"] = "The record could not be found.";
+            return RedirectToPage("./Index", GetRouteValues(new { selectedRecordId = (int?)null }, includeModeAndId: false));
+        }
+
+        var saved = record.Type == IprType.Copyright ? "Registration saved." : "Grant saved.";
+        var certificateError = await AttachPdfAsync(record.Id, Grant.Certificate, cancellationToken);
+        if (certificateError is not null)
+        {
+            TempData["ToastError"] = $"{saved} The PDF was not attached: {certificateError}";
+        }
+        else
+        {
+            TempData["ToastMessage"] = Grant.Certificate is { Length: > 0 } ? $"{saved} PDF attached." : saved;
+        }
+
+        return RedirectToPage("./Index", recordRoute);
+    }
+
     public async Task<IActionResult> OnPostDeleteAsync(CancellationToken cancellationToken)
     {
         var authResult = await _authorizationService.AuthorizeAsync(User, null, Policies.Ipr.Edit);
@@ -202,7 +253,7 @@ public sealed partial class IndexModel
     // editor reopens on it with the reason rather than inviting a duplicate create.
     private async Task<IActionResult> CompleteSaveAsync(int recordId, string savedMessage, CancellationToken cancellationToken)
     {
-        var evidenceError = await AttachEvidenceAsync(recordId, cancellationToken);
+        var evidenceError = await AttachPdfAsync(recordId, Input.Evidence, cancellationToken);
         if (evidenceError is not null)
         {
             TempData["ToastError"] = $"Record saved, but the PDF was not attached: {evidenceError}";
@@ -220,9 +271,8 @@ public sealed partial class IndexModel
         return RedirectToPage("./Index", GetRouteValues(new { tab = "records", selectedRecordId = recordId }, includeModeAndId: false));
     }
 
-    private async Task<string?> AttachEvidenceAsync(int recordId, CancellationToken cancellationToken)
+    private async Task<string?> AttachPdfAsync(int recordId, IFormFile? file, CancellationToken cancellationToken)
     {
-        var file = Input.Evidence;
         if (file is null || file.Length == 0)
         {
             return null;

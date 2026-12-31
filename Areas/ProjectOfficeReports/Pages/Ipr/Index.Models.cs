@@ -151,6 +151,19 @@ public sealed partial class IndexModel
         public IFormFile? Evidence { get; set; }
     }
 
+    // The Record grant dialog: the date, and the certificate when it is at hand.
+    public sealed class GrantInput
+    {
+        [HiddenInput]
+        public int Id { get; set; }
+
+        [Required(ErrorMessage = "Enter the date of the grant.")]
+        [DataType(DataType.Date)]
+        public DateOnly? GrantedOn { get; set; }
+
+        public IFormFile? Certificate { get; set; }
+    }
+
     public sealed class DeleteInput
     {
         [HiddenInput]

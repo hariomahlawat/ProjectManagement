@@ -992,6 +992,55 @@ public sealed class IprIndexPageTests
         }
     }
 
+    // The dialog: with the certificate, without it, with a file that is not a PDF, and without a date.
+    [Theory]
+    [InlineData("grant.pdf", true, "Grant saved. PDF attached.", null, 1)]
+    [InlineData(null, true, "Grant saved.", null, 0)]
+    [InlineData("grant.txt", true, null, "Grant saved. The PDF was not attached:", 0)]
+    [InlineData(null, false, null, "The grant was not saved.", 0)]
+    public async Task OnPostGrantAsync_SavesTheGrant_AndReturnsToTheRecord(string? fileName, bool withDate, string? message, string? error, int files)
+    {
+        await using var db = CreateDbContext();
+        db.Users.Add(new ApplicationUser { Id = "editor", UserName = "editor" });
+        await db.SaveChangesAsync();
+        var (writeService, root) = CreateWriteService(db, new DateTimeOffset(2024, 5, 1, 0, 0, 0, TimeSpan.Zero));
+        using var users = CreateUserManager(db);
+        try
+        {
+            var created = await writeService.CreateAsync(new IprRecord
+            {
+                IprFilingNumber = "IPR-GRANT",
+                Title = "Awaiting grant",
+                Type = IprType.Patent,
+                Status = IprStatus.Filed,
+                FiledAtUtc = new DateTimeOffset(2024, 2, 1, 0, 0, 0, TimeSpan.Zero)
+            });
+            await using Stream content = fileName == "grant.pdf" ? IprWriteServiceTests.CreateValidPdfStream() : new MemoryStream(Encoding.UTF8.GetBytes("text"));
+            var page = PageFor(db, writeService, users, evidence: null);
+            page.Grant = new IndexModel.GrantInput
+            {
+                Id = created.Id,
+                GrantedOn = withDate ? new DateOnly(2024, 4, 30) : null,
+                Certificate = fileName is null ? null : CreateFormFile(content, fileName, fileName == "grant.pdf" ? "application/pdf" : "text/plain")
+            };
+            // The other forms of the page are not part of this submit.
+            page.ModelState.AddModelError("Input.Title", "The Title field is required.");
+
+            var redirect = Assert.IsType<RedirectToPageResult>(await page.OnPostGrantAsync(CancellationToken.None));
+
+            Assert.Equal(created.Id, redirect.RouteValues!["selectedRecordId"]);
+            Assert.Equal(message, page.TempData["ToastMessage"]);
+            if (error is null) Assert.Null(page.TempData["ToastError"]);
+            else Assert.StartsWith(error, (string)page.TempData["ToastError"]!);
+            Assert.Equal(withDate ? IprStatus.Granted : IprStatus.Filed, (await db.IprRecords.AsNoTracking().SingleAsync()).Status);
+            Assert.Equal(files, await db.IprAttachments.CountAsync());
+        }
+        finally
+        {
+            CleanupRoot(root);
+        }
+    }
+
     private static IndexModel PageFor(ApplicationDbContext db, IIprWriteService writeService, UserManager<ApplicationUser> users, IFormFile? evidence)
     {
         var page = new IndexModel(db, new StubIprReadService(), writeService, new AllowAuthorizationService(), users, new StubIprExportService(), CreateAttachmentOptions())
@@ -1157,6 +1206,9 @@ public sealed class IprIndexPageTests
             => Task.FromResult(record);
 
         public Task<IprRecord?> UpdateAsync(IprRecord record, CancellationToken cancellationToken = default)
+            => Task.FromResult<IprRecord?>(null);
+
+        public Task<IprRecord?> RecordGrantAsync(int id, DateOnly grantedOn, CancellationToken cancellationToken = default)
             => Task.FromResult<IprRecord?>(null);
 
         public Task<bool> DeleteAsync(int id, byte[] rowVersion, CancellationToken cancellationToken = default)

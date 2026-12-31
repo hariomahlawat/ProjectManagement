@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,6 +11,9 @@ public interface IIprWriteService
     Task<IprRecord> CreateAsync(IprRecord record, CancellationToken cancellationToken = default);
 
     Task<IprRecord?> UpdateAsync(IprRecord record, CancellationToken cancellationToken = default);
+
+    /// <summary>Marks a pending record as granted (registered, for a copyright) on the given date. Null when it no longer exists.</summary>
+    Task<IprRecord?> RecordGrantAsync(int id, DateOnly grantedOn, CancellationToken cancellationToken = default);
 
     Task<bool> DeleteAsync(int id, byte[] rowVersion, CancellationToken cancellationToken = default);
 
