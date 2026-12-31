@@ -1,7 +1,8 @@
 /* ================================================================
    Training tracker — the register (Pages/Training/Index)
-   Order: one-row header, headline figures, technical categories and
-   the yearly trend, then the register with its one-line filter bar.
+   Order: one-row header, one panel of headline figures, technical
+   categories and the yearly trend, then the register with its
+   one-line filter bar.
    Site tokens only, so Light and Dark both work without extra rules.
    Rules: docs/ux/training.md
    ================================================================ */
@@ -10,7 +11,7 @@
     display: flex;
     flex-direction: column;
     gap: 1rem;
-    padding-block: 0 2rem;
+    padding-block: 1rem 2rem;
 }
 
 /* SECTION: Header — one row */
@@ -33,7 +34,7 @@
 .training-register__title h1 {
     margin: 0;
     font-family: var(--pm-font-heading);
-    font-size: 1.35rem;
+    font-size: 1.6rem;
     font-weight: 700;
     letter-spacing: -0.01em;
     color: var(--pm-text-strong);
@@ -57,25 +58,104 @@
     gap: 0.35rem;
 }
 
-/* SECTION: Headline figures — tighter than a standard card */
-.training-register__figures .card-body {
-    padding: 0.85rem 1rem;
+.training-panel {
+    min-width: 0;
+    padding: 1.1rem 1.35rem;
+    border: 1px solid var(--pm-border-muted);
+    border-radius: 0.875rem;
+    background: var(--pm-card);
 }
 
-.training-register__figures .kpi-label {
-    margin-bottom: 0.2rem;
+/* SECTION: Headline figures — one panel, three parts of the same shape */
+.training-figures {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr 1fr;
 }
 
-.training-register__figures .kpi-value {
-    font-size: 1.65rem;
+.training-figure {
+    min-width: 0;
+    padding-inline: 1.6rem;
+    border-left: 1px solid var(--pm-divider);
+}
+
+.training-figure:first-child {
+    padding-left: 0;
+    border-left: 0;
+}
+
+.training-figure:last-child {
+    padding-right: 0;
+}
+
+.training-figure__label {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--pm-text-secondary);
+}
+
+.training-figure .training-type-dot {
+    margin: 0;
+}
+
+.training-figure__total {
+    margin: 0.1rem 0 0;
+    color: var(--pm-text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.training-figure__total strong {
+    margin-right: 0.2rem;
+    font-family: var(--pm-font-heading);
+    font-size: 2.35rem;
+    font-weight: 700;
     line-height: 1.15;
+    color: var(--pm-text-strong);
+}
+
+.training-figure__total b {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--pm-text-strong);
+}
+
+.training-split--figures {
+    margin-top: 0.5rem;
+}
+
+.training-split--figures .training-split__bar {
+    height: 7px;
+}
+
+.training-split--figures .training-split__legend {
+    gap: 0.25rem 1.75rem;
+    margin-top: 0.55rem;
+    font-size: var(--pm-font-size-sm);
+    color: var(--pm-text-secondary);
+}
+
+.training-split--figures .training-split__legend li {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    column-gap: 0.35rem;
+    line-height: 1.25;
+}
+
+.training-split--figures .training-split__legend strong {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    font-size: 1.2rem;
+    font-weight: 700;
 }
 
 /* SECTION: Technical categories and trend */
 .training-insights {
     display: grid;
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-    align-items: start;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     gap: 1rem;
 }
 
@@ -86,79 +166,102 @@
 
 .training-section-title h2 {
     margin: 0;
-    font-size: 1rem;
+    font-family: var(--pm-font-heading);
+    font-size: 1.05rem;
     font-weight: 700;
     color: var(--pm-text-strong);
 }
 
 .training-section-title p {
-    margin: 0.1rem 0 0.6rem;
+    margin: 0.1rem 0 0.5rem;
     font-size: var(--pm-font-size-sm);
-    color: var(--pm-text-muted);
+    color: var(--pm-text-secondary);
 }
 
-.training-category-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
-    gap: 0.6rem;
+/* After a choice the page opens here, clear of the site bar. */
+.training-insights__categories,
+.training-register__list {
+    scroll-margin-top: 6rem;
 }
 
-.training-category-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    min-width: 0;
-    padding: 0.7rem 0.85rem;
-    border: 1px solid var(--pm-border-muted);
-    border-radius: 0.75rem;
-    background: var(--pm-card);
-    color: inherit;
-    text-decoration: none;
-    transition: border-color 120ms ease, box-shadow 120ms ease;
-}
-
-.training-category-card:hover,
-.training-category-card:focus-visible {
-    border-color: var(--pm-primary);
-    color: inherit;
-}
-
-.training-category-card.is-selected {
-    border-color: var(--pm-primary);
-    box-shadow: inset 0 0 0 1px var(--pm-primary);
-    background: var(--training-primary-veil);
-}
-
-.training-category-card__name {
-    overflow: hidden;
-    font-size: var(--pm-font-size-sm);
-    font-weight: 600;
-    color: var(--pm-text-strong);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.training-category-card__figures {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 0.4rem;
-}
-
-.training-category-card__figures strong {
-    font-size: 1.35rem;
-    font-weight: 700;
-    color: var(--pm-text-strong);
+.training-categories {
+    width: 100%;
+    border-collapse: collapse;
     font-variant-numeric: tabular-nums;
 }
 
-.training-category-card__figures span {
-    font-size: var(--pm-font-size-xs);
+.training-categories th,
+.training-categories td {
+    padding: 0.5rem;
+    border-bottom: 1px solid var(--pm-divider);
+    color: var(--pm-text-secondary);
+    text-align: right;
+}
+
+.training-categories thead th,
+.training-categories thead td {
+    padding-block: 0.3rem;
+    font-size: var(--pm-font-size-sm);
+    font-weight: 600;
     color: var(--pm-text-muted);
 }
 
-.training-category-card .training-split--compact {
-    margin-top: 0.35rem;
+.training-categories tbody tr:last-child > * {
+    border-bottom: 0;
+}
+
+.training-categories tr > :first-child {
+    text-align: left;
+}
+
+.training-categories tbody a {
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--pm-link);
+}
+
+.training-categories tbody a:hover,
+.training-categories tbody a:focus-visible {
+    text-decoration: underline;
+}
+
+.training-categories tbody tr {
+    cursor: pointer;
+}
+
+.training-categories tbody tr:hover > * {
+    background: var(--pm-surface-contrast);
+}
+
+.training-categories tbody tr.is-selected > * {
+    background: var(--training-primary-wash-soft);
+}
+
+.training-categories tbody tr.is-selected > :first-child {
+    box-shadow: inset 3px 0 0 var(--pm-primary);
+}
+
+.training-categories .training-categories__total {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--pm-text-strong);
+}
+
+.training-categories .training-categories__bar {
+    width: 34%;
+}
+
+.training-categories__bar > div {
+    width: max(3%, var(--share));
+}
+
+.training-split--bar {
+    margin-top: 0;
+}
+
+.training-categories .is-zero,
+.training-register-table .is-zero {
+    color: var(--pm-text-muted);
 }
 
 /* Projects in the chosen category: full width under the cards and the trend, full names
@@ -283,9 +386,23 @@
     flex-direction: column-reverse;
 }
 
+.training-trend {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.training-trend__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
 .training-chart-frame {
     position: relative;
-    height: 15rem;
+    flex: 1 1 auto;
+    min-height: 16rem;
 }
 
 /* SECTION: Register heading */
@@ -465,22 +582,15 @@
     padding: 0.6rem 1rem;
     background: var(--pm-surface-soft);
     border-bottom: 1px solid var(--pm-divider);
-    font-size: var(--pm-font-size-xs);
+    font-size: var(--pm-font-size-sm);
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
     color: var(--pm-text-muted);
     text-align: left;
     white-space: nowrap;
 }
 
-.training-register-table thead abbr {
-    text-decoration: none;
-    cursor: help;
-}
-
 .training-register-table td {
-    padding: 0.75rem 1rem;
+    padding: 0.6rem 1rem;
     border-bottom: 1px solid var(--pm-divider);
     vertical-align: middle;
 }
@@ -489,14 +599,29 @@
     border-bottom: 0;
 }
 
-.training-register-table__month th {
-    padding: 0.5rem 1rem;
-    background: var(--pm-surface-soft);
+.training-register-table__month th,
+.training-register-table__month td {
+    padding-block: 0.45rem;
+    background: var(--pm-surface-contrast);
     border-bottom: 1px solid var(--pm-divider);
     font-size: var(--pm-font-size-sm);
     font-weight: 700;
     color: var(--pm-text-strong);
+}
+
+.training-register-table__month th {
+    padding-inline: 1rem;
     text-align: left;
+}
+
+/* The word is read out, and shown on phones; on a table the column heading says it. */
+.training-register-table__unit {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 .training-register-table__month-meta {
@@ -513,10 +638,31 @@
     width: 9.5rem;
 }
 
-.training-register-table th.training-register-table__strength,
-.training-register-table td.training-register-table__strength {
-    width: 12rem;
+.training-register-table th.training-register-table__number,
+.training-register-table td.training-register-table__number {
+    position: relative;
+    width: 4.75rem;
+    padding-inline: 0.5rem;
     text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.training-register-table tr > .training-register-table__number:last-child {
+    padding-right: 1rem;
+}
+
+.training-row .training-register-table__number {
+    color: var(--pm-text-secondary);
+}
+
+.training-row .training-row__total {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--pm-text-strong);
+}
+
+.training-register-table .training-row .is-zero {
+    color: var(--pm-text-muted);
 }
 
 .training-register-table__actions {
@@ -607,37 +753,6 @@
 
 .training-register-table__type .training-source-tag {
     margin-left: 0.35rem;
-}
-
-.training-register-table__strength strong {
-    display: block;
-    font-size: 1.05rem;
-    color: var(--pm-text-strong);
-    font-variant-numeric: tabular-nums;
-}
-
-/* Officers / JCOs / ORs under the total, each with its rank shade. */
-.training-row-split {
-    display: inline-flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 0.1rem 0.55rem;
-    margin-top: 0.15rem;
-    font-size: var(--pm-font-size-xs);
-    font-variant-numeric: tabular-nums;
-    color: var(--pm-text-secondary);
-    white-space: nowrap;
-}
-
-.training-row-split > span {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-}
-
-.training-row-split abbr {
-    text-decoration: none;
-    color: var(--pm-text-muted);
 }
 
 .training-row__manage {
@@ -735,6 +850,43 @@
 }
 
 @media (max-width: 1199.98px) {
+    .training-register-table td,
+    .training-register-table thead th,
+    .training-register-table__month th {
+        padding-inline: 0.6rem;
+    }
+
+    .training-register-table__date {
+        width: 9rem;
+    }
+
+    .training-register-table__type {
+        width: 7rem;
+    }
+
+    .training-register-table th.training-register-table__number,
+    .training-register-table td.training-register-table__number {
+        width: 4rem;
+        padding-inline: 0.35rem;
+    }
+
+    /* The pencil says it; the link keeps its full name for screen readers. */
+    .training-register-table .training-register-table__actions {
+        width: 3rem;
+    }
+
+    .training-row__manage span {
+        display: none;
+    }
+
+    .training-figure {
+        padding-inline: 1rem;
+    }
+
+    .training-split--figures .training-split__legend {
+        column-gap: 1rem;
+    }
+
     .training-insights {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -744,7 +896,25 @@
     }
 }
 
-/* SECTION: Phones — compact figures, two-column categories, each training a card. */
+@media (max-width: 899.98px) {
+    .training-register-table td,
+    .training-register-table thead th,
+    .training-register-table__month th {
+        padding-inline: 0.45rem;
+    }
+
+    .training-register-table th.training-register-table__number,
+    .training-register-table td.training-register-table__number {
+        width: 3rem;
+        padding-inline: 0.25rem;
+    }
+
+    .training-register-table__month-meta {
+        margin-left: 0.4rem;
+    }
+}
+
+/* SECTION: Phones — figures stacked, categories without bars, each training a card. */
 @media (max-width: 767.98px) {
     .training-register {
         gap: 0.85rem;
@@ -760,56 +930,63 @@
         white-space: nowrap;
     }
 
-    .training-register__figures .row {
-        --bs-gutter-y: 0.5rem;
-        --bs-gutter-x: 0.5rem;
+    .training-panel {
+        padding: 1rem;
     }
 
-    .training-register__figures .card-body {
-        padding: 0.65rem 0.8rem;
+    .training-figures {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        row-gap: 1rem;
     }
 
-    .training-register__figures .kpi-label {
-        font-size: 0.6875rem;
+    .training-figure:first-child {
+        grid-column: 1 / -1;
+        padding: 0 0 1rem;
+        border-bottom: 1px solid var(--pm-divider);
     }
 
-    .training-register__figures .kpi-value {
-        font-size: 1.35rem;
+    .training-figure:nth-child(2) {
+        padding: 0 0.9rem 0 0;
+        border-left: 0;
     }
 
-    .training-register__figures .training-split {
-        margin-top: 0.4rem;
+    .training-figure:nth-child(3) {
+        padding: 0 0 0 0.9rem;
     }
 
-    .training-register__figures .training-split__legend {
-        gap: 0.1rem 0.6rem;
-        margin-top: 0.35rem;
+    .training-figure:not(:first-child) .training-figure__total strong {
+        font-size: 1.75rem;
+    }
+
+    .training-figure:not(:first-child) .training-split__legend {
+        justify-content: space-between;
+        column-gap: 0.4rem;
         font-size: 0.75rem;
     }
 
-    .training-register__figures .kpi-meta {
+    .training-figure:not(:first-child) .training-split__legend strong {
+        font-size: 1.05rem;
+    }
+
+    .training-figure:not(:first-child) .training-rank-dot {
         display: none;
     }
 
-    .training-category-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.5rem;
+    .training-categories th,
+    .training-categories td {
+        padding-inline: 0.25rem;
     }
 
-    .training-category-card {
-        padding: 0.6rem 0.7rem;
-    }
-
-    .training-category-card__figures strong {
-        font-size: 1.15rem;
-    }
-
-    .training-category-card .training-split__legend {
+    .training-categories thead th {
         font-size: 0.6875rem;
     }
 
+    .training-categories .training-categories__bar {
+        display: none;
+    }
+
     .training-chart-frame {
-        height: 13rem;
+        min-height: 14rem;
     }
 
     .training-category-projects__list {
@@ -849,25 +1026,43 @@
         display: none;
     }
 
-    .training-register-table__month,
-    .training-register-table__month th {
-        display: block;
+    .training-register-table .training-register-table__month {
+        display: flex;
+        align-items: baseline;
+        gap: 0.4rem;
     }
 
-    .training-register-table__month th {
+    .training-register-table__month th,
+    .training-register-table .training-register-table__month td {
+        width: auto;
         padding: 0.75rem 0.15rem 0.4rem;
         background: transparent;
         border: 0;
+        text-align: left;
     }
 
+    .training-register-table .training-register-table__month .training-register-table__actions {
+        display: none;
+    }
+
+    .training-register-table__unit {
+        position: static;
+        width: auto;
+        height: auto;
+        clip-path: none;
+        font-weight: 400;
+        color: var(--pm-text-muted);
+    }
+
+    /* The last line holds the type, the total and then each rank, named here as the columns are gone. */
     .training-row {
         display: grid;
-        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-columns: auto minmax(0, 1fr) repeat(4, auto);
         grid-template-areas:
-            "date entry entry"
-            "type type strength"
-            "actions actions actions";
-        gap: 0.65rem 0.75rem;
+            "date entry entry entry entry entry"
+            "type type total o j r"
+            "actions actions actions actions actions actions";
+        gap: 0.65rem 0.55rem;
         margin-bottom: 0.75rem;
         padding: 0.9rem;
         border: 1px solid var(--pm-border-muted);
@@ -892,7 +1087,27 @@
     .training-row td.training-register-table__date { grid-area: date; width: auto; }
     .training-row td.training-register-table__entry { grid-area: entry; align-self: center; }
     .training-row td.training-register-table__type { grid-area: type; align-self: center; }
-    .training-row td.training-register-table__strength { grid-area: strength; width: auto; text-align: right; align-self: center; }
+    .training-row td.training-register-table__number { width: auto; padding: 0; align-self: baseline; font-size: var(--pm-font-size-xs); white-space: nowrap; }
+    .training-row td.training-row__total { grid-area: total; font-size: 1.05rem; }
+    .training-row td.training-row__o { grid-area: o; }
+    .training-row td.training-row__j { grid-area: j; }
+    .training-row td.training-row__r { grid-area: r; }
+    .training-row__o::before,
+    .training-row__j::before,
+    .training-row__r::before {
+        content: "";
+        display: inline-block;
+        width: 0.5rem;
+        height: 0.5rem;
+        margin-right: 0.25rem;
+        border-radius: 2px;
+        background: var(--training-rank-o);
+    }
+    .training-row__j::before { background: var(--training-rank-j); }
+    .training-row__r::before { background: var(--training-rank-r); }
+    .training-row__o::after { content: " O"; }
+    .training-row__j::after { content: " JCO"; }
+    .training-row__r::after { content: " OR"; }
     .training-row td.training-register-table__actions { grid-area: actions; width: auto; }
 
     .training-date {
@@ -917,9 +1132,8 @@
         white-space: normal;
     }
 
-    .training-register-table__strength strong {
+    .training-row__manage span {
         display: inline;
-        margin-right: 0.35rem;
     }
 
     .training-row__manage {
@@ -941,8 +1155,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .training-row,
-    .training-category-card {
+    .training-row {
         transition: none;
     }
 }

@@ -2,13 +2,13 @@
 @model ProjectManagement.Areas.ProjectOfficeReports.Pages.Training.IndexModel.StrengthBreakdown
 @{
     // Officers / JCOs / ORs as a labelled split: a bar in three shades of one hue, then the counts.
-    // ViewData["Compact"] = true gives the smaller version used inside cards.
-    var compact = ViewData["Compact"] as bool? ?? false;
+    // ViewData["Show"]: "bar" leaves the counts out (a table beside it has them), "figures" sets them large.
+    var show = ViewData["Show"] as string;
     var total = Model.Officers + Model.Jcos + Model.Ors;
 }
-@if (total > 0)
+@if (total > 0 || show == "figures")
 {
-    <div class="training-split @(compact ? "training-split--compact" : string.Empty)">
+    <div class="training-split @(show is null ? null : $"training-split--{show}")">
         <div class="training-split__bar"
              aria-hidden="true"
              style="--split-o:@Model.Officers;--split-j:@Model.Jcos;--split-r:@Model.Ors">
@@ -25,10 +25,13 @@
                 <span class="training-split__seg training-split__seg--r"></span>
             }
         </div>
+        @if (show != "bar")
+        {
         <ul class="training-split__legend">
             <li><span class="training-rank-dot training-rank-dot--o"></span><strong>@Model.Officers.ToString("N0", CultureInfo.CurrentCulture)</strong> Officers</li>
             <li><span class="training-rank-dot training-rank-dot--j"></span><strong>@Model.Jcos.ToString("N0", CultureInfo.CurrentCulture)</strong> JCOs</li>
             <li><span class="training-rank-dot training-rank-dot--r"></span><strong>@Model.Ors.ToString("N0", CultureInfo.CurrentCulture)</strong> ORs</li>
         </ul>
+        }
     </div>
 }

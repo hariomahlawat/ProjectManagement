@@ -175,6 +175,12 @@ public class IndexModel : PageModel
     // -------------------------------------------------------------------------
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
+        // Dates the wrong way round are read as the same period, not as an empty one.
+        if (Filter.From > Filter.To)
+        {
+            (Filter.From, Filter.To) = (Filter.To, Filter.From);
+        }
+
         await PopulateAsync(cancellationToken);
         return Page();
     }

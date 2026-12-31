@@ -23,16 +23,18 @@ delete requests.
 The most used parts come first and the chrome is kept small, so on a desktop screen the figures,
 the technical categories, the trend and the first rows of the register are all in view.
 
-1. **Header**, one row: the title, the scope ("All 341 trainings on record" or "10 trainings match
-   your filters") and small action buttons: **Approvals** (approvers, with the pending count),
-   **Export** (the workbook dialog, defaulting to the current filters), **New training** (managers).
-2. **Headline figures** follow the filters: trainings (Simulator and Drone counts), trainees,
-   Simulator trainees and Drone trainees, each trainee figure with its Officers / JCOs / ORs split.
-   The split stays on phones.
-3. **By technical category**, beside the yearly trend on wide screens: a card per category (all of
-   them, most trainees first) with trainees, trainings and the rank split. The cards follow every
-   filter except the category and project themselves, so they stay a stable way to move between
-   categories. Choosing a card filters the register; choosing the selected card again clears it.
+1. **Header**, one row: the title, one sentence ("Who has been trained on our simulators and drones,
+   since 2022-23", or "10 trainings match your filters") and small action buttons: **Approvals**
+   (approvers, with the pending count), **Export** (the workbook dialog, defaulting to the current
+   filters), **Records to check** and **New training** (managers).
+2. **Headline figures** follow the filters: one panel in three parts, All trainings, Simulator and
+   Drone, each with its trainees, its trainings, a bar, and Officers, JCOs and ORs in large numbers.
+   Every number is needed by the office: none may be dropped or folded away, on phones either.
+3. **By technical category**, beside the yearly trend on wide screens: a table with a row per category
+   (all of them, most trainees first): trainees, a bar (its length against the largest category),
+   Officers, JCOs, ORs and trainings. A training on two categories counts in both. The rows follow
+   every filter except the category and project themselves, so they stay a stable way to move between
+   categories. Choosing a row filters the register; choosing the selected one again clears it.
 4. **Projects in the chosen category**, full width below the cards and the trend: full project names
    (they wrap, never truncate, because many share a long common start) in two columns (one on
    phones), most sessions first, each with its session count. The first ten show; **Show all N
@@ -44,7 +46,10 @@ the technical categories, the trend and the first rows of the register are all i
    type) and rows per page (25, 50, 100). Each active filter is a chip that removes just that
    filter; **Clear all** removes all. In date order the rows sit under month headings whose totals
    cover every matching training, not only this page.
-   - **Search** matches, case-insensitively and anywhere in the text: linked project names, units
+   - After choosing a category the page opens at the categories; after a page, filter or sort, at the list.
+   - A From date after the To date is read as the same period, the right way round.
+   - **Search** needs every word, in any order, case-insensitively and anywhere in the text ("%" and
+     "_" are ordinary characters): linked project names, units
      and trainees on the roster (name or army number), notes and the training type. Legacy
      trainings have no roster, so only their projects, notes and type are searchable. The export
      dialog's search uses the same rule.
@@ -54,8 +59,8 @@ the technical categories, the trend and the first rows of the register are all i
      month for month-only entries. Month-only entries sort with the rest; undated ones come last.
    - A row shows the date block (day, month and year, then "to 16 Oct · 5 days", "1 day" or "Month
      only"), the first linked project (the link to the record) with "+N more", its units, the type tag
-     (with a Legacy tag for totals-only entries), and the trainees: the total, then Officers, JCOs and
-     ORs, each labelled and in its rank shade.
+     (with a Legacy tag for totals-only entries), and four columns: Officers, JCOs, ORs and Trainees. A
+     month heading's total stands in the Trainees column.
    - A click anywhere on the row opens the record (Ctrl/Cmd-click opens a new tab). Managers get
      **Manage**.
    - On phones each training is a card: date block and project, then type and trainees, then Manage.
@@ -63,15 +68,15 @@ the technical categories, the trend and the first rows of the register are all i
 
 ## Colours
 
-- **Training types.** Each type has one colour, used by its tag dot, its headline figure (a strip
-  along the top of the tile) and its bar in the trend chart: Simulator `--training-type-simulator`
+- **Training types.** Each type has one colour, used by its tag dot, its headline figure (a dot
+  beside its name) and its bar in the trend chart: Simulator `--training-type-simulator`
   (chart accent 1, blue), Drone `--training-type-drone` (chart accent 6, teal). Any other type
   uses `--training-type-other`. `TrainingTypeAppearance.Modifier` maps a type name to the
   `training-type--simulator|drone|other` class.
 - **Officers / JCOs / ORs.** Three shades of the ink colour, darkest for Officers
   (`--training-rank-o|j|r`). They are neutral on purpose, so rank never competes with the type
   colours. Wherever a split is shown it is labelled: a bar, then "36 Officers · 120 JCOs · 509 ORs";
-  in register rows, "8 O · 12 JCO · 40 OR" with the same shades.
+  in the tables each rank has its own column, and on phones a row reads "8 O 12 JCO 40 OR".
 - **Source.** Roster is the normal case and is not marked in the register; Legacy (historical
   totals, no roster) gets a tag in the soft warning colours.
 - The training tokens derive from site tokens (`--pm-primary`, `--pm-text-strong`, `--pm-card`,
@@ -81,7 +86,8 @@ the technical categories, the trend and the first rows of the register are all i
 
 Trainees per training year (April–March), Simulator and Drone stacked. Colours, axis, grid and
 legend come from the tokens above and `--pm-chart-*`, and the chart redraws when the theme changes.
-The tooltip gives each type and the year's total. **Download** saves a PNG on the card colour.
+The year's total stands above each bar and each part's number inside it (beside it when the part is
+thin), so there is no scale; screen readers get the same figures as a list. The tooltip repeats them. **Download** saves a PNG on the card colour.
 
 ## Record page (`/Training/View?id=…`)
 

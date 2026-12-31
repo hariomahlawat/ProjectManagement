@@ -1,6 +1,7 @@
 // wwwroot/js/project-office-reports/training/index.js
 
 import { initAsyncMultiselect } from '../../widgets/async-multiselect.js';
+import { chartTokens, readableOn } from '../../charts/pm-chart-defaults.js';
 
 // ================================================================
 // bootstrap modal helpers
@@ -432,6 +433,8 @@ function readChartTheme() {
         axisColor: palette?.axisColor || read('--pm-chart-axis', '#4b5563'),
         gridColor: palette?.gridColor || read('--pm-chart-grid', '#e5e7eb'),
         surface: read('--pm-card', '#ffffff'),
+        strong: read('--pm-text-strong', '#0f172a'),
+        tokens: chartTokens(),
         simulator: read('--training-type-simulator', '#2563eb'),
         drone: read('--training-type-drone', '#14b8a6')
     };
@@ -486,8 +489,44 @@ function initTrainingYearChart() {
 
     let theme = readChartTheme();
 
+    // Every figure stands on the bars: the year's total above, each part inside its own colour, or
+    // beside it where the part is too thin to hold a number.
+    const figures = {
+        id: 'trainingYearFigures',
+        afterDatasetsDraw(chart) {
+            const { ctx } = chart;
+            const family = theme.tokens.font;
+            const parts = chart.getSortedVisibleDatasetMetas();
+            ctx.save();
+            ctx.textBaseline = 'middle';
+            labels.forEach((_, index) => {
+                const shown = parts
+                    .map((meta) => ({ value: chart.data.datasets[meta.index].data[index], bar: meta.data[index] }))
+                    .filter((part) => part.value > 0 && part.bar);
+                if (shown.length === 0) return;
+
+                const total = shown.reduce((sum, part) => sum + part.value, 0);
+                ctx.textAlign = 'center';
+                ctx.font = `700 15px ${family}`;
+                ctx.fillStyle = theme.strong;
+                ctx.fillText(total.toLocaleString(), shown[0].bar.x, Math.min(...shown.map((part) => part.bar.y)) - 11);
+                if (shown.length === 1) return;
+
+                ctx.font = `600 12px ${family}`;
+                shown.forEach(({ value, bar }) => {
+                    const inside = bar.base - bar.y >= 18;
+                    ctx.textAlign = inside ? 'center' : 'left';
+                    ctx.fillStyle = inside ? readableOn(bar.options.backgroundColor, theme.tokens) : theme.axisColor;
+                    ctx.fillText(value.toLocaleString(), inside ? bar.x : bar.x + bar.width / 2 + 4, (bar.y + bar.base) / 2);
+                });
+            });
+            ctx.restore();
+        }
+    };
+
     const build = () => new ChartCtor(canvas, {
         type: 'bar',
+        plugins: [figures],
         data: {
             labels,
             datasets: [
@@ -518,10 +557,12 @@ function initTrainingYearChart() {
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            font: { family: theme.tokens.font },
+            layout: { padding: { right: 14 } },
             plugins: {
                 legend: {
                     position: 'top',
-                    align: 'end',
+                    align: 'start',
                     labels: { usePointStyle: true, pointStyle: 'rectRounded', boxWidth: 10, color: theme.axisColor }
                 },
                 tooltip: {
@@ -542,18 +583,8 @@ function initTrainingYearChart() {
                     ticks: { color: theme.axisColor },
                     border: { color: theme.gridColor }
                 },
-                y: {
-                    stacked: true,
-                    beginAtZero: true,
-                    ticks: { precision: 0, color: theme.axisColor },
-                    title: {
-                        display: true,
-                        text: 'Trainees',
-                        color: theme.axisColor
-                    },
-                    grid: { color: theme.gridColor },
-                    border: { display: false }
-                }
+                // The numbers are on the bars, so the scale and its lines are left out.
+                y: { stacked: true, beginAtZero: true, grace: '12%', display: false }
             }
         }
     });

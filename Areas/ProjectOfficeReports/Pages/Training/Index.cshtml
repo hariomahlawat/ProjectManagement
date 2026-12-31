@@ -14,6 +14,7 @@
 
     var inv = CultureInfo.InvariantCulture;
     string N(int value) => value.ToString("N0", CultureInfo.CurrentCulture);
+    string? Zero(int value) => value == 0 ? "is-zero" : null;
     string Plural(int count, string one, string many) => count == 1 ? one : many;
 
     var fromValue = Model.Filter.From?.ToString("yyyy-MM-dd", inv) ?? string.Empty;
@@ -31,11 +32,17 @@
     // Simulator / Drone headline figures by type name (see docs/ux/training.md)
     var sim = Model.Kpis.ByType.FirstOrDefault(x => x.TypeName.Equals("Simulator", StringComparison.OrdinalIgnoreCase));
     var drone = Model.Kpis.ByType.FirstOrDefault(x => x.TypeName.Equals("Drone", StringComparison.OrdinalIgnoreCase));
-    var columnCount = Model.CanManageTrainingTracker ? 5 : 4;
+    // Date, projects and units, type, Officers, JCOs, ORs: the month heading spans them, then its total.
+    const int columnsBeforeTotal = 6;
     const string splitPartial = "~/Areas/ProjectOfficeReports/Pages/Training/_StrengthSplit.cshtml";
+    var since = Model.TrainingYearChart.Count > 0 ? $", since {Model.TrainingYearChart[0].TrainingYearLabel}" : string.Empty;
     var scope = Model.HasFilters
-        ? $"{N(Model.TotalItems)} {Plural(Model.TotalItems, "training", "trainings")} match your filters"
-        : $"All {N(Model.TotalItems)} {Plural(Model.TotalItems, "training", "trainings")} on record";
+        ? $"{N(Model.TotalItems)} {Plural(Model.TotalItems, "training matches", "trainings match")} your filters"
+        : $"Who has been trained on our simulators and drones{since}";
+
+    // After a choice the page opens where it was made, not at its top.
+    const string categoriesAnchor = "training-by-category";
+    const string listAnchor = "training-list";
 }
 
 <div class="training-register">
@@ -93,49 +100,21 @@
 else
 {
     @* SECTION: Headline figures (follow the filters) *@
-    <section class="training-register__figures" aria-label="Headline figures">
-        <div class="row g-3">
-            <div class="col-6 col-lg-3">
-                <div class="card kpi-card shadow-sm border-0 h-100">
-                    <div class="card-body">
-                        <div class="kpi-label">Trainings</div>
-                        <div class="kpi-value">@N(Model.Kpis.TotalTrainings)</div>
-                        <ul class="training-split__legend">
-                            <li><span class="training-type-dot training-type--simulator"></span><strong>@N(sim?.Trainings ?? 0)</strong> Simulator</li>
-                            <li><span class="training-type-dot training-type--drone"></span><strong>@N(drone?.Trainings ?? 0)</strong> Drone</li>
-                        </ul>
-                    </div>
-                </div>
-            </div>
-            <div class="col-6 col-lg-3">
-                <div class="card kpi-card shadow-sm border-0 h-100">
-                    <div class="card-body">
-                        <div class="kpi-label">Trainees</div>
-                        <div class="kpi-value">@N(Model.Kpis.TotalTrainees)</div>
-                        <partial name="@splitPartial" model="new ProjectManagement.Areas.ProjectOfficeReports.Pages.Training.IndexModel.StrengthBreakdown(Model.TotalOfficers, Model.TotalJcos, Model.TotalOrs)" />
-                    </div>
-                </div>
-            </div>
-            <div class="col-6 col-lg-3">
-                <div class="card kpi-card training-type--simulator shadow-sm border-0 h-100">
-                    <div class="card-body">
-                        <div class="kpi-label"><span class="training-type-dot"></span>Simulator trainees</div>
-                        <div class="kpi-value">@N(sim?.Trainees ?? 0)</div>
-                        <partial name="@splitPartial" model="Model.SimulatorStrength" />
-                        <div class="kpi-meta">@N(sim?.Trainings ?? 0) @Plural(sim?.Trainings ?? 0, "training", "trainings")</div>
-                    </div>
-                </div>
-            </div>
-            <div class="col-6 col-lg-3">
-                <div class="card kpi-card training-type--drone shadow-sm border-0 h-100">
-                    <div class="card-body">
-                        <div class="kpi-label"><span class="training-type-dot"></span>Drone trainees</div>
-                        <div class="kpi-value">@N(drone?.Trainees ?? 0)</div>
-                        <partial name="@splitPartial" model="Model.DroneStrength" />
-                        <div class="kpi-meta">@N(drone?.Trainings ?? 0) @Plural(drone?.Trainings ?? 0, "training", "trainings")</div>
-                    </div>
-                </div>
-            </div>
+    <section class="training-panel training-figures" aria-label="Headline figures">
+        <div class="training-figure">
+            <h2 class="training-figure__label">All trainings</h2>
+            <p class="training-figure__total"><strong>@N(Model.Kpis.TotalTrainees)</strong> @Plural(Model.Kpis.TotalTrainees, "trainee", "trainees") in <b>@N(Model.Kpis.TotalTrainings)</b> @Plural(Model.Kpis.TotalTrainings, "training", "trainings")</p>
+            <partial name="@splitPartial" model="new ProjectManagement.Areas.ProjectOfficeReports.Pages.Training.IndexModel.StrengthBreakdown(Model.TotalOfficers, Model.TotalJcos, Model.TotalOrs)" view-data='new ViewDataDictionary(ViewData) { ["Show"] = "figures" }' />
+        </div>
+        <div class="training-figure training-type--simulator">
+            <h2 class="training-figure__label"><span class="training-type-dot"></span>Simulator</h2>
+            <p class="training-figure__total"><strong>@N(sim?.Trainees ?? 0)</strong> @Plural(sim?.Trainees ?? 0, "trainee", "trainees") in <b>@N(sim?.Trainings ?? 0)</b> @Plural(sim?.Trainings ?? 0, "training", "trainings")</p>
+            <partial name="@splitPartial" model="Model.SimulatorStrength" view-data='new ViewDataDictionary(ViewData) { ["Show"] = "figures" }' />
+        </div>
+        <div class="training-figure training-type--drone">
+            <h2 class="training-figure__label"><span class="training-type-dot"></span>Drone</h2>
+            <p class="training-figure__total"><strong>@N(drone?.Trainees ?? 0)</strong> @Plural(drone?.Trainees ?? 0, "trainee", "trainees") in <b>@N(drone?.Trainings ?? 0)</b> @Plural(drone?.Trainings ?? 0, "training", "trainings")</p>
+            <partial name="@splitPartial" model="Model.DroneStrength" view-data='new ViewDataDictionary(ViewData) { ["Show"] = "figures" }' />
         </div>
     </section>
 
@@ -146,48 +125,66 @@ else
             @if (Model.TechnicalCategoryCards.Count > 0)
             {
                 var selectedCategoryId = Model.Filter.ProjectTechnicalCategoryId;
-                <div class="training-insights__categories">
+                var mostTrainees = Math.Max(1, Model.TechnicalCategoryCards.Max(cat => cat.Trainees));
+                <div class="training-panel training-insights__categories" id="@categoriesAnchor">
                     <div class="training-section-title">
                         <h2>By technical category</h2>
-                        <p>Choose a category to see its projects and filter the register.</p>
+                        <p>Choose a category to see its projects. A training on two categories is counted in both.</p>
                     </div>
-                    <div class="training-category-grid">
-                        @foreach (var cat in Model.TechnicalCategoryCards)
-                        {
-                            var isSelected = selectedCategoryId == cat.TechnicalCategoryId;
-                            var categoryRouteValues = Model.RouteWith(overrides: new Dictionary<string, string?>
+                    <table class="training-categories">
+                        <thead>
+                            <tr>
+                                <th scope="col">Category</th>
+                                <th scope="col">Trainees</th>
+                                <td class="training-categories__bar"></td>
+                                <th scope="col">Officers</th>
+                                <th scope="col">JCOs</th>
+                                <th scope="col">ORs</th>
+                                <th scope="col">Trainings</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var cat in Model.TechnicalCategoryCards)
                             {
-                                ["ProjectTechnicalCategoryId"] = isSelected ? null : cat.TechnicalCategoryId.ToString(inv),
-                                ["ProjectId"] = null
-                            });
-                            <a asp-page="./Index"
-                               asp-all-route-data="categoryRouteValues"
-                               class="training-category-card@(isSelected ? " is-selected" : string.Empty)"
-                               aria-current="@(isSelected ? "true" : null)"
-                               title="@(isSelected ? $"Showing {cat.TechnicalCategoryName}. Choose again to show all categories." : $"Show {cat.TechnicalCategoryName}")">
-                                <span class="training-category-card__name">@cat.TechnicalCategoryName</span>
-                                <span class="training-category-card__figures">
-                                    <strong>@N(cat.Trainees)</strong>
-                                    <span>@Plural(cat.Trainees, "trainee", "trainees") · @N(cat.Trainings) @Plural(cat.Trainings, "training", "trainings")</span>
-                                </span>
-                                <partial name="@splitPartial"
-                                         model="new ProjectManagement.Areas.ProjectOfficeReports.Pages.Training.IndexModel.StrengthBreakdown(cat.Officers, cat.Jcos, cat.Ors)"
-                                         view-data='new ViewDataDictionary(ViewData) { ["Compact"] = true }' />
-                            </a>
-                        }
-                    </div>
+                                var isSelected = selectedCategoryId == cat.TechnicalCategoryId;
+                                var categoryUrl = Url.Page("./Index", null, Model.RouteWith(overrides: new Dictionary<string, string?>
+                                {
+                                    ["ProjectTechnicalCategoryId"] = isSelected ? null : cat.TechnicalCategoryId.ToString(inv),
+                                    ["ProjectId"] = null
+                                }), null, null, categoriesAnchor);
+                                <tr class="@(isSelected ? "is-selected" : null)" data-row-href="@categoryUrl">
+                                    <th scope="row">
+                                        <a href="@categoryUrl"
+                                           aria-current="@(isSelected ? "true" : null)"
+                                           title="@(isSelected ? $"Showing {cat.TechnicalCategoryName}. Choose again to show all categories." : $"Show {cat.TechnicalCategoryName}")">@cat.TechnicalCategoryName</a>
+                                    </th>
+                                    <td class="training-categories__total">@N(cat.Trainees)</td>
+                                    <td class="training-categories__bar">
+                                        <div style="--share:@((cat.Trainees * 100d / mostTrainees).ToString("0.#", inv))%">
+                                            <partial name="@splitPartial"
+                                                     model="new ProjectManagement.Areas.ProjectOfficeReports.Pages.Training.IndexModel.StrengthBreakdown(cat.Officers, cat.Jcos, cat.Ors)"
+                                                     view-data='new ViewDataDictionary(ViewData) { ["Show"] = "bar" }' />
+                                        </div>
+                                    </td>
+                                    <td class="@Zero(cat.Officers)">@N(cat.Officers)</td>
+                                    <td class="@Zero(cat.Jcos)">@N(cat.Jcos)</td>
+                                    <td class="@Zero(cat.Ors)">@N(cat.Ors)</td>
+                                    <td>@N(cat.Trainings)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
                 </div>
             }
 
             @if (Model.TrainingYearChart.Count > 0)
             {
                 <div class="training-insights__trend">
-                    <div class="card training-chart-card shadow-sm border-0 h-100">
-                        <div class="card-body">
-                            <div class="d-flex justify-content-between align-items-start mb-2">
-                                <div>
-                                    <h2 class="h6 mb-1" id="training-year-trend-title">Trainees by training year</h2>
-                                    <p class="text-muted small mb-0">Simulator and Drone, April to March</p>
+                    <div class="training-panel training-trend">
+                            <div class="training-trend__head">
+                                <div class="training-section-title">
+                                    <h2 id="training-year-trend-title">Trainees by training year</h2>
+                                    <p>April to March</p>
                                 </div>
                                 <button type="button"
                                         class="btn btn-light btn-sm"
@@ -206,9 +203,14 @@ else
                                                           {
                                                               PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase
                                                           })'>
-                                <canvas id="training-year-trend-canvas" role="img" aria-labelledby="training-year-trend-title"></canvas>
+                                <canvas id="training-year-trend-canvas" role="img" aria-labelledby="training-year-trend-title" aria-describedby="training-year-trend-figures"></canvas>
                             </div>
-                        </div>
+                            <ul id="training-year-trend-figures" class="visually-hidden">
+                                @foreach (var year in Model.TrainingYearChart)
+                                {
+                                    <li>@year.TrainingYearLabel: @N(year.TotalTrainees) (Simulator @N(year.SimulatorTrainings), Drone @N(year.DroneTrainings))</li>
+                                }
+                            </ul>
                     </div>
                 </div>
             }
@@ -231,7 +233,7 @@ else
                 ["ProjectId"] = isProject ? null : project.ProjectId.ToString(inv)
             });
             <li class="@(isProject ? "is-selected" : null)">
-                <a asp-page="./Index" asp-all-route-data="projectRouteValues" class="training-category-projects__filter" aria-current="@(isProject ? "true" : null)" title="@(isProject ? "Showing this project's trainings. Choose again to show the whole category." : "Show this project's trainings")">
+                <a asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data="projectRouteValues" class="training-category-projects__filter" aria-current="@(isProject ? "true" : null)" title="@(isProject ? "Showing this project's trainings. Choose again to show the whole category." : "Show this project's trainings")">
                     <span class="training-category-projects__name">@project.ProjectName</span>
                     <span class="training-category-projects__count">@N(project.TrainingSessions) @Plural(project.TrainingSessions, "session", "sessions")</span>
                 </a>
@@ -278,7 +280,7 @@ else
     }
 
     @* SECTION: Register, with its filter bar *@
-    <section class="training-register__list" aria-labelledby="training-register-heading">
+    <section id="@listAnchor" class="training-register__list" aria-labelledby="training-register-heading">
         <div class="training-toolbar">
             <h2 id="training-register-heading" class="training-toolbar__count">
                 @if (Model.TotalItems == 0)
@@ -293,7 +295,7 @@ else
             </h2>
         </div>
 
-        <form method="get" class="training-filter" role="search" aria-label="Filter trainings">
+        <form method="get" action="@Url.Page("./Index")#@listAnchor" class="training-filter" role="search" aria-label="Filter trainings">
             @if (Model.Filter.DateBasis == TrainingDateBasis.Reference)
             {
                 <input type="hidden" name="DateBasis" value="Reference" />
@@ -374,54 +376,54 @@ else
             <div class="training-chips" aria-label="Active filters">
                 @if (Model.SelectedTypeLabel is { } typeLabel)
                 {
-                    <a class="training-chip" asp-page="./Index" asp-all-route-data='Model.RouteWith(removeKey: "TypeId")' aria-label="Remove filter: type @typeLabel">
+                    <a class="training-chip" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data='Model.RouteWith(removeKey: "TypeId")' aria-label="Remove filter: type @typeLabel">
                         <span>Type: @typeLabel</span><i class="bi bi-x" aria-hidden="true"></i>
                     </a>
                 }
                 @if (Model.SelectedTechnicalCategoryLabel is { } techLabel)
                 {
-                    <a class="training-chip" asp-page="./Index" asp-all-route-data='Model.RouteWith(removeKey: "ProjectTechnicalCategoryId")' aria-label="Remove filter: technical category @techLabel">
+                    <a class="training-chip" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data='Model.RouteWith(removeKey: "ProjectTechnicalCategoryId")' aria-label="Remove filter: technical category @techLabel">
                         <span>Category: @techLabel</span><i class="bi bi-x" aria-hidden="true"></i>
                     </a>
                 }
                 @if (Model.Filter.ProjectId.HasValue)
                 {
                     var projectLabel = Model.SelectedProjectName ?? "Selected project";
-                    <a class="training-chip" asp-page="./Index" asp-all-route-data='Model.RouteWith(removeKey: "ProjectId")' aria-label="Remove filter: project @projectLabel">
+                    <a class="training-chip" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data='Model.RouteWith(removeKey: "ProjectId")' aria-label="Remove filter: project @projectLabel">
                         <span>Project: @projectLabel</span><i class="bi bi-x" aria-hidden="true"></i>
                     </a>
                 }
                 @if (Model.SelectedCategoryLabel is { } categoryLabel)
                 {
-                    <a class="training-chip" asp-page="./Index" asp-all-route-data='Model.RouteWith(removeKey: "Category")' aria-label="Remove filter: attended by @categoryLabel">
+                    <a class="training-chip" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data='Model.RouteWith(removeKey: "Category")' aria-label="Remove filter: attended by @categoryLabel">
                         <span>Attended by @categoryLabel</span><i class="bi bi-x" aria-hidden="true"></i>
                     </a>
                 }
                 @if (Model.Filter.ByReferenceDate)
                 {
-                    <a class="training-chip" asp-page="./Index" asp-all-route-data='Model.RouteWith(removeKey: "DateBasis")' aria-label="Remove filter: by reference date" title="Counting each training on its start date, else end date, else the first of its month, as the Command desk does">
+                    <a class="training-chip" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data='Model.RouteWith(removeKey: "DateBasis")' aria-label="Remove filter: by reference date" title="Counting each training on its start date, else end date, else the first of its month, as the Command desk does">
                         <span>By reference date</span><i class="bi bi-x" aria-hidden="true"></i>
                     </a>
                 }
                 @if (Model.Filter.From is { } fromDate)
                 {
-                    <a class="training-chip" asp-page="./Index" asp-all-route-data='Model.RouteWith(removeKey: "From")' aria-label="Remove filter: from @fromDate.ToString("dd MMM yyyy", inv)">
+                    <a class="training-chip" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data='Model.RouteWith(removeKey: "From")' aria-label="Remove filter: from @fromDate.ToString("dd MMM yyyy", inv)">
                         <span>From @fromDate.ToString("dd MMM yyyy", inv)</span><i class="bi bi-x" aria-hidden="true"></i>
                     </a>
                 }
                 @if (Model.Filter.To is { } toDate)
                 {
-                    <a class="training-chip" asp-page="./Index" asp-all-route-data='Model.RouteWith(removeKey: "To")' aria-label="Remove filter: to @toDate.ToString("dd MMM yyyy", inv)">
+                    <a class="training-chip" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data='Model.RouteWith(removeKey: "To")' aria-label="Remove filter: to @toDate.ToString("dd MMM yyyy", inv)">
                         <span>To @toDate.ToString("dd MMM yyyy", inv)</span><i class="bi bi-x" aria-hidden="true"></i>
                     </a>
                 }
                 @if (!string.IsNullOrWhiteSpace(Model.Filter.Search))
                 {
-                    <a class="training-chip" asp-page="./Index" asp-all-route-data='Model.RouteWith(removeKey: "Search")' aria-label="Remove search @Model.Filter.Search">
+                    <a class="training-chip" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data='Model.RouteWith(removeKey: "Search")' aria-label="Remove search @Model.Filter.Search">
                         <span>&ldquo;@Model.Filter.Search.Trim()&rdquo;</span><i class="bi bi-x" aria-hidden="true"></i>
                     </a>
                 }
-                <a class="training-chips__clear" asp-page="./Index">Clear all</a>
+                <a class="training-chips__clear" asp-page="./Index" asp-fragment="@listAnchor">Clear all</a>
             </div>
         }
 
@@ -455,7 +457,10 @@ else
                             <th scope="col" class="training-register-table__date">Date</th>
                             <th scope="col">Projects and units</th>
                             <th scope="col" class="training-register-table__type">Type</th>
-                            <th scope="col" class="training-register-table__strength"><abbr title="Total, then Officers · JCOs · ORs">Trainees (O · JCO · OR)</abbr></th>
+                            <th scope="col" class="training-register-table__number">Officers</th>
+                            <th scope="col" class="training-register-table__number">JCOs</th>
+                            <th scope="col" class="training-register-table__number">ORs</th>
+                            <th scope="col" class="training-register-table__number">Trainees</th>
                             @if (Model.CanManageTrainingTracker)
                             {
                                 <th scope="col" class="training-register-table__actions"><span class="visually-hidden">Actions</span></th>
@@ -474,10 +479,15 @@ else
                                     ? found
                                     : (Trainings: group.Count(), Trainees: group.Sum(t => t.Total));
                                 <tr class="training-register-table__month">
-                                    <th scope="rowgroup" colspan="@columnCount">
+                                    <th scope="rowgroup" colspan="@columnsBeforeTotal">
                                         <span>@monthLabel</span>
-                                        <span class="training-register-table__month-meta">@N(totals.Trainings) @Plural(totals.Trainings, "training", "trainings") · @N(totals.Trainees) @Plural(totals.Trainees, "trainee", "trainees")</span>
+                                        <span class="training-register-table__month-meta">@N(totals.Trainings) @Plural(totals.Trainings, "training", "trainings")</span>
                                     </th>
+                                    <td class="training-register-table__number"><strong>@N(totals.Trainees)</strong><span class="training-register-table__unit"> @Plural(totals.Trainees, "trainee", "trainees")</span></td>
+                                    @if (Model.CanManageTrainingTracker)
+                                    {
+                                        <td class="training-register-table__actions"></td>
+                                    }
                                 </tr>
                             }
                             @foreach (var training in group)
@@ -515,14 +525,10 @@ else
                                             <span class="training-source-tag training-source-tag--legacy" title="Historical totals, no roster">Legacy</span>
                                         }
                                     </td>
-                                    <td class="training-register-table__strength">
-                                        <strong>@N(training.Total)</strong>
-                                        <span class="training-row-split" aria-label="@N(training.Officers) Officers, @N(training.Jcos) JCOs, @N(training.Ors) ORs">
-                                            <span title="Officers"><span class="training-rank-dot training-rank-dot--o"></span>@N(training.Officers) <abbr title="Officers">O</abbr></span>
-                                            <span title="JCOs"><span class="training-rank-dot training-rank-dot--j"></span>@N(training.Jcos) <abbr title="JCOs">JCO</abbr></span>
-                                            <span title="ORs"><span class="training-rank-dot training-rank-dot--r"></span>@N(training.Ors) <abbr title="ORs">OR</abbr></span>
-                                        </span>
-                                    </td>
+                                    <td class="training-register-table__number training-row__o @Zero(training.Officers)">@N(training.Officers)</td>
+                                    <td class="training-register-table__number training-row__j @Zero(training.Jcos)">@N(training.Jcos)</td>
+                                    <td class="training-register-table__number training-row__r @Zero(training.Ors)">@N(training.Ors)</td>
+                                    <td class="training-register-table__number training-row__total">@N(training.Total)</td>
                                     @if (Model.CanManageTrainingTracker)
                                     {
                                         <td class="training-register-table__actions">
@@ -548,7 +554,7 @@ else
                 <nav class="training-pagination" aria-label="Training pages">
                     @if (Model.PageNumber > 1)
                     {
-                        <a class="training-pagination__step" asp-page="./Index" asp-all-route-data="Model.RouteWith(pageNumber: Model.PageNumber - 1)"><i class="bi bi-chevron-left" aria-hidden="true"></i> Previous</a>
+                        <a class="training-pagination__step" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data="Model.RouteWith(pageNumber: Model.PageNumber - 1)"><i class="bi bi-chevron-left" aria-hidden="true"></i> Previous</a>
                     }
                     else
                     {
@@ -564,7 +570,7 @@ else
                                 }
                                 else
                                 {
-                                    <a class="training-pagination__page" asp-page="./Index" asp-all-route-data="Model.RouteWith(pageNumber: number)" aria-label="Page @number">@number</a>
+                                    <a class="training-pagination__page" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data="Model.RouteWith(pageNumber: number)" aria-label="Page @number">@number</a>
                                 }
                             </li>
                         }
@@ -572,7 +578,7 @@ else
                     <span class="training-pagination__status">Page @Model.PageNumber of @Model.TotalPages</span>
                     @if (Model.PageNumber < Model.TotalPages)
                     {
-                        <a class="training-pagination__step" asp-page="./Index" asp-all-route-data="Model.RouteWith(pageNumber: Model.PageNumber + 1)">Next <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+                        <a class="training-pagination__step" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data="Model.RouteWith(pageNumber: Model.PageNumber + 1)">Next <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
                     }
                     else
                     {

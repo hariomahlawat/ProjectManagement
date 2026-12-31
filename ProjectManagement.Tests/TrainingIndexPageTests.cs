@@ -102,6 +102,29 @@ public sealed class TrainingIndexPageTests
     }
 
     [Fact]
+    public async Task Search_NeedsEveryWordInAnyOrder_AndTakesPercentLiterally()
+    {
+        await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var type = new TrainingType { Id = Guid.NewGuid(), Name = "Simulator", IsActive = true, CreatedByUserId = "seed", CreatedAtUtc = DateTimeOffset.UtcNow };
+        db.TrainingTypes.Add(type);
+        var both = CreateTraining(type, new DateOnly(2026, 5, 4), total: 3);
+        both.Notes = "Night firing at Demo range";
+        var one = CreateTraining(type, new DateOnly(2026, 5, 5), total: 2);
+        one.Notes = "Day firing";
+        db.Trainings.AddRange(both, one);
+        await db.SaveChangesAsync();
+        var service = new TrainingTrackerReadService(db);
+        async Task<int> Count(string text) => (await service.SearchAsync(new TrainingTrackerQuery { Search = text }, default)).Count;
+
+        Assert.Equal(2, await Count("firing"));
+        Assert.Equal(1, await Count("range  NIGHT"));
+        Assert.Equal(1, await Count("simulator demo"));
+        Assert.Equal(0, await Count("night missing"));
+        Assert.Equal(0, await Count("%"));
+    }
+
+    [Fact]
     public async Task OnGetAsync_DateNotSetTotalsCoverEveryMatchingTraining_NotOnlyThisPage()
     {
         var dbOptions = new DbContextOptionsBuilder<ApplicationDbContext>()
@@ -192,6 +215,11 @@ public sealed class TrainingIndexPageTests
         // Every row opens the training (a link plus a row-wide click); only managers get Manage.
         Assert.Contains("<tr class=\"training-row\" data-row-href=", html, StringComparison.Ordinal);
         Assert.Contains("class=\"training-entry__name\"", html, StringComparison.Ordinal);
+
+        // Each rank and the total have a column of their own, and the choices come back to the list.
+        Assert.Contains("training-row__o", html, StringComparison.Ordinal);
+        Assert.Contains("training-row__total", html, StringComparison.Ordinal);
+        Assert.Contains("#training-list\" class=\"training-filter\"", html, StringComparison.Ordinal);
 
         if (canManage)
         {

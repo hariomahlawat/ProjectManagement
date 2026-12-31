@@ -281,50 +281,6 @@
         }
 }
 
-/* ============================================================
-   KPI cards – pure white cards, Analytics style
-   ============================================================ */
-
-.kpi-card {
-    background-color: var(--pm-card);
-    border-radius: 1rem;
-    border: 1px solid var(--pm-border-muted);
-}
-
-.kpi-label {
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--training-text-muted);
-    margin-bottom: 0.5rem;
-}
-
-.kpi-value {
-    font-size: 2rem;
-    font-weight: 600;
-    color: var(--pm-text-contrast);
-}
-
-.kpi-value-compact {
-    font-size: 1.5rem;
-}
-
-.kpi-meta {
-    font-size: 0.85rem;
-    color: var(--training-text-muted);
-}
-
-/* ============================================================
-   Simulator technical cards – also pure white
-   (Add class="training-tech-card" on those cards if not already)
-   ============================================================ */
-
-.training-tech-card {
-    background-color: var(--pm-card);
-    border-radius: 1rem;
-    border: 1px solid var(--pm-border-muted);
-}
-
 /* small “section accent” if you ever use it elsewhere */
 .section-heading .heading-accent {
     width: 0.5rem;
@@ -426,19 +382,6 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
 }
-
-/* Chart card – match the white KPI / table cards */
-
-.training-chart-card {
-    border-radius: 1rem;
-    border: 1px solid var(--pm-border-muted);
-    background-color: var(--pm-card); /* pure white */
-    box-shadow: 0 18px 30px -24px var(--training-shadow-strong);
-}
-
-    .training-chart-card .card-body {
-        background-color: var(--pm-card); /* ensure body is also white */
-    }
 
 /* ============================================================
    Training export modal and searchable project picker
@@ -659,19 +602,6 @@
     color: var(--pm-text-strong);
 }
 
-.training-split--compact {
-    margin-top: 0.5rem;
-}
-
-.training-split--compact .training-split__bar {
-    height: 0.3rem;
-}
-
-.training-split--compact .training-split__legend {
-    gap: 0.15rem 0.7rem;
-    font-size: 0.75rem;
-}
-
 .training-rank-dot {
     flex: none;
     width: 0.5rem;
@@ -701,26 +631,6 @@
     color: var(--pm-text-strong);
 }
 
-/* Headline figures: the type tiles carry their type colour on the top edge. */
-.kpi-card.training-type--simulator,
-.kpi-card.training-type--drone {
-    position: relative;
-    overflow: hidden;
-}
-
-.kpi-card.training-type--simulator::before,
-.kpi-card.training-type--drone::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto;
-    height: 3px;
-    background: var(--training-type-colour);
-}
-
-.kpi-meta {
-    margin-top: 0.5rem;
-}
-
 /* Table actions sit side by side instead of stacking. */
 .training-row-actions {
     white-space: nowrap;
@@ -737,10 +647,6 @@
    ============================================================ */
 :root[data-bs-theme="dark"] {
     --training-shadow-strong: rgba(0, 0, 0, 0.4);
-}
-
-:where([data-bs-theme="dark"]) .training-chart-card {
-    box-shadow: 0 18px 30px -24px rgba(0, 0, 0, 0.6);
 }
 
 /* BEGIN GENERATED: color-mix() fallbacks for older browsers. Do not edit by hand; run node tools/color-mix-fallbacks.js --write */
