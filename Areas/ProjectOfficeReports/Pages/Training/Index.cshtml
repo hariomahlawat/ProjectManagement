@@ -119,17 +119,24 @@ else
     </section>
 
     @* SECTION: Technical categories and the yearly trend (follow the filters) *@
-    @if (Model.TechnicalCategoryCards.Count > 0 || Model.TrainingYearChart.Count > 0)
+    @if (Model.TechnicalCategoryCards.Count > 0 || Model.WithoutTechnicalCategory is not null || Model.TrainingYearChart.Count > 0)
     {
         <section class="training-insights" aria-label="Technical categories and trend">
-            @if (Model.TechnicalCategoryCards.Count > 0)
+            @if (Model.TechnicalCategoryCards.Count > 0 || Model.WithoutTechnicalCategory is not null)
             {
                 var selectedCategoryId = Model.Filter.ProjectTechnicalCategoryId;
-                var mostTrainees = Math.Max(1, Model.TechnicalCategoryCards.Max(cat => cat.Trainees));
+                var mostTrainees = Math.Max(1, Model.TechnicalCategoryCards.Select(cat => cat.Trainees).DefaultIfEmpty().Max());
                 <div class="training-panel training-insights__categories" id="@categoriesAnchor">
                     <div class="training-section-title">
                         <h2>By technical category</h2>
-                        <p>@(selectedCategoryId.HasValue ? "The other rows are not narrowed by the chosen category." : "Choose a category to see its projects.") A training on two categories is counted in both.</p>
+                        @if (Model.TechnicalCategoryCards.Count > 0)
+                        {
+                            <p>@(selectedCategoryId.HasValue ? "The other rows are not narrowed by the chosen category." : "Choose a category to see its projects.") A training on two categories is counted in both.</p>
+                        }
+                        else
+                        {
+                            <p>None of these trainings is linked to a project with a technical category.</p>
+                        }
                     </div>
                     <table class="training-categories">
                         <thead>

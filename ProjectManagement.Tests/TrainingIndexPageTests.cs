@@ -226,6 +226,10 @@ public sealed class TrainingIndexPageTests
         Assert.Contains("training-row__total", html, StringComparison.Ordinal);
         Assert.Contains("#training-list\" class=\"training-filter\"", html, StringComparison.Ordinal);
 
+        // No category counts this training, so the table's last row stands alone rather than nothing.
+        Assert.Contains("<th scope=\"row\">No category</th>", html, StringComparison.Ordinal);
+        Assert.Contains("None of these trainings is linked to a project with a technical category.", html, StringComparison.Ordinal);
+
         if (canManage)
         {
             Assert.Contains("<span class=\"visually-hidden\">Actions</span>", html, StringComparison.Ordinal);
@@ -336,6 +340,7 @@ public sealed class TrainingIndexPageTests
             TotalTrainings = 1,
             TotalTrainees = 6
         });
+        SetProperty(model, nameof(IndexModel.WithoutTechnicalCategory), new TrainingKpiByTechnicalCategoryDto(0, "No category", 1, 6, 1, 2, 3));
 
         var trainings = new List<IndexModel.TrainingRowViewModel>
         {
