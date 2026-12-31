@@ -1334,7 +1334,8 @@ public class EditPlanModel : PageModel
                 data: data);
         }
 
-        var closedProposal = changes.Count > 0 &&
+        var closedProposal =
+            (changes.Count > 0 || (previousPncApplicable.HasValue && previousPncApplicable.Value != submittedPncApplicable)) &&
             await _planApproval.CloseAutomaticAsync(projectId, userId, cancellationToken);
         await publication.CommitAsync(cancellationToken);
 

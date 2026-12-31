@@ -532,7 +532,6 @@ public class PlanApprovalService
         }
     }
 
-    /// <summary>True for a plan PRISM made itself after a stage finished late.</summary>
     /// <summary>
     /// Closes a waiting automatic plan after the HoD or Admin saved planned dates directly: they
     /// have set the dates themselves, and approving the older proposal later would undo that.
@@ -563,6 +562,7 @@ public class PlanApprovalService
         return true;
     }
 
+    /// <summary>True for a plan PRISM made itself after a stage finished late.</summary>
     public async Task<bool> IsAutomaticAsync(int planVersionId, CancellationToken cancellationToken = default)
     {
         var plan = await _db.PlanVersions.AsNoTracking()
