@@ -212,7 +212,9 @@ public static class BriefingDeskBuilder
         }
 
         var planPanel = hasStage && !planDirectSaveRole ? ShortPlanPanel(input, row, anchor) : null;
-        if (hasStage && ProjectPdcCheck(row, input.PendingPlanSinceUtc, input.AutomaticPlan, planPanel?.PanelId) is { } pdcCheck)
+        // HoD and Admin save dates directly whether or not PRISM's plan waits, so it holds back only a PO.
+        var automaticPlan = planDirectSaveRole ? null : input.AutomaticPlan;
+        if (hasStage && ProjectPdcCheck(row, input.PendingPlanSinceUtc, automaticPlan, planPanel?.PanelId) is { } pdcCheck)
         {
             checks.Add(pdcCheck);
         }
@@ -239,7 +241,7 @@ public static class BriefingDeskBuilder
             ItemId = row.ProjectId,
             Title = row.ProjectName,
             OpenUrl = row.OpenUrl,
-            Facts = ProjectFacts(row, hasStage, input.PendingPlanSinceUtc, input.AutomaticPlan is not null, pdcCovered: checks.Any(check => check.Key == "pdc")),
+            Facts = ProjectFacts(row, hasStage, input.PendingPlanSinceUtc, automaticPlan is not null, pdcCovered: checks.Any(check => check.Key == "pdc")),
             Strip = ProjectStrip(input.Stages, row.CurrentStageCode),
             Direction = conference?.LatestDirection,
             DirectionAwaitingProgress = directionAwaitingProgress,

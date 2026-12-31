@@ -262,6 +262,14 @@ public sealed class BriefingDeskBuilderTests
         Assert.True(item.IsBriefReady);
     }
 
+    [Fact]
+    public void AHodWhoLeadsTheProject_CanSetTheDateWhilePrismsPlanWaits()
+    {
+        var item = SingleItem(Build(projects: new[] { Project(daysSinceUpdate: 2, pdcInDays: null) with { AutomaticPlan = new(null) } }, planDirectSaveRole: true));
+
+        Assert.Equal(BriefingDeskCheckState.Open, item.Checks.Single(check => check.Key == "pdc").State);
+    }
+
     [Theory]
     [InlineData(true, "PRISM proposed")]
     [InlineData(false, "after the HoD decides on PRISM's revised dates")]
@@ -1034,7 +1042,8 @@ public sealed class BriefingDeskBuilderTests
         IReadOnlyList<BriefingDeskIdeaInput>? ideas = null,
         IReadOnlyList<BriefingDeskTaskInput>? tasks = null,
         IReadOnlyList<WorkspaceConferenceDirectionActionVm>? pendingDirections = null,
-        OfficerConferenceVm? conference = null)
+        OfficerConferenceVm? conference = null,
+        bool planDirectSaveRole = false)
         => BriefingDeskBuilder.Build(new BriefingDeskInput(
             Today,
             projects ?? Array.Empty<BriefingDeskProjectInput>(),
@@ -1042,7 +1051,8 @@ public sealed class BriefingDeskBuilderTests
             tasks ?? Array.Empty<BriefingDeskTaskInput>(),
             pendingDirections ?? Array.Empty<WorkspaceConferenceDirectionActionVm>(),
             conference,
-            Array.Empty<BriefingDeskWaitingVm>()));
+            Array.Empty<BriefingDeskWaitingVm>(),
+            planDirectSaveRole));
 
     private static BriefingDeskItemVm SingleItem(BriefingDeskVm desk)
         => Assert.Single(Assert.Single(desk.Sections).Items);
