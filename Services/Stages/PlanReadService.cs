@@ -331,7 +331,7 @@ public sealed class PlanReadService
             SubmissionBlockedReason = pendingPlan is not null && !isPendingMine
                 ? lateStage is not null
                     ? "Revised dates after a late stage are waiting for the HoD. You can submit a plan after that decision." +
-                        (myDraft is null ? string.Empty
+                        (myDraft is null || myDraft.VersionNo > pendingPlan.VersionNo ? string.Empty
                             : " Your present draft is based on the dates before them, so discard it then and start a new one.")
                     : "Another plan is already awaiting approval."
                 : null,

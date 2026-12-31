@@ -533,6 +533,36 @@ public class PlanApprovalService
     }
 
     /// <summary>True for a plan PRISM made itself after a stage finished late.</summary>
+    /// <summary>
+    /// Closes a waiting automatic plan after the HoD or Admin saved planned dates directly: they
+    /// have set the dates themselves, and approving the older proposal later would undo that.
+    /// The caller holds the project lock and transaction.
+    /// </summary>
+    public async Task<bool> CloseAutomaticAsync(
+        int projectId, string actorUserId, CancellationToken cancellationToken = default)
+    {
+        var waiting = await PlanRevisionConsistency.ActionablePending(_db)
+            .Where(plan => plan.ProjectId == projectId)
+            .OrderByDescending(plan => plan.VersionNo)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (waiting is null || !await PlanRevisionConsistency.IsAutomaticAsync(_db, waiting, cancellationToken))
+        {
+            return false;
+        }
+
+        waiting.Status = PlanVersionStatus.Superseded;
+        _db.PlanApprovalLogs.Add(new PlanApprovalLog
+        {
+            PlanVersionId = waiting.Id,
+            Action = "Superseded",
+            Note = "Closed because planned dates were saved directly.",
+            PerformedByUserId = actorUserId,
+            PerformedOn = _clock.UtcNow
+        });
+        await _db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<bool> IsAutomaticAsync(int planVersionId, CancellationToken cancellationToken = default)
     {
         var plan = await _db.PlanVersions.AsNoTracking()

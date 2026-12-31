@@ -1720,6 +1720,38 @@ public class EditPlanDurationSafetyTests
     }
 
     [Theory]
+    [InlineData(PlanEditorModes.Exact, true)]
+    [InlineData(PlanEditorModes.Exact, false)]
+    [InlineData(PlanEditorModes.Durations, true)]
+    public async Task ExplicitSaveChanges_ClosesOnlyAPlanPrismMade(string mode, bool madeByPrism)
+    {
+        await using var f = await Fixture.CreateAsync("HoD", "SaveChanges");
+        f.Db.PlanVersions.Add(new PlanVersion
+        {
+            ProjectId = 1, VersionNo = 7, CreatedByUserId = "po", OwnerUserId = madeByPrism ? null : "po",
+            Status = PlanVersionStatus.PendingApproval, SubmittedOn = new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero)
+        });
+        if (madeByPrism)
+        {
+            f.Db.PlanRealignmentAudits.Add(new PlanRealignmentAudit
+            {
+                ProjectId = 1, PlanVersionNo = 7, SourceStageCode = StageCodes.FS, DelayDays = 3, CreatedByUserId = "po"
+            });
+        }
+        await f.Db.SaveChangesAsync();
+        f.Page.Input.Mode = mode;
+        f.Page.Input.Rows[0].PlannedStart = new DateOnly(2026, 11, 2);
+        f.Page.Input.Rows[0].PlannedDue = new DateOnly(2026, 11, 4);
+
+        await f.Page.OnPostAsync(1, default);
+
+        f.Db.ChangeTracker.Clear();
+        Assert.Equal(madeByPrism ? PlanVersionStatus.Superseded : PlanVersionStatus.PendingApproval,
+            (await f.Db.PlanVersions.SingleAsync(plan => plan.VersionNo == 7)).Status);
+        Assert.Equal(madeByPrism, ((string)f.Page.TempData["Flash"]!).Contains("PRISM had proposed", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("HoD")]
     [InlineData("Admin")]
     public async Task CalculateThenExplicitApply_RefreshesPreviewWithoutHidingNewOfficialDates(string role)

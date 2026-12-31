@@ -86,6 +86,8 @@ public class EditPlanModel : PageModel
     [BindProperty(SupportsGet = true)]
     public string? ReturnUrl { get; set; }
 
+    private const string ProposalClosedNote = " The revised dates PRISM had proposed are closed.";
+
     public IActionResult OnGet(int id) => NotFound();
 
     public async Task<IActionResult> OnPostAsync(int id, CancellationToken cancellationToken)
@@ -743,9 +745,10 @@ public class EditPlanModel : PageModel
                 userId: userId,
                 data: publicationData);
 
+            var closedProposal = await _planApproval.CloseAutomaticAsync(id, userId, ct);
             await publication.CommitAsync(ct);
 
-            TempData["Flash"] = "Timeline plan updated.";
+            TempData["Flash"] = "Timeline plan updated." + (closedProposal ? ProposalClosedNote : string.Empty);
             return RedirectToPage("/Projects/Overview", new { id });
         }
 
@@ -1331,10 +1334,12 @@ public class EditPlanModel : PageModel
                 data: data);
         }
 
+        var closedProposal = changes.Count > 0 &&
+            await _planApproval.CloseAutomaticAsync(projectId, userId, cancellationToken);
         await publication.CommitAsync(cancellationToken);
 
         TempData["Flash"] = changes.Count > 0
-            ? "Timeline plan updated."
+            ? "Timeline plan updated." + (closedProposal ? ProposalClosedNote : string.Empty)
             : "Planned dates saved successfully.";
         return RedirectToPage("/Projects/Overview", new { id = projectId });
     }

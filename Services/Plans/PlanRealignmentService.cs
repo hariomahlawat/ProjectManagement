@@ -236,12 +236,15 @@ namespace ProjectManagement.Services.Plans
                 newPlan.StagePlans.Add(copy);
             }
 
-            // The approval check leaves out skipped stages and those before the plan's first stage.
+            // The approval check leaves out finished stages and those before the plan's first stage.
+            // The late stage itself still holds back the stages after it.
             var anchorCode = string.IsNullOrWhiteSpace(newPlan.AnchorStageCode)
                 ? PlanConstants.DefaultAnchorStageCode : newPlan.AnchorStageCode;
             var binding = newPlan.StagePlans
                 .Where(row => !officialStages.TryGetValue(row.StageCode, out var stage) ||
-                              stage.Status != StageStatus.Skipped)
+                              stage.Status is not (StageStatus.Completed or StageStatus.Skipped) ||
+                              (stage.Status == StageStatus.Completed &&
+                               string.Equals(row.StageCode, sourceStageCode, StringComparison.OrdinalIgnoreCase)))
                 .Where(row => templateOrder.TryGetValue(anchorCode, out var anchorSequence)
                     ? !templateOrder.TryGetValue(row.StageCode, out var sequence) || sequence >= anchorSequence
                     : !workflow.ContainsStage(anchorCode) ||
