@@ -175,6 +175,13 @@ public sealed class ProjectOverviewPresentationContractTests
         Assert.Contains("asp-page-handler=\"Reject\"", waiting, StringComparison.Ordinal);
         Assert.Contains("Model.IsDocumentApprover", waiting, StringComparison.Ordinal);
         Assert.DoesNotContain("DocumentPendingRequests", pending, StringComparison.Ordinal);
+
+        // Rejecting asks for a reason, both decisions return here, and the list shows the outcome.
+        Assert.Matches("name=\"Input\\.Note\"[^>]*required", waiting);
+        Assert.Equal(2, waiting.Split("name=\"From\" value=\"overview\"").Length - 1);
+        var approvals = ReadRepoFile("Pages", "Projects", "Documents", "Approvals", "Index.cshtml");
+        Assert.Contains("TempData[\"Flash\"]", approvals, StringComparison.Ordinal);
+        Assert.Contains("TempData[\"Error\"]", approvals, StringComparison.Ordinal);
     }
 
     [Fact]

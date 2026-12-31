@@ -526,6 +526,9 @@ public sealed class ProjectTimelinePanelVm
     public IReadOnlySet<string> CompletionDetailsSubmittedStages { get; init; } =
         new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The correction those stages are in, for the viewer who decides it.</summary>
+    public int? CompletionDetailsRevisionId { get; init; }
+
     public bool HasRecordedStageHistory =>
         Timeline.Items.Any(item =>
             item.Status != StageStatus.NotStarted ||

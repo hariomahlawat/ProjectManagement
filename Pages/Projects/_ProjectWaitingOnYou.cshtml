@@ -9,7 +9,7 @@
     <section class="project-waiting" aria-labelledby="project-waiting-title">
         <h2 id="project-waiting-title" class="project-waiting__title">
             <i class="bi bi-inbox" aria-hidden="true"></i>
-            @Model.DocumentPendingRequestCount waiting on you
+            @Model.DocumentPendingRequestCount document @(Model.DocumentPendingRequestCount == 1 ? "request" : "requests") waiting on you
         </h2>
         <ul class="project-waiting__list">
             @foreach (var request in requests)
@@ -31,21 +31,16 @@
                               asp-route-id="@Model.Project!.Id"
                               asp-route-requestId="@request.RequestId">
                             @Html.AntiForgeryToken()
+                            <input type="hidden" name="From" value="overview" />
                             <input type="hidden" name="Input.RequestId" value="@request.RequestId" />
                             <input type="hidden" name="Input.RowVersion" value="@request.RowVersion" />
                             <button type="submit" class="btn btn-sm project-waiting__approve">Approve</button>
                         </form>
-                        <form method="post"
-                              class="d-inline"
-                              asp-page="/Projects/Documents/Approvals/Review"
-                              asp-page-handler="Reject"
-                              asp-route-id="@Model.Project!.Id"
-                              asp-route-requestId="@request.RequestId">
-                            @Html.AntiForgeryToken()
-                            <input type="hidden" name="Input.RequestId" value="@request.RequestId" />
-                            <input type="hidden" name="Input.RowVersion" value="@request.RowVersion" />
-                            <button type="submit" class="btn btn-sm btn-outline-danger">Reject</button>
-                        </form>
+                        <button type="button"
+                                class="btn btn-sm btn-outline-danger"
+                                data-bs-toggle="modal"
+                                data-bs-target="#rejectDocumentRequest-@request.RequestId"
+                                aria-label="Reject @request.Title">Reject</button>
                     </div>
                 </li>
             }
@@ -54,4 +49,37 @@
            asp-page="/Projects/Documents/Approvals/Index"
            asp-route-id="@Model.Project!.Id">@(Model.DocumentPendingRequestCount > requests.Count ? $"See all {Model.DocumentPendingRequestCount} document requests" : "All document requests")</a>
     </section>
+    @* Rejecting asks for the reason: the requester sees it and knows what to correct. *@
+    foreach (var request in requests)
+    {
+        var modalId = $"rejectDocumentRequest-{request.RequestId}";
+        <div class="modal prism-confirm-modal fade" id="@modalId" tabindex="-1" aria-labelledby="@modalId-title" aria-hidden="true" data-tone="danger">
+            <div class="modal-dialog">
+                <form method="post"
+                      class="modal-content"
+                      asp-page="/Projects/Documents/Approvals/Review"
+                      asp-page-handler="Reject"
+                      asp-route-id="@Model.Project!.Id"
+                      asp-route-requestId="@request.RequestId">
+                    <div class="modal-header">
+                        <h2 class="modal-title fs-5" id="@modalId-title">Reject document request</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="From" value="overview" />
+                        <input type="hidden" name="Input.RequestId" value="@request.RequestId" />
+                        <input type="hidden" name="Input.RowVersion" value="@request.RowVersion" />
+                        <p><strong>@request.Title</strong> will not be published. The person who sent it sees your reason.</p>
+                        <label class="form-label" for="@modalId-note">Reason</label>
+                        <textarea class="form-control" id="@modalId-note" name="Input.Note" rows="3" maxlength="2000" required></textarea>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-danger">Reject request</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    }
 }

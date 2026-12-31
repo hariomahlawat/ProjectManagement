@@ -44,6 +44,10 @@ public sealed class ReviewModel : PageModel
     [BindProperty]
     public DecisionInput Input { get; set; } = new();
 
+    /// <summary>"overview" when the decision was made on Project Overview; it returns there.</summary>
+    [BindProperty]
+    public string? From { get; set; }
+
     public ProjectSummaryViewModel Project { get; private set; } = default!;
 
     public RequestDetailViewModel RequestDetail { get; private set; } = default!;
@@ -59,7 +63,7 @@ public sealed class ReviewModel : PageModel
         if (!await TryPopulateRequestAsync(id, requestId, cancellationToken))
         {
             TempData["Error"] = "Document request could not be found.";
-            return RedirectToPage("./Index", new { id });
+            return BackToRequests(id);
         }
 
         ViewData["Title"] = string.Format(CultureInfo.InvariantCulture, "Review document request – {0}", Project.Name);
@@ -75,6 +79,12 @@ public sealed class ReviewModel : PageModel
     {
         return await DecideAsync(id, requestId, DecisionAction.Reject, cancellationToken);
     }
+
+    // Both destinations show the outcome message.
+    private IActionResult BackToRequests(int projectId) =>
+        string.Equals(From, "overview", StringComparison.OrdinalIgnoreCase)
+            ? RedirectToPage("/Projects/Overview", new { id = projectId })
+            : RedirectToPage("./Index", new { id = projectId });
 
     // SECTION: Decision handling pipeline
     private async Task<IActionResult> DecideAsync(int projectId, int requestId, DecisionAction action, CancellationToken cancellationToken)
@@ -101,7 +111,7 @@ public sealed class ReviewModel : PageModel
             }
 
             TempData["Error"] = "Document request could not be found.";
-            return RedirectToPage("./Index", new { id = projectId });
+            return BackToRequests(projectId);
         }
 
         if (!TryDecodeRowVersion(Input.RowVersion, out var expectedRowVersion))
@@ -114,26 +124,26 @@ public sealed class ReviewModel : PageModel
             }
 
             TempData["Error"] = "Document request could not be found.";
-            return RedirectToPage("./Index", new { id = projectId });
+            return BackToRequests(projectId);
         }
 
         var entity = await FetchRequestAsync(projectId, requestId, cancellationToken);
         if (entity is null)
         {
             TempData["Error"] = "Document request could not be found.";
-            return RedirectToPage("./Index", new { id = projectId });
+            return BackToRequests(projectId);
         }
 
         if (entity.Status != ProjectDocumentRequestStatus.Submitted)
         {
             TempData["Flash"] = "This request has already been processed.";
-            return RedirectToPage("./Index", new { id = projectId });
+            return BackToRequests(projectId);
         }
 
         if (!expectedRowVersion.AsSpan().SequenceEqual(entity.RowVersion))
         {
             TempData["Error"] = "This request was updated by someone else. Refresh the list and try again.";
-            return RedirectToPage("./Index", new { id = projectId });
+            return BackToRequests(projectId);
         }
 
         PopulateViewModel(entity);
@@ -173,15 +183,15 @@ public sealed class ReviewModel : PageModel
                     break;
                 default:
                     TempData["Error"] = "Unsupported action.";
-                    return RedirectToPage("./Index", new { id = projectId });
+                    return BackToRequests(projectId);
             }
 
-            return RedirectToPage("./Index", new { id = projectId });
+            return BackToRequests(projectId);
         }
         catch (DbUpdateConcurrencyException)
         {
             TempData["Error"] = "This request has already been processed.";
-            return RedirectToPage("./Index", new { id = projectId });
+            return BackToRequests(projectId);
         }
         catch (ForbiddenException ex)
         {
@@ -198,12 +208,12 @@ public sealed class ReviewModel : PageModel
                 ex.FileName ?? "<unknown>");
 
             TempData["Error"] = "The staged file for this request is missing. Ensure the upload storage is shared across servers.";
-            return RedirectToPage("./Index", new { id = projectId });
+            return BackToRequests(projectId);
         }
         catch (InvalidOperationException ex)
         {
             TempData["Error"] = ex.Message;
-            return RedirectToPage("./Index", new { id = projectId });
+            return BackToRequests(projectId);
         }
         catch (Exception ex)
         {

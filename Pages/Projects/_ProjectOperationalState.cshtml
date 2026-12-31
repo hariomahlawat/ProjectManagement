@@ -59,8 +59,33 @@
 }
 @{
     var backfillAwaitingApproval = Model.Backfill.AwaitingApproval;
+    // For the person who decides: stages the Project Officer already sent dates for are
+    // reviewed, not typed again; only the others still need details.
+    var sentForDecision = Model.CompletionDatesAwaitingDecision;
+    var stillMissing = Model.Backfill.Stages
+        .Where(stage => sentForDecision is null || !Model.CompletionStagesAwaitingDecision.Contains(stage.StageCode))
+        .ToList();
+    var showBackfillBanner = project?.LifecycleStatus == ProjectLifecycleStatus.Active && Model.HasBackfill &&
+        (sentForDecision is null || stillMissing.Count > 0);
 }
-<div class="alert @(backfillAwaitingApproval ? "alert-info" : "alert-warning") d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3@(project?.LifecycleStatus == ProjectLifecycleStatus.Active && Model.HasBackfill ? string.Empty : " d-none")" role="@(backfillAwaitingApproval ? "status" : "alert")" data-backfill-banner data-backfill-awaiting-approval="@(backfillAwaitingApproval ? "true" : "false")">
+@if (project?.LifecycleStatus == ProjectLifecycleStatus.Active && sentForDecision is not null)
+{
+    var sentNames = string.Join(", ", Model.Backfill.Stages
+        .Where(stage => Model.CompletionStagesAwaitingDecision.Contains(stage.StageCode))
+        .Select(stage => stage.StageName));
+    <div class="alert alert-info d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3" role="status" data-completion-dates-sent>
+        <div>
+            <strong>Completion dates are waiting for approval.</strong>
+            <span>Submitted for @sentNames on @ProjectManagement.Infrastructure.IstClock.ToIst(sentForDecision.SubmittedOn.UtcDateTime).ToString("dd MMM yyyy").</span>
+        </div>
+        <a class="btn btn-sm btn-primary flex-shrink-0"
+           asp-page="/Approvals/Pending/Details"
+           asp-route-type="ActualCorrection"
+           asp-route-id="@sentForDecision.RevisionId"
+           asp-route-returnUrl="@Url.Page("/Projects/Overview", new { id = project.Id })">Review dates</a>
+    </div>
+}
+<div class="alert @(backfillAwaitingApproval ? "alert-info" : "alert-warning") d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3@(showBackfillBanner ? string.Empty : " d-none")" role="@(backfillAwaitingApproval ? "status" : "alert")" data-backfill-banner data-backfill-awaiting-approval="@(backfillAwaitingApproval ? "true" : "false")">
     <div>
         @if (backfillAwaitingApproval)
         {
@@ -70,10 +95,10 @@
         else
         {
             <strong>Completion details needed:</strong>
-            @if (Model.Backfill.HasStages)
+            @if (stillMissing.Count > 0)
             {
-                var stageNames = string.Join(", ", Model.Backfill.Stages.Select(stage => stage.StageName));
-                var count = Model.Backfill.Stages.Count;
+                var stageNames = string.Join(", ", stillMissing.Select(stage => stage.StageName));
+                var count = stillMissing.Count;
                 <span>@count completed stage@(count == 1 ? " needs its" : "s need their") completion date: @stageNames.</span>
             }
             else

@@ -63,6 +63,23 @@ public sealed class ProcurementEditSavingTests
         Assert.Equal(new[] { "8000000", "2700000" }, new[] { typed!["AonCost"], typed["L1Cost"] });
     }
 
+    [Theory]
+    [InlineData("2700000")]
+    [InlineData("2599000")] // nothing changed
+    public async Task ASavedForm_IsNotOpenedAgain(string typed)
+    {
+        await using var connection = await OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        await SetL1Async(db, 2599000m);
+
+        var page = Page(db, new() { ["L1Cost"] = typed }, new() { ["L1Cost"] = "2599000" });
+        var result = Assert.IsType<RedirectToPageResult>(await page.OnPostAsync(ProjectId, default));
+
+        Assert.Equal("/Projects/Overview", result.PageName);
+        Assert.False(result.RouteValues!.ContainsKey("oc"));
+        Assert.True(page.TempData.ContainsKey("Flash"));
+    }
+
     [Fact]
     public async Task ARefusedSaveFromTheBriefingDesk_OpensTheFormOnProjectOverview()
     {

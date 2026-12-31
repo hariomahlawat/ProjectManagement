@@ -308,7 +308,7 @@ namespace ProjectManagement.Pages.Projects.Procurement
 
         // SECTION: Return destination
         // The briefing desk sends a /Workspace return address; anything else (or nothing)
-        // keeps the original behaviour of reopening the Project Overview panel.
+        // goes to Project Overview.
         private IActionResult Back(int id, string? error = null, string? success = null)
         {
             // A refused save opens the form on Project Overview with the entries in it: the desk
@@ -327,7 +327,10 @@ namespace ProjectManagement.Pages.Projects.Procurement
                     TempData["Flash"] = success;
                 }
 
-                return RedirectToPage("/Projects/Overview", new { id, oc = "procurement" });
+                // Saved: back to the page. Refused: the form opens again with the entries in it.
+                return error is null
+                    ? RedirectToPage("/Projects/Overview", new { id })
+                    : RedirectToPage("/Projects/Overview", new { id, oc = "procurement" });
             }
 
             if (error is not null)

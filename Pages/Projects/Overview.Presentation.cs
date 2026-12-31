@@ -35,13 +35,31 @@ public partial class OverviewModel
             ? DateOnly.FromDateTime(approvedAt.ToLocalTime().DateTime)
             : null,
         CanSupplyCompletionDates = CanPublishActualsDirectly || CanSubmitActualProposals,
-        CompletionDetailsSubmittedStages = Backfill.PendingProposal is { NeedsResubmission: false }
+        CompletionDetailsRevisionId = CompletionDatesAwaitingDecision?.RevisionId,
+        CompletionDetailsSubmittedStages = CompletionDatesAwaitingDecision is not null
+            ? CompletionStagesAwaitingDecision
+            : Backfill.PendingProposal is { NeedsResubmission: false }
             ? Backfill.Stages
                 .Where(stage => stage.HasProposal && stage.CompletedOn.HasValue)
                 .Select(stage => stage.StageCode)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase)
             : new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     };
+
+    /// <summary>
+    /// Missing completion dates the Project Officer already sent, for the HoD or Admin who
+    /// decides them. Without this they would be asked to type dates that are in their queue.
+    /// </summary>
+    public ProjectManagement.ViewModels.ActualProposalSummaryVm? CompletionDatesAwaitingDecision =>
+        CanPublishActualsDirectly && CompletionStagesAwaitingDecision.Count > 0
+            ? ActualsEditor.PendingProposal
+            : null;
+
+    public IReadOnlySet<string> CompletionStagesAwaitingDecision =>
+        (ActualsEditor.PendingProposal?.StageCodes ?? Array.Empty<string>())
+            .Where(code => Backfill.Stages.Any(stage =>
+                string.Equals(stage.StageCode, code, StringComparison.OrdinalIgnoreCase)))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     public bool CanManageHistoricalStageHistory =>
         Project is { IsLegacy: true, IsDeleted: false } project &&

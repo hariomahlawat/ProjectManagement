@@ -238,7 +238,14 @@
               @if (s.RequiresBackfill)
               {
                 var detailsSubmitted = Model.CompletionDetailsSubmittedStages.Contains(s.Code);
-                if (isActiveLifecycle && Model.CanSupplyCompletionDates)
+                if (isActiveLifecycle && detailsSubmitted && Model.CompletionDetailsRevisionId is int revisionId)
+                {
+                  <a class="pm-item-fix is-submitted"
+                     href="@Url.Page("/Approvals/Pending/Details", new { type = "ActualCorrection", id = revisionId, returnUrl = $"{Context.Request.Path}" })"
+                     data-stage-backfill-review
+                     aria-label="@($"Review the submitted completion date for {s.Name}")">Review date</a>
+                }
+                else if (isActiveLifecycle && Model.CanSupplyCompletionDates)
                 {
                   <button type="button"
                           class="pm-item-fix@(detailsSubmitted ? " is-submitted" : string.Empty)"
