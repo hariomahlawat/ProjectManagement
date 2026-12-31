@@ -116,7 +116,7 @@
                                                 }
                                                 else if (isActiveLifecycle && Model.Timeline.PlanPendingApproval)
                                                 {
-                                                    <span class="badge text-bg-warning">Another submission pending</span>
+                                                    <span class="badge text-bg-warning">@(planState.PendingIsAutomatic ? "Revised dates awaiting approval" : "Another submission pending")</span>
                                                 }
                                                 else if (isActiveLifecycle && hasMyDraft && !statusShowsPlanReturned)
                                                 {
@@ -284,7 +284,7 @@
                                 @if (isActiveLifecycle && submissionBlocked)
                                 {
                                     <div class="alert alert-warning" role="status">
-                                        Another plan is already awaiting approval. You can keep editing your draft, but submitting is disabled until the review is complete.
+                                        @(planState.PendingIsAutomatic ? "Revised dates after a late stage are" : "Another plan is already") awaiting approval. You can keep editing your draft, but submitting is disabled until the review is complete.
                                     </div>
                                 }
                                 @if (isActiveLifecycle)

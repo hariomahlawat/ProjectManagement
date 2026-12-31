@@ -27,19 +27,20 @@
 else
 {
     <div class="small text-muted mb-2">
-        <span>Submitted revision @Model.VersionNo, compared with the current timeline.</span>
+        <span>@(Model.IsAutomatic ? "Proposed" : "Submitted") revision @Model.VersionNo, compared with the current timeline.</span>
     </div>
 
     @if (!string.IsNullOrWhiteSpace(Model.RealignmentSourceStageCode) &&
          Model.RealignmentDelayDays.HasValue)
     {
         <div class="alert alert-info mb-2">
-            This revision was auto-generated because stage @Model.RealignmentSourceStageCode
-            finished @Model.RealignmentDelayDays days late.
+            PRISM made this revision because @StageCodes.DisplayNameOf(workflowVersion, Model.RealignmentSourceStageCode)
+            finished @Model.RealignmentDelayDays day@(Model.RealignmentDelayDays == 1 ? "" : "s") late.
+            It moves the later stages that are not finished yet.
         </div>
     }
 
-    if (submittedOn is DateTimeOffset submitted)
+    if (!Model.IsAutomatic && submittedOn is DateTimeOffset submitted)
     {
         <div class="mb-2 text-muted small">
             Submitted on @submitted.ToLocalTime().ToString("dd MMM yyyy")

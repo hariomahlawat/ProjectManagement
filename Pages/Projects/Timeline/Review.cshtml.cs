@@ -74,7 +74,9 @@ public class ReviewModel : PageModel
                     expectedProjectId: id, verifySubmissionIdentity: true, expectedSubmittedOn: Input.SubmittedOn);
                 if (rejected)
                 {
-                    TempData["Flash"] = "Draft rejected and returned to the Project Officer.";
+                    TempData["Flash"] = await _approval.IsAutomaticAsync(Input.PlanVersionId, ct)
+                        ? "Revised dates rejected. The current plan is unchanged."
+                        : "Draft rejected and returned to the Project Officer.";
                     _logger.LogInformation("Plan review rejected for project {ProjectId} by user {UserId}.", id, userId);
                     return RedirectToPage("/Projects/Overview", new { id });
                 }

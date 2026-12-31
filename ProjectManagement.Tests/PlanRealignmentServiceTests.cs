@@ -58,7 +58,7 @@ public class PlanRealignmentServiceTests
             new StagePlan { StageCode = "EXTENSION", DurationDays = 2, SortOrder = 73, PlannedStart = new DateOnly(2026, 11, 19), PlannedDue = new DateOnly(2026, 11, 20) }
         });
         db.PlanVersions.Add(approved);
-        foreach (var (status, number) in new[] { (PlanVersionStatus.Draft, 2), (PlanVersionStatus.PendingApproval, 3) })
+        foreach (var (status, number) in new[] { (PlanVersionStatus.Draft, 2), (PlanVersionStatus.Withdrawn, 3) })
         {
             var other = new PlanVersion
             {
@@ -79,7 +79,7 @@ public class PlanRealignmentServiceTests
         Assert.Equal(PlanVersionStatus.PendingApproval, pending.Status);
         Assert.Null(pending.OwnerUserId);
         Assert.Equal("trigger-user", pending.CreatedByUserId);
-        Assert.Equal("trigger-user", pending.SubmittedByUserId);
+        Assert.Null(pending.SubmittedByUserId);
         Assert.Equal(clock.UtcNow, pending.SubmittedOn);
         Assert.Equal(StageCodes.FS, pending.AnchorStageCode);
         Assert.Equal(new DateOnly(2026, 12, 9), pending.AnchorDate);
@@ -201,6 +201,7 @@ public class PlanRealignmentServiceTests
         approved.StagePlans.AddRange(new[]
         {
             new StagePlan { StageCode = StageCodes.FS, DurationDays = 5, PlannedStart = new DateOnly(2026, 11, 1), PlannedDue = new DateOnly(2026, 11, 5) },
+            new StagePlan { StageCode = StageCodes.IPA, DurationDays = 2, PlannedStart = new DateOnly(2026, 11, 9), PlannedDue = new DateOnly(2026, 11, 10) },
             new StagePlan { StageCode = StageCodes.PNC, DurationDays = 4, PlannedStart = new DateOnly(2026, 11, 20), PlannedDue = new DateOnly(2026, 11, 21) }
         });
         db.PlanVersions.Add(approved);
@@ -256,6 +257,11 @@ public class PlanRealignmentServiceTests
             StageCode = StageCodes.FS, DurationDays = 3,
             PlannedStart = new DateOnly(2026, 11, 10), PlannedDue = new DateOnly(2026, 11, 12)
         });
+        approved.StagePlans.Add(new StagePlan
+        {
+            StageCode = StageCodes.IPA, DurationDays = 2,
+            PlannedStart = new DateOnly(2026, 11, 13), PlannedDue = new DateOnly(2026, 11, 14)
+        });
         var privateDraft = new PlanVersion
         {
             ProjectId = 1, VersionNo = 2, CreatedByUserId = "trigger-user", OwnerUserId = "trigger-user",
@@ -277,7 +283,7 @@ public class PlanRealignmentServiceTests
         var pending = await db.PlanVersions.SingleAsync(p => p.VersionNo == 3);
         Assert.Equal(PlanVersionStatus.PendingApproval, pending.Status);
         Assert.Equal("trigger-user", pending.CreatedByUserId);
-        Assert.Equal("trigger-user", pending.SubmittedByUserId);
+        Assert.Null(pending.SubmittedByUserId);
         var approval = new PlanApprovalService(db, clock, NullLogger<PlanApprovalService>.Instance,
             new PlanSnapshotService(db), new NullNotifications());
 
@@ -285,12 +291,12 @@ public class PlanRealignmentServiceTests
 
         db.ChangeTracker.Clear();
         var rejected = await db.PlanVersions.Include(p => p.StagePlans).SingleAsync(p => p.VersionNo == 3);
-        Assert.Equal(PlanVersionStatus.Draft, rejected.Status);
+        Assert.Equal(PlanVersionStatus.Rejected, rejected.Status);
         Assert.Null(rejected.OwnerUserId);
         Assert.Equal("trigger-user", rejected.CreatedByUserId);
         Assert.Equal("hod-reviewer", rejected.RejectedByUserId);
         Assert.Equal("Revise this realignment.", rejected.RejectionNote);
-        Assert.Single(rejected.StagePlans);
+        Assert.Equal(2, rejected.StagePlans.Count);
         var unchanged = await db.PlanVersions.Include(p => p.StagePlans).SingleAsync(p => p.Id == privateDraftId);
         Assert.Equal(PlanVersionStatus.Draft, unchanged.Status);
         Assert.Equal("trigger-user", unchanged.OwnerUserId);
@@ -305,6 +311,192 @@ public class PlanRealignmentServiceTests
         Assert.Equal(new DateOnly(2027, 1, 17), stage.PlannedDue);
         Assert.Equal(1, await db.PlanVersions.CountAsync(p => p.OwnerUserId == "trigger-user" && p.Status == PlanVersionStatus.Draft));
         Assert.Equal("Rejected", (await db.PlanApprovalLogs.SingleAsync()).Action);
+    }
+
+    [Fact]
+    public async Task Realignment_MovesOnlyUnfinishedStagesThatWaitForTheLateOne()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var db = fixture.Db;
+
+        await new PlanRealignmentService(db, new TestClock())
+            .CreateRealignmentDraftAsync(1, StageCodes.TEC, 7, "hod");
+
+        var rows = await fixture.PendingRowsAsync();
+        // Finished before the late stage: untouched.
+        Assert.Equal(new DateOnly(2026, 11, 3), rows[StageCodes.BID].PlannedDue);
+        Assert.Equal(new DateOnly(2026, 11, 10), rows[StageCodes.TEC].PlannedDue);
+        // Benchmarking runs beside the technical evaluation, so it does not wait for it.
+        Assert.Equal(new DateOnly(2026, 11, 4), rows[StageCodes.BM].PlannedStart);
+        Assert.Equal(new DateOnly(2026, 11, 18), rows[StageCodes.COB].PlannedStart);
+        Assert.Equal(new DateOnly(2026, 11, 19), rows[StageCodes.COB].PlannedDue);
+        // Finished out of order: keeps the date it was measured against.
+        Assert.Equal(new DateOnly(2026, 11, 13), rows[StageCodes.EAS].PlannedStart);
+    }
+
+    [Fact]
+    public async Task Realignment_StartLandingOnAWeekendMovesToTheNextWorkingDay()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var db = fixture.Db;
+        (await db.ProjectStages.SingleAsync(s => s.StageCode == StageCodes.EAS)).Status = StageStatus.NotStarted;
+        await db.SaveChangesAsync();
+
+        // One day takes the sanction from Friday 13 to Saturday 14 November.
+        await new PlanRealignmentService(db, new TestClock())
+            .CreateRealignmentDraftAsync(1, StageCodes.BM, 1, "hod");
+
+        var rows = await fixture.PendingRowsAsync();
+        Assert.Equal(new DateOnly(2026, 11, 13), rows[StageCodes.COB].PlannedDue);
+        Assert.Equal(new DateOnly(2026, 11, 16), rows[StageCodes.EAS].PlannedStart);
+        Assert.Equal(new DateOnly(2026, 11, 16), rows[StageCodes.EAS].PlannedDue);
+        Assert.Equal(new DateOnly(2026, 11, 17), rows[StageCodes.SO].PlannedStart);
+    }
+
+    [Fact]
+    public async Task Realignment_NeverPushesAsideAPersonsSubmission()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var db = fixture.Db;
+        db.PlanVersions.Add(new PlanVersion
+        {
+            ProjectId = 1, VersionNo = 2, CreatedByUserId = "po", OwnerUserId = "po", SubmittedByUserId = "po",
+            Status = PlanVersionStatus.PendingApproval, SubmittedOn = new TestClock().UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        await new PlanRealignmentService(db, new TestClock())
+            .CreateRealignmentDraftAsync(1, StageCodes.TEC, 7, "hod");
+
+        Assert.Equal(2, await db.PlanVersions.CountAsync());
+        Assert.Empty(await db.PlanRealignmentAudits.ToListAsync());
+        Assert.Equal(2, (await PlanRevisionConsistency.ActionablePending(db).SingleAsync()).VersionNo);
+    }
+
+    [Fact]
+    public async Task Realignment_SecondLateStageReplacesTheAutomaticPlanAndKeepsItsLaterDates()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var db = fixture.Db;
+        var service = new PlanRealignmentService(db, new TestClock());
+        await service.CreateRealignmentDraftAsync(1, StageCodes.TEC, 14, "hod");
+        await service.CreateRealignmentDraftAsync(1, StageCodes.BM, 2, "hod");
+
+        // The second delay is smaller, so nothing new is proposed.
+        Assert.Equal(2, (await PlanRevisionConsistency.ActionablePending(db).SingleAsync()).VersionNo);
+
+        await service.CreateRealignmentDraftAsync(1, StageCodes.BM, 21, "hod");
+
+        Assert.Equal(PlanVersionStatus.Superseded, (await db.PlanVersions.SingleAsync(p => p.VersionNo == 2)).Status);
+        var rows = await fixture.PendingRowsAsync();
+        Assert.Equal(new DateOnly(2026, 12, 2), rows[StageCodes.COB].PlannedStart);
+    }
+
+    [Fact]
+    public async Task Realignment_LastStageLateProposesNothing()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+
+        await new PlanRealignmentService(fixture.Db, new TestClock())
+            .CreateRealignmentDraftAsync(1, StageCodes.SO, 5, "hod");
+
+        Assert.Equal(1, await fixture.Db.PlanVersions.CountAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Realignment_ThePersonWhoCompletedTheLateStageCanApproveIt(bool madeByOlderVersion)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var db = fixture.Db;
+        await new PlanRealignmentService(db, new TestClock())
+            .CreateRealignmentDraftAsync(1, StageCodes.TEC, 7, "hod");
+        var pending = await db.PlanVersions.Include(p => p.StagePlans).SingleAsync(p => p.VersionNo == 2);
+        if (madeByOlderVersion)
+        {
+            // Plans already waiting in production name the HoD and moved finished stages too.
+            pending.SubmittedByUserId = "hod";
+            var finished = pending.StagePlans.Single(s => s.StageCode == StageCodes.EAS);
+            finished.PlannedStart = finished.PlannedDue = new DateOnly(2026, 11, 20);
+            await db.SaveChangesAsync();
+        }
+
+        var state = (await new PlanReadService(db).GetAsync(1, "hod")).State;
+        Assert.True(state.PendingIsAutomatic);
+        Assert.False(state.PendingOwnedByCurrentUser);
+        Assert.Equal(7, state.PendingLateDays);
+
+        var approval = new PlanApprovalService(db, new TestClock(), NullLogger<PlanApprovalService>.Instance,
+            new PlanSnapshotService(db), new NullNotifications());
+        Assert.True(await approval.IsAutomaticAsync(pending.Id));
+        Assert.True(await approval.ApproveVersionAsync(pending.Id, "hod", false, true));
+
+        db.ChangeTracker.Clear();
+        var stages = await db.ProjectStages.ToDictionaryAsync(s => s.StageCode!);
+        Assert.Equal(new DateOnly(2026, 11, 18), stages[StageCodes.COB].PlannedStart);
+        Assert.Equal(new DateOnly(2026, 11, 13), stages[StageCodes.EAS].PlannedStart);
+        Assert.Equal(new DateOnly(2026, 11, 10), stages[StageCodes.TEC].PlannedDue);
+    }
+
+    /// <summary>BID and TEC finished, EAS finished out of order; BM, COB and SO still to do.</summary>
+    private sealed class Fixture : IAsyncDisposable
+    {
+        private readonly SqliteConnection _connection;
+        public ApplicationDbContext Db { get; }
+
+        private Fixture(SqliteConnection connection, ApplicationDbContext db) => (_connection, Db) = (connection, db);
+
+        public static async Task<Fixture> CreateAsync()
+        {
+            var connection = new SqliteConnection("DataSource=:memory:;Foreign Keys=False");
+            await connection.OpenAsync();
+            var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite(connection).Options);
+            await db.Database.EnsureCreatedAsync();
+            db.Projects.Add(new Project
+            {
+                Id = 1, Name = "Late stage", ActivePlanVersionNo = 1, PncApplicable = false,
+                PublishedPlanningInputVersion = PlanningInputVersions.Current
+            });
+            var approved = new PlanVersion
+            {
+                ProjectId = 1, VersionNo = 1, CreatedByUserId = "po", Status = PlanVersionStatus.Approved, PncApplicable = false
+            };
+            foreach (var (code, status, start, due) in new[]
+            {
+                (StageCodes.BID, StageStatus.Completed, new DateOnly(2026, 11, 2), new DateOnly(2026, 11, 3)),
+                (StageCodes.TEC, StageStatus.Completed, new DateOnly(2026, 11, 4), new DateOnly(2026, 11, 10)),
+                (StageCodes.BM, StageStatus.InProgress, new DateOnly(2026, 11, 4), new DateOnly(2026, 11, 10)),
+                (StageCodes.COB, StageStatus.NotStarted, new DateOnly(2026, 11, 11), new DateOnly(2026, 11, 12)),
+                (StageCodes.EAS, StageStatus.Completed, new DateOnly(2026, 11, 13), new DateOnly(2026, 11, 13)),
+                (StageCodes.SO, StageStatus.NotStarted, new DateOnly(2026, 11, 16), new DateOnly(2026, 11, 18))
+            })
+            {
+                approved.StagePlans.Add(new StagePlan { StageCode = code, PlannedStart = start, PlannedDue = due });
+                db.ProjectStages.Add(new ProjectStage
+                {
+                    ProjectId = 1, StageCode = code, Status = status, PlannedStart = start, PlannedDue = due,
+                    ActualStart = status == StageStatus.NotStarted ? null : start,
+                    CompletedOn = status == StageStatus.Completed ? due : null
+                });
+            }
+            db.PlanVersions.Add(approved);
+            await db.SaveChangesAsync();
+            return new Fixture(connection, db);
+        }
+
+        public async Task<System.Collections.Generic.Dictionary<string, StagePlan>> PendingRowsAsync()
+        {
+            Db.ChangeTracker.Clear();
+            var pending = await PlanRevisionConsistency.ActionablePending(Db).Include(p => p.StagePlans).SingleAsync();
+            return pending.StagePlans.ToDictionary(s => s.StageCode);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await Db.DisposeAsync();
+            await _connection.DisposeAsync();
+        }
     }
 
     private sealed class NullNotifications : IPlanNotificationService

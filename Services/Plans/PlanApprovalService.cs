@@ -323,7 +323,9 @@ public class PlanApprovalService
             return false;
         }
 
-        if (string.Equals(plan.SubmittedByUserId, hodUserId, StringComparison.OrdinalIgnoreCase))
+        var isAutomatic = await PlanRevisionConsistency.IsAutomaticAsync(_db, plan, cancellationToken);
+        if (!isAutomatic &&
+            string.Equals(plan.SubmittedByUserId, hodUserId, StringComparison.OrdinalIgnoreCase))
         {
             _logger.LogWarning(
                 "Plan approval forbidden for self-approval. ProjectId={ProjectId}, UserId={UserId}",
@@ -455,6 +457,13 @@ public class PlanApprovalService
                 stageLookup[code] = stage;
             }
 
+            // An automatic plan never rewrites what a finished stage was measured against,
+            // whether it finished before or after the plan was made.
+            if (isAutomatic && stage.Status is StageStatus.Completed or StageStatus.Skipped)
+            {
+                continue;
+            }
+
             stage.PlannedStart = stagePlan.PlannedStart;
             stage.PlannedDue = stagePlan.PlannedDue;
         }
@@ -521,6 +530,14 @@ public class PlanApprovalService
         {
             throw new ArgumentException("A valid approver identifier is required.", nameof(hodUserId));
         }
+    }
+
+    /// <summary>True for a plan PRISM made itself after a stage finished late.</summary>
+    public async Task<bool> IsAutomaticAsync(int planVersionId, CancellationToken cancellationToken = default)
+    {
+        var plan = await _db.PlanVersions.AsNoTracking()
+            .SingleOrDefaultAsync(p => p.Id == planVersionId, cancellationToken);
+        return plan is not null && await PlanRevisionConsistency.IsAutomaticAsync(_db, plan, cancellationToken);
     }
 
     public async Task<List<string>> GetValidationErrorsAsync(int planVersionId, CancellationToken cancellationToken = default)
@@ -604,8 +621,10 @@ public class PlanApprovalService
 
         await using var transaction = await RelationalTransactionScope.CreateAsync(_db.Database, cancellationToken);
         await PlanRevisionConsistency.LockProjectAsync(_db, plan.ProjectId, cancellationToken);
+        // An automatic plan has no owner to return to, so it stays as rejected history.
         var preserveSubmittedRevision = plan.ApprovalLogs.Any(log =>
-            log.Action == "CreatedAsReplacement" || log.Action == "Submitted");
+                log.Action == "CreatedAsReplacement" || log.Action == "Submitted") ||
+            await PlanRevisionConsistency.IsAutomaticAsync(_db, plan, cancellationToken);
         var rejectionStatus = preserveSubmittedRevision ? PlanVersionStatus.Rejected : PlanVersionStatus.Draft;
         if (!await IsCurrentReviewTargetAsync(plan, cancellationToken) ||
             !await TryClaimPendingDecisionAsync(plan, rejectionStatus, cancellationToken))
@@ -748,9 +767,13 @@ public class PlanApprovalService
 
     private async Task<List<string>> ValidatePlanAsync(PlanVersion plan, CancellationToken cancellationToken)
     {
+        // An automatic plan leaves finished stages as they are, and approval never writes to them,
+        // so a stage finished out of order must not make the plan impossible to approve.
+        var isAutomatic = await PlanRevisionConsistency.IsAutomaticAsync(_db, plan, cancellationToken);
         var skippedStageCodes = await _db.ProjectStages
             .AsNoTracking()
-            .Where(ps => ps.ProjectId == plan.ProjectId && ps.Status == StageStatus.Skipped)
+            .Where(ps => ps.ProjectId == plan.ProjectId &&
+                         (ps.Status == StageStatus.Skipped || (isAutomatic && ps.Status == StageStatus.Completed)))
             .Select(ps => ps.StageCode)
             .ToListAsync(cancellationToken);
         var skippedStageSet = new HashSet<string>(skippedStageCodes, StringComparer.OrdinalIgnoreCase);

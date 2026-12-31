@@ -146,12 +146,12 @@ internal static class PlanRevisionConcurrencyPostgresFixture
         await creation.WaitAsync(TimeSpan.FromSeconds(30));
 
         seed.ChangeTracker.Clear();
-        Assert.Equal(PlanVersionStatus.PendingApproval,
-            (await seed.PlanVersions.SingleAsync(v => v.ProjectId == project.Id && v.VersionNo == 3)).Status);
+        // The automatic plan waits its turn: the submission already in review stays actionable.
+        Assert.False(await seed.PlanVersions.AnyAsync(v => v.ProjectId == project.Id && v.VersionNo == 3));
         var approvals = new PlanApprovalService(seed, new FixedClock(),
             NullLogger<PlanApprovalService>.Instance, new PlanSnapshotService(seed),
             new NoNotifications(), new AlwaysValidTimeline());
-        Assert.False(await approvals.ApproveVersionAsync(
+        Assert.True(await approvals.ApproveVersionAsync(
             older.Id, "revision-actor-b", false, true, expectedProjectId: project.Id));
     }
 
@@ -179,13 +179,13 @@ internal static class PlanRevisionConcurrencyPostgresFixture
         {
             new StagePlan
             {
-                StageCode = StageCodes.FS, DurationDays = 3,
+                StageCode = StageCodes.BID, DurationDays = 3,
                 PlannedStart = new DateOnly(2026, 11, 1),
                 PlannedDue = new DateOnly(2026, 11, 3)
             },
             new StagePlan
             {
-                StageCode = StageCodes.IPA, DurationDays = 2,
+                StageCode = StageCodes.BM, DurationDays = 2,
                 PlannedStart = new DateOnly(2026, 11, 4),
                 PlannedDue = new DateOnly(2026, 11, 5)
             }
@@ -204,7 +204,7 @@ internal static class PlanRevisionConcurrencyPostgresFixture
             new ActorContext("revision-actor-a"))
             .CreateOrGetDraftAsync(project.Id);
         var realignment = new PlanRealignmentService(realignmentDb, new FixedClock())
-            .CreateRealignmentDraftAsync(project.Id, StageCodes.FS, 2, "revision-actor-b");
+            .CreateRealignmentDraftAsync(project.Id, StageCodes.BID, 2, "revision-actor-b");
         await Task.Delay(100);
         Assert.False(actorDraft.IsCompleted);
         Assert.False(realignment.IsCompleted);

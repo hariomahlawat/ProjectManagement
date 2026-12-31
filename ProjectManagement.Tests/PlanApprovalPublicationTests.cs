@@ -870,6 +870,7 @@ public class PlanApprovalPublicationTests
             PerformedByUserId = "hod-two",
             PerformedOn = new DateTimeOffset(2026, 10, 17, 0, 0, 0, TimeSpan.Zero)
         });
+        newer.OwnerUserId = null; // PRISM owns no plan it makes itself.
         db.PlanRealignmentAudits.Add(new PlanRealignmentAudit
         {
             ProjectId = 1,

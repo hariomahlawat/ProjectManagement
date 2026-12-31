@@ -26,10 +26,17 @@ public sealed record PlanReviewSnapshot(
     IReadOnlyList<PlanDiffRow> Rows,
     string? RealignmentSourceStageCode,
     int? RealignmentDelayDays,
-    IReadOnlyList<PlanReviewHistory> ApprovalHistory);
+    IReadOnlyList<PlanReviewHistory> ApprovalHistory)
+{
+    /// <summary>Made by PRISM after a stage finished late; nobody submitted it.</summary>
+    public bool IsAutomatic => RealignmentSourceStageCode is not null;
+}
 
 public sealed class PlanCompareService
 {
+    /// <summary>Shown as the submitter of a plan PRISM made itself.</summary>
+    public const string AutomaticSubmitterName = "PRISM";
+
     private readonly ApplicationDbContext _db;
 
     public PlanCompareService(ApplicationDbContext db)
@@ -170,11 +177,20 @@ public sealed class PlanCompareService
         var submittedBy = draft.SubmittedByUser?.FullName
             ?? draft.SubmittedByUser?.UserName
             ?? draft.SubmittedByUserId;
+        // Older automatic plans carry the person who completed the late stage.
         var realignment = await _db.PlanRealignmentAudits
             .AsNoTracking()
             .Where(audit => audit.ProjectId == projectId &&
                             audit.PlanVersionNo == draft.VersionNo)
             .FirstOrDefaultAsync(ct);
+        if (draft.OwnerUserId is not null)
+        {
+            realignment = null;
+        }
+        if (realignment is not null)
+        {
+            submittedBy = AutomaticSubmitterName;
+        }
         var history = draft.ApprovalLogs
             .OrderByDescending(log => log.PerformedOn)
             .Take(5)

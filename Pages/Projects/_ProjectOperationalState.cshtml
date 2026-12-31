@@ -106,9 +106,17 @@
 {
     <div class="alert alert-info d-flex align-items-center justify-content-between" role="alert">
         <div>
+            @if (planState.PendingIsAutomatic)
+            {
+                <strong>@ProjectManagement.Models.Stages.StageCodes.DisplayNameOf(project?.WorkflowVersion, planState.PendingLateStageCode) finished @planState.PendingLateDays day@(planState.PendingLateDays == 1 ? "" : "s") late.</strong>
+                <span class="ms-1">Revised dates for the later stages are waiting for HoD approval.</span>
+            }
+            else
+            {
             <strong>@(planState.PendingOwnedByCurrentUser ? "Your plan submission is awaiting HoD review." : "Timeline plan awaiting HoD review.")</strong>
             @if (planState.PendingSubmittedOn is DateTimeOffset submittedOn) { <span class="ms-1">Submitted on @submittedOn.ToLocalTime().ToString("dd MMM yyyy").</span> }
             @if (!string.IsNullOrWhiteSpace(planState.PendingSubmittedBy)) { <span class="ms-1">Submitted by @planState.PendingSubmittedBy.</span> }
+            }
         </div>
         @if (access.CanReviewPlan)
         {
