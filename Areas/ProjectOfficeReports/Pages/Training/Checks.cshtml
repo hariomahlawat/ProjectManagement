@@ -31,7 +31,7 @@
     {
         <section class="training-panel" aria-labelledby="training-checks-ranks">
             <h2 id="training-checks-ranks" class="training-panel__title">Rank and category disagree <span class="training-panel__count">@ranks.Count</span></h2>
-            <p class="training-checks__intro">Tick the people whose category should follow their rank. If the rank itself is wrong, open the training and edit it.</p>
+            <p class="training-checks__intro">Tick the people whose category should follow their rank. If the rank itself is wrong, open the training and edit it.@(ranks.Count > ChecksModel.PageLimit ? $" The latest {ChecksModel.PageLimit} are shown; the rest follow once these are done." : string.Empty)</p>
             <form method="post" data-training-checks
                   data-confirm="Correct the ticked people? Their category will follow their rank, and the totals for Officers, JCOs and ORs change with it."
                   data-confirm-action="Correct">
@@ -46,10 +46,10 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var person in ranks)
+                        @foreach (var person in ranks.Take(ChecksModel.PageLimit))
                         {
                             <tr>
-                                <td><input type="checkbox" class="form-check-input" id="person-@person.TraineeId" name="People" value="@person.TraineeId" /></td>
+                                <td><input type="checkbox" class="form-check-input" id="person-@person.TraineeId" name="People" value="@person.TraineeId:@((byte)person.ByRank)" /></td>
                                 <td class="training-checks__who"><label for="person-@person.TraineeId"><span class="training-checks__rank">@person.Rank</span> @person.Name</label></td>
                                 <td data-label="Unit">@person.UnitName</td>
                                 <td data-label="Training"><a asp-page="./View" asp-route-id="@person.TrainingId" target="_blank" rel="noopener">@(person.Projects.Length > 0 ? person.Projects : person.TrainingType)<span class="visually-hidden"> (new tab)</span></a><span class="training-checks__period">@person.Period</span></td>

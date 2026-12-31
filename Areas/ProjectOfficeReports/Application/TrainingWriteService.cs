@@ -607,14 +607,15 @@ public sealed partial class TrainingWriteService
     /// Gives each of these people the category of their rank and recounts their trainings, all or none.
     /// Anyone whose rank is not known, or who already agrees with it, is left alone. Returns how many changed.
     /// </summary>
-    public async Task<int> SetCategoriesFromRankAsync(IReadOnlyCollection<int> traineeIds, string userId, CancellationToken cancellationToken)
+    public async Task<int> SetCategoriesFromRankAsync(IReadOnlyDictionary<int, TrainingCategory> confirmed, string userId, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(traineeIds);
+        ArgumentNullException.ThrowIfNull(confirmed);
         ArgumentException.ThrowIfNullOrWhiteSpace(userId);
 
-        var ids = traineeIds.Distinct().ToArray();
+        // Only the correction the person saw is made: a rank edited since is left to be checked again.
+        var ids = confirmed.Keys.ToArray();
         var people = (await _db.TrainingTrainees.Where(x => ids.Contains(x.Id)).ToListAsync(cancellationToken))
-            .Where(x => TrainingRecordCheckService.Disagrees(x.Rank, x.Category))
+            .Where(x => TrainingRecordCheckService.Disagrees(x.Rank, x.Category) && TrainingRanks.CategoryOf(x.Rank) == confirmed[x.Id])
             .ToList();
         if (people.Count == 0)
         {

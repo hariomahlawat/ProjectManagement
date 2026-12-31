@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -66,9 +67,12 @@ public sealed class TrainingRecordCheckTests : IAsyncLifetime
     {
         var id = await SaveAsync(new DateOnly(2024, 1, 1), new DateOnly(2024, 1, 5), ("Nb Sub", 2), ("Sub", 2), ("Hav", 2), ("Capt", 0));
         var other = await SaveAsync(new DateOnly(2024, 2, 1), new DateOnly(2024, 2, 5), ("Ris", 2));
+        await SaveAsync(new DateOnly(2024, 3, 1), new DateOnly(2024, 3, 5), ("Lt", 2));
         await using var db = new ApplicationDbContext(_options);
         var before = await db.Trainings.AsNoTracking().SingleAsync(x => x.Id == id);
-        var chosen = await db.TrainingTrainees.AsNoTracking().Where(x => x.Rank == "Nb Sub" || x.Rank == "Hav").Select(x => x.Id).ToListAsync();
+        var chosen = await db.TrainingTrainees.AsNoTracking().Where(x => x.Rank == "Nb Sub" || x.Rank == "Hav").ToDictionaryAsync(x => x.Id, _ => TrainingCategory.JuniorCommissionedOfficer);
+        // Shown as a JCO, but the rank has been changed to an officer's since: left alone.
+        chosen.Add(await db.TrainingTrainees.Where(x => x.Rank == "Lt").Select(x => x.Id).SingleAsync(), TrainingCategory.JuniorCommissionedOfficer);
 
         var changed = await Writer(db).SetCategoriesFromRankAsync(chosen, "manager", None);
         var again = await Writer(db).SetCategoriesFromRankAsync(chosen, "manager", None);
@@ -80,7 +84,7 @@ public sealed class TrainingRecordCheckTests : IAsyncLifetime
         Assert.Equal(TrainingCounterSource.Roster, counters.Source);
         Assert.NotEqual(before.RowVersion, (await verify.Trainings.SingleAsync(x => x.Id == id)).RowVersion);
         Assert.Equal((byte)2, (await verify.TrainingTrainees.SingleAsync(x => x.TrainingId == other)).Category);
-        Assert.Equal(2, await new TrainingRecordCheckService(verify).CountAsync(None));
+        Assert.Equal(3, await new TrainingRecordCheckService(verify).CountAsync(None));
     }
 
     [Fact]
@@ -96,7 +100,7 @@ public sealed class TrainingRecordCheckTests : IAsyncLifetime
             await elsewhere.SaveChangesAsync();
         }
 
-        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => Writer(db).SetCategoriesFromRankAsync(new[] { person.Id }, "manager", None));
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => Writer(db).SetCategoriesFromRankAsync(new Dictionary<int, TrainingCategory> { [person.Id] = TrainingCategory.JuniorCommissionedOfficer }, "manager", None));
 
         await using var verify = new ApplicationDbContext(_options);
         Assert.Equal((byte)2, (await verify.TrainingTrainees.SingleAsync()).Category);
