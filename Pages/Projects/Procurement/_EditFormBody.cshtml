@@ -4,6 +4,14 @@
 @{
     // Amounts are entered in rupees; the hint under each field reads the figure back in
     // lakh or crore (procurement-inr-preview.js) so a missing or extra zero is easy to spot.
+    // A refused save comes back with what was typed; the hidden "Original" figures are always
+    // the stored ones, so the server knows which figures this person changed.
+    var typed = ProjectManagement.ViewModels.ProcurementEditRecovery.Read(
+        TempData[ProjectManagement.ViewModels.ProcurementEditRecovery.TempDataKey] as string, Model.Input.ProjectId);
+    string? Shown(string key, string? stored, bool canEdit)
+        => canEdit && typed is not null && typed.TryGetValue(key, out var text) ? text : stored;
+    var supplyOrderDate = Model.Input.SupplyOrderDate?.ToString("yyyy-MM-dd");
+
     void CostField(string key, string label, decimal? value, bool canEdit, string lockedNote, string? managedNote = null)
     {
         var id = $"{Model.IdPrefix}Input_{key}";
@@ -17,11 +25,15 @@
                        autocomplete="off"
                        placeholder="@(canEdit ? "Amount in rupees" : "Locked")"
                        aria-describedby="@hintId"
-                       value="@(value?.ToString("0.##"))"
+                       value="@Shown(key, value?.ToString("0.##"), canEdit)"
                        data-inr-preview-source
                        data-inr-max="@ProjectManagement.ViewModels.ProcurementEditInput.MaxAmountText"
                        @(canEdit ? null : "disabled") />
             </div>
+            @if (canEdit)
+            {
+                <input type="hidden" name="Original.@key" value="@(value?.ToString("0.##"))" />
+            }
             <div class="form-text" id="@hintId">
                 @if (managedNote is not null)
                 {
@@ -43,6 +55,7 @@
 <form method="post" asp-page="/Projects/Procurement/Edit" asp-route-id="@Model.Input.ProjectId" asp-route-returnUrl="@Model.ReturnUrl" class="procurement-edit-form">
     @Html.AntiForgeryToken()
     <input type="hidden" name="Input.ProjectId" value="@Model.Input.ProjectId" />
+    <input type="hidden" name="Original.ProjectId" value="@Model.Input.ProjectId" />
 
     <div class="row g-3">
         @{
@@ -67,10 +80,14 @@
                 <span class="input-group-text" aria-hidden="true"><i class="bi bi-calendar3"></i></span>
                 <input class="form-control" type="date" id="@(Model.IdPrefix)Input_SupplyOrderDate" name="Input.SupplyOrderDate"
                        aria-describedby="@(Model.IdPrefix)Input_SupplyOrderDate_Hint"
-                       value="@(Model.Input.SupplyOrderDate.HasValue ? Model.Input.SupplyOrderDate.Value.ToString("yyyy-MM-dd") : null)"
+                       value="@Shown("SupplyOrderDate", supplyOrderDate, Model.CanEditSupplyOrderDate)"
                        @(Model.CanEditSupplyOrderDate ? null : "disabled") />
             </div>
-            @if (!Model.CanEditSupplyOrderDate)
+            @if (Model.CanEditSupplyOrderDate)
+            {
+                <input type="hidden" name="Original.SupplyOrderDate" value="@supplyOrderDate" />
+            }
+            else
             {
                 <div class="form-text" id="@(Model.IdPrefix)Input_SupplyOrderDate_Hint"><i class="bi bi-lock" aria-hidden="true"></i> @ProcurementStageRules.LockedNote(ProcurementStageRules.StageForSupplyOrder)</div>
             }
