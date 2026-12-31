@@ -603,6 +603,66 @@ public sealed partial class TrainingWriteService
         return TrainingRosterUpdateResult.Success(training.RowVersion, roster, counters);
     }
 
+    /// <summary>
+    /// Gives each of these people the category of their rank and recounts their trainings, all or none.
+    /// Anyone whose rank is not known, or who already agrees with it, is left alone. Returns how many changed.
+    /// </summary>
+    public async Task<int> SetCategoriesFromRankAsync(IReadOnlyCollection<int> traineeIds, string userId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(traineeIds);
+        ArgumentException.ThrowIfNullOrWhiteSpace(userId);
+
+        var ids = traineeIds.Distinct().ToArray();
+        var people = (await _db.TrainingTrainees.Where(x => ids.Contains(x.Id)).ToListAsync(cancellationToken))
+            .Where(x => TrainingRecordCheckService.Disagrees(x.Rank, x.Category))
+            .ToList();
+        if (people.Count == 0)
+        {
+            return 0;
+        }
+
+        var before = new Dictionary<Guid, AuditSnapshot?>();
+        foreach (var trainingId in people.Select(x => x.TrainingId).Distinct())
+        {
+            before[trainingId] = await SnapshotAsync(trainingId, cancellationToken);
+        }
+
+        await using var transaction = await RelationalTransactionScope.CreateAsync(_db.Database, cancellationToken);
+        foreach (var person in people)
+        {
+            person.Category = (byte)TrainingRanks.CategoryOf(person.Rank)!.Value;
+            person.RowVersion = Guid.NewGuid().ToByteArray();
+        }
+
+        var now = _clock.UtcNow;
+        foreach (var trainingId in before.Keys)
+        {
+            var training = await _db.Trainings.Include(x => x.Counters).SingleAsync(x => x.Id == trainingId, cancellationToken);
+            training.LastModifiedAtUtc = now;
+            training.LastModifiedByUserId = userId;
+            training.RowVersion = Guid.NewGuid().ToByteArray();
+
+            // The people read here are the tracked ones, with their new categories.
+            var roster = await _db.TrainingTrainees.Where(x => x.TrainingId == trainingId).ToListAsync(cancellationToken);
+            await RefreshCountersAsync(
+                training, training.LegacyOfficerCount, training.LegacyJcoCount, training.LegacyOrCount, now, cancellationToken,
+                new RosterCounterSnapshot(roster.Count(x => x.Category == 0), roster.Count(x => x.Category == 1), roster.Count(x => x.Category == 2), HasRoster: true));
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        foreach (var (trainingId, snapshot) in before)
+        {
+            // Without the earlier state the entry would read "Training recorded".
+            if (snapshot is not null)
+            {
+                await AuditSaveAsync(trainingId, snapshot, userId);
+            }
+        }
+
+        return people.Count;
+    }
+
     public async Task<TrainingDeleteRequestResult> RequestDeleteAsync(
         Guid trainingId,
         string reason,

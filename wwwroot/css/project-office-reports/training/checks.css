@@ -1,0 +1,128 @@
+/* Training tracker: Records to check (Pages/Training/Checks). Panels and dots come from record.css and manage.css. */
+
+.training-checks__intro {
+    margin: 0;
+    color: var(--pm-text-secondary);
+}
+
+.training-checks {
+    width: 100%;
+    margin-top: 1rem;
+    border-collapse: collapse;
+}
+
+.training-checks th,
+.training-checks td {
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid var(--pm-divider);
+    vertical-align: middle;
+    text-align: left;
+}
+
+.training-checks th {
+    font-size: var(--pm-font-size-sm);
+    font-weight: 600;
+    color: var(--pm-text-muted);
+}
+
+.training-checks .form-check-input {
+    margin: 0;
+    border-color: var(--pm-text-muted);
+}
+
+.training-checks .form-check-input:checked,
+.training-checks .form-check-input:indeterminate {
+    border-color: var(--pm-primary);
+}
+
+.training-checks label {
+    font-weight: 600;
+    color: var(--pm-text-strong);
+}
+
+.training-checks__rank {
+    font-weight: 500;
+    color: var(--pm-text-secondary);
+}
+
+.training-checks__period {
+    display: block;
+    font-size: var(--pm-font-size-sm);
+    color: var(--pm-text-muted);
+}
+
+.training-checks__change {
+    white-space: nowrap;
+}
+
+/* The heading box needs words only where the column headings are gone (phones). */
+@media (min-width: 768px) {
+    .training-checks__fixed,
+    .training-checks__who {
+        white-space: nowrap;
+    }
+
+    .training-checks__all span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+}
+
+.training-checks .training-rank-dot {
+    display: inline-block;
+    margin-right: 0.4rem;
+}
+
+.training-checks__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+    margin-top: 1rem;
+    color: var(--pm-text-secondary);
+}
+
+@media (max-width: 767.98px) {
+    .training-checks tr {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 0.15rem 0.75rem;
+        padding-block: 0.75rem;
+        border-bottom: 1px solid var(--pm-divider);
+    }
+
+    .training-checks th:not(:first-child) {
+        display: none;
+    }
+
+    .training-checks th,
+    .training-checks td {
+        padding: 0;
+        border: 0;
+    }
+
+    .training-checks__all {
+        grid-column: 1 / -1;
+    }
+
+    .training-checks__all label {
+        display: flex;
+        gap: 0.75rem;
+    }
+
+    .training-checks td[data-label] {
+        grid-column: 2;
+    }
+
+    .training-checks td:first-child:has(a) {
+        grid-column: 1 / -1;
+    }
+
+    .training-checks td[data-label]::before {
+        content: attr(data-label) ": ";
+        color: var(--pm-text-muted);
+    }
+}

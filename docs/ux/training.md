@@ -142,5 +142,8 @@ Same shape as the Visits record page.
 - The approver sees the projects, units and strength, can open the training, and is told if it was
   edited after the request. If it is edited while the approval is open, it is not deleted and the
   approver is asked to check it again. A rejection notice carries the approver's reason.
+- **Records to check** (`/Training/Checks`, managers only; the tracker links to it while there is
+  something in it): people whose category disagrees with their rank, and trainings longer than half a
+  year. Nothing is corrected until a person ticks it; the totals and the audit log follow.
 - Switches, radios and checkboxes in the editor have a 3:1 outline in both themes; each card has a
   visible edge (cards are not the page colour).

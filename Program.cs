@@ -979,6 +979,7 @@ builder.Services.AddScoped<IVisitPhotoService, VisitPhotoService>();
 builder.Services.AddScoped<ISocialMediaEventPhotoService, SocialMediaEventPhotoService>();
 builder.Services.AddScoped<TrainingTrackerReadService>();
 builder.Services.AddScoped<TrainingWriteService>();
+builder.Services.AddScoped<TrainingRecordCheckService>();
 builder.Services.AddScoped<ITrainingNotificationService, TrainingNotificationService>();
 builder.Services.AddScoped<ITrainingExportService, TrainingExportService>();
 builder.Services.AddScoped<IFfcPortfolioService, FfcPortfolioService>();

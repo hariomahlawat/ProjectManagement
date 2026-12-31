@@ -80,7 +80,7 @@ public sealed class TrainingIndexPageTests
 
         var authorizationService = new StubAuthorizationService(authorizedPolicies.ToArray());
 
-        var page = new IndexModel(optionsSnapshot, readService, exportService, userManager, authorizationService)
+        var page = new IndexModel(optionsSnapshot, readService, new TrainingRecordCheckService(db), exportService, userManager, authorizationService)
         {
             PageContext = new PageContext
             {
@@ -134,6 +134,7 @@ public sealed class TrainingIndexPageTests
         var page = new IndexModel(
             new StubOptionsSnapshot<TrainingTrackerOptions>(new TrainingTrackerOptions { Enabled = true }),
             new TrainingTrackerReadService(db),
+            new TrainingRecordCheckService(db),
             new StubTrainingExportService(),
             userManager,
             new StubAuthorizationService(Array.Empty<string>()))
@@ -287,7 +288,7 @@ public sealed class TrainingIndexPageTests
         }, services);
 
         var authorizationService = new StubAuthorizationService(Array.Empty<string>());
-        var model = new IndexModel(optionsSnapshot, readService, exportService, userManager, authorizationService);
+        var model = new IndexModel(optionsSnapshot, readService, new TrainingRecordCheckService(db), exportService, userManager, authorizationService);
 
         SetProperty(model, nameof(IndexModel.IsFeatureEnabled), true);
         SetProperty(model, nameof(IndexModel.CanManageTrainingTracker), canManage);

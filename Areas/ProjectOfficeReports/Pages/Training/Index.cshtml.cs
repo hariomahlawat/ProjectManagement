@@ -47,6 +47,7 @@ public class IndexModel : PageModel
     // -------------------------------------------------------------------------
     private readonly IOptionsSnapshot<TrainingTrackerOptions> _options;
     private readonly TrainingTrackerReadService _readService;
+    private readonly TrainingRecordCheckService _checks;
     private readonly ITrainingExportService _exportService;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IAuthorizationService _authorizationService;
@@ -54,12 +55,14 @@ public class IndexModel : PageModel
     public IndexModel(
         IOptionsSnapshot<TrainingTrackerOptions> options,
         TrainingTrackerReadService readService,
+        TrainingRecordCheckService checks,
         ITrainingExportService exportService,
         UserManager<ApplicationUser> userManager,
         IAuthorizationService authorizationService)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _readService = readService ?? throw new ArgumentNullException(nameof(readService));
+        _checks = checks ?? throw new ArgumentNullException(nameof(checks));
         _exportService = exportService ?? throw new ArgumentNullException(nameof(exportService));
         _userManager = userManager ?? throw new ArgumentNullException(nameof(userManager));
         _authorizationService = authorizationService ?? throw new ArgumentNullException(nameof(authorizationService));
@@ -71,6 +74,9 @@ public class IndexModel : PageModel
     public bool IsFeatureEnabled { get; private set; }
     public bool CanApproveTrainingTracker { get; private set; }
     public bool CanManageTrainingTracker { get; private set; }
+
+    /// <summary>Entries that look like slips (./Checks); counted for managers only.</summary>
+    public int RecordsToCheck { get; private set; }
 
     public int ExportTimeoutMilliseconds
     {
@@ -289,6 +295,7 @@ public class IndexModel : PageModel
             resource: null,
             ProjectOfficeReportsPolicies.ManageTrainingTracker);
         CanManageTrainingTracker = manageAuthorization.Succeeded;
+        RecordsToCheck = CanManageTrainingTracker && IsFeatureEnabled ? await _checks.CountAsync(cancellationToken) : 0;
 
         var approvalAuthorization = await _authorizationService.AuthorizeAsync(
             User,
