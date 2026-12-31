@@ -647,8 +647,10 @@
     font-variant-numeric: tabular-nums;
 }
 
-.training-register-table tr > .training-register-table__number:last-child {
-    padding-right: 1rem;
+@media (min-width: 768px) {
+    .training-register-table tr > .training-register-table__number:last-child {
+        padding-right: 1rem;
+    }
 }
 
 .training-row .training-register-table__number {
