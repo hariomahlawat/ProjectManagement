@@ -188,15 +188,18 @@
     });
 
     // A remark was added, edited or deleted here: the band shows what the server now says.
+    let latestUpdateRequest = 0;
     document.addEventListener('pm:remarks-changed', async () => {
-        const band = root.querySelector('[data-latest-update]');
-        if (!band) return;
+        latestUpdateRequest += 1;
+        const request = latestUpdateRequest;
         try {
             const response = await fetch(window.location.pathname, { credentials: 'same-origin' });
             if (!response.ok) return;
             const page = new DOMParser().parseFromString(await response.text(), 'text/html');
             const fresh = page.querySelector('[data-latest-update]');
-            if (!fresh) return;
+            // Two quick changes: only the newest answer is shown.
+            const band = root.querySelector('[data-latest-update]');
+            if (!fresh || !band || request !== latestUpdateRequest) return;
             band.replaceWith(document.importNode(fresh, true));
             initializeLatestUpdate();
         } catch (error) {

@@ -89,3 +89,20 @@ test('a changed remark refreshes the band, and its controls still work', async (
     window.document.querySelector('[data-project-open-remarks]').click();
     assert.equal(opened, true);
 });
+
+test('two quick changes show the newest answer, whichever arrives last', async () => {
+    const window = createDom({ clientHeight: 66, scrollHeight: 66 });
+    const answers = [];
+    window.fetch = () => new Promise((resolve) => answers.push((text) => resolve({
+        ok: true, text: async () => `<section data-latest-update><p data-latest-update-text>${text}</p></section>`
+    })));
+    run(window);
+
+    window.document.dispatchEvent(new window.CustomEvent('pm:remarks-changed'));
+    window.document.dispatchEvent(new window.CustomEvent('pm:remarks-changed'));
+    answers[1]('Newest');
+    answers[0]('Older');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    assert.equal(window.document.querySelector('[data-latest-update-text]').textContent, 'Newest');
+});
