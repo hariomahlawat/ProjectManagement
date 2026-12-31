@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
@@ -141,7 +142,7 @@ public sealed class ManageModelTests
 
         Assert.IsType<PageResult>(result);
         Assert.False(page.ModelState.IsValid);
-        var projectErrors = page.ModelState[nameof(ManageModel.InputModel.ProjectIds)]?.Errors;
+        var projectErrors = page.ModelState["Input.ProjectIds"]?.Errors;
         Assert.NotNull(projectErrors);
         Assert.Contains(projectErrors!, error => error.ErrorMessage.Contains("Select at least one project", StringComparison.OrdinalIgnoreCase));
     }
@@ -257,7 +258,7 @@ public sealed class ManageModelTests
         Assert.False(page.ModelState.IsValid);
         var legacyErrors = page.ModelState[string.Empty]?.Errors;
         Assert.NotNull(legacyErrors);
-        Assert.Contains(legacyErrors!, error => error.ErrorMessage.Contains("legacy counts", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(legacyErrors!, error => error.ErrorMessage.Contains("Enter how many attended", StringComparison.Ordinal));
         Assert.False(page.Input.HasRoster);
     }
 
@@ -341,6 +342,169 @@ public sealed class ManageModelTests
         Assert.Equal(1, item.CounterJcos);
         Assert.Equal(1, item.CounterOrs);
         Assert.Equal(3, item.CounterTotal);
+    }
+
+    // ------------------------------------------------------------------ safe saving (31 Dec 2026)
+
+    [Fact]
+    public async Task ARefusedRoster_StoresNothing_AndKeepsWhatWasTyped()
+    {
+        await using var db = CreateDb();
+        var page = CreatePage(db, AddType(db));
+        page.Input.RosterPayload = EncodeRosterPayload(
+            new { rank = "Hav", name = "Demo One", unitName = "Demo Unit", category = 2 },
+            new { armyNumber = new string('9', 40), rank = "Sep", name = "Demo Two", unitName = "", category = 2 });
+
+        Assert.IsType<PageResult>(await page.OnPostSaveAsync(CancellationToken.None));
+
+        Assert.Empty(db.Trainings);
+        Assert.Null(page.Input.Id);
+        Assert.Equal(new[] { "Demo One", "Demo Two" }, page.Input.Roster.Select(row => row.Name));
+        Assert.Equal(
+            new[] { "Person 2: enter the unit.", "Person 2: the army number is longer than 32 characters." },
+            page.ModelState[string.Empty]!.Errors.Select(error => error.ErrorMessage));
+        Assert.Contains("\"index\":1,\"field\":\"unitName\"", page.RosterErrorsJson);
+
+        // Corrected, the same page makes one training, not two.
+        page.ModelState.Clear();
+        page.Input.RosterPayload = EncodeRosterPayload(
+            new { rank = "Hav", name = "Demo One", unitName = "Demo Unit", category = 2 },
+            new { rank = "Sep", name = "Demo Two", unitName = "Demo Unit", category = 2 });
+        Assert.IsType<RedirectToPageResult>(await page.OnPostSaveAsync(CancellationToken.None));
+        Assert.Equal(2, Assert.Single(db.Trainings.Include(t => t.Trainees)).Trainees.Count);
+    }
+
+    [Fact]
+    public async Task ARefusedEdit_KeepsTheRosterTyped()
+    {
+        await using var db = CreateDb();
+        var (_, page) = await SavedAsync(db);
+        page.Input.EndDate = null;
+        page.Input.RosterPayload = EncodeRosterPayload(
+            new { rank = "Hav", name = "Demo One", unitName = "Demo Unit", category = 2 },
+            new { rank = "Sep", name = "Demo Two", unitName = "Demo Unit", category = 2 });
+
+        Assert.IsType<PageResult>(await page.OnPostSaveAsync(CancellationToken.None));
+
+        Assert.Equal(2, page.Input.Roster.Count);
+        Assert.Equal("Enter an end date.", Assert.Single(page.ModelState["Input.EndDate"]!.Errors).ErrorMessage);
+    }
+
+    [Fact]
+    public async Task AChangeByAnotherUser_IsReportedOnce_AndSavingAgainReplacesIt()
+    {
+        await using var db = CreateDb();
+        var (id, page) = await SavedAsync(db);
+        var training = await db.Trainings.SingleAsync();
+        training.Notes = "Theirs";
+        training.RowVersion = Guid.NewGuid().ToByteArray();
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        page.Input.Notes = "Mine";
+        Assert.IsType<PageResult>(await page.OnPostSaveAsync(CancellationToken.None));
+        Assert.True(page.ChangedElsewhere);
+        Assert.Equal("Mine", page.Input.Notes);
+        Assert.Equal("Theirs", (await db.Trainings.AsNoTracking().SingleAsync()).Notes);
+
+        page.ModelState.Clear();
+        db.ChangeTracker.Clear();
+        var saved = Assert.IsType<RedirectToPageResult>(await page.OnPostSaveAsync(CancellationToken.None));
+        Assert.Equal("./View", saved.PageName);
+        Assert.Equal(id, saved.RouteValues!["id"]);
+        Assert.Equal("Mine", (await db.Trainings.AsNoTracking().SingleAsync()).Notes);
+    }
+
+    [Fact]
+    public async Task HiddenFields_NeitherStopASaveNorComeBack()
+    {
+        await using var db = CreateDb();
+        var page = CreatePage(db, AddType(db));
+        page.Input.LegacyOrCount = 9;
+        page.Input.TrainingYear = 99;
+        page.ModelState.AddModelError("Input.LegacyJcoCount", "The value '' is invalid.");
+        page.ModelState.AddModelError("Input.TrainingYear", "Out of range.");
+
+        Assert.IsType<RedirectToPageResult>(await page.OnPostSaveAsync(CancellationToken.None));
+
+        var training = await db.Trainings.Include(t => t.Counters).SingleAsync();
+        Assert.Equal(0, training.Counters!.Total);
+        Assert.Equal(0, training.LegacyOrCount);
+        Assert.Null(training.TrainingYear);
+
+        // Nobody is listed yet: it opens as a roster, so it can still be edited.
+        db.ChangeTracker.Clear();
+        var again = CreatePage(db, training.TrainingTypeId);
+        await again.OnGetAsync(training.Id, CancellationToken.None);
+        Assert.False(again.Input.IsLegacyRecord);
+        ConfigurePageContext(again);
+        Assert.IsType<RedirectToPageResult>(await again.OnPostSaveAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ATypeOrProjectRetiredSince_DoesNotStopAnEdit()
+    {
+        await using var db = CreateDb();
+        var project = new ProjectManagement.Models.Project { Name = "Demo project", CreatedByUserId = "seed" };
+        db.Projects.Add(project);
+        await db.SaveChangesAsync();
+        var (id, _) = await SavedAsync(db, project.Id);
+        project.IsArchived = true;
+        (await db.TrainingTypes.SingleAsync()).IsActive = false;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var page = CreatePage(db, Guid.Empty);
+        await page.OnGetAsync(id, CancellationToken.None);
+        Assert.Contains(page.ProjectOptions, option => option.Text == "Demo project");
+        Assert.Single(page.TrainingTypes);
+        page.Input.Notes = "Edited";
+        Assert.IsType<RedirectToPageResult>(await page.OnPostSaveAsync(CancellationToken.None));
+
+        // A new training still cannot use them.
+        var other = CreatePage(db, page.Input.TrainingTypeId, project.Id);
+        Assert.IsType<PageResult>(await other.OnPostSaveAsync(CancellationToken.None));
+    }
+
+    private static ApplicationDbContext CreateDb()
+        => new(new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+
+    private static Guid AddType(ApplicationDbContext db)
+    {
+        var type = new TrainingType { Id = DroneTrainingTypeId, Name = "Drone", IsActive = true, CreatedByUserId = "seed", RowVersion = Guid.NewGuid().ToByteArray() };
+        db.TrainingTypes.Add(type);
+        db.SaveChanges();
+        return type.Id;
+    }
+
+    private static ManageModel CreatePage(ApplicationDbContext db, Guid typeId, params int[] projectIds)
+    {
+        var service = new TrainingWriteService(db, FakeClock.AtUtc(DateTimeOffset.UtcNow), new NoOpTrainingNotificationService(), NullLogger<TrainingWriteService>.Instance);
+        var page = new ManageModel(
+            new StubOptionsSnapshot<TrainingTrackerOptions>(new TrainingTrackerOptions { Enabled = true }),
+            db, new TrainingTrackerReadService(db), service, new StubUserContext("editor"))
+        {
+            Input = new ManageModel.InputModel
+            {
+                TrainingTypeId = typeId,
+                StartDate = new DateOnly(2024, 3, 1),
+                EndDate = new DateOnly(2024, 3, 5),
+                ProjectIds = projectIds.ToList()
+            }
+        };
+        ConfigurePageContext(page);
+        return page;
+    }
+
+    private static async Task<(Guid Id, ManageModel Page)> SavedAsync(ApplicationDbContext db, params int[] projectIds)
+    {
+        var page = CreatePage(db, AddType(db), projectIds);
+        page.Input.RosterPayload = EncodeRosterPayload(new { rank = "Hav", name = "Demo One", unitName = "Demo Unit", category = 2 });
+        await page.OnPostSaveAsync(CancellationToken.None);
+        db.ChangeTracker.Clear();
+        var edit = CreatePage(db, Guid.Empty);
+        await edit.OnGetAsync(page.TrainingId, CancellationToken.None);
+        return (page.TrainingId!.Value, edit);
     }
 
     private static string EncodeRosterPayload(params object[] rows)

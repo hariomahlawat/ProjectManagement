@@ -66,6 +66,12 @@ public class ManageModel : PageModel
 
     public TrainingDeleteRequestSummary? PendingDeleteRequest { get; private set; }
 
+    /// <summary>Someone else saved this training after the page was opened.</summary>
+    public bool ChangedElsewhere { get; private set; }
+
+    /// <summary>The roster boxes to mark, as JSON for manage.js: [{ index, field, message }].</summary>
+    public string RosterErrorsJson { get; private set; } = "[]";
+
     public async Task<IActionResult> OnGetAsync(Guid? id, CancellationToken cancellationToken)
     {
         IsFeatureEnabled = _options.Value.Enabled;
@@ -114,114 +120,121 @@ public class ManageModel : PageModel
             Input = InputModel.CreateDefault();
         }
 
-        var trainingTypeRequirements = (await _readService.GetTrainingTypesAsync(cancellationToken))
+        var trainingTypeRequirements = (await _readService.GetTrainingTypesAsync(cancellationToken, Input.TrainingTypeId))
             .ToDictionary(option => option.Id, option => option.RequiresProjectSelection);
 
+        DropHiddenFields(Input);
         ValidateInput(Input, trainingTypeRequirements);
         await ValidateBuildProjectSelectionAsync(cancellationToken);
 
-        List<TrainingRosterRow> rosterRows;
-        if (Input.IsLegacyRecord)
+        // The roster is read even for a totals-only save, so a refused save can show it again.
+        if (!TryDeserializeRosterPayload(Input.RosterPayload, out var rosterRows, out var rosterError) && !Input.IsLegacyRecord)
         {
-            rosterRows = new List<TrainingRosterRow>();
-            Input.HasRoster = false;
-            Input.Roster = new List<TrainingRosterRow>();
-            Input.RosterPayload = SerializeRosterPayload(Input.Roster);
-            Input.CounterSource = TrainingCounterSource.Legacy;
+            ModelState.AddModelError(string.Empty, rosterError ?? RosterProcessingErrorMessage);
         }
-        else
-        {
-            if (!TryDeserializeRosterPayload(Input.RosterPayload, out var parsedRoster, out var rosterError))
-            {
-                ModelState.AddModelError(string.Empty, rosterError ?? RosterProcessingErrorMessage);
-                rosterRows = new List<TrainingRosterRow>();
-            }
-            else
-            {
-                rosterRows = parsedRoster;
-            }
 
-            Input.HasRoster = rosterRows.Count > 0;
-            Input.Roster = CloneRoster(rosterRows);
-            Input.RosterPayload = SerializeRosterPayload(Input.Roster);
-
-            var (officers, jcos, ors, total) = CalculateRosterCounters(rosterRows);
-            Input.CounterOfficers = officers;
-            Input.CounterJcos = jcos;
-            Input.CounterOrs = ors;
-            Input.CounterTotal = total;
-            Input.CounterSource = rosterRows.Count > 0 ? TrainingCounterSource.Roster : TrainingCounterSource.Legacy;
-        }
+        ShowPostedRoster(Input, rosterRows);
 
         if (!ModelState.IsValid)
         {
-            await LoadOptionsAsync(cancellationToken);
-            if (Input.Id.HasValue)
-            {
-                await RefreshRosterAsync(Input.Id.Value, cancellationToken);
-            }
-            return Page();
+            return await RefusedAsync(cancellationToken);
         }
 
-        var command = Input.ToCommand();
-        var userId = _userContext.UserId;
-
-        TrainingMutationResult result;
+        byte[]? expectedRowVersion = null;
         if (Input.Id.HasValue)
         {
-            var expectedRowVersion = DecodeRowVersion(Input.RowVersion);
+            expectedRowVersion = DecodeRowVersion(Input.RowVersion);
             if (expectedRowVersion is null)
             {
-                ModelState.AddModelError(string.Empty, "The record could not be updated because its version is missing.");
-                await LoadOptionsAsync(cancellationToken);
-                return Page();
+                ModelState.AddModelError(string.Empty, "The record could not be updated because its version is missing. Open it again and retry.");
+                return await RefusedAsync(cancellationToken);
             }
+        }
 
-            result = await _writeService.UpdateAsync(Input.Id.Value, command, expectedRowVersion, userId ?? string.Empty, cancellationToken);
-        }
-        else
-        {
-            result = await _writeService.CreateAsync(command, userId ?? string.Empty, cancellationToken);
-        }
+        // The training and its roster are stored together or not at all.
+        var result = await _writeService.SaveAsync(
+            Input.Id,
+            Input.ToCommand(),
+            Input.IsLegacyRecord ? null : rosterRows,
+            expectedRowVersion,
+            _userContext.UserId ?? string.Empty,
+            cancellationToken);
 
         if (!result.IsSuccess)
         {
-            await HandleFailureAsync(result, cancellationToken);
-            return Page();
-        }
-
-        if (!result.TrainingId.HasValue)
-        {
-            ModelState.AddModelError(string.Empty, "The training could not be saved.");
-            await LoadOptionsAsync(cancellationToken);
-            return Page();
+            await AddFailureAsync(result, cancellationToken);
+            return await RefusedAsync(cancellationToken);
         }
 
         TrainingId = result.TrainingId;
+        TempData.ToastSuccess(Input.Id.HasValue ? "Training updated." : "Training created.");
+        return Input.Id.HasValue
+            ? RedirectToPage("./View", new { id = result.TrainingId })
+            : RedirectToPage("./Index");
+    }
 
-        var rosterResult = await _writeService.UpsertRosterAsync(
-            result.TrainingId.Value,
-            rosterRows,
-            result.RowVersion,
-            userId ?? string.Empty,
-            cancellationToken);
-
-        if (!rosterResult.IsSuccess)
+    // A refused save shows the page again with everything as it was typed.
+    private async Task<IActionResult> RefusedAsync(CancellationToken cancellationToken)
+    {
+        if (Input.Id is { } id)
         {
-            var message = rosterResult.ErrorMessage ?? "The roster could not be saved.";
-            ModelState.AddModelError(string.Empty, message);
-            Input.Id = result.TrainingId.Value;
-            TrainingId = result.TrainingId;
-            Input.RowVersion = result.RowVersion is { Length: > 0 }
-                ? Convert.ToBase64String(result.RowVersion)
-                : string.Empty;
-            await LoadOptionsAsync(cancellationToken);
-            return Page();
+            var stored = await _readService.GetEditorAsync(id, cancellationToken);
+            ApplyPendingDeleteRequest(stored?.PendingDeleteRequest);
         }
 
-        TempData.ToastSuccess(Input.Id.HasValue ? "Training updated." : "Training created.");
-        return RedirectToPage("./Index");
+        await LoadOptionsAsync(cancellationToken);
+        return Page();
     }
+
+    // Fields the chosen options hide must not stop a save, or bring back an old value later.
+    private void DropHiddenFields(InputModel input)
+    {
+        if (input.ScheduleMode == TrainingScheduleMode.DateRange)
+        {
+            input.TrainingMonth = null;
+            input.TrainingYear = null;
+            Forget(nameof(InputModel.TrainingMonth), nameof(InputModel.TrainingYear));
+        }
+        else if (input.ScheduleMode == TrainingScheduleMode.MonthAndYear)
+        {
+            input.StartDate = null;
+            input.EndDate = null;
+            Forget(nameof(InputModel.StartDate), nameof(InputModel.EndDate));
+        }
+
+        if (!input.IsLegacyRecord)
+        {
+            input.LegacyOfficerCount = 0;
+            input.LegacyJcoCount = 0;
+            input.LegacyOrCount = 0;
+            Forget(nameof(InputModel.LegacyOfficerCount), nameof(InputModel.LegacyJcoCount), nameof(InputModel.LegacyOrCount));
+        }
+
+        void Forget(params string[] fields)
+        {
+            foreach (var field in fields)
+            {
+                ModelState.Remove($"{nameof(Input)}.{field}");
+            }
+        }
+    }
+
+    private static void ShowPostedRoster(InputModel input, List<TrainingRosterRow> rows)
+    {
+        var (officers, jcos, ors, total) = CalculateRosterCounters(rows);
+        input.HasRoster = rows.Count > 0;
+        input.Roster = CloneRoster(rows);
+        input.RosterPayload = SerializeRosterPayload(input.Roster);
+        input.CounterOfficers = officers;
+        input.CounterJcos = jcos;
+        input.CounterOrs = ors;
+        input.CounterTotal = total;
+        input.CounterSource = rows.Count > 0 ? TrainingCounterSource.Roster : TrainingCounterSource.Legacy;
+    }
+
+    // Keyed the way the fields are ("Input.StartDate"), so each message shows beside its field.
+    private void AddFieldError(string field, string message)
+        => ModelState.AddModelError($"{nameof(Input)}.{field}", message);
 
     public async Task<IActionResult> OnPostRequestDeleteAsync(DeleteRequestForm form, CancellationToken cancellationToken)
     {
@@ -280,24 +293,32 @@ public class ManageModel : PageModel
         return RedirectToPage("./Manage", new { id = form.TrainingId });
     }
 
-    private async Task HandleFailureAsync(TrainingMutationResult result, CancellationToken cancellationToken)
+    private async Task AddFailureAsync(TrainingSaveResult result, CancellationToken cancellationToken)
     {
         switch (result.FailureCode)
         {
             case TrainingMutationFailureCode.TrainingTypeNotFound:
-                ModelState.AddModelError(nameof(Input.TrainingTypeId), "Select a training type.");
+                AddFieldError(nameof(InputModel.TrainingTypeId), "Select a training type.");
                 break;
             case TrainingMutationFailureCode.TrainingTypeInactive:
-                ModelState.AddModelError(nameof(Input.TrainingTypeId), "The selected training type is inactive.");
+                AddFieldError(nameof(InputModel.TrainingTypeId), "The selected training type is inactive.");
                 break;
             case TrainingMutationFailureCode.InvalidProjects:
-                ModelState.AddModelError(nameof(Input.ProjectIds), result.ErrorMessage ?? "One or more selected projects are invalid.");
+                AddFieldError(nameof(InputModel.ProjectIds), result.ErrorMessage ?? "One or more selected projects are invalid.");
                 break;
             case TrainingMutationFailureCode.TrainingNotFound:
                 ModelState.AddModelError(string.Empty, "The training could not be found.");
                 break;
             case TrainingMutationFailureCode.ConcurrencyConflict:
-                ModelState.AddModelError(string.Empty, "Another user has updated this training. Reload and try again.");
+                await AcceptNewerVersionAsync(cancellationToken);
+                break;
+            case TrainingMutationFailureCode.InvalidRoster:
+                foreach (var error in result.RosterErrors)
+                {
+                    ModelState.AddModelError(string.Empty, error.Message);
+                }
+
+                RosterErrorsJson = JsonSerializer.Serialize(result.RosterErrors, RosterSerializerOptions);
                 break;
             case TrainingMutationFailureCode.MissingUserId:
                 ModelState.AddModelError(string.Empty, "The current user is not recognized.");
@@ -306,20 +327,20 @@ public class ManageModel : PageModel
                 var scheduleMessage = result.ErrorMessage ?? "Provide a start and end date with the end date on or after the start date, or specify a training month and year.";
                 if (Input?.ScheduleMode == TrainingScheduleMode.MonthAndYear)
                 {
-                    ModelState.AddModelError(nameof(Input.TrainingMonth), scheduleMessage);
-                    ModelState.AddModelError(nameof(Input.TrainingYear), scheduleMessage);
+                    AddFieldError(nameof(InputModel.TrainingMonth), scheduleMessage);
+                    AddFieldError(nameof(InputModel.TrainingYear), scheduleMessage);
                 }
                 else
                 {
-                    ModelState.AddModelError(nameof(Input.StartDate), scheduleMessage);
-                    ModelState.AddModelError(nameof(Input.EndDate), scheduleMessage);
+                    AddFieldError(nameof(InputModel.StartDate), scheduleMessage);
+                    AddFieldError(nameof(InputModel.EndDate), scheduleMessage);
                 }
                 break;
             case TrainingMutationFailureCode.InvalidLegacyCounts:
                 var legacyMessage = result.ErrorMessage ?? "Legacy counts cannot be negative.";
-                ModelState.AddModelError(nameof(Input.LegacyOfficerCount), legacyMessage);
-                ModelState.AddModelError(nameof(Input.LegacyJcoCount), legacyMessage);
-                ModelState.AddModelError(nameof(Input.LegacyOrCount), legacyMessage);
+                AddFieldError(nameof(InputModel.LegacyOfficerCount), legacyMessage);
+                AddFieldError(nameof(InputModel.LegacyJcoCount), legacyMessage);
+                AddFieldError(nameof(InputModel.LegacyOrCount), legacyMessage);
                 break;
             default:
                 if (!string.IsNullOrWhiteSpace(result.ErrorMessage))
@@ -328,26 +349,28 @@ public class ManageModel : PageModel
                 }
                 break;
         }
+    }
 
-        var input = Input;
-
-        if (input?.Id.HasValue == true)
+    // Keep what was typed and take the newer version, so a second Save is a deliberate choice.
+    private async Task AcceptNewerVersionAsync(CancellationToken cancellationToken)
+    {
+        var stored = Input.Id is { } id ? await _readService.GetEditorAsync(id, cancellationToken) : null;
+        if (stored is null)
         {
-            var refreshed = await _readService.GetEditorAsync(input.Id.Value, cancellationToken);
-            if (refreshed is not null)
-            {
-                input.RowVersion = Convert.ToBase64String(refreshed.RowVersion);
-                ApplyRosterMetadata(input, refreshed);
-                ApplyPendingDeleteRequest(refreshed.PendingDeleteRequest);
-            }
+            ModelState.AddModelError(string.Empty, "This training has been deleted since you opened it.");
+            return;
         }
 
-        await LoadOptionsAsync(cancellationToken);
+        Input.RowVersion = Convert.ToBase64String(stored.RowVersion);
+        ModelState.Remove($"{nameof(Input)}.{nameof(InputModel.RowVersion)}");
+        ChangedElsewhere = true;
+        ModelState.AddModelError(string.Empty,
+            "Someone else changed this training after you opened it. Your entries are still here. Save again to replace their changes with yours.");
     }
 
     private async Task LoadOptionsAsync(CancellationToken cancellationToken)
     {
-        TrainingTypes = (await _readService.GetTrainingTypesAsync(cancellationToken))
+        TrainingTypes = (await _readService.GetTrainingTypesAsync(cancellationToken, Input?.TrainingTypeId))
             .Select(option => new SelectListItem(option.Name, option.Id.ToString()))
             .ToList();
 
@@ -386,7 +409,7 @@ public class ManageModel : PageModel
 
         if (!Input!.Id.HasValue)
         {
-            ModelState.AddModelError(nameof(Input.ProjectIds),
+            AddFieldError(nameof(InputModel.ProjectIds),
                 "Build (repeat or remanufacture) projects cannot be linked. Only new projects are allowed.");
             return;
         }
@@ -403,22 +426,9 @@ public class ManageModel : PageModel
 
         if (newlyAddedBuildProjectIds.Count > 0)
         {
-            ModelState.AddModelError(nameof(Input.ProjectIds),
+            AddFieldError(nameof(InputModel.ProjectIds),
                 "Build (repeat or remanufacture) projects cannot be newly added. Existing linked build projects may remain.");
         }
-    }
-
-    private async Task RefreshRosterAsync(Guid trainingId, CancellationToken cancellationToken)
-    {
-        var editor = await _readService.GetEditorAsync(trainingId, cancellationToken);
-        if (editor is null)
-        {
-            return;
-        }
-
-        Input ??= InputModel.CreateDefault();
-        ApplyRosterMetadata(Input, editor);
-        ApplyPendingDeleteRequest(editor.PendingDeleteRequest);
     }
 
     private static byte[]? DecodeRowVersion(string? value)
@@ -596,64 +606,60 @@ public class ManageModel : PageModel
     {
         if (input.TrainingTypeId == Guid.Empty)
         {
-            ModelState.AddModelError(nameof(Input.TrainingTypeId), "Select a training type.");
+            // Replaces the framework's "The value '' is invalid."
+            ModelState.Remove($"{nameof(Input)}.{nameof(InputModel.TrainingTypeId)}");
+            AddFieldError(nameof(InputModel.TrainingTypeId), "Select a training type.");
         }
 
         if (input.ScheduleMode == TrainingScheduleMode.DateRange)
         {
             if (!input.StartDate.HasValue)
             {
-                ModelState.AddModelError(nameof(Input.StartDate), "Enter a start date.");
+                AddFieldError(nameof(InputModel.StartDate), "Enter a start date.");
             }
 
             if (!input.EndDate.HasValue)
             {
-                ModelState.AddModelError(nameof(Input.EndDate), "Enter an end date.");
+                AddFieldError(nameof(InputModel.EndDate), "Enter an end date.");
             }
 
             if (input.StartDate.HasValue && input.EndDate.HasValue && input.EndDate.Value < input.StartDate.Value)
             {
-                ModelState.AddModelError(nameof(Input.EndDate), "End date cannot be earlier than the start date.");
+                AddFieldError(nameof(InputModel.EndDate), "End date cannot be earlier than the start date.");
             }
 
-            input.TrainingMonth = null;
-            input.TrainingYear = null;
         }
         else if (input.ScheduleMode == TrainingScheduleMode.MonthAndYear)
         {
             if (!input.TrainingMonth.HasValue)
             {
-                ModelState.AddModelError(nameof(Input.TrainingMonth), "Select a month.");
+                AddFieldError(nameof(InputModel.TrainingMonth), "Select a month.");
             }
             else if (input.TrainingMonth.Value is < 1 or > 12)
             {
-                ModelState.AddModelError(nameof(Input.TrainingMonth), "Month must be between 1 and 12.");
+                AddFieldError(nameof(InputModel.TrainingMonth), "Month must be between 1 and 12.");
             }
 
             if (!input.TrainingYear.HasValue)
             {
-                ModelState.AddModelError(nameof(Input.TrainingYear), "Enter a year.");
+                AddFieldError(nameof(InputModel.TrainingYear), "Enter a year.");
             }
             else if (input.TrainingYear.Value is < 2000 or > 2100)
             {
-                ModelState.AddModelError(nameof(Input.TrainingYear), "Year must be between 2000 and 2100.");
+                AddFieldError(nameof(InputModel.TrainingYear), "Year must be between 2000 and 2100.");
             }
 
-            input.StartDate = null;
-            input.EndDate = null;
         }
         else
         {
-            ModelState.AddModelError(nameof(Input.ScheduleMode), "Select how the training period should be captured.");
+            AddFieldError(nameof(InputModel.ScheduleMode), "Select how the training period should be captured.");
         }
 
         if (input.IsLegacyRecord)
         {
-            input.HasRoster = false;
-
             if (input.LegacyOfficerCount + input.LegacyJcoCount + input.LegacyOrCount <= 0)
             {
-                ModelState.AddModelError(string.Empty, "Enter at least one attendee in the legacy counts.");
+                ModelState.AddModelError(string.Empty, "Enter how many attended, or turn off Totals only and list the people.");
             }
         }
 
@@ -666,7 +672,7 @@ public class ManageModel : PageModel
             requiresProjectSelection &&
             input.ProjectIds.Count == 0)
         {
-            ModelState.AddModelError(nameof(Input.ProjectIds), "Select at least one project for simulator trainings.");
+            AddFieldError(nameof(InputModel.ProjectIds), "Select at least one project for simulator trainings.");
         }
     }
 
@@ -810,7 +816,14 @@ public class ManageModel : PageModel
 
             ApplyRosterMetadata(model, editor);
 
-            model.IsLegacyRecord = !model.HasRoster;
+            // Totals without names open as totals; a training nobody is listed on yet opens as a roster.
+            model.IsLegacyRecord = !model.HasRoster && model.CounterTotal > 0;
+            if (model.IsLegacyRecord)
+            {
+                model.LegacyOfficerCount = model.CounterOfficers;
+                model.LegacyJcoCount = model.CounterJcos;
+                model.LegacyOrCount = model.CounterOrs;
+            }
 
             if (editor.StartDate.HasValue || editor.EndDate.HasValue)
             {
