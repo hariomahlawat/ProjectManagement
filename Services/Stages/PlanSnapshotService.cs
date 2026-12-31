@@ -17,7 +17,7 @@ public sealed class PlanSnapshotService
         _db = db;
     }
 
-    public async Task<int> CreateSnapshotAsync(int projectId, string userId, CancellationToken ct = default)
+    public async Task<int> CreateSnapshotAsync(int projectId, string userId, CancellationToken ct = default, DateTimeOffset? takenAt = null)
     {
         var stages = await _db.ProjectStages
             .Where(s => s.ProjectId == projectId)
@@ -28,7 +28,7 @@ public sealed class PlanSnapshotService
         var snapshot = new ProjectPlanSnapshot
         {
             ProjectId = projectId,
-            TakenAt = DateTimeOffset.UtcNow,
+            TakenAt = takenAt ?? DateTimeOffset.UtcNow,
             TakenByUserId = userId
         };
 

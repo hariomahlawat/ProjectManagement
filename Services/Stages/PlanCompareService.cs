@@ -27,8 +27,26 @@ public sealed record PlanReviewSnapshot(
     IReadOnlyList<PlanDiffRow> Rows,
     string? RealignmentSourceStageCode,
     int? RealignmentDelayDays,
-    IReadOnlyList<PlanReviewHistory> ApprovalHistory)
+    IReadOnlyList<PlanReviewHistory> ApprovalHistory,
+    bool FollowsCorrection = false)
 {
+    /// <summary>Why PRISM made this plan; null for one somebody submitted.</summary>
+    public string? DescribeReason(string? workflowVersion)
+    {
+        if (RealignmentSourceStageCode is not string stageCode || RealignmentDelayDays is not int days)
+        {
+            return null;
+        }
+
+        var finish = PlanRevisionConsistency.DescribeFinish(
+            StageCodes.DisplayNameOf(workflowVersion, stageCode), days, FollowsCorrection);
+        return finish + (!FollowsPresentRule
+            ? " An earlier version of PRISM moved every later stage by the same number of days."
+            : FollowsCorrection
+                ? " PRISM proposes the dates that finish needs for later unfinished stages."
+                : " PRISM moved later unfinished stages only as far as that finish needs.");
+    }
+
     /// <summary>Made by PRISM after a stage finished late; nobody submitted it.</summary>
     public bool IsAutomatic => RealignmentSourceStageCode is not null;
 
@@ -218,6 +236,8 @@ public sealed class PlanCompareService
 
         return new PlanReviewSnapshot(
             draft.Id, draft.VersionNo, draft.Status, draft.SubmittedOn, draft.SubmittedByUserId, submittedBy, diffs,
-            realignment?.SourceStageCode, realignment?.DelayDays, history);
+            realignment?.SourceStageCode, realignment?.DelayDays, history,
+            realignment is not null && await PlanRevisionConsistency.FollowsCorrectionAsync(
+                _db, projectId, draft.VersionNo, realignment.SourceStageCode, realignment.DelayDays, ct));
     }
 }

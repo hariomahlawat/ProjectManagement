@@ -93,6 +93,8 @@ public sealed class PlanReadService
                 .OrderBy(audit => audit.Id)
                 .Select(audit => new { audit.SourceStageCode, audit.DelayDays })
                 .FirstOrDefaultAsync(cancellationToken);
+        var lateStageCorrected = lateStage is not null && await PlanRevisionConsistency.FollowsCorrectionAsync(
+            _db, projectId, pendingPlan!.VersionNo, lateStage.SourceStageCode, lateStage.DelayDays, cancellationToken);
 
         var myPending = string.IsNullOrWhiteSpace(currentUserId) || lateStage is not null ? null : planCandidates
             .Where(plan => plan.Status == PlanVersionStatus.PendingApproval &&
@@ -331,10 +333,11 @@ public sealed class PlanReadService
             PendingSubmittedBy = pendingSubmittedBy,
             PendingLateStageCode = lateStage?.SourceStageCode,
             PendingLateDays = lateStage?.DelayDays,
+            PendingLateCorrected = lateStageCorrected,
             CanSubmit = !draftOvertaken && (pendingPlan is null || isPendingMine),
             SubmissionBlockedReason = pendingPlan is not null && !isPendingMine
                 ? lateStage is not null
-                    ? "Revised dates after a late stage are waiting for the HoD. You can submit a plan after that decision." +
+                    ? "Revised dates proposed by PRISM are waiting for the HoD. You can submit a plan after that decision." +
                         (myDraft is null || myDraft.VersionNo > pendingPlan.VersionNo ? string.Empty
                             : " Your present draft is based on the dates before them, so if the HoD approves them, discard it and start a new one.")
                     : "Another plan is already awaiting approval."

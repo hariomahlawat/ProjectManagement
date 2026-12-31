@@ -101,9 +101,14 @@ namespace ProjectManagement.Services.Plans
             }
 
             // A stage finished on time matters only when it corrects a finish that a waiting
-            // automatic plan was made for.
+            // or approved automatic plan was made for.
+            var finishedCodes = finished.Keys.ToArray();
             if (finished.Values.All(days => days <= 0) && !await PlanRevisionConsistency.ActionablePending(_db)
-                    .AnyAsync(plan => plan.ProjectId == projectId && plan.OwnerUserId == null, cancellationToken))
+                    .AnyAsync(plan => plan.ProjectId == projectId && plan.OwnerUserId == null, cancellationToken) &&
+                !await _db.PlanRealignmentAudits.AnyAsync(audit =>
+                    audit.ProjectId == projectId && finishedCodes.Contains(audit.SourceStageCode) &&
+                    _db.PlanVersions.Any(plan => plan.ProjectId == projectId && plan.VersionNo == audit.PlanVersionNo &&
+                                                 plan.Status == PlanVersionStatus.Approved), cancellationToken))
             {
                 return;
             }
@@ -298,6 +303,71 @@ namespace ProjectManagement.Services.Plans
                 newPlan.StagePlans.Add(copy);
             }
 
+            // SECTION: Dates that an approved automatic plan moved for a finish since corrected
+            // They go back to what they were before it, and are then moved on again below as far as
+            // the real finishes need. Dates changed since by anyone stay as they are, and so do those
+            // of a plan whose earlier dates were not kept (approved by an older version).
+            int? DaysNow(string code) =>
+                officialStages.TryGetValue(code, out var stage) &&
+                stage is { Status: StageStatus.Completed, PlannedDue: DateOnly plannedDue, CompletedOn: DateOnly completedOn }
+                    ? completedOn.DayNumber - plannedDue.DayNumber : null;
+
+            // The corrected stages behind each date that goes back.
+            var givenBack = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            var undoable = await LoadUndoableAsync(projectId, cancellationToken);
+            if (undoable.Count > 0)
+            {
+                // A waiting proposal can already rest on a correction; the next late stage keeps it.
+                var candidates = finished.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (waiting is not null)
+                {
+                    candidates.UnionWith(await _db.PlanRealignmentAudits.AsNoTracking()
+                        .Where(audit => audit.ProjectId == projectId && audit.PlanVersionNo == waiting.VersionNo)
+                        .Select(audit => audit.SourceStageCode).ToListAsync(cancellationToken));
+                }
+
+                var corrected = candidates
+                    .Where(code => undoable.FirstOrDefault(plan => plan.Sources.ContainsKey(code)) is { } newest &&
+                                   DaysNow(code) < newest.Sources[code])
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var row in movable.Where(_ => corrected.Count > 0))
+                {
+                    var before = datesInForce[row.StageCode];
+                    var sources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var plan in undoable)
+                    {
+                        // While a stage it was made for is open again, its dates stand.
+                        if (!plan.Proposed.TryGetValue(row.StageCode, out var proposed) || proposed != before ||
+                            !plan.Before.TryGetValue(row.StageCode, out var earlier) ||
+                            plan.Sources.Keys.Any(code => DaysNow(code) is null))
+                        {
+                            break;
+                        }
+
+                        before = earlier;
+                        sources.UnionWith(plan.Sources.Keys);
+                    }
+
+                    var reasonsToGoBack = sources
+                        .Where(code => corrected.Contains(code) && MovesAfter(row.StageCode, code))
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    if (reasonsToGoBack.Count == 0 ||
+                        !(before.Start < row.PlannedStart || before.Due < row.PlannedDue))
+                    {
+                        continue;
+                    }
+
+                    (row.PlannedStart, row.PlannedDue) = before;
+                    givenBack[row.StageCode] = reasonsToGoBack;
+                    // The other late finishes behind those plans still hold, also when a later
+                    // proposal that named them was rejected.
+                    foreach (var code in sources.Where(code => DaysNow(code) > 0))
+                    {
+                        finishes.TryAdd(code, officialStages[code].CompletedOn);
+                    }
+                }
+            }
+
             // The approval check leaves out finished stages and those before the plan's first stage,
             // so neither holds a later stage back. The stages they waited for still do.
             var anchorCode = string.IsNullOrWhiteSpace(newPlan.AnchorStageCode)
@@ -363,9 +433,15 @@ namespace ProjectManagement.Services.Plans
                 return held;
             }
 
+            // Only a stage that went back can end up earlier than the dates in force.
+            bool IsEarlier(StagePlan row) => givenBack.ContainsKey(row.StageCode) &&
+                (row.PlannedStart < datesInForce[row.StageCode].Start ||
+                 row.PlannedDue < datesInForce[row.StageCode].Due);
+
             var calendar = await BuildCalendarAsync(newPlan, finishes.Values, cancellationToken);
             foreach (var row in movable
-                .Where(row => finishes.Keys.Any(late => MovesAfter(row.StageCode, late)))
+                .Where(row => givenBack.ContainsKey(row.StageCode) ||
+                              finishes.Keys.Any(late => MovesAfter(row.StageCode, late)))
                 .OrderBy(row => workflow.ContainsStage(row.StageCode) ? workflow.OrderOf(row.StageCode) : int.MaxValue)
                 .ThenBy(row => row.SortOrder))
             {
@@ -382,7 +458,11 @@ namespace ProjectManagement.Services.Plans
                     MoveOnTo(row, calendar.NextWorkingDay(start.AddDays(-1)));
                 }
 
-                if (datesInForce[row.StageCode] != (row.PlannedStart, row.PlannedDue))
+                if (IsEarlier(row))
+                {
+                    causes[row.StageCode] = givenBack[row.StageCode];
+                }
+                else if (datesInForce[row.StageCode] != (row.PlannedStart, row.PlannedDue))
                 {
                     var latest = held.Max(item => item.Date);
                     causes[row.StageCode] = held
@@ -411,7 +491,7 @@ namespace ProjectManagement.Services.Plans
             // the one just finished when there is a choice.
             int DaysLate(string code) => finished.TryGetValue(code, out var days) && days > 0
                 ? days
-                : finishes[code]!.Value.DayNumber - officialStages[code].PlannedDue!.Value.DayNumber;
+                : DaysNow(code) ?? 0;
             var movedRows = movable
                 .Where(row => datesInForce[row.StageCode] != (row.PlannedStart, row.PlannedDue)).ToList();
             var behind = finishes
@@ -423,6 +503,15 @@ namespace ProjectManagement.Services.Plans
                 .ThenByDescending(late => finished.TryGetValue(late.Key, out var days) && days > 0)
                 .ThenByDescending(late => late.Value)
                 .Select(late => (Code: late.Key, Days: DaysLate(late.Key)))
+                .ToList();
+            // A corrected stage is behind the dates that go back, even when it was on time after all.
+            var back = movedRows.Where(IsEarlier).SelectMany(row => causes[row.StageCode])
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(finished.ContainsKey)
+                .Select(code => (Code: code, Days: DaysLate(code)))
+                .ToList();
+            reasons = (movedRows.All(IsEarlier) ? back.Concat(reasons) : reasons.Concat(back))
+                .DistinctBy(late => late.Code, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             void Record(int planVersionNo, IEnumerable<(string Code, int Days)> lateStages) =>
@@ -485,6 +574,49 @@ namespace ProjectManagement.Services.Plans
             await _db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
+
+        // The approved automatic plans whose earlier dates were kept, newest first.
+        private async Task<List<UndoablePlan>> LoadUndoableAsync(int projectId, CancellationToken cancellationToken)
+        {
+            var audits = await _db.PlanRealignmentAudits.AsNoTracking()
+                .Where(audit => audit.ProjectId == projectId)
+                .Select(audit => new { audit.PlanVersionNo, audit.SourceStageCode, audit.DelayDays })
+                .ToListAsync(cancellationToken);
+            var versions = audits.Select(audit => audit.PlanVersionNo).Distinct().ToArray();
+            var plans = versions.Length == 0 ? new List<PlanVersion>() : await _db.PlanVersions.AsNoTracking()
+                .Include(plan => plan.StagePlans)
+                .Where(plan => plan.ProjectId == projectId && plan.OwnerUserId == null &&
+                               plan.Status == PlanVersionStatus.Approved && versions.Contains(plan.VersionNo))
+                .OrderByDescending(plan => plan.VersionNo)
+                .ToListAsync(cancellationToken);
+            if (plans.Count == 0)
+            {
+                return new List<UndoablePlan>();
+            }
+
+            var snapshots = await _db.ProjectPlanSnapshots.AsNoTracking()
+                .Include(snapshot => snapshot.Rows)
+                .Where(snapshot => snapshot.ProjectId == projectId)
+                .ToListAsync(cancellationToken);
+            return plans.Select(plan => new UndoablePlan(
+                    audits.Where(audit => audit.PlanVersionNo == plan.VersionNo)
+                        .GroupBy(audit => audit.SourceStageCode, StringComparer.OrdinalIgnoreCase)
+                        .ToDictionary(stage => stage.Key, stage => stage.Last().DelayDays, StringComparer.OrdinalIgnoreCase),
+                    plan.StagePlans.Where(row => !string.IsNullOrWhiteSpace(row.StageCode))
+                        .ToDictionary(row => row.StageCode, row => (row.PlannedStart, row.PlannedDue), StringComparer.OrdinalIgnoreCase),
+                    (snapshots.FirstOrDefault(snapshot => snapshot.TakenAt == plan.ApprovedOn)?.Rows
+                            ?? new List<ProjectPlanSnapshotRow>())
+                        .ToDictionary(row => row.StageCode, row => (row.PlannedStart, row.PlannedDue), StringComparer.OrdinalIgnoreCase)))
+                .ToList();
+        }
+
+        /// <param name="Sources">The late stages it was made for, with the days late recorded then.</param>
+        /// <param name="Proposed">The dates it put in force.</param>
+        /// <param name="Before">The dates it replaced; empty when they were not kept.</param>
+        private sealed record UndoablePlan(
+            IReadOnlyDictionary<string, int> Sources,
+            IReadOnlyDictionary<string, (DateOnly? Start, DateOnly? Due)> Proposed,
+            IReadOnlyDictionary<string, (DateOnly? Start, DateOnly? Due)> Before);
 
         private void Supersede(PlanVersion plan, string note, string userId)
         {

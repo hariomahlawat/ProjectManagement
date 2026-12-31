@@ -644,6 +644,131 @@ public class PlanRealignmentServiceTests
         }
     }
 
+    [Theory]
+    [InlineData(Route.ActualDatesPage, 10, 11, 0)]
+    [InlineData(Route.ApprovedProposal, 10, 11, 0)]
+    [InlineData(Route.ActualDatesPage, 9, 11, -1)]
+    [InlineData(Route.ActualDatesPage, 16, 17, 6)]
+    public async Task AFinishCorrectedAfterApproval_ProposesEarlierDates(Route route, int finished, int cobStarts, int daysLate)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        await fixture.ApprovePendingAsync();
+        Assert.Equal(new DateOnly(2026, 11, 25), await fixture.StartInForceAsync(StageCodes.COB));
+
+        await fixture.CorrectFinishAsync(route, StageCodes.TEC, new DateOnly(2026, 11, finished));
+
+        var rows = await fixture.PendingRowsAsync();
+        Assert.Equal(new DateOnly(2026, 11, cobStarts), rows[StageCodes.COB].PlannedStart);
+        Assert.Equal(new DateOnly(2026, 11, cobStarts + 1), rows[StageCodes.COB].PlannedDue);
+        var review = await new PlanCompareService(fixture.Db).GetLatestPendingReviewAsync(1);
+        Assert.Equal((StageCodes.TEC, daysLate), (review!.RealignmentSourceStageCode, review.RealignmentDelayDays));
+        Assert.Contains("the finish date was corrected", review.DescribeReason(null));
+        Assert.Contains(daysLate > 0 ? $"finished {daysLate} days late" : "finished on time", review.DescribeReason(null));
+        Assert.True((await new PlanReadService(fixture.Db).GetAsync(1, "po")).State.PendingLateCorrected);
+
+        await fixture.ApprovePendingAsync(later: 1);
+        Assert.Equal(new DateOnly(2026, 11, cobStarts), await fixture.StartInForceAsync(StageCodes.COB));
+    }
+
+    [Theory]
+    [InlineData("reopened")]
+    [InlineData("dates changed since")]
+    [InlineData("earlier dates not kept")]
+    [InlineData("corrected to later")]
+    public async Task ApprovedDates_DoNotGoBackWithoutGoodReason(string why)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        await fixture.ApprovePendingAsync();
+        fixture.Db.ChangeTracker.Clear();
+        var tec = await fixture.Db.ProjectStages.SingleAsync(s => s.StageCode == StageCodes.TEC);
+        tec.CompletedOn = tec.PlannedDue;
+        switch (why)
+        {
+            case "reopened": (tec.Status, tec.CompletedOn) = (StageStatus.InProgress, null); break;
+            case "corrected to later": tec.CompletedOn = tec.PlannedDue!.Value.AddDays(20); break;
+            case "earlier dates not kept": fixture.Db.ProjectPlanSnapshots.RemoveRange(fixture.Db.ProjectPlanSnapshots); break;
+            default:
+                foreach (var stage in fixture.Db.ProjectStages.Where(s => s.Status == StageStatus.NotStarted))
+                {
+                    stage.PlannedDue = stage.PlannedDue!.Value.AddDays(1);
+                }
+
+                break;
+        }
+
+        await fixture.Db.SaveChangesAsync();
+        await new PlanRealignmentService(fixture.Db, new TestClock()).RecheckFinishesAsync(1, new[] { StageCodes.TEC }, "hod");
+
+        var pending = await PlanRevisionConsistency.ActionablePending(fixture.Db).Include(p => p.StagePlans).ToListAsync();
+        if (why == "corrected to later")
+        {
+            Assert.True(Assert.Single(pending).StagePlans.Single(row => row.StageCode == StageCodes.COB).PlannedStart > new DateOnly(2026, 11, 25));
+        }
+        else
+        {
+            Assert.Empty(pending);
+        }
+    }
+
+    [Fact]
+    public async Task AFinishCorrectedTwiceAfterApprovals_GoesBackToTheFirstDates()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        await fixture.ApprovePendingAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 6);
+        await fixture.ApprovePendingAsync(later: 1);
+        Assert.Equal(new DateOnly(2026, 11, 17), await fixture.StartInForceAsync(StageCodes.COB));
+
+        await fixture.FinishLateAsync(StageCodes.TEC, 0);
+
+        Assert.Equal(new DateOnly(2026, 11, 11), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+    }
+
+    [Fact]
+    public async Task EarlierDatesWaitingForTheHod_AreKeptByTheNextLateStageAndClosedWhenTheCorrectionIsUndone()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        await fixture.ApprovePendingAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 0);
+
+        await fixture.FinishLateAsync(StageCodes.BM, 6);
+        Assert.Equal(new DateOnly(2026, 11, 17), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        Assert.Empty(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
+    }
+
+    [Fact]
+    public async Task EarlierDatesTheHodRejected_AreNotBroughtBackByAnotherStage()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        await fixture.ApprovePendingAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 0);
+        await fixture.RejectPendingAsync();
+
+        await fixture.FinishLateAsync(StageCodes.BM, 6);
+
+        Assert.Empty(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
+    }
+
+    [Fact]
+    public async Task ACorrectionLeavesTheOtherLateStageItsEffect()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.BM, 6);
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        await fixture.ApprovePendingAsync();
+
+        await fixture.FinishLateAsync(StageCodes.TEC, 0);
+
+        Assert.Equal(new DateOnly(2026, 11, 17), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+    }
+
     [Fact]
     public async Task AFinishRecordedBeforeTheOwnerReplacedTheWaitingPlan_IsStillLookedAt()
     {
@@ -1150,11 +1275,11 @@ public class PlanRealignmentServiceTests
             await Db.SaveChangesAsync();
         }
 
-        public async Task ApprovePendingAsync()
+        public async Task ApprovePendingAsync(int later = 0)
         {
             Db.ChangeTracker.Clear();
             var pending = await PlanRevisionConsistency.ActionablePending(Db).SingleAsync();
-            var approval = new PlanApprovalService(Db, new TestClock(), NullLogger<PlanApprovalService>.Instance,
+            var approval = new PlanApprovalService(Db, new TestClock(later), NullLogger<PlanApprovalService>.Instance,
                 new PlanSnapshotService(Db), new NullNotifications());
             Assert.True(await approval.ApproveVersionAsync(pending.Id, "hod", false, true));
         }
@@ -1188,8 +1313,8 @@ public class PlanRealignmentServiceTests
         public Task NotifyPlanApprovedAsync(PlanVersion plan, Project project, string actorUserId, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task NotifyPlanRejectedAsync(PlanVersion plan, Project project, string actorUserId, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
-    private sealed class TestClock : IClock
+    private sealed class TestClock(int hoursLater = 0) : IClock
     {
-        public DateTimeOffset UtcNow => new(2026, 10, 17, 0, 0, 0, TimeSpan.Zero);
+        public DateTimeOffset UtcNow => new(2026, 10, 17, hoursLater, 0, 0, TimeSpan.Zero);
     }
 }

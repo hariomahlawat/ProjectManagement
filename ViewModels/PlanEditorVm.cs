@@ -62,6 +62,8 @@ public sealed class PlanEditorStateVm
     /// <summary>Set when PRISM made the pending plan itself because this stage finished late.</summary>
     public string? PendingLateStageCode { get; init; }
     public int? PendingLateDays { get; init; }
+    /// <summary>The proposal rests on a finish corrected after an earlier one was approved.</summary>
+    public bool PendingLateCorrected { get; init; }
     public bool PendingIsAutomatic => PendingLateStageCode is not null;
     public bool CanSubmit { get; init; } = true;
     public string? SubmissionBlockedReason { get; init; }
