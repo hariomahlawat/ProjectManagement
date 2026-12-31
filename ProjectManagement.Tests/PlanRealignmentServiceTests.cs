@@ -450,6 +450,66 @@ public class PlanRealignmentServiceTests
     }
 
     [Fact]
+    public async Task Realignment_AnEarlierStageFinishedAfterALaterOne_StillCounts()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var eas = await fixture.Db.ProjectStages.SingleAsync(s => s.StageCode == StageCodes.EAS);
+        (eas.Status, eas.CompletedOn) = (StageStatus.NotStarted, null);
+        await fixture.Db.SaveChangesAsync();
+        await fixture.FinishLateAsync(StageCodes.COB, 8); // 20 November
+        Assert.Equal(new DateOnly(2026, 11, 23), (await fixture.PendingRowsAsync())[StageCodes.EAS].PlannedStart);
+
+        await fixture.FinishLateAsync(StageCodes.TEC, 14); // reopened, 24 November
+
+        Assert.Equal(new DateOnly(2026, 11, 25), (await fixture.PendingRowsAsync())[StageCodes.EAS].PlannedStart);
+    }
+
+    [Fact]
+    public async Task Realignment_ALateStageThatChangedNothing_CountsWhenTheOtherIsCorrected()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        await fixture.FinishLateAsync(StageCodes.BM, 10); // 20 November: nothing new to propose
+
+        await fixture.FinishLateAsync(StageCodes.TEC, 1);
+
+        Assert.Equal(new DateOnly(2026, 11, 23), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+    }
+
+    [Fact]
+    public async Task Realignment_AStageCorrectedToOnTime_ClosesOrRecalculatesTheWaitingDates()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        await fixture.FinishLateAsync(StageCodes.BM, 2);
+
+        await fixture.FinishLateAsync(StageCodes.TEC, 0);
+        Assert.Equal(new DateOnly(2026, 11, 13), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+        var reason = await fixture.Db.PlanRealignmentAudits.OrderByDescending(a => a.PlanVersionNo).FirstAsync();
+        Assert.Equal((StageCodes.BM, 2), (reason.SourceStageCode, reason.DelayDays));
+
+        await fixture.FinishLateAsync(StageCodes.BM, 0);
+        Assert.Empty(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Realignment_AStageOutsideTheWorkflowStaysAfterTheOnesItFollows()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        fixture.Db.ProjectStages.Add(new ProjectStage
+        {
+            ProjectId = 1, StageCode = "EXTENSION", SortOrder = 900, Status = StageStatus.NotStarted,
+            PlannedStart = new DateOnly(2026, 11, 19), PlannedDue = new DateOnly(2026, 11, 20)
+        });
+        await fixture.Db.SaveChangesAsync();
+
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+
+        var rows = await fixture.PendingRowsAsync();
+        Assert.True(rows["EXTENSION"].PlannedStart > rows[StageCodes.SO].PlannedDue);
+    }
+
+    [Fact]
     public async Task Realignment_ASkippedStageHoldsNothingBack()
     {
         await using var fixture = await Fixture.CreateAsync();

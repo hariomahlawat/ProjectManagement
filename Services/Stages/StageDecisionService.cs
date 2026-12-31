@@ -407,15 +407,13 @@ public sealed class StageDecisionService
             && stage.CompletedOn.HasValue)
         {
             var delayDays = stage.CompletedOn.Value.DayNumber - stage.PlannedDue.Value.DayNumber;
-            if (delayDays > 0)
-            {
-                await _planRealignment.CreateRealignmentDraftAsync(
-                    stage.ProjectId,
-                    stage.StageCode!,
-                    delayDays,
-                    decisionUserId,
-                    cancellationToken);
-            }
+            // Also when it is on time: that can correct a finish a proposal is waiting for.
+            await _planRealignment.CreateRealignmentDraftAsync(
+                stage.ProjectId,
+                stage.StageCode!,
+                delayDays,
+                decisionUserId,
+                cancellationToken);
         }
 
         // D-1d: warning-only; it never changes the decision or the published state.

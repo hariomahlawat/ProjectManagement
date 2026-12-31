@@ -45,17 +45,20 @@ namespace ProjectManagement.Services.Plans
             CancellationToken cancellationToken = default)
         {
             // SECTION: Guard clauses
-            if (delayDays <= 0)
-            {
-                return;
-            }
-
             if (string.IsNullOrWhiteSpace(sourceStageCode))
             {
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(triggeredByUserId))
+            {
+                return;
+            }
+
+            // A stage finished on time matters only when it corrects a finish that a waiting
+            // automatic plan was made for.
+            if (delayDays <= 0 && !await PlanRevisionConsistency.ActionablePending(_db)
+                    .AnyAsync(plan => plan.ProjectId == projectId && plan.OwnerUserId == null, cancellationToken))
             {
                 return;
             }
@@ -145,16 +148,27 @@ namespace ProjectManagement.Services.Plans
             var alreadyProposed = (waiting?.StagePlans ?? new List<StagePlan>())
                 .Where(row => !string.IsNullOrWhiteSpace(row.StageCode))
                 .ToDictionary(row => row.StageCode, StringComparer.OrdinalIgnoreCase);
-            // A rejected proposal is not brought back by the next late stage.
-            var lateStages = waiting is null
-                ? new List<string>()
-                : await _db.PlanRealignmentAudits.AsNoTracking()
-                    .Where(audit => audit.ProjectId == projectId && audit.PlanVersionNo > activePlan.VersionNo &&
-                                    !_db.PlanVersions.Any(plan => plan.ProjectId == projectId &&
-                                        plan.VersionNo == audit.PlanVersionNo && plan.Status == PlanVersionStatus.Rejected))
-                    .Select(audit => audit.SourceStageCode)
-                    .Distinct()
-                    .ToListAsync(cancellationToken);
+            // A rejected proposal is not brought back by the next late stage. Older versions kept
+            // a rejected one as a draft with its rejection date.
+            var proposals = await (
+                    from made in _db.PlanRealignmentAudits.AsNoTracking()
+                    join plan in _db.PlanVersions.AsNoTracking()
+                        on new { made.ProjectId, VersionNo = made.PlanVersionNo } equals new { plan.ProjectId, plan.VersionNo }
+                    where made.ProjectId == projectId
+                    select new
+                    {
+                        made.SourceStageCode,
+                        plan.VersionNo,
+                        Rejected = plan.Status == PlanVersionStatus.Rejected ||
+                                   (plan.Status == PlanVersionStatus.Draft && plan.RejectedOn != null)
+                    })
+                .ToListAsync(cancellationToken);
+            var lastRejected = proposals.Where(row => row.Rejected).Select(row => row.VersionNo).DefaultIfEmpty().Max();
+            var rejectedStages = proposals
+                .GroupBy(row => row.SourceStageCode, StringComparer.OrdinalIgnoreCase)
+                .Where(stage => stage.Max(row => row.VersionNo) <= lastRejected)
+                .Select(stage => stage.Key)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             // An older plan can lack a stage the project has; approval would refuse it.
             var approvedRows = activePlan.StagePlans
@@ -204,15 +218,17 @@ namespace ProjectManagement.Services.Plans
                 var isExcludedPnc = !baseline.PncApplicable &&
                     string.Equals(copy.StageCode, StageCodes.PNC, StringComparison.OrdinalIgnoreCase);
 
-                if (string.Equals(code, sourceStageCode, StringComparison.OrdinalIgnoreCase))
+                var isSource = string.Equals(code, sourceStageCode, StringComparison.OrdinalIgnoreCase);
+                if (isSource && delayDays > 0)
                 {
                     finishes[code] = official?.CompletedOn ?? copy.PlannedDue?.AddDays(delayDays);
                 }
-                else if (isFinished && lateStages.Contains(code, StringComparer.OrdinalIgnoreCase))
+                else if (official is { Status: StageStatus.Completed } &&
+                    official.CompletedOn > official.PlannedDue && !rejectedStages.Contains(code))
                 {
-                    finishes[code] = official!.CompletedOn;
+                    finishes[code] = official.CompletedOn;
                 }
-                else if (!isFinished && !isExcludedPnc)
+                else if (!isSource && !isFinished && !isExcludedPnc)
                 {
                     movable.Add(copy);
                 }
@@ -242,10 +258,21 @@ namespace ProjectManagement.Services.Plans
             // The dates a stage has to start after.
             List<DateOnly> HeldBackBy(string code)
             {
+                // A stage outside the workflow has no predecessors. It follows the late stages
+                // ordered before it, and the open ones it was planned after that have moved.
                 var held = finishes
                     .Where(late => !(workflow.ContainsStage(code) && workflow.ContainsStage(late.Key)) &&
                                    MovesAfter(code, late.Key))
                     .Select(late => late.Value).OfType<DateOnly>().ToList();
+                if (!workflow.ContainsStage(code))
+                {
+                    held.AddRange(openStages.Values
+                        .Where(row => SortOrderOf(row.StageCode) < SortOrderOf(code) &&
+                                      row.PlannedDue != datesInForce[row.StageCode].Due &&
+                                      datesInForce[row.StageCode].Due < datesInForce[code].Start)
+                        .Select(row => row.PlannedDue).OfType<DateOnly>());
+                }
+
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var queue = new Queue<string>(workflow.RequiredPredecessors(code));
                 while (queue.TryDequeue(out var predecessor))
@@ -257,9 +284,11 @@ namespace ProjectManagement.Services.Plans
 
                     if (finishes.TryGetValue(predecessor, out var finish) && finish is DateOnly finishedOn)
                     {
+                        // A stage behind it can have finished later still, so the walk goes on.
                         held.Add(finishedOn);
                     }
-                    else if (openStages.TryGetValue(predecessor, out var open) && open.PlannedDue is DateOnly due)
+
+                    if (openStages.TryGetValue(predecessor, out var open) && open.PlannedDue is DateOnly due)
                     {
                         held.Add(due);
                     }
@@ -284,7 +313,13 @@ namespace ProjectManagement.Services.Plans
                 foreach (var date in HeldBackBy(row.StageCode))
                 {
                     MoveOnTo(row, newPlan.TransitionRule == PlanTransitionRule.SameDay
-                        ? calendar.NextWorkingDay(date.AddDays(-1)) : calendar.NextWorkingDay(date));
+                        ? date : calendar.NextWorkingDay(date));
+                }
+
+                // A stage that did not move keeps its day.
+                if (row.PlannedStart is DateOnly start && start != datesInForce[row.StageCode].Start)
+                {
+                    MoveOnTo(row, calendar.NextWorkingDay(start.AddDays(-1)));
                 }
             }
 
@@ -325,12 +360,20 @@ namespace ProjectManagement.Services.Plans
             _db.PlanVersions.Add(newPlan);
 
             // SECTION: Audit trail
+            // When the stage just finished is no longer late, the plan is about the latest that is.
+            var reason = delayDays > 0
+                ? (Code: sourceStageCode, Days: delayDays)
+                : finishes.Where(late => late.Value.HasValue)
+                    .OrderByDescending(late => late.Value)
+                    .Select(late => (Code: late.Key,
+                        Days: late.Value!.Value.DayNumber - officialStages[late.Key].PlannedDue!.Value.DayNumber))
+                    .First();
             var audit = new PlanRealignmentAudit
             {
                 ProjectId = projectId,
                 PlanVersionNo = newPlan.VersionNo,
-                SourceStageCode = sourceStageCode,
-                DelayDays = delayDays,
+                SourceStageCode = reason.Code,
+                DelayDays = reason.Days,
                 CreatedAtUtc = now.UtcDateTime,
                 CreatedByUserId = triggeredByUserId
             };
