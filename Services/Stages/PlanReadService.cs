@@ -100,8 +100,17 @@ public sealed class PlanReadService
             .ThenByDescending(plan => plan.VersionNo)
             .FirstOrDefault();
         var draftPlan = myDraft ?? myPending;
+        // Older automatic plans name the person who completed the late stage. Rejecting one is
+        // not an answer to anything that person submitted.
+        var automaticVersions = planCandidates.Any(plan => plan.Status == PlanVersionStatus.Rejected && plan.OwnerUserId is null)
+            ? await _db.PlanRealignmentAudits.AsNoTracking()
+                .Where(audit => audit.ProjectId == projectId)
+                .Select(audit => audit.PlanVersionNo)
+                .ToListAsync(cancellationToken)
+            : new List<int>();
         var latestRejected = string.IsNullOrWhiteSpace(currentUserId) ? null : planCandidates
             .Where(plan => plan.Status == PlanVersionStatus.Rejected &&
+                           (plan.OwnerUserId is not null || !automaticVersions.Contains(plan.VersionNo)) &&
                            string.Equals(plan.OwnerUserId ?? plan.SubmittedByUserId, currentUserId,
                                          StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(plan => plan.VersionNo).FirstOrDefault();
@@ -321,7 +330,9 @@ public sealed class PlanReadService
             CanSubmit = pendingPlan is null || isPendingMine,
             SubmissionBlockedReason = pendingPlan is not null && !isPendingMine
                 ? lateStage is not null
-                    ? "Revised dates after a late stage are waiting for the HoD. You can submit after that decision."
+                    ? "Revised dates after a late stage are waiting for the HoD. You can submit a plan after that decision." +
+                        (myDraft is null ? string.Empty
+                            : " Your present draft is based on the dates before them, so discard it then and start a new one.")
                     : "Another plan is already awaiting approval."
                 : null,
             PncApplicable = pncApplicable,

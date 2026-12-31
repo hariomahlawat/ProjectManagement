@@ -311,6 +311,7 @@ public sealed class ApprovalDecisionService
                     : ApprovalDecisionResult.AlreadyDecided("This timeline submission changed or is no longer actionable. Refresh and review it again.");
             }
 
+            var isAutomatic = await _planApprovalService.IsAutomaticAsync(selectedPlan.Id, cancellationToken);
             var rejected = await _planApprovalService.RejectVersionAsync(
                 selectedPlan.Id,
                 userId,
@@ -322,7 +323,9 @@ public sealed class ApprovalDecisionService
                 verifySubmissionIdentity: true, expectedSubmittedOn: request.SubmittedOn);
 
             return rejected
-                ? ApprovalDecisionResult.Success("Timeline returned to the Project Officer.")
+                ? ApprovalDecisionResult.Success(isAutomatic
+                    ? "Revised dates rejected. The current plan is unchanged."
+                    : "Timeline returned to the Project Officer.")
                 : ApprovalDecisionResult.AlreadyDecided("This timeline submission changed or is no longer actionable. Refresh and review it again.");
         }
         catch (PlanApprovalValidationException ex)

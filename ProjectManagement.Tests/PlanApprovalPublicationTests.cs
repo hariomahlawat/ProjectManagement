@@ -871,6 +871,9 @@ public class PlanApprovalPublicationTests
             PerformedOn = new DateTimeOffset(2026, 10, 17, 0, 0, 0, TimeSpan.Zero)
         });
         newer.OwnerUserId = null; // PRISM owns no plan it makes itself.
+        // An automatic plan shows finished stages unchanged, so compare one that is still open.
+        var open = await db.ProjectStages.SingleAsync(stage => stage.StageCode == StageCodes.FS);
+        (open.Status, open.CompletedOn) = (StageStatus.InProgress, null);
         db.PlanRealignmentAudits.Add(new PlanRealignmentAudit
         {
             ProjectId = 1,

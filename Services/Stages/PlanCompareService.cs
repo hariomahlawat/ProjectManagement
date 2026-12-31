@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using ProjectManagement.Data;
+using ProjectManagement.Models.Execution;
 using ProjectManagement.Models.Plans;
 using ProjectManagement.Services.Plans;
 using ProjectManagement.Models.Stages;
@@ -161,11 +162,27 @@ public sealed class PlanCompareService
             .ThenBy(code => code, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        // Older automatic plans carry the person who completed the late stage.
+        var realignment = draft.OwnerUserId is not null ? null : await _db.PlanRealignmentAudits
+            .AsNoTracking()
+            .Where(audit => audit.ProjectId == projectId &&
+                            audit.PlanVersionNo == draft.VersionNo)
+            .FirstOrDefaultAsync(ct);
+
         var diffs = new List<PlanDiffRow>(codes.Count);
         foreach (var code in codes)
         {
             draftLookup.TryGetValue(code, out var draftRow);
             currentLookup.TryGetValue(code, out var currentRow);
+            // Approving an automatic plan leaves finished stages alone, so none is shown changing.
+            if (realignment is not null && draft.Status == PlanVersionStatus.PendingApproval &&
+                currentRow?.Status is StageStatus.Completed or StageStatus.Skipped)
+            {
+                diffs.Add(new PlanDiffRow(code, currentRow.PlannedStart, currentRow.PlannedDue,
+                    currentRow.PlannedStart, currentRow.PlannedDue));
+                continue;
+            }
+
             diffs.Add(new PlanDiffRow(
                 code,
                 draftRow?.PlannedStart,
@@ -177,16 +194,6 @@ public sealed class PlanCompareService
         var submittedBy = draft.SubmittedByUser?.FullName
             ?? draft.SubmittedByUser?.UserName
             ?? draft.SubmittedByUserId;
-        // Older automatic plans carry the person who completed the late stage.
-        var realignment = await _db.PlanRealignmentAudits
-            .AsNoTracking()
-            .Where(audit => audit.ProjectId == projectId &&
-                            audit.PlanVersionNo == draft.VersionNo)
-            .FirstOrDefaultAsync(ct);
-        if (draft.OwnerUserId is not null)
-        {
-            realignment = null;
-        }
         if (realignment is not null)
         {
             submittedBy = AutomaticSubmitterName;

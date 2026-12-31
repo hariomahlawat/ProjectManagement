@@ -114,16 +114,13 @@ namespace ProjectManagement.Services.Plans
             newPlan.VersionNo = maxVersionNo + 1;
 
             // SECTION: Clone and shift stages
-            var orderedStages = activePlan.StagePlans
-                .OrderBy(sp => Array.IndexOf(StageCodes.All, sp.StageCode ?? string.Empty))
-                .ToList();
-
-            // Finished stages keep the planned dates they were measured against, so their real
+            // The dates in force are the project's own: the HoD can save dates directly, and those
+            // never reach the approved plan. Finished stages keep them as they are, so their real
             // delay stays visible. Of the others, only stages that wait for the late one move.
             var officialStages = (await _db.ProjectStages
                     .AsNoTracking()
                     .Where(stage => stage.ProjectId == projectId)
-                    .Select(stage => new { stage.StageCode, stage.Status, stage.PlannedStart, stage.PlannedDue })
+                    .Select(stage => new { stage.StageCode, stage.Status, stage.PlannedStart, stage.PlannedDue, stage.SortOrder })
                     .ToListAsync(cancellationToken))
                 .Where(stage => !string.IsNullOrWhiteSpace(stage.StageCode))
                 .ToDictionary(stage => stage.StageCode!, StringComparer.OrdinalIgnoreCase);
@@ -146,42 +143,64 @@ namespace ProjectManagement.Services.Plans
             var alreadyProposed = (waiting?.StagePlans ?? new List<StagePlan>())
                 .Where(row => !string.IsNullOrWhiteSpace(row.StageCode))
                 .ToDictionary(row => row.StageCode, StringComparer.OrdinalIgnoreCase);
+            // The late stages behind that automatic plan. Older versions moved every later stage,
+            // so only the dates of stages that wait for one of these are carried forward.
+            var earlierSources = waiting is null
+                ? new List<string>()
+                : await _db.PlanRealignmentAudits.AsNoTracking()
+                    .Where(audit => audit.ProjectId == projectId && audit.PlanVersionNo > activePlan.VersionNo)
+                    .Select(audit => audit.SourceStageCode)
+                    .Distinct()
+                    .ToListAsync(cancellationToken);
 
-            var foundSource = false;
-            var movable = new List<StagePlan>();
-
-            foreach (var stagePlan in orderedStages)
+            // An older plan can lack a stage the project has; approval would refuse it.
+            var approvedRows = activePlan.StagePlans
+                .Where(row => !string.IsNullOrWhiteSpace(row.StageCode))
+                .ToDictionary(row => row.StageCode, StringComparer.OrdinalIgnoreCase);
+            var codes = approvedRows.Keys
+                .Union(officialStages.Keys, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (!codes.Contains(sourceStageCode, StringComparer.OrdinalIgnoreCase))
             {
-                durations.TryGetValue(stagePlan.StageCode, out var duration);
+                return;
+            }
+
+            int SortOrderOf(string code) =>
+                templateOrder.TryGetValue(code, out var sequence) ? sequence
+                    : workflowOrder.TryGetValue(code, out var order) ? order
+                    : durations.TryGetValue(code, out var row) ? row.SortOrder
+                    : stageOrder.TryGetValue(code, out var officialOrder) ? officialOrder
+                    : approvedRows.TryGetValue(code, out var planRow) ? planRow.Id : 0;
+
+            bool MovesAfter(string code, string lateCode) =>
+                workflow.ContainsStage(code) && workflow.ContainsStage(lateCode)
+                    ? WaitsFor(workflow, code, lateCode)
+                    : SortOrderOf(code) > SortOrderOf(lateCode);
+
+            var movable = new List<StagePlan>();
+            var datesInForce = new Dictionary<string, (DateOnly? Start, DateOnly? Due)>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var code in codes)
+            {
+                durations.TryGetValue(code, out var duration);
+                approvedRows.TryGetValue(code, out var approvedRow);
+                officialStages.TryGetValue(code, out var official);
                 var copy = new StagePlan
                 {
-                    StageCode = stagePlan.StageCode,
+                    StageCode = approvedRow?.StageCode ?? code,
                     DurationDays = Math.Max(0, duration?.DurationDays ?? 0),
-                    SortOrder = templateOrder.TryGetValue(stagePlan.StageCode, out var sequence) ? sequence
-                        : workflowOrder.TryGetValue(stagePlan.StageCode, out var order) ? order
-                        : duration?.SortOrder
-                            ?? (stageOrder.TryGetValue(stagePlan.StageCode, out var officialOrder) ? officialOrder : stagePlan.Id),
-                    PlannedStart = stagePlan.PlannedStart,
-                    PlannedDue = stagePlan.PlannedDue
+                    SortOrder = SortOrderOf(code),
+                    PlannedStart = official is not null ? official.PlannedStart : approvedRow?.PlannedStart,
+                    PlannedDue = official is not null ? official.PlannedDue : approvedRow?.PlannedDue
                 };
+                datesInForce[code] = (copy.PlannedStart, copy.PlannedDue);
+                var isFinished = official?.Status is StageStatus.Completed or StageStatus.Skipped;
 
-                var isSource = string.Equals(stagePlan.StageCode, sourceStageCode, StringComparison.OrdinalIgnoreCase);
+                var isSource = string.Equals(code, sourceStageCode, StringComparison.OrdinalIgnoreCase);
                 var isExcludedPnc = !baseline.PncApplicable &&
                     string.Equals(copy.StageCode, StageCodes.PNC, StringComparison.OrdinalIgnoreCase);
-                if (officialStages.TryGetValue(stagePlan.StageCode, out var official) &&
-                    official.Status is StageStatus.Completed or StageStatus.Skipped)
-                {
-                    copy.PlannedStart = official.PlannedStart;
-                    copy.PlannedDue = official.PlannedDue;
-                }
 
-                if (isSource)
-                {
-                    foundSource = true;
-                }
-                else if (foundSource &&
-                    official?.Status is not (StageStatus.Completed or StageStatus.Skipped) &&
-                    WaitsFor(workflow, stagePlan.StageCode, sourceStageCode))
+                if (!isSource && !isFinished && MovesAfter(code, sourceStageCode))
                 {
                     if (copy.PlannedStart.HasValue)
                     {
@@ -194,9 +213,10 @@ namespace ProjectManagement.Services.Plans
                     }
                 }
 
-                if (!isExcludedPnc && official?.Status is not (StageStatus.Completed or StageStatus.Skipped))
+                if (!isExcludedPnc && !isFinished)
                 {
-                    if (alreadyProposed.TryGetValue(copy.StageCode, out var proposed))
+                    if (alreadyProposed.TryGetValue(copy.StageCode, out var proposed) &&
+                        earlierSources.Any(earlier => MovesAfter(code, earlier)))
                     {
                         copy.PlannedStart = Later(copy.PlannedStart, proposed.PlannedStart);
                         copy.PlannedDue = Later(copy.PlannedDue, proposed.PlannedDue);
@@ -216,20 +236,28 @@ namespace ProjectManagement.Services.Plans
                 newPlan.StagePlans.Add(copy);
             }
 
-            if (!foundSource)
-            {
-                return;
-            }
-
-            await StartAfterPredecessorsAsync(newPlan, movable, workflow, cancellationToken);
-
-            // Nothing to decide when no date differs from the plan already in front of the reviewer.
-            var compareWith = (waiting ?? activePlan).StagePlans
-                .Where(row => !string.IsNullOrWhiteSpace(row.StageCode))
+            // The approval check leaves out skipped stages and those before the plan's first stage.
+            var anchorCode = string.IsNullOrWhiteSpace(newPlan.AnchorStageCode)
+                ? PlanConstants.DefaultAnchorStageCode : newPlan.AnchorStageCode;
+            var binding = newPlan.StagePlans
+                .Where(row => !officialStages.TryGetValue(row.StageCode, out var stage) ||
+                              stage.Status != StageStatus.Skipped)
+                .Where(row => templateOrder.TryGetValue(anchorCode, out var anchorSequence)
+                    ? !templateOrder.TryGetValue(row.StageCode, out var sequence) || sequence >= anchorSequence
+                    : !workflow.ContainsStage(anchorCode) ||
+                      workflow.OrderOf(row.StageCode) >= workflow.OrderOf(anchorCode))
                 .ToDictionary(row => row.StageCode, StringComparer.OrdinalIgnoreCase);
-            if (!movable.Any(row => !compareWith.TryGetValue(row.StageCode, out var before) ||
-                                    before.PlannedStart != row.PlannedStart ||
-                                    before.PlannedDue != row.PlannedDue))
+            await StartOnAllowedDaysAsync(newPlan, movable, binding, datesInForce, workflow, cancellationToken);
+
+            // Nothing to decide when no date differs from what the reviewer already has.
+            if (!movable.Any(row =>
+                {
+                    var before = waiting is null ? datesInForce[row.StageCode]
+                        : alreadyProposed.TryGetValue(row.StageCode, out var proposed)
+                            ? (proposed.PlannedStart, proposed.PlannedDue)
+                            : (null, null);
+                    return before != (row.PlannedStart, row.PlannedDue);
+                }))
             {
                 return;
             }
@@ -277,19 +305,23 @@ namespace ProjectManagement.Services.Plans
         private static DateOnly? Later(DateOnly? first, DateOnly? second) =>
             first is null ? second : second is null || first >= second ? first : second;
 
-        // Whole days were added, so a start can land on a weekend or holiday that the approval
-        // check refuses. Such a stage moves on, with its due date, to the first day allowed.
-        private async Task StartAfterPredecessorsAsync(
+        // Whole days were added, so a moved start can land on a weekend or holiday, or too early
+        // after its predecessor for the approval check. Such a stage moves on, with its due date,
+        // to the first day allowed. A stage that did not move keeps its day.
+        private async Task StartOnAllowedDaysAsync(
             PlanVersion plan,
             IReadOnlyCollection<StagePlan> movable,
+            IReadOnlyDictionary<string, StagePlan> binding,
+            IReadOnlyDictionary<string, (DateOnly? Start, DateOnly? Due)> datesInForce,
             ProjectStageWorkflowSnapshot workflow,
             CancellationToken cancellationToken)
         {
-            var rows = plan.StagePlans.ToDictionary(row => row.StageCode, StringComparer.OrdinalIgnoreCase);
-            var dueDates = plan.StagePlans.Select(row => row.PlannedDue).OfType<DateOnly>().ToArray();
-            IReadOnlySet<DateOnly> holidays = plan.SkipHolidays && dueDates.Length > 0
+            var dates = plan.StagePlans
+                .SelectMany(row => new[] { row.PlannedStart, row.PlannedDue })
+                .OfType<DateOnly>().ToArray();
+            IReadOnlySet<DateOnly> holidays = plan.SkipHolidays && dates.Length > 0
                 ? await _officeCalendar.GetNonWorkingDatesAsync(
-                    dueDates.Min(), dueDates.Max().AddYears(1), cancellationToken)
+                    dates.Min(), dates.Max().AddYears(1), cancellationToken)
                 : new HashSet<DateOnly>();
             var calendar = new WorkingCalendar(holidays, !plan.SkipWeekends, plan.SkipHolidays);
 
@@ -297,34 +329,43 @@ namespace ProjectManagement.Services.Plans
                 .Where(row => row.PlannedStart.HasValue && workflow.ContainsStage(row.StageCode))
                 .OrderBy(row => workflow.OrderOf(row.StageCode)))
             {
+                if (!binding.ContainsKey(row.StageCode))
+                {
+                    continue;
+                }
+
                 foreach (var predecessor in workflow.RequiredPredecessors(row.StageCode))
                 {
-                    if (!rows.TryGetValue(predecessor, out var before) || before.PlannedDue is not DateOnly due)
+                    if (!binding.TryGetValue(predecessor, out var before) || before.PlannedDue is not DateOnly due)
                     {
                         continue;
                     }
 
-                    var earliest = plan.TransitionRule == PlanTransitionRule.SameDay ? due : calendar.NextWorkingDay(due);
-                    var push = earliest.DayNumber - row.PlannedStart!.Value.DayNumber;
-                    if (push > 0)
-                    {
-                        row.PlannedStart = earliest;
-                        row.PlannedDue = row.PlannedDue?.AddDays(push);
-                    }
+                    MoveOnTo(row, plan.TransitionRule == PlanTransitionRule.SameDay ? due : calendar.NextWorkingDay(due));
+                }
+
+                var start = row.PlannedStart!.Value;
+                if (start != datesInForce[row.StageCode].Start && !calendar.IsWorkingDay(start))
+                {
+                    MoveOnTo(row, calendar.NextWorkingDay(start));
                 }
             }
         }
 
-        // Follows the workflow's predecessors back from the stage. A stage the workflow does not
-        // define has none to follow, so its place after the late stage decides.
+        private static void MoveOnTo(StagePlan row, DateOnly earliest)
+        {
+            var push = earliest.DayNumber - row.PlannedStart!.Value.DayNumber;
+            if (push > 0)
+            {
+                row.PlannedStart = earliest;
+                row.PlannedDue = row.PlannedDue?.AddDays(push);
+            }
+        }
+
+        // Follows the workflow's predecessors back from the stage.
         private static bool WaitsFor(
             ProjectStageWorkflowSnapshot workflow, string stageCode, string sourceStageCode)
         {
-            if (!workflow.ContainsStage(stageCode) || !workflow.ContainsStage(sourceStageCode))
-            {
-                return true;
-            }
-
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var queue = new Queue<string>(new[] { stageCode });
             while (queue.TryDequeue(out var code))

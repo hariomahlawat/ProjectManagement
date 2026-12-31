@@ -119,7 +119,7 @@ public class PlanRealignmentServiceTests
         db.ProjectStages.Add(new ProjectStage
         {
             ProjectId = 1, StageCode = StageCodes.FS, SortOrder = 15,
-            PlannedStart = new DateOnly(2028, 1, 1), PlannedDue = new DateOnly(2028, 1, 2)
+            PlannedStart = new DateOnly(2026, 11, 10), PlannedDue = new DateOnly(2026, 11, 16)
         });
         db.StageTemplates.Add(new StageTemplate
         {
@@ -162,7 +162,7 @@ public class PlanRealignmentServiceTests
         Assert.Equal(new DateOnly(2026, 11, 20), rows[StageCodes.IPA].PlannedStart);
         Assert.Empty(await db.ProjectScheduleSettings.ToListAsync());
         Assert.Empty(await db.ProjectPlanDurations.ToListAsync());
-        Assert.Equal(new DateOnly(2028, 1, 1), (await db.ProjectStages.SingleAsync()).PlannedStart);
+        Assert.Equal(new DateOnly(2026, 11, 10), (await db.ProjectStages.SingleAsync()).PlannedStart);
     }
     [Theory]
     [InlineData(false)]
@@ -351,6 +351,91 @@ public class PlanRealignmentServiceTests
         Assert.Equal(new DateOnly(2026, 11, 16), rows[StageCodes.EAS].PlannedStart);
         Assert.Equal(new DateOnly(2026, 11, 16), rows[StageCodes.EAS].PlannedDue);
         Assert.Equal(new DateOnly(2026, 11, 17), rows[StageCodes.SO].PlannedStart);
+    }
+
+    [Fact]
+    public async Task Realignment_StartsFromTheDatesTheHoDSavedDirectly()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var db = fixture.Db;
+        // Saved on the project after the plan was approved; the approved plan keeps the old dates.
+        foreach (var (code, start, due) in new[]
+        {
+            (StageCodes.BM, new DateOnly(2026, 11, 20), new DateOnly(2026, 11, 30)),
+            (StageCodes.COB, new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 3)),
+            (StageCodes.SO, new DateOnly(2026, 12, 7), new DateOnly(2026, 12, 9))
+        })
+        {
+            var stage = await db.ProjectStages.SingleAsync(s => s.StageCode == code);
+            (stage.PlannedStart, stage.PlannedDue) = (start, due);
+        }
+        await db.SaveChangesAsync();
+
+        await new PlanRealignmentService(db, new TestClock()).CreateRealignmentDraftAsync(1, StageCodes.TEC, 2, "hod");
+
+        var rows = await fixture.PendingRowsAsync();
+        Assert.Equal(new DateOnly(2026, 11, 20), rows[StageCodes.BM].PlannedStart);
+        Assert.Equal(new DateOnly(2026, 12, 3), rows[StageCodes.COB].PlannedStart);
+        Assert.Equal(new DateOnly(2026, 12, 5), rows[StageCodes.COB].PlannedDue);
+        Assert.Equal(new DateOnly(2026, 12, 9), rows[StageCodes.SO].PlannedStart);
+    }
+
+    [Fact]
+    public async Task Realignment_ASkippedStageHoldsNothingBack()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var db = fixture.Db;
+        var skipped = await db.ProjectStages.SingleAsync(s => s.StageCode == StageCodes.BM);
+        (skipped.Status, skipped.PlannedDue) = (StageStatus.Skipped, new DateOnly(2026, 11, 30));
+        await db.SaveChangesAsync();
+
+        await new PlanRealignmentService(db, new TestClock()).CreateRealignmentDraftAsync(1, StageCodes.TEC, 1, "hod");
+
+        Assert.Equal(new DateOnly(2026, 11, 12), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+    }
+
+    [Fact]
+    public async Task Realignment_AStageMissingFromTheApprovedPlanIsAdded()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var db = fixture.Db;
+        db.ProjectStages.Add(new ProjectStage { ProjectId = 1, StageCode = StageCodes.DEVP, Status = StageStatus.NotStarted });
+        await db.SaveChangesAsync();
+
+        await new PlanRealignmentService(db, new TestClock()).CreateRealignmentDraftAsync(1, StageCodes.TEC, 7, "hod");
+
+        Assert.Null((await fixture.PendingRowsAsync())[StageCodes.DEVP].PlannedStart);
+    }
+
+    [Fact]
+    public async Task Realignment_FollowsTheProjectsOwnStageOrder()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var db = fixture.Db;
+        // In this workflow the approval waits for the vetting; the older one had them reversed.
+        (await db.Projects.SingleAsync()).WorkflowVersion = PlanConstants.StageTemplateVersionV2;
+        db.ProjectStages.AddRange(
+            new ProjectStage { ProjectId = 1, StageCode = StageCodes.SOW, Status = StageStatus.Completed, PlannedStart = new DateOnly(2026, 10, 1), PlannedDue = new DateOnly(2026, 10, 2), CompletedOn = new DateOnly(2026, 10, 16) },
+            new ProjectStage { ProjectId = 1, StageCode = StageCodes.IPA, Status = StageStatus.NotStarted, PlannedStart = new DateOnly(2026, 10, 5), PlannedDue = new DateOnly(2026, 10, 9) });
+        await db.SaveChangesAsync();
+
+        await new PlanRealignmentService(db, new TestClock()).CreateRealignmentDraftAsync(1, StageCodes.SOW, 14, "hod");
+
+        Assert.Equal(new DateOnly(2026, 10, 19), (await fixture.PendingRowsAsync())[StageCodes.IPA].PlannedStart);
+    }
+
+    [Fact]
+    public async Task Realignment_RejectingAnOlderAutomaticPlanTellsNobodyTheirPlanWasReturned()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var db = fixture.Db;
+        await new PlanRealignmentService(db, new TestClock()).CreateRealignmentDraftAsync(1, StageCodes.TEC, 7, "hod");
+        var plan = await db.PlanVersions.SingleAsync(p => p.VersionNo == 2);
+        (plan.SubmittedByUserId, plan.Status, plan.RejectedByUserId, plan.RejectedOn) =
+            ("hod", PlanVersionStatus.Rejected, "hod", new TestClock().UtcNow);
+        await db.SaveChangesAsync();
+
+        Assert.Empty((await new PlanReadService(db).GetAsync(1, "hod")).State.ApprovalHistory);
     }
 
     [Fact]

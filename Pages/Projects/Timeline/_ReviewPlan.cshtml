@@ -73,7 +73,7 @@ else
                 <tr>
                     <th>Stage</th>
                     <th class="text-center">Current timeline</th>
-                    <th class="text-center">Submitted plan</th>
+                    <th class="text-center">@(Model.IsAutomatic ? "Proposed plan" : "Submitted plan")</th>
                 </tr>
             </thead>
             <tbody>
@@ -136,7 +136,7 @@ else
         </div>
         <div class="mt-1" data-plan-review-note hidden>
             <label class="form-label" for="plan-review-reject-note">Reason (optional)</label>
-            <textarea class="form-control" id="plan-review-reject-note" name="Input.Note" rows="3" placeholder="Share feedback for the project officer."></textarea>
+            <textarea class="form-control" id="plan-review-reject-note" name="Input.Note" rows="3" placeholder="@(Model.IsAutomatic ? "Why the current dates stay." : "Share feedback for the project officer.")"></textarea>
         </div>
     </form>
 }
