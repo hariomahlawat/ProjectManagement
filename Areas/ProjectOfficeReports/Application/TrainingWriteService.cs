@@ -727,7 +727,8 @@ public sealed partial class TrainingWriteService
     public async Task<TrainingDeleteDecisionResult> ApproveDeleteAsync(
         Guid requestId,
         string approverUserId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        byte[]? reviewedRowVersion = null)
     {
         if (requestId == Guid.Empty)
         {
@@ -773,6 +774,15 @@ public sealed partial class TrainingWriteService
 
         var training = request.Training;
         var trainingId = training.Id;
+
+        // What goes must be what the approver saw.
+        if (reviewedRowVersion is { Length: > 0 } && !training.RowVersion.SequenceEqual(reviewedRowVersion))
+        {
+            return TrainingDeleteDecisionResult.Failure(
+                TrainingDeleteFailureCode.TrainingChanged,
+                "The training was edited while you were reviewing it, so it was not deleted. Check it again below, then decide.");
+        }
+
         var notificationContext = CreateNotificationContext(training, request);
 
         var snapshot = await SnapshotAsync(trainingId, cancellationToken);
@@ -901,6 +911,7 @@ public sealed partial class TrainingWriteService
         }
 
         var notificationContext = CreateNotificationContext(request.Training, request);
+        var snapshot = await SnapshotAsync(request.TrainingId, cancellationToken);
 
         request.Status = TrainingDeleteRequestStatus.Rejected;
         request.DecidedByUserId = approverUserId;
@@ -942,7 +953,7 @@ public sealed partial class TrainingWriteService
             ct => _notifications.NotifyDeleteRejectedAsync(notificationContext, approverUserId, normalizedReason, ct),
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        await TryWriteAuditAsync("Training.DeleteRejected", request.TrainingId, await SnapshotAsync(request.TrainingId, CancellationToken.None), approverUserId,
+        await TryWriteAuditAsync("Training.DeleteRejected", request.TrainingId, snapshot, approverUserId,
             ("Reason", normalizedReason));
 
         return TrainingDeleteDecisionResult.Success();

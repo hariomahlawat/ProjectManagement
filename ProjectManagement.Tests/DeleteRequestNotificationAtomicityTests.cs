@@ -281,6 +281,22 @@ public sealed class DeleteRequestNotificationAtomicityTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Training_IsNotDeleted_WhenItWasEditedAfterTheApproverOpenedIt()
+    {
+        var trainingId = await SeedTrainingAsync();
+        await using var db = new ApplicationDbContext(_options);
+        var service = Service(db, new AuditStub());
+        var asked = await service.RequestDeleteAsync(trainingId, "wrong unit", null, "requester", CancellationToken.None);
+        var seen = (await db.Trainings.AsNoTracking().SingleAsync()).RowVersion;
+
+        var changed = await service.ApproveDeleteAsync(asked.RequestId!.Value, "approver", CancellationToken.None, Guid.NewGuid().ToByteArray());
+        Assert.Equal(TrainingDeleteFailureCode.TrainingChanged, changed.FailureCode);
+        Assert.Equal(1, await db.Trainings.CountAsync());
+
+        Assert.True((await service.ApproveDeleteAsync(asked.RequestId!.Value, "approver", CancellationToken.None, seen)).IsSuccess);
+    }
+
+    [Fact]
     public async Task Training_IsNotDeleted_WhenItsAuditEntryCannotBeWritten()
     {
         var trainingId = await SeedTrainingAsync();

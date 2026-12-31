@@ -11,7 +11,8 @@ public enum TrainingDeleteFailureCode
     MissingUserId,
     InvalidReason,
     RequestNotFound,
-    RequestNotPending
+    RequestNotPending,
+    TrainingChanged
 }
 
 public sealed record TrainingDeleteRequestResult(

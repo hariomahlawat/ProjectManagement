@@ -1669,7 +1669,8 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             ApprovalQueueModule.ProjectOfficeReports,
             request.Status.ToString(),
             null,
-            Convert.ToBase64String(request.RowVersion ?? Array.Empty<byte>()),
+            // The training itself, not the request: approving must delete what was reviewed.
+            Convert.ToBase64String(request.Training.RowVersion ?? Array.Empty<byte>()),
             readiness,
             readiness == ApprovalReadiness.Ready ? "Ready for decision." : "This request is no longer pending.");
 

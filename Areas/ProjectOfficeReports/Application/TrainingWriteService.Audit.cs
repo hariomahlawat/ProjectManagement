@@ -70,7 +70,7 @@ public sealed partial class TrainingWriteService
             => string.Join("; ", names.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(name => name, StringComparer.OrdinalIgnoreCase));
     }
 
-    private static string PeriodText(DateOnly? start, DateOnly? end, int? month, int? year)
+    internal static string PeriodText(DateOnly? start, DateOnly? end, int? month, int? year)
     {
         static string Day(DateOnly date) => date.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
 
