@@ -36,7 +36,7 @@ else
         <div class="alert alert-info mb-2">
             PRISM made this revision because @StageCodes.DisplayNameOf(workflowVersion, Model.RealignmentSourceStageCode)
             finished @Model.RealignmentDelayDays day@(Model.RealignmentDelayDays == 1 ? "" : "s") late.
-            It moves the later stages that are not finished yet.
+            It moves later unfinished stages only as far as that finish needs.
         </div>
     }
 
