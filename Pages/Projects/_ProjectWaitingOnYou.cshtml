@@ -49,7 +49,7 @@
            asp-page="/Projects/Documents/Approvals/Index"
            asp-route-id="@Model.Project!.Id">@(Model.DocumentPendingRequestCount > requests.Count ? $"See all {Model.DocumentPendingRequestCount} document requests" : "All document requests")</a>
     </section>
-    @* Rejecting asks for the reason: the requester sees it and knows what to correct. *@
+    @* Rejecting asks for the reason, which is stored with the decision. *@
     foreach (var request in requests)
     {
         var modalId = $"rejectDocumentRequest-{request.RequestId}";
@@ -70,7 +70,7 @@
                         <input type="hidden" name="From" value="overview" />
                         <input type="hidden" name="Input.RequestId" value="@request.RequestId" />
                         <input type="hidden" name="Input.RowVersion" value="@request.RowVersion" />
-                        <p><strong>@request.Title</strong> will not be published. The person who sent it sees your reason.</p>
+                        <p>This turns down the request for <strong>@request.Title</strong> (@request.RequestTypeLabel.ToLowerInvariant()). Your reason is kept with the decision.</p>
                         <label class="form-label" for="@modalId-note">Reason</label>
                         <textarea class="form-control" id="@modalId-note" name="Input.Note" rows="3" maxlength="2000" required></textarea>
                     </div>
