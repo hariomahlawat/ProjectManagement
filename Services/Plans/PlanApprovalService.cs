@@ -104,7 +104,7 @@ public class PlanApprovalService
                 .FirstOrDefaultAsync(cancellationToken);
             throw new DomainException(
                 waiting is not null && await PlanRevisionConsistency.IsAutomaticAsync(_db, waiting, cancellationToken)
-                    ? "Revised dates after a late stage are waiting for the HoD. You can submit a plan after that decision."
+                    ? "Revised dates proposed by PRISM are waiting for the HoD. You can submit a plan after that decision."
                     : "This revision was superseded by a later timeline submission. Discard this draft and start a new one.");
         }
 
@@ -373,6 +373,13 @@ public class PlanApprovalService
 
         if (!await TryClaimPendingDecisionAsync(plan, PlanVersionStatus.Approved, cancellationToken))
             return false;
+
+        if (isAutomatic)
+        {
+            // The dates it replaces. PlanRealignmentService finds them by this exact time and goes
+            // back to them when the late finish is corrected afterwards.
+            await _snapshots.CreateSnapshotAsync(plan.ProjectId, hodUserId, cancellationToken, takenAt: now);
+        }
 
         var workflowVersion = project.WorkflowVersion ?? PlanConstants.StageTemplateVersionV1;
         var workflowOrder = await _db.StageTemplates

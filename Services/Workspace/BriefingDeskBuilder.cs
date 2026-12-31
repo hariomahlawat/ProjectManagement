@@ -522,7 +522,7 @@ public static class BriefingDeskBuilder
                     ? automaticPlan is null || pendingPlanSinceUtc is not null
                         ? "The date has passed. Revise the plan only if it has changed."
                         : automaticPlan.CurrentStageDue is DateOnly proposed && proposed > pdc
-                            ? $"The date has passed. PRISM proposed {FormatDay(proposed)} after a late stage; the HoD has yet to decide."
+                            ? $"The date has passed. PRISM proposed {FormatDay(proposed)}; the HoD has yet to decide."
                             : "The date has passed. You can revise the plan after the HoD decides on PRISM's revised dates."
                     : remaining == 0 ? "Due today." : $"{remaining} day{Plural(remaining)} remaining.",
                 State = BriefingDeskCheckState.Done,
@@ -551,7 +551,7 @@ public static class BriefingDeskBuilder
             {
                 Key = "pdc",
                 Label = $"{code} PDC not set",
-                Detail = "PRISM's revised dates after a late stage are with the HoD. You can set this date after that decision.",
+                Detail = "PRISM's revised dates are with the HoD. You can set this date after that decision.",
                 State = BriefingDeskCheckState.Submitted,
                 Route = BriefingDeskRoute.Approval,
                 StateText = "Waiting for the HoD",

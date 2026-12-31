@@ -137,7 +137,7 @@
         <div>
             @if (planState.PendingIsAutomatic)
             {
-                <strong>@ProjectManagement.Models.Stages.StageCodes.DisplayNameOf(project?.WorkflowVersion, planState.PendingLateStageCode) finished @planState.PendingLateDays day@(planState.PendingLateDays == 1 ? "" : "s") late.</strong>
+                <strong>@ProjectManagement.Services.Plans.PlanRevisionConsistency.DescribeFinish(ProjectManagement.Models.Stages.StageCodes.DisplayNameOf(project?.WorkflowVersion, planState.PendingLateStageCode), planState.PendingLateDays ?? 0, planState.PendingLateCorrected)</strong>
                 <span class="ms-1">Revised dates for the later stages are waiting for HoD approval.</span>
             }
             else

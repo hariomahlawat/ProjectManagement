@@ -34,11 +34,7 @@ else
          Model.RealignmentDelayDays.HasValue)
     {
         <div class="alert alert-info mb-2">
-            PRISM made this revision because @StageCodes.DisplayNameOf(workflowVersion, Model.RealignmentSourceStageCode)
-            finished @Model.RealignmentDelayDays day@(Model.RealignmentDelayDays == 1 ? "" : "s") late.
-            @(Model.FollowsPresentRule
-                ? "It moves later unfinished stages only as far as that finish needs."
-                : "An earlier version of PRISM moved every later stage by the same number of days.")
+            @Model.DescribeReason(workflowVersion)
         </div>
     }
 

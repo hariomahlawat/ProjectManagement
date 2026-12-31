@@ -43,6 +43,25 @@ internal static class PlanRevisionConsistency
             audit => audit.ProjectId == plan.ProjectId && audit.PlanVersionNo == plan.VersionNo, ct);
 
     /// <summary>
+    /// True when an automatic plan rests on a corrected finish: an approved one before it was made
+    /// for the same stage with more days late.
+    /// </summary>
+    internal static Task<bool> FollowsCorrectionAsync(
+        ApplicationDbContext db, int projectId, int versionNo, string stageCode, int daysLate, CancellationToken ct) =>
+        db.PlanRealignmentAudits.AsNoTracking().AnyAsync(audit =>
+            audit.ProjectId == projectId && audit.PlanVersionNo < versionNo &&
+            audit.SourceStageCode == stageCode && audit.DelayDays > daysLate &&
+            db.PlanVersions.Any(plan => plan.ProjectId == projectId && plan.VersionNo == audit.PlanVersionNo &&
+                                        plan.Status == PlanVersionStatus.Approved), ct);
+
+    /// <summary>The finish an automatic plan was made for, as one sentence.</summary>
+    internal static string DescribeFinish(string stageName, int daysLate, bool corrected)
+    {
+        var finish = daysLate > 0 ? $"finished {daysLate} day{(daysLate == 1 ? "" : "s")} late" : "finished on time";
+        return corrected ? $"{stageName}: the finish date was corrected. It {finish}." : $"{stageName} {finish}.";
+    }
+
+    /// <summary>
     /// Log note of an automatic plan closed because the HoD or Admin saved dates directly. The
     /// official dates did change then, so a draft begun before it is out of date.
     /// </summary>
