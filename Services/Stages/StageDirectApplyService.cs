@@ -617,6 +617,11 @@ public sealed class StageDirectApplyService
                 hodUserId,
                 ct);
         }
+        else if (originalStatus == StageStatus.Completed)
+        {
+            // Reopened, or its finish date is no longer known: a proposal made for it may not stand.
+            await _planRealignment.RecheckFinishesAsync(projectId, new[] { stage.StageCode! }, hodUserId, ct);
+        }
 
         if (authorisedCompletion)
         {

@@ -44,12 +44,51 @@ namespace ProjectManagement.Services.Plans
             string triggeredByUserId,
             CancellationToken cancellationToken = default)
         {
-            // SECTION: Guard clauses
-            if (string.IsNullOrWhiteSpace(sourceStageCode))
+            if (!string.IsNullOrWhiteSpace(sourceStageCode))
+            {
+                await ProposeAsync(
+                    projectId,
+                    new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { [sourceStageCode] = delayDays },
+                    triggeredByUserId,
+                    cancellationToken);
+            }
+        }
+
+        public async Task RecheckFinishesAsync(
+            int projectId,
+            IReadOnlyCollection<string> correctedStageCodes,
+            string triggeredByUserId,
+            CancellationToken cancellationToken = default)
+        {
+            // Dates of a closed project can still be corrected, but its plan is history.
+            if (correctedStageCodes.Count == 0 || !await _db.Projects.AnyAsync(
+                    project => project.Id == projectId && project.LifecycleStatus == Models.ProjectLifecycleStatus.Active,
+                    cancellationToken))
             {
                 return;
             }
 
+            // A stage without a planned date or a finish cannot be late, so it counts as on time.
+            var finished = (await _db.ProjectStages.AsNoTracking()
+                    .Where(stage => stage.ProjectId == projectId && correctedStageCodes.Contains(stage.StageCode))
+                    .Select(stage => new { stage.StageCode, stage.Status, stage.PlannedDue, stage.CompletedOn })
+                    .ToListAsync(cancellationToken))
+                .ToDictionary(
+                    stage => stage.StageCode!,
+                    stage => stage is { Status: StageStatus.Completed, PlannedDue: DateOnly due, CompletedOn: DateOnly finishedOn }
+                        ? finishedOn.DayNumber - due.DayNumber : 0,
+                    StringComparer.OrdinalIgnoreCase);
+            await ProposeAsync(projectId, finished, triggeredByUserId, cancellationToken);
+        }
+
+        // The stages whose finish was just recorded or corrected, with their days of delay.
+        private async Task ProposeAsync(
+            int projectId,
+            IReadOnlyDictionary<string, int> finished,
+            string triggeredByUserId,
+            CancellationToken cancellationToken)
+        {
+            // SECTION: Guard clauses
             if (string.IsNullOrWhiteSpace(triggeredByUserId))
             {
                 return;
@@ -57,7 +96,7 @@ namespace ProjectManagement.Services.Plans
 
             // A stage finished on time matters only when it corrects a finish that a waiting
             // automatic plan was made for.
-            if (delayDays <= 0 && !await PlanRevisionConsistency.ActionablePending(_db)
+            if (finished.Values.All(days => days <= 0) && !await PlanRevisionConsistency.ActionablePending(_db)
                     .AnyAsync(plan => plan.ProjectId == projectId && plan.OwnerUserId == null, cancellationToken))
             {
                 return;
@@ -170,6 +209,16 @@ namespace ProjectManagement.Services.Plans
                 .Select(stage => stage.Key)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+            // Correcting a stage of a rejected plan changes what was rejected, so the late stages
+            // recorded with it count again. A stage outside that plan does not bring it back.
+            var reopenedVersions = proposals
+                .Where(row => row.Rejected && finished.TryGetValue(row.SourceStageCode, out var days) && days > 0)
+                .Select(row => row.VersionNo)
+                .ToHashSet();
+            rejectedStages.RemoveWhere(code => reopenedVersions.Contains(proposals
+                .Where(row => string.Equals(row.SourceStageCode, code, StringComparison.OrdinalIgnoreCase))
+                .Max(row => row.VersionNo)));
+
             // An older plan can lack a stage the project has; approval would refuse it.
             var approvedRows = activePlan.StagePlans
                 .Where(row => !string.IsNullOrWhiteSpace(row.StageCode))
@@ -177,7 +226,7 @@ namespace ProjectManagement.Services.Plans
             var codes = approvedRows.Keys
                 .Union(officialStages.Keys, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            if (!codes.Contains(sourceStageCode, StringComparer.OrdinalIgnoreCase))
+            if (!codes.Any(finished.ContainsKey))
             {
                 return;
             }
@@ -218,8 +267,7 @@ namespace ProjectManagement.Services.Plans
                 var isExcludedPnc = !baseline.PncApplicable &&
                     string.Equals(copy.StageCode, StageCodes.PNC, StringComparison.OrdinalIgnoreCase);
 
-                var isSource = string.Equals(code, sourceStageCode, StringComparison.OrdinalIgnoreCase);
-                if (isSource && delayDays > 0)
+                if (finished.TryGetValue(code, out var delayDays) && delayDays > 0)
                 {
                     finishes[code] = official?.CompletedOn ?? copy.PlannedDue?.AddDays(delayDays);
                 }
@@ -228,7 +276,7 @@ namespace ProjectManagement.Services.Plans
                 {
                     finishes[code] = official.CompletedOn;
                 }
-                else if (!isSource && !isFinished && !isExcludedPnc)
+                else if (!isFinished && !isExcludedPnc)
                 {
                     movable.Add(copy);
                 }
@@ -255,22 +303,27 @@ namespace ProjectManagement.Services.Plans
                       workflow.OrderOf(row.StageCode) >= workflow.OrderOf(anchorCode))
                 .ToDictionary(row => row.StageCode, StringComparer.OrdinalIgnoreCase);
 
-            // The dates a stage has to start after.
-            List<DateOnly> HeldBackBy(string code)
+            // The late stages behind each date that moved.
+            var causes = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+
+            // The dates a stage has to start after, each with the stage that sets it.
+            List<(DateOnly Date, string By)> HeldBackBy(string code)
             {
                 // A stage outside the workflow has no predecessors. It follows the late stages
                 // ordered before it, and the open ones it was planned after that have moved.
                 var held = finishes
                     .Where(late => !(workflow.ContainsStage(code) && workflow.ContainsStage(late.Key)) &&
                                    MovesAfter(code, late.Key))
-                    .Select(late => late.Value).OfType<DateOnly>().ToList();
+                    .Where(late => late.Value.HasValue)
+                    .Select(late => (Date: late.Value!.Value, By: late.Key)).ToList();
                 if (!workflow.ContainsStage(code))
                 {
                     held.AddRange(openStages.Values
                         .Where(row => SortOrderOf(row.StageCode) < SortOrderOf(code) &&
                                       row.PlannedDue != datesInForce[row.StageCode].Due &&
                                       datesInForce[row.StageCode].Due < datesInForce[code].Start)
-                        .Select(row => row.PlannedDue).OfType<DateOnly>());
+                        .Where(row => row.PlannedDue.HasValue)
+                        .Select(row => (row.PlannedDue!.Value, row.StageCode)));
                 }
 
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -285,12 +338,12 @@ namespace ProjectManagement.Services.Plans
                     if (finishes.TryGetValue(predecessor, out var finish) && finish is DateOnly finishedOn)
                     {
                         // A stage behind it can have finished later still, so the walk goes on.
-                        held.Add(finishedOn);
+                        held.Add((finishedOn, predecessor));
                     }
 
                     if (openStages.TryGetValue(predecessor, out var open) && open.PlannedDue is DateOnly due)
                     {
-                        held.Add(due);
+                        held.Add((due, predecessor));
                     }
                     else
                     {
@@ -310,7 +363,8 @@ namespace ProjectManagement.Services.Plans
                 .OrderBy(row => workflow.ContainsStage(row.StageCode) ? workflow.OrderOf(row.StageCode) : int.MaxValue)
                 .ThenBy(row => row.SortOrder))
             {
-                foreach (var date in HeldBackBy(row.StageCode))
+                var held = HeldBackBy(row.StageCode);
+                foreach (var (date, _) in held)
                 {
                     MoveOnTo(row, newPlan.TransitionRule == PlanTransitionRule.SameDay
                         ? date : calendar.NextWorkingDay(date));
@@ -320,6 +374,16 @@ namespace ProjectManagement.Services.Plans
                 if (row.PlannedStart is DateOnly start && start != datesInForce[row.StageCode].Start)
                 {
                     MoveOnTo(row, calendar.NextWorkingDay(start.AddDays(-1)));
+                }
+
+                if (datesInForce[row.StageCode] != (row.PlannedStart, row.PlannedDue))
+                {
+                    var latest = held.Max(item => item.Date);
+                    causes[row.StageCode] = held
+                        .Where(item => item.Date == latest)
+                        .SelectMany(item => finishes.ContainsKey(item.By) ? new[] { item.By }
+                            : causes.TryGetValue(item.By, out var before) ? before : Enumerable.Empty<string>())
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
                 }
             }
 
@@ -336,12 +400,56 @@ namespace ProjectManagement.Services.Plans
                 return;
             }
 
-            // Nothing new to decide when the reviewer already has the same dates.
+            // Every late stage behind the moved dates is recorded, so that a rejection covers them all.
+            // The first one is shown as the reason: a stage whose finish the dates really follow,
+            // the one just finished when there is a choice.
+            int DaysLate(string code) => finished.TryGetValue(code, out var days) && days > 0
+                ? days
+                : finishes[code]!.Value.DayNumber - officialStages[code].PlannedDue!.Value.DayNumber;
+            var movedRows = movable
+                .Where(row => datesInForce[row.StageCode] != (row.PlannedStart, row.PlannedDue)).ToList();
+            var behind = finishes
+                .Where(late => late.Value.HasValue && movedRows.Any(row => MovesAfter(row.StageCode, late.Key)))
+                .ToList();
+            var followed = causes.Values.SelectMany(codes => codes).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var reasons = behind
+                .OrderByDescending(late => followed.Contains(late.Key))
+                .ThenByDescending(late => finished.TryGetValue(late.Key, out var days) && days > 0)
+                .ThenByDescending(late => late.Value)
+                .Select(late => (Code: late.Key, Days: DaysLate(late.Key)))
+                .ToList();
+
+            void Record(int planVersionNo, IEnumerable<(string Code, int Days)> lateStages) =>
+                _db.PlanRealignmentAudits.AddRange(lateStages.Select(late => new PlanRealignmentAudit
+                {
+                    ProjectId = projectId,
+                    PlanVersionNo = planVersionNo,
+                    SourceStageCode = late.Code,
+                    DelayDays = late.Days,
+                    CreatedAtUtc = _clock.UtcNow.UtcDateTime,
+                    CreatedByUserId = triggeredByUserId
+                }));
+
+            // Nothing new to decide when the reviewer already has the same dates for a reason that
+            // still holds. A stage that is late as well is only added to the record.
             if (waiting is not null && movable.All(row =>
                     alreadyProposed.TryGetValue(row.StageCode, out var proposed) &&
                     proposed.PlannedStart == row.PlannedStart && proposed.PlannedDue == row.PlannedDue))
             {
-                return;
+                var recorded = await _db.PlanRealignmentAudits.AsNoTracking()
+                    .Where(audit => audit.ProjectId == projectId && audit.PlanVersionNo == waiting.VersionNo)
+                    .OrderBy(audit => audit.Id)
+                    .Select(audit => new { audit.SourceStageCode, audit.DelayDays })
+                    .ToListAsync(cancellationToken);
+                var shown = recorded[0];
+                if (followed.Contains(shown.SourceStageCode) && DaysLate(shown.SourceStageCode) == shown.DelayDays)
+                {
+                    Record(waiting.VersionNo, reasons.Where(late => !recorded.Any(row =>
+                        string.Equals(row.SourceStageCode, late.Code, StringComparison.OrdinalIgnoreCase))));
+                    await _db.SaveChangesAsync(cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+                    return;
+                }
             }
 
             var now = _clock.UtcNow;
@@ -352,33 +460,18 @@ namespace ProjectManagement.Services.Plans
             }
 
             // SECTION: Finalise submission metadata
-            // No submitter: PRISM made this plan. The audit row below names the stage and who
-            // completed it, and is what marks the plan as automatic.
+            // No submitter: PRISM made this plan. The audit rows below name the late stages and who
+            // recorded the finish, and are what marks the plan as automatic.
             newPlan.Status = PlanVersionStatus.PendingApproval;
             newPlan.SubmittedOn = now;
 
             _db.PlanVersions.Add(newPlan);
 
             // SECTION: Audit trail
-            // When the stage just finished is no longer late, the plan is about the latest that is.
-            var reason = delayDays > 0
-                ? (Code: sourceStageCode, Days: delayDays)
-                : finishes.Where(late => late.Value.HasValue)
-                    .OrderByDescending(late => late.Value)
-                    .Select(late => (Code: late.Key,
-                        Days: late.Value!.Value.DayNumber - officialStages[late.Key].PlannedDue!.Value.DayNumber))
-                    .First();
-            var audit = new PlanRealignmentAudit
-            {
-                ProjectId = projectId,
-                PlanVersionNo = newPlan.VersionNo,
-                SourceStageCode = reason.Code,
-                DelayDays = reason.Days,
-                CreatedAtUtc = now.UtcDateTime,
-                CreatedByUserId = triggeredByUserId
-            };
-
-            _db.PlanRealignmentAudits.Add(audit);
+            // Saved first, so the reason shown has the lowest id.
+            Record(newPlan.VersionNo, reasons.Take(1));
+            await _db.SaveChangesAsync(cancellationToken);
+            Record(newPlan.VersionNo, reasons.Skip(1));
 
             await _db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);

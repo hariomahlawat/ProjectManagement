@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -15,5 +16,11 @@ namespace ProjectManagement.Services.Plans
         {
             return Task.CompletedTask;
         }
+
+        public Task RecheckFinishesAsync(
+            int projectId,
+            IReadOnlyCollection<string> correctedStageCodes,
+            string triggeredByUserId,
+            CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

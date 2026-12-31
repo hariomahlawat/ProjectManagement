@@ -841,6 +841,13 @@ public partial class StageDirectApplyServiceTests
             string triggeredByUserId,
             CancellationToken cancellationToken = default)
             => throw new InvalidOperationException("Simulated realignment failure.");
+
+        public Task RecheckFinishesAsync(
+            int projectId,
+            System.Collections.Generic.IReadOnlyCollection<string> correctedStageCodes,
+            string triggeredByUserId,
+            CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("Simulated realignment failure.");
     }
 
 }

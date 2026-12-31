@@ -48,6 +48,14 @@ internal static class ActualFactPublisher
             .ToListAsync(cancellationToken);
     }
 
+    /// <summary>The stages whose finish date the validated changes really change.</summary>
+    internal static string[] CorrectedFinishes(IEnumerable<ActualStageResolution> changes) =>
+        changes
+            .Where(change => change.Official.CompletedOn != change.Final.CompletedOn ||
+                             change.Official.Status != change.Final.Status)
+            .Select(change => change.StageCode)
+            .ToArray();
+
     /// <summary>
     /// Applies one validated change to its tracked stage and returns the history
     /// row describing exactly what was published.
