@@ -13,6 +13,9 @@ namespace ProjectManagement.Areas.ProjectOfficeReports.Application.Training.Dtos
         public IReadOnlyList<TrainingKpiByTypeDto> ByType { get; init; } =
             Array.Empty<TrainingKpiByTypeDto>();
 
+        // trainings that no technical category counts; null when there are none
+        public TrainingKpiByTechnicalCategoryDto? WithoutTechnicalCategory { get; init; }
+
         // cards under "Simulator technical trainings"
         public IReadOnlyList<TrainingKpiByTechnicalCategoryDto> ByTechnicalCategory { get; init; } =
             Array.Empty<TrainingKpiByTechnicalCategoryDto>();

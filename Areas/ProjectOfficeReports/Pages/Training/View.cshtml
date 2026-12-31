@@ -28,7 +28,7 @@
         <div class="training-record__identity">
             <div class="training-record__tags">
                 <span class="training-type-tag training-type--@typeModifier">@training.TrainingTypeName</span>
-                @if (training.IsLegacy)
+                @if (training.IsLegacy && training.TotalTrainees > 0)
                 {
                     <span class="training-source-tag training-source-tag--legacy" title="Historical totals, no roster">Legacy totals</span>
                 }
@@ -81,7 +81,7 @@
                 @if (training.Roster.Count == 0)
                 {
                     <p class="training-panel__empty">
-                        @(training.IsLegacy
+                        @(training.IsLegacy && training.TotalTrainees > 0
                             ? "This training was recorded as totals only, from a historical register, so there is no roster."
                             : "No one is on the roster yet.")
                     </p>
@@ -177,14 +177,16 @@
                         <dt>Trainees</dt>
                         <dd>
                             @N(training.TotalTrainees)
-                            <span>@N(training.StrengthOfficers) Officers · @N(training.StrengthJcos) JCOs · @N(training.StrengthOrs) ORs</span>
+                            <span>@N(training.StrengthOfficers) @Plural(training.StrengthOfficers, "Officer", "Officers") · @N(training.StrengthJcos) @Plural(training.StrengthJcos, "JCO", "JCOs") · @N(training.StrengthOrs) @Plural(training.StrengthOrs, "OR", "ORs")</span>
                         </dd>
                     </div>
                     <div>
                         <dt>Recorded as</dt>
                         <dd>
-                            @(training.IsLegacy ? "Totals only" : "Roster")
-                            <span>@(training.IsLegacy ? "From a historical register" : "Counts come from the people listed")</span>
+                            @(training.IsLegacy && training.TotalTrainees > 0 ? "Totals only" : "Roster")
+                            <span>@(training.TotalTrainees > 0 && training.Roster.Count == 0
+                                      ? training.IsLegacy ? "From a historical register" : "The people are not listed"
+                                      : training.Roster.Count == 0 ? "No one is listed yet" : "Counts come from the people listed")</span>
                         </dd>
                     </div>
                 </dl>

@@ -102,6 +102,34 @@ public sealed class TrainingIndexPageTests
     }
 
     [Fact]
+    public async Task Search_NeedsEveryWordInTheSamePlace_InAnyOrder()
+    {
+        await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var type = new TrainingType { Id = Guid.NewGuid(), Name = "Simulator", IsActive = true, CreatedByUserId = "seed", CreatedAtUtc = DateTimeOffset.UtcNow };
+        db.TrainingTypes.Add(type);
+        var both = CreateTraining(type, new DateOnly(2026, 5, 4), total: 3);
+        both.Notes = "Night firing at Demo range";
+        var one = CreateTraining(type, new DateOnly(2026, 5, 5), total: 2);
+        one.Notes = "Day firing";
+        db.Trainings.AddRange(both, one);
+        await db.SaveChangesAsync();
+        var service = new TrainingTrackerReadService(db);
+        async Task<int> Count(string text) => (await service.SearchAsync(new TrainingTrackerQuery { Search = text }, default)).Count;
+
+        Assert.Equal(2, await Count("firing"));
+        Assert.Equal(1, await Count("range  NIGHT"));
+        Assert.Equal(2, await Count("simulator"));
+        Assert.Equal(0, await Count("simulator demo"));
+        Assert.Equal(0, await Count("night missing"));
+        Assert.Equal(0, await Count("%"));
+
+        // Neither training has a project, so the category table's last row holds both.
+        var rest = await service.GetWithoutTechnicalCategoryAsync(null, default);
+        Assert.Equal((2, 5), (rest!.Trainings, rest.Trainees));
+    }
+
+    [Fact]
     public async Task OnGetAsync_DateNotSetTotalsCoverEveryMatchingTraining_NotOnlyThisPage()
     {
         var dbOptions = new DbContextOptionsBuilder<ApplicationDbContext>()
@@ -192,6 +220,15 @@ public sealed class TrainingIndexPageTests
         // Every row opens the training (a link plus a row-wide click); only managers get Manage.
         Assert.Contains("<tr class=\"training-row\" data-row-href=", html, StringComparison.Ordinal);
         Assert.Contains("class=\"training-entry__name\"", html, StringComparison.Ordinal);
+
+        // Each rank and the total have a column of their own, and the choices come back to the list.
+        Assert.Contains("training-row__o", html, StringComparison.Ordinal);
+        Assert.Contains("training-row__total", html, StringComparison.Ordinal);
+        Assert.Contains("#training-list\" class=\"training-filter\"", html, StringComparison.Ordinal);
+
+        // No category counts this training, so the table's last row stands alone rather than nothing.
+        Assert.Contains("<th scope=\"row\">No category</th>", html, StringComparison.Ordinal);
+        Assert.Contains("None of these trainings is linked to a project with a technical category.", html, StringComparison.Ordinal);
 
         if (canManage)
         {
@@ -303,6 +340,7 @@ public sealed class TrainingIndexPageTests
             TotalTrainings = 1,
             TotalTrainees = 6
         });
+        SetProperty(model, nameof(IndexModel.WithoutTechnicalCategory), new TrainingKpiByTechnicalCategoryDto(0, "No category", 1, 6, 1, 2, 3));
 
         var trainings = new List<IndexModel.TrainingRowViewModel>
         {

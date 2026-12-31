@@ -182,7 +182,8 @@ public sealed class TrainingExcelWorkbookBuilder : ITrainingExcelWorkbookBuilder
         var technicalRow = technicalStart + 2;
         foreach (var item in context.Kpis.ByTechnicalCategory
                      .OrderByDescending(item => item.Trainees)
-                     .ThenBy(item => item.TechnicalCategoryName))
+                     .ThenBy(item => item.TechnicalCategoryName)
+                     .Concat(context.Kpis.WithoutTechnicalCategory is { } rest ? new[] { rest } : Array.Empty<TrainingKpiByTechnicalCategoryDto>()))
         {
             worksheet.Cell(technicalRow, 1).Value = item.TechnicalCategoryName;
             worksheet.Cell(technicalRow, 2).Value = item.Trainings;
