@@ -1079,7 +1079,8 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             diffVms,
             review.Status,
             review.SubmittedOn,
-            requesterName);
+            requesterName,
+            AutomaticReason(review, project.WorkflowVersion));
 
         return new ApprovalQueueDetailVm
         {
@@ -1087,6 +1088,12 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             PlanApproval = detail
         };
     }
+
+    private static string? AutomaticReason(PlanReviewSnapshot review, string? workflowVersion) =>
+        review is { RealignmentSourceStageCode: string stageCode, RealignmentDelayDays: int days }
+            ? $"{StageCodes.DisplayNameOf(workflowVersion, stageCode)} finished {days} day{(days == 1 ? "" : "s")} late. " +
+              "PRISM moved later unfinished stages only as far as that finish needs."
+            : null;
 
     // SECTION: Actual correction detail (D-3d)
     /// <summary>

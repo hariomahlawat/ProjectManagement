@@ -402,6 +402,38 @@ public sealed class ActualCorrectionDecisionTests
             new ActualTimelineValidationService(policy, new ArppIpaStageAuthorityService(db), FakeClock.ForIstDate(Today)));
     }
 
+    [Theory]
+    [InlineData(39, "finished 39 days late.")]
+    [InlineData(1, "finished 1 day late.")]
+    public async Task PlanDetail_GivesTheReasonForAnAutomaticPlan(int days, string expected)
+    {
+        await using var fixture = await Fixture.CreateAsync(Completed(StageCodes.FS, Jan(1), Jan(10)));
+        await using var db = fixture.NewContext();
+        db.PlanVersions.AddRange(
+            new ProjectManagement.Models.Plans.PlanVersion
+            {
+                ProjectId = ProjectId, VersionNo = 1, CreatedByUserId = Reviewer, SubmittedOn = DateTimeOffset.UnixEpoch,
+                Status = ProjectManagement.Models.Plans.PlanVersionStatus.PendingApproval
+            },
+            new ProjectManagement.Models.Plans.PlanVersion
+            {
+                ProjectId = OtherProjectId, VersionNo = 1, CreatedByUserId = Lead, OwnerUserId = Lead, SubmittedByUserId = Lead,
+                SubmittedOn = DateTimeOffset.UnixEpoch, Status = ProjectManagement.Models.Plans.PlanVersionStatus.PendingApproval
+            });
+        db.PlanRealignmentAudits.Add(new ProjectManagement.Models.Plans.PlanRealignmentAudit
+        {
+            ProjectId = ProjectId, PlanVersionNo = 1, SourceStageCode = StageCodes.FS, DelayDays = days, CreatedByUserId = Reviewer
+        });
+        await db.SaveChangesAsync();
+        var ids = await db.PlanVersions.OrderBy(plan => plan.ProjectId == ProjectId ? 0 : 1).Select(plan => plan.Id).ToListAsync();
+
+        var automatic = await Queue(db).GetDetailAsync(ApprovalQueueType.PlanApproval, ids[0].ToString(), Principal(Reviewer, "HoD"));
+        var submitted = await Queue(db).GetDetailAsync(ApprovalQueueType.PlanApproval, ids[1].ToString(), Principal(Reviewer, "HoD"));
+
+        Assert.Contains(expected, automatic!.PlanApproval!.AutomaticReason);
+        Assert.Null(submitted!.PlanApproval!.AutomaticReason);
+    }
+
     private static ClaimsPrincipal Principal(string userId, string role) =>
         new(new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, userId), new Claim(ClaimTypes.Role, role) }, "Test"));
 

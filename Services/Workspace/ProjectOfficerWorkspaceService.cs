@@ -346,7 +346,10 @@ public sealed class ProjectOfficerWorkspaceService
                 IsAutomatic = plan.OwnerUserId == null && _db.PlanRealignmentAudits.Any(audit =>
                     audit.ProjectId == plan.ProjectId && audit.PlanVersionNo == plan.VersionNo) })
             .ToListAsync(ct);
+        // PRISM's own proposal after a late stage is not something the PO sent, and it does not
+        // supply a missing or passed PDC. It is listed below as waiting, under PRISM's name.
         var planSince = pendingPlans
+            .Where(plan => !plan.IsAutomatic)
             .GroupBy(plan => plan.ProjectId)
             .ToDictionary(group => group.Key, group => group.Min(plan => plan.SubmittedOn ?? plan.CreatedOn));
 

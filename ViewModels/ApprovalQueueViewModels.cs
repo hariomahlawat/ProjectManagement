@@ -183,7 +183,9 @@ public sealed record PlanApprovalDetailVm(
     IReadOnlyList<PlanStageDiffVm> StageDiffs,
     PlanVersionStatus Status,
     DateTimeOffset? SubmittedOnUtc,
-    string? SubmittedBy);
+    string? SubmittedBy,
+    /// <summary>Why PRISM made this plan itself; null for a plan somebody submitted.</summary>
+    string? AutomaticReason = null);
 
 public sealed record PlanStageDiffVm(
     string StageCode,
