@@ -8,17 +8,16 @@ repaints it. Not counted: dark rules, `@media print`, `var()` fallbacks and the 
 definitions in `site.css`. The npm test suite fails if any file gains literals; see
 [the dark theme doc](dark-theme-palette.md) for how to convert a page.
 
-Totals: **5887** stylesheet literals in 71 files, **6** in inline view styles.
+Totals: **5869** stylesheet literals in 70 files, **6** in inline view styles.
 
 ## Wave 0: shell and Project Overview (done in #2700)
 
-91 literals.
+73 literals.
 
 | Stylesheet | Literals | Dark rules |
 | --- | ---: | ---: |
-| `pages/project-portfolio.css` | 51 | 61 |
+| `pages/project-portfolio.css` | 46 | 53 |
 | `navigation-shell.css` | 25 | 20 |
-| `projects/timeline.css` | 13 | 6 |
 | `pages/project-lifecycle-actions.css` | 2 | 3 |
 
 ## Wave 1: Dashboard, My Workspace, Projects lists, Calendar, shared site.css

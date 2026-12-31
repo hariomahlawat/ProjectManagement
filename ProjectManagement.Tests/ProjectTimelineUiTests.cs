@@ -345,13 +345,13 @@ public class ProjectTimelineUiTests
         Assert.Contains("Proposed completion", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Planned completion missing", html, StringComparison.Ordinal);
         Assert.Contains("Edit submission", html, StringComparison.Ordinal);
-        Assert.Equal(1, CountOccurrences(html, "Edit submission"));
+        Assert.Equal(1, CountOccurrences(html, "title=\"Edit submission\""));
     }
 
 
     // SECTION: PO Timeline Increment 1e (finished stages, always in workflow order)
     [Fact]
-    public async Task FinishedStages_FoldIntoOneGroup_InWorkflowOrder_WithStagesNeedingAttentionInPlace()
+    public async Task FinishedStages_AreAllListed_InWorkflowOrder_WithTheMissingDateOnItsOwnRow()
     {
         var timeline = new TimelineVm
         {
@@ -369,24 +369,19 @@ public class ProjectTimelineUiTests
 
         var html = await RenderAsync(timeline, isHoD: false, isAssignedProjectOfficer: true);
 
-        Assert.Equal(1, CountOccurrences(html, "data-timeline-completed-group"));
-        var text = System.Net.WebUtility.HtmlDecode(html);
-        Assert.Contains("3 completed stages · 1 skipped · 1 needs attention", text, StringComparison.Ordinal);
-        Assert.Contains("Latest: In-Principle Approval · 10 Feb 2026", text, StringComparison.Ordinal);
-        var groupStart = html.IndexOf("data-timeline-completed-group", StringComparison.Ordinal);
-        var groupEnd = html.IndexOf("</details>", StringComparison.Ordinal);
+        // Every stage shows; nothing is folded away, and no heading repeats what a row says.
+        Assert.DoesNotContain("<details", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("attention\"", html, StringComparison.Ordinal);
+        Assert.Contains("10 Jan 2026", html, StringComparison.Ordinal);
+        Assert.Contains("10 Feb 2026", html, StringComparison.Ordinal);
+        Assert.Equal(1, CountOccurrences(html, ">Add date</button>"));
         int At(string code) => html.IndexOf($"id=\"timeline-stage-{code}\"", StringComparison.Ordinal);
         // Workflow order throughout: the stage needing a completion date keeps its place.
-        Assert.True(groupStart < At("FS"));
         Assert.True(At("FS") < At("IPA"));
         Assert.True(At("IPA") < At("SOW"));
         Assert.True(At("SOW") < At("PNC"));
-        Assert.True(At("PNC") < groupEnd);
-        Assert.True(groupEnd < At("AON"));
+        Assert.True(At("PNC") < At("AON"));
         Assert.True(At("AON") < At("BID"));
-        // The group starts open, so each completed stage shows its date and days taken;
-        // it can still be folded away.
-        Assert.Contains("data-timeline-completed-group open", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -413,14 +408,12 @@ public class ProjectTimelineUiTests
         Assert.True(At("SOW") < At("IPA"));
         Assert.True(At("IPA") < At("AON"));
         Assert.True(At("PNC") < At("EAS"));
-        Assert.True(At("IPA") < html.IndexOf("</details>", StringComparison.Ordinal));
-        Assert.Contains("1 needs attention", System.Net.WebUtility.HtmlDecode(html), StringComparison.Ordinal);
         Assert.Contains("data-stage-start-attention", html, StringComparison.Ordinal);
         Assert.Contains("Start date missing", html, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task OnlyTheFinishedStagesAtTheStartFold_SoALaterFinishedStageNeverMovesUp()
+    public async Task AStageFinishedOutOfOrder_KeepsItsPlace()
     {
         var timeline = new TimelineVm
         {
@@ -437,36 +430,10 @@ public class ProjectTimelineUiTests
 
         var html = await RenderAsync(timeline, isHoD: false, isAssignedProjectOfficer: true);
 
-        var groupEnd = html.IndexOf("</details>", StringComparison.Ordinal);
         int At(string code) => html.IndexOf($"id=\"timeline-stage-{code}\"", StringComparison.Ordinal);
-        Assert.Contains("2 completed stages", html, StringComparison.Ordinal);
-        Assert.True(At("SOW") < groupEnd);
-        Assert.True(groupEnd < At("IPA"));
+        Assert.True(At("SOW") < At("IPA"));
         Assert.True(At("IPA") < At("AON"));
         Assert.True(At("AON") < At("BID"));
-    }
-
-    [Theory]
-    [InlineData(ProjectLifecycleStatus.Active, 1)]
-    [InlineData(ProjectLifecycleStatus.Completed, 2)]
-    public async Task Grouping_NeedsTwoSettledStagesOnAnActiveProject(ProjectLifecycleStatus lifecycle, int completedStages)
-    {
-        var items = Enumerable.Range(0, completedStages)
-            .Select(index => new TimelineItemVm
-            {
-                Code = $"S{index}",
-                Name = $"Stage {index}",
-                Status = StageStatus.Completed,
-                SortOrder = index,
-                CompletedOn = new DateOnly(2026, 1, 10 + index)
-            })
-            .Append(new TimelineItemVm { Code = "CUR", Name = "Current", Status = StageStatus.InProgress, SortOrder = 9 })
-            .ToArray();
-
-        var html = await RenderAsync(new TimelineVm { ProjectId = 1, Items = items }, isHoD: true, isAssignedProjectOfficer: false, lifecycleStatus: lifecycle);
-
-        Assert.DoesNotContain("data-timeline-completed-group", html, StringComparison.Ordinal);
-        Assert.Contains("id=\"timeline-stage-S0\"", html, StringComparison.Ordinal);
     }
 
     // SECTION: PO Timeline Increment 1b (status line partial)
@@ -622,13 +589,13 @@ public class ProjectTimelineUiTests
             currentUserId: "po-user", completionDetailsSubmitted: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SOW" }));
 
         Assert.DoesNotContain("Backfill required", html, StringComparison.Ordinal);
-        Assert.Matches("pm-pill-warning[^\"]*\"[^>]*aria-label=\"Add completion details for Feasibility Study\"", html);
-        Assert.Matches("pm-pill-info[^\"]*\"[^>]*aria-label=\"Completion details submitted for SOW Vetting", html);
+        Assert.Matches("pm-item-fix\"[^>]*aria-label=\"Add date for Feasibility Study\"", html);
+        Assert.Matches("pm-item-fix is-submitted\"[^>]*aria-label=\"Date submitted for SOW Vetting", html);
         Assert.Contains("Requested change: Completed", html, StringComparison.Ordinal);
         Assert.Contains("Submitted by you", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Pending lifecycle updates", html, StringComparison.Ordinal);
-        // The status pill is followed directly by the stage name.
-        Assert.Matches(@"data-stage-status-pill>\s*In progress\s*</span>\s*<span class=""pm-item-title", html);
+        // The stage's name comes first on its row, then its status.
+        Assert.Matches(@"data-stage-name>In-Principle Approval</span>[\s\S]*?data-stage-status-pill>In progress</span>", html);
     }
 
     [Fact]
@@ -724,26 +691,6 @@ public class ProjectTimelineUiTests
         Assert.Contains("See ToT record", html, StringComparison.Ordinal);
     }
 
-    // The IPA date can come from a later ARPP issue; the latest stage is still the furthest one.
-    [Fact]
-    public async Task FinishedStages_NameTheFurthestStage_NotTheLatestDate()
-    {
-        var timeline = new TimelineVm
-        {
-            ProjectId = 1,
-            Items = new[]
-            {
-                new TimelineItemVm { Code = "IPA", Name = "In-Principle Approval", Status = StageStatus.Completed, SortOrder = 0, CompletedOn = new DateOnly(2026, 4, 20) },
-                new TimelineItemVm { Code = "AON", Name = "Acceptance of Necessity", Status = StageStatus.Completed, SortOrder = 1, CompletedOn = new DateOnly(2025, 4, 22) },
-                new TimelineItemVm { Code = "BID", Name = "Bidding/ Tendering", Status = StageStatus.InProgress, SortOrder = 2 }
-            }
-        };
-
-        var html = await RenderAsync(timeline, isHoD: true, isAssignedProjectOfficer: false);
-
-        Assert.Contains("Latest: Acceptance of Necessity", html, StringComparison.Ordinal);
-    }
-
     [Fact]
     public async Task OverdueCurrentStage_SaysHowLateOnce()
     {
@@ -761,11 +708,163 @@ public class ProjectTimelineUiTests
             }
         };
 
-        var text = System.Net.WebUtility.HtmlDecode(await RenderAsync(timeline, isHoD: false, isAssignedProjectOfficer: true));
+        var card = System.Net.WebUtility.HtmlDecode(await RenderAsync(timeline, isHoD: false, isAssignedProjectOfficer: true, card: true));
+        var list = System.Net.WebUtility.HtmlDecode(await RenderAsync(timeline, isHoD: false, isAssignedProjectOfficer: true));
+        var text = card + list;
 
-        Assert.Contains("Overdue 76 days", text, StringComparison.Ordinal);
+        // The card says it; the stage's row in the list only marks its place.
+        Assert.Contains("Overdue 76 days", card, StringComparison.Ordinal);
+        Assert.Contains("Revise PDC", card, StringComparison.Ordinal);
+        Assert.Matches(@"pm-flag-danger d-none", list);
         Assert.DoesNotContain("76 days overdue", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Set planned completion", text, StringComparison.Ordinal);
+    }
+
+    // SECTION: The current stage's card, above the list
+    private static TimelineVm RunningPayment() => new()
+    {
+        ProjectId = 7,
+        Items = new[]
+        {
+            new TimelineItemVm { Code = "ATP", Name = "Acceptance Testing", Status = StageStatus.Completed, SortOrder = 0, CompletedOn = new DateOnly(2026, 4, 11) },
+            new TimelineItemVm { Code = "PAYMENT", Name = "Payment", Status = StageStatus.InProgress, SortOrder = 1, ActualStart = new DateOnly(2026, 4, 12), Today = new DateOnly(2026, 12, 31) },
+            new TimelineItemVm { Code = "TOT", Name = "Transfer of Technology", Status = StageStatus.NotStarted, SortOrder = 2 }
+        }
+    };
+
+    [Fact]
+    public async Task CurrentStageCard_NamesTheStageItsDatesAndTheOfficersActions()
+    {
+        var card = await RenderAsync(RunningPayment(), isHoD: false, isAssignedProjectOfficer: true, card: true);
+
+        Assert.Contains(">Payment</h3>", card, StringComparison.Ordinal);
+        Assert.Contains("12 Apr 2026", card, StringComparison.Ordinal);
+        Assert.Contains("Not set", card, StringComparison.Ordinal);
+        Assert.Contains("Set PDC", card, StringComparison.Ordinal);
+        Assert.Contains("data-plan-focus-stage=\"PAYMENT\"", card, StringComparison.Ordinal);
+        // The same button as on the row, so the request form opens on this stage.
+        Assert.Matches(@"data-stage-request-button[\s\S]*data-stage=""PAYMENT""", card);
+        Assert.DoesNotContain("data-direct-apply", card, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CurrentStageCard_GivesTheHoDTheStageMenu_AndAReaderNoActions()
+    {
+        var hod = await RenderAsync(RunningPayment(), isHoD: true, isAssignedProjectOfficer: false, card: true);
+        Assert.Contains("data-stage-action-menu", hod, StringComparison.Ordinal);
+        Assert.Contains("data-direct-apply", hod, StringComparison.Ordinal);
+
+        var reader = await RenderAsync(RunningPayment(), isHoD: false, isAssignedProjectOfficer: false, card: true);
+        Assert.Contains(">Payment</h3>", reader, StringComparison.Ordinal);
+        Assert.DoesNotContain("<button", reader, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CurrentStageCard_OnAnArppStage_OffersNoStageUpdate()
+    {
+        var timeline = new TimelineVm
+        {
+            ProjectId = 1,
+            Items = new[] { new TimelineItemVm { Code = "IPA", Name = "In-Principle Approval", Status = StageStatus.InProgress, SortOrder = 0, IsArppManaged = true } }
+        };
+
+        var card = await RenderAsync(timeline, isHoD: true, isAssignedProjectOfficer: false, card: true);
+
+        Assert.DoesNotContain("data-stage-action-menu", card, StringComparison.Ordinal);
+        Assert.Contains("published ARPP", card, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CurrentStageCard_WhenEveryStageIsDone_SaysSo()
+    {
+        var timeline = new TimelineVm
+        {
+            ProjectId = 1,
+            Items = new[] { new TimelineItemVm { Code = "FS", Name = "Feasibility Study", Status = StageStatus.Completed, SortOrder = 0, CompletedOn = new DateOnly(2026, 1, 1) } }
+        };
+
+        var card = await RenderAsync(timeline, isHoD: true, isAssignedProjectOfficer: false, card: true);
+
+        Assert.Contains("All stages done", card, StringComparison.Ordinal);
+        Assert.DoesNotContain("<button", card, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CurrentStage_IsNotTransferOfTechnology_WhereThatDoesNotApply()
+    {
+        var timeline = new TimelineVm
+        {
+            ProjectId = 1,
+            Items = new[]
+            {
+                new TimelineItemVm { Code = "PAYMENT", Name = "Payment", Status = StageStatus.Completed, SortOrder = 0, CompletedOn = new DateOnly(2026, 1, 1) },
+                new TimelineItemVm { Code = "TOT", Name = "Transfer of Technology", Status = StageStatus.NotStarted, SortOrder = 1 }
+            }
+        };
+
+        Assert.Contains(">Transfer of Technology</h3>", await RenderAsync(timeline, isHoD: true, isAssignedProjectOfficer: false, card: true), StringComparison.Ordinal);
+
+        var card = await RenderAsync(timeline, isHoD: true, isAssignedProjectOfficer: false, card: true, totExemption: "Not required");
+        var list = await RenderAsync(timeline, isHoD: true, isAssignedProjectOfficer: false, totExemption: "Not required");
+        Assert.Contains("All stages done", card, StringComparison.Ordinal);
+        Assert.Contains("data-stage-status-pill>Not required</span>", list, StringComparison.Ordinal);
+        Assert.DoesNotContain("pm-upcoming-tag", list, StringComparison.Ordinal);
+        Assert.DoesNotContain("aria-current", list, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CurrentStageCard_AsksForAMissingStart_AndShowsAPlannedOne()
+    {
+        TimelineVm With(TimelineItemVm item) => new() { ProjectId = 1, Items = new[] { item } };
+
+        var running = await RenderAsync(With(new TimelineItemVm { Code = "TEC", Name = "Technical Evaluation", Status = StageStatus.InProgress }),
+            isHoD: true, isAssignedProjectOfficer: false, card: true);
+        Assert.Matches(@"is-attention"">\s*<dt>Started</dt>\s*<dd>Date needed</dd>", running);
+
+        var waiting = await RenderAsync(With(new TimelineItemVm { Code = "TEC", Name = "Technical Evaluation", Status = StageStatus.NotStarted, PlannedStart = new DateOnly(2027, 1, 4) }),
+            isHoD: true, isAssignedProjectOfficer: false, card: true);
+        Assert.Matches(@"<dt>Planned start</dt>\s*<dd>04 Jan 2027</dd>", waiting);
+    }
+
+    [Fact]
+    public async Task OverdueStage_WhoseCompletionIsAwaitingApproval_SaysBoth_AndDoesNotLeadWithRevisePdc()
+    {
+        var timeline = new TimelineVm
+        {
+            ProjectId = 1,
+            Items = new[]
+            {
+                new TimelineItemVm
+                {
+                    Code = "TEC", Name = "Technical Evaluation", Status = StageStatus.InProgress,
+                    ActualStart = new DateOnly(2026, 6, 1), PlannedEnd = new DateOnly(2026, 8, 1), Today = new DateOnly(2026, 8, 11),
+                    HasPendingRequest = true, PendingStatus = "Completed", PendingRequestId = 5
+                }
+            }
+        };
+
+        var card = await RenderAsync(timeline, isHoD: true, isAssignedProjectOfficer: false, card: true);
+
+        Assert.Contains("Overdue 10 days", card, StringComparison.Ordinal);
+        Assert.Contains("completion awaiting approval", card, StringComparison.Ordinal);
+        Assert.Contains("Revise PDC", card, StringComparison.Ordinal);
+        Assert.DoesNotContain("btn-primary\"", card, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Review update: Technical Evaluation\"", card, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MissingDate_IsAPlainNoteForAReaderWhoCannotSupplyIt()
+    {
+        var timeline = new TimelineVm
+        {
+            ProjectId = 1,
+            Items = new[] { new TimelineItemVm { Code = "FS", Name = "Feasibility Study", Status = StageStatus.Completed, SortOrder = 0, RequiresBackfill = true } }
+        };
+
+        var html = await RenderAsync(timeline, isHoD: false, isAssignedProjectOfficer: false);
+
+        Assert.Contains(">No date</span>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("open-backfill", html, StringComparison.Ordinal);
     }
 
     private static async Task<string> RenderAsync(
@@ -776,11 +875,15 @@ public class ProjectTimelineUiTests
         bool isLegacy = false,
         bool canManageHistoricalStageHistory = false,
         string? currentUserId = null,
-        IReadOnlySet<string>? completionDetailsSubmitted = null)
+        IReadOnlySet<string>? completionDetailsSubmitted = null,
+        bool card = false,
+        string? totExemption = null)
     {
         var panel = new ProjectTimelinePanelVm
         {
             CurrentUserId = currentUserId,
+            TotExemption = totExemption,
+            CanSupplyCompletionDates = isHoD || isAssignedProjectOfficer,
             CompletionDetailsSubmittedStages = completionDetailsSubmitted ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase),
             Timeline = model,
             Access = new ProjectOverviewAccessVm
@@ -797,7 +900,7 @@ public class ProjectTimelineUiTests
         {
             Model = panel
         };
-        return await RenderPartialAsync("/Pages/Shared/_ProjectTimeline.cshtml", viewData, isHoD ? new[] { "HoD" } : Array.Empty<string>());
+        return await RenderPartialAsync(card ? "/Pages/Shared/_CurrentStageCard.cshtml" : "/Pages/Shared/_ProjectTimeline.cshtml", viewData, isHoD ? new[] { "HoD" } : Array.Empty<string>());
     }
 
     private static async Task<string> RenderPartialAsync(string viewPath, ViewDataDictionary viewData, string[] roles)

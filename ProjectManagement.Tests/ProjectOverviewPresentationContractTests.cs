@@ -51,8 +51,8 @@ public sealed class ProjectOverviewPresentationContractTests
     {
         var timeline = ReadRepoFile("Pages", "Shared", "_ProjectTimeline.cshtml");
 
-        Assert.Contains("$\"Completed {D(s.CompletedOn)}\"", timeline, StringComparison.Ordinal);
-        Assert.Contains("$\" · {days} day", timeline, StringComparison.Ordinal);
+        Assert.Contains("pm-item-date\">@D(s.CompletedOn)", timeline, StringComparison.Ordinal);
+        Assert.Contains("@days day", timeline, StringComparison.Ordinal);
         Assert.DoesNotContain("Took ", timeline, StringComparison.Ordinal);
         Assert.DoesNotContain("bi-stopwatch", timeline, StringComparison.Ordinal);
     }
@@ -280,18 +280,24 @@ public sealed class ProjectOverviewPresentationContractTests
         Assert.True(overview.IndexOf("_ProjectOverviewCard", StringComparison.Ordinal) > details);
         Assert.DoesNotContain("_ProjectLifecyclePosition", overview, StringComparison.Ordinal);
 
+        // Photos and videos come last in the markup (narrow screens) and sit under the
+        // Timeline on desktop.
+        Assert.True(overview.IndexOf("_ProjectPhotoVideoCard", StringComparison.Ordinal) > overview.IndexOf("_ProjectMediaCards", StringComparison.Ordinal));
+
         // Desktop: the Timeline/Remarks panel stays in the right-hand column (owner decision).
         var css = ReadRepoFile("wwwroot", "css", "pages", "project-portfolio.css");
         Assert.Contains(".project-portfolio-layout--work-first > .project-portfolio-work { grid-column: 2; grid-row: 1; }", css, StringComparison.Ordinal);
         Assert.Contains("grid-template-columns: minmax(0, 1.62fr) minmax(31rem, .98fr);", css, StringComparison.Ordinal);
 
         var workspace = ReadRepoFile("Pages", "Projects", "_ProjectLifecycleWorkspace.cshtml");
+        Assert.Contains(".project-portfolio-layout--work-first > .project-portfolio-media { grid-column: 2; grid-row: 2; }", css, StringComparison.Ordinal);
+        Assert.True(workspace.IndexOf("_CurrentStageCard", StringComparison.Ordinal) < workspace.IndexOf("_ProjectTimeline", StringComparison.Ordinal));
         Assert.Contains("data-timeline-facts", workspace, StringComparison.Ordinal);
         Assert.Contains("@portfolio.ScheduleStatus", workspace, StringComparison.Ordinal);
         Assert.Contains("@portfolio.NextAction", workspace, StringComparison.Ordinal);
 
-        // Completed and cancelled projects keep the facts (the removed card showed them for
-        // every lifecycle), under the model's historical labels; only the submission status
+        // Completed and cancelled projects keep the facts (an active project has them in the
+        // current stage's card), under the model's historical labels; only the submission status
         // is limited to active projects.
         Assert.DoesNotMatch(@"@if \(isActiveLifecycle\)\s*\{\s*@\*[^*]*""Lifecycle position""", workspace);
         Assert.Contains("portfolio.TimelinePlanLabel", workspace, StringComparison.Ordinal);

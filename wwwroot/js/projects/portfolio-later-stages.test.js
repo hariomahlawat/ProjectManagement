@@ -4,7 +4,7 @@ const { JSDOM } = require('jsdom');
 const fs = require('node:fs');
 const path = require('node:path');
 
-// PO Timeline discovery C6.1: settled stages collapse into one <details> group.
+// Later stages beyond the next two fold into one <details> group.
 // Deep links and status-line links must still reach a stage inside it.
 const scriptContent = fs.readFileSync(path.resolve(__dirname, '..', 'pages', 'project-portfolio.js'), 'utf8');
 
@@ -18,11 +18,11 @@ function createDom(url) {
     const dom = new JSDOM(`<!DOCTYPE html><html><body>
         <div class="project-portfolio">
             <div class="pm-items">
-                <details class="pm-completed-group" data-timeline-completed-group>
-                    <summary>2 completed stages</summary>
-                    <div class="pm-completed-group__items">
-                        ${stage('FS', 'is-complete')}
-                        ${stage('SOW', 'is-complete')}
+                <details class="pm-later-group" data-timeline-later-group>
+                    <summary>+2 more later stages</summary>
+                    <div class="pm-later-group__items">
+                        ${stage('FS', 'is-future')}
+                        ${stage('SOW', 'is-future')}
                     </div>
                 </details>
                 ${stage('IPA', 'is-active')}
@@ -39,11 +39,11 @@ function createDom(url) {
     const script = dom.window.document.createElement('script');
     script.textContent = scriptContent;
     dom.window.document.body.appendChild(script);
-    const group = dom.window.document.querySelector('[data-timeline-completed-group]');
+    const group = dom.window.document.querySelector('[data-timeline-later-group]');
     return { dom, window: dom.window, group, scrolled };
 }
 
-test('the completed group stays collapsed when the page opens without a stage link', () => {
+test('the later stages stay folded when the page opens without a stage link', () => {
     const { group } = createDom('https://prism.test/Projects/Overview/214');
     assert.equal(group.open, false);
 });

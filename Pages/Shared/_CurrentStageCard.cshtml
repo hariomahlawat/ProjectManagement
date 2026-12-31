@@ -1,0 +1,110 @@
+@model ProjectManagement.ViewModels.ProjectTimelinePanelVm
+@using System.Globalization
+@using ProjectManagement.Models.Execution
+@using ProjectManagement.Models.Stages
+@{
+    // What is in hand now, above the list of stages: its dates, the plan's approval and the
+    // viewer's actions. The stage's own row below only marks its place in the workflow.
+    var stage = Model.CurrentStage;
+    var canEditTimeline = Model.Access.CanEditTimeline && !Model.IsLegacy;
+    var needsPdc = stage is { Status: StageStatus.InProgress, NeedsPlannedCompletion: true, HasPendingCompletion: false };
+    var overdueDays = stage is { IsOverdue: true, DaysRemaining: int late } ? Math.Abs(late) : (int?)null;
+    var isAttention = overdueDays.HasValue || needsPdc;
+    var pdcAction = needsPdc ? "Set PDC" : "Revise PDC";
+    var updateAction = stage?.HasPendingRequest == true ? "Review update" : "Update stage";
+    var kicker = stage is null ? "Stages"
+        : StageCodes.IsTot(stage.Code) && stage.Status == StageStatus.NotStarted ? "Remaining stage"
+        : "Current stage";
+    var state = stage?.Status switch
+    {
+        StageStatus.NotStarted => "Not started",
+        StageStatus.Blocked => "Blocked",
+        _ => null
+    };
+    string Date(DateOnly? value) => value?.ToString("dd MMM yyyy", CultureInfo.CurrentCulture) ?? "Not set";
+    string Days(int count) => $"{count} day{(count == 1 ? string.Empty : "s")}";
+}
+<section id="timeline-current-stage" class="pm-now" aria-labelledby="timeline-current-stage-name" data-current-stage-card>
+  <div class="pm-now__kicker">
+    @kicker
+    @if (state is not null)
+    {
+      <span class="pm-pill @(stage!.Status == StageStatus.Blocked ? "pm-pill-warning" : "pm-pill-muted")">@state</span>
+    }
+    @if (stage?.HasPendingRequest == true)
+    {
+      <span class="pm-pill pm-pill-warning">Awaiting HoD approval</span>
+    }
+  </div>
+  <div class="pm-now__top">
+    <h3 class="pm-now__name" id="timeline-current-stage-name">@(stage?.Name ?? "All stages done")</h3>
+    @if (stage is not null)
+    {
+      <div class="pm-now__actions">
+        @if (canEditTimeline && (needsPdc || overdueDays.HasValue))
+        {
+          <button type="button"
+                  class="btn btn-sm @(stage.HasPendingCompletion ? "btn-outline-primary" : "btn-primary")"
+                  data-bs-toggle="offcanvas"
+                  data-bs-target="#offcanvasPlanEdit"
+                  data-plan-focus-stage="@stage.Code"
+                  aria-controls="offcanvasPlanEdit"
+                  aria-label="@pdcAction (planned date of completion) for @stage.Name">@pdcAction</button>
+        }
+        @if (!stage.IsArppManaged && Model.Access.CanSubmitStageUpdate)
+        {
+          <partial name="_StageUpdateButton" model="new ProjectManagement.ViewModels.StageActionVm(stage, Model.Timeline.ProjectId, Prominent: true)" />
+        }
+        @if (!stage.IsArppManaged && Model.Access.CanApplyStageChangeDirectly)
+        {
+          <div class="dropdown">
+            <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="@updateAction: @stage.Name">@updateAction</button>
+            <partial name="_StageActionMenu" model="new ProjectManagement.ViewModels.StageActionVm(stage, Model.Timeline.ProjectId, Prominent: true)" />
+          </div>
+        }
+      </div>
+    }
+  </div>
+  <dl class="pm-now__facts">
+    @if (stage is not null)
+    {
+      <div class="@(stage.NeedsStart ? "is-attention" : null)">
+        <dt>Started</dt>
+        <dd>@(stage.ActualStart.HasValue ? Date(stage.ActualStart) : stage.Status == StageStatus.NotStarted ? "Not yet" : stage.NeedsStart ? "Date needed" : "Not recorded")</dd>
+      </div>
+      @if (stage is { Status: StageStatus.NotStarted, PlannedStart: not null })
+      {
+        <div>
+          <dt>Planned start</dt>
+          <dd>@Date(stage.PlannedStart)</dd>
+        </div>
+      }
+      <div class="@(isAttention ? "is-attention" : null)">
+        <dt><abbr title="Planned date of completion">PDC</abbr></dt>
+        <dd>
+          @Date(stage.PlannedEnd)
+          @if (overdueDays is int overdue)
+          {
+            <span class="pm-now__late">Overdue @Days(overdue)</span>
+          }
+          else if (stage is { Status: StageStatus.InProgress, DaysRemaining: int remaining })
+          {
+            <span class="pm-now__left@(remaining <= 7 ? " is-soon" : null)">@(remaining == 0 ? "due today" : $"{Days(remaining)} left")</span>
+          }
+          @if (stage.HasPendingCompletion)
+          {
+            <span class="pm-now__left">completion awaiting approval</span>
+          }
+        </dd>
+      </div>
+    }
+    <div>
+      <dt>@(Model.PlanApprovedOn.HasValue ? "Plan approved" : "Plan")</dt>
+      <dd>@(Model.PlanApprovedOn.HasValue ? Date(Model.PlanApprovedOn) : Model.PlanStatus)</dd>
+    </div>
+  </dl>
+  @if (stage?.IsArppManaged == true)
+  {
+    <p class="pm-now__note">This stage is completed from the published ARPP.</p>
+  }
+</section>

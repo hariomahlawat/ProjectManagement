@@ -70,11 +70,9 @@ public sealed class ProjectPortfolioPresentationVm
 
             if (IsWorkflowConcluded)
             {
-                return BackfillStageCount > 0
-                    ? $"Workflow concluded · {CompletionDetailsNeeded(BackfillStageCount)}"
-                    : IsTotOutstanding
-                        ? "Only Transfer of Technology remains"
-                        : "All applicable stages are complete or skipped";
+                return IsTotOutstanding
+                    ? "Only Transfer of Technology remains"
+                    : "All applicable stages are complete or skipped";
             }
 
             // The stage name is the card's title already; the detail says what is happening
@@ -93,9 +91,10 @@ public sealed class ProjectPortfolioPresentationVm
             {
                 parts.Add($"Next: {NextStage.Name}");
             }
-            else if (BackfillStageCount > 0)
+            else if (IsTotOutstanding)
             {
-                parts.Add(CompletionDetailsNeeded(BackfillStageCount));
+                // Missing completion dates are said by the banner and on the stage's own row.
+                parts.Add("Next: Transfer of Technology");
             }
 
             return parts.Count > 0 ? string.Join(" · ", parts) : StageStatusLabel(CurrentStage!.Status);
@@ -106,6 +105,15 @@ public sealed class ProjectPortfolioPresentationVm
     public string ProfileCompletenessDetail => CompletenessPercent == 100
         ? "Core profile complete"
         : $"{MissingProfileFacts.Count} recommended detail{(MissingProfileFacts.Count == 1 ? string.Empty : "s")} missing";
+
+    /// <summary>
+    /// Why Transfer of Technology does not apply, or null where it does: a repeat build has
+    /// none, and a project's ToT can be marked not required.
+    /// </summary>
+    public static string? TotExemption(Project? project) =>
+        project is { IsBuild: true } ? "Not applicable"
+        : project?.Tot?.Status == ProjectTotStatus.NotRequired ? "Not required"
+        : null;
 
     public static ProjectPortfolioPresentationVm Create(Project? project, TimelineVm timeline, bool hasBackfill)
     {
@@ -136,6 +144,11 @@ public sealed class ProjectPortfolioPresentationVm
         var fullyRecordedCompletedCount = completedCount - completedBackfillCount;
         var skippedCount = ordered.Count(item => item.Status == StageStatus.Skipped);
         var resolvedCount = completedCount + skippedCount;
+        // An open ToT stage that does not apply is not work left to do, so it is not counted.
+        var applicableStages = timeline.TotalStages - (TotExemption(project) is null
+            ? 0
+            : ordered.Count(item => StageCodes.IsTot(item.Code) &&
+                item.Status is not StageStatus.Completed and not StageStatus.Skipped));
         var completedLateCount = ordered.Count(item =>
             item.Status == StageStatus.Completed &&
             item.ShowFinishVariance &&
@@ -199,9 +212,7 @@ public sealed class ProjectPortfolioPresentationVm
             CurrentStage = current,
             NextStage = next,
             IsWorkflowConcluded = isWorkflowConcluded,
-            // ToT does not apply to a repeat build, or where it was marked not required.
-            IsTotOutstanding = project is not { IsBuild: true } &&
-                project?.Tot?.Status != ProjectTotStatus.NotRequired &&
+            IsTotOutstanding = TotExemption(project) is null &&
                 ordered.Any(item => StageCodes.IsTot(item.Code) &&
                 item.Status is not StageStatus.Completed and not StageStatus.Skipped),
             CompletedStages = completedCount,
@@ -209,8 +220,8 @@ public sealed class ProjectPortfolioPresentationVm
             CompletedStagesRequiringBackfill = completedBackfillCount,
             SkippedStages = skippedCount,
             ResolvedStages = resolvedCount,
-            TotalStages = timeline.TotalStages,
-            ProgressPercent = timeline.TotalStages == 0 ? 0 : (int)Math.Round(resolvedCount * 100d / timeline.TotalStages),
+            TotalStages = applicableStages,
+            ProgressPercent = applicableStages == 0 ? 0 : (int)Math.Round(resolvedCount * 100d / applicableStages),
             DelayedStageCount = isTerminalLifecycle ? completedLateCount : delayed,
             CompletedLateStageCount = completedLateCount,
             CurrentStageOverdueDays = isTerminalLifecycle ? null : currentOverdueDays,
@@ -422,10 +433,6 @@ public sealed class ProjectPortfolioPresentationVm
         _ => "Stage update requested"
     };
 
-    /// <summary>"1 stage needs completion details" / "2 stages need completion details".</summary>
-    public static string CompletionDetailsNeeded(int count) =>
-        count == 1 ? "1 stage needs completion details" : $"{count} stages need completion details";
-
     /// <summary>The status a pending stage update asks for, in words.</summary>
     public static string RequestedStatusLabel(string? pendingStatus) => pendingStatus?.Trim().ToLowerInvariant() switch
     {
@@ -460,6 +467,9 @@ public sealed class ProjectOverviewAccessVm
     public bool CanApplyStageChangeDirectly => IsHoD;
 }
 
+/// <summary>One stage's actions, on its Timeline row or (prominent) in the current stage's card.</summary>
+public sealed record StageActionVm(TimelineItemVm Stage, int ProjectId, bool Prominent);
+
 public sealed class ProjectTimelinePanelVm
 {
     public const string TimelinePanelName = "timeline";
@@ -471,13 +481,48 @@ public sealed class ProjectTimelinePanelVm
     public bool IsLegacy { get; init; }
     public bool CanManageHistoricalStageHistory { get; init; }
 
+    /// <summary>The plan's approval state, and its date once approved, for the current stage's card.</summary>
+    public string PlanStatus { get; init; } = "Not approved";
+    public DateOnly? PlanApprovedOn { get; init; }
+
+    /// <summary>The viewer may supply missing completion dates (the server checks again).</summary>
+    public bool CanSupplyCompletionDates { get; init; }
+
+    /// <summary>Why ToT does not apply ("Not required"), or null where it does.</summary>
+    public string? TotExemption { get; init; }
+
     /// <summary>
-    /// Stages whose missing completion details are in the viewer's pending correction, which
-    /// can still be approved; their pill says "submitted" rather than "needed".
+    /// The stage in hand on an active project: the first in progress, otherwise the first that
+    /// is neither completed nor skipped. ToT follows every other stage, as in the Stage tile,
+    /// and is left out where it does not apply. Null on a closed project or when all are done.
     /// </summary>
+    public TimelineItemVm? CurrentStage
+    {
+        get
+        {
+            if (LifecycleStatus != ProjectLifecycleStatus.Active)
+            {
+                return null;
+            }
+
+            var open = Timeline.Items
+                .Where(item => item.Status is not StageStatus.Completed and not StageStatus.Skipped)
+                .OrderBy(item => item.SortOrder)
+                .ToArray();
+            var stages = open.Where(item => !StageCodes.IsTot(item.Code)).ToArray();
+            return stages.FirstOrDefault(item => item.Status == StageStatus.InProgress)
+                ?? stages.FirstOrDefault()
+                ?? (TotExemption is null ? open.FirstOrDefault() : null);
+        }
+    }
+
     /// <summary>The viewer, so their own pending request reads "by you".</summary>
     public string? CurrentUserId { get; init; }
 
+    /// <summary>
+    /// Stages whose missing completion details are in the viewer's pending correction, which
+    /// can still be approved; their row says "Date submitted" rather than "Add date".
+    /// </summary>
     public IReadOnlySet<string> CompletionDetailsSubmittedStages { get; init; } =
         new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 

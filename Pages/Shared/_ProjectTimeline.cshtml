@@ -3,6 +3,7 @@
 @using ProjectManagement.Models
 @using ProjectManagement.Models.Execution
 @using ProjectManagement.Models.Stages
+@using ProjectManagement.ViewModels
 @using Microsoft.AspNetCore.Mvc.Rendering
 @using ProjectManagement.Areas.ProjectOfficeReports.Application
 @inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
@@ -16,58 +17,25 @@
     var canSubmitStageUpdate = isActiveLifecycle && access.CanSubmitStageUpdate;
     var canEditTimeline = isActiveLifecycle && access.CanEditTimeline;
     var futureSectionStarted = false;
-    var currentStageCode = isActiveLifecycle
-        ? timeline.Items
-            .OrderBy(item => item.SortOrder)
-            .FirstOrDefault(item => item.Status == StageStatus.InProgress)?.Code
-            ?? timeline.Items
-                .OrderBy(item => item.SortOrder)
-                .FirstOrDefault(item => item.Status is not StageStatus.Completed and not StageStatus.Skipped)?.Code
-        : null;
+    var currentStageCode = Model.CurrentStage?.Code;
     var canViewArpp = (await AuthorizationService.AuthorizeAsync(
         User,
         resource: null,
         policyName: ProjectOfficeReportsPolicies.ViewArpp)).Succeeded;
 
-    // SECTION: Finished stages (PO Timeline discovery C6.1)
-    // Stages are always shown in workflow order. The finished stages at the start of the
-    // workflow (completed or skipped, up to the first stage that is not) fold into one group,
-    // so the current stage is near the top. A finished stage that still needs something (a
-    // completion date, an ARPP start date, a pending update) keeps its place in the group and
-    // says so on its card; the group's title counts them.
+    // Stages are always listed in workflow order, one line each; every finished stage stays visible.
     var orderedStages = timeline.Items.OrderBy(item => item.SortOrder).ToList();
-    var settledStages = isActiveLifecycle
-        ? orderedStages.TakeWhile(item => item.Status is StageStatus.Completed or StageStatus.Skipped).ToList()
-        : new List<ProjectManagement.ViewModels.TimelineItemVm>();
-    if (settledStages.Count < 2)
-    {
-        settledStages.Clear();
-    }
-    var settledCodes = new HashSet<string>(settledStages.Select(item => item.Code), StringComparer.OrdinalIgnoreCase);
     var renderOrder = orderedStages;
-    var settledCompletedCount = settledStages.Count(item => item.Status == StageStatus.Completed);
-    var settledSkippedCount = settledStages.Count - settledCompletedCount;
-    var settledAttentionCount = settledStages.Count(item => !item.IsSettled);
-    var settledGroupTitle = string.Join(" · ", new[]
-    {
-        settledCompletedCount > 0 ? $"{settledCompletedCount} completed stage{(settledCompletedCount == 1 ? string.Empty : "s")}" : null,
-        settledSkippedCount > 0 ? $"{settledSkippedCount} skipped" : null,
-        settledAttentionCount > 0 ? $"{settledAttentionCount} need{(settledAttentionCount == 1 ? "s" : string.Empty)} attention" : null
-    }.Where(part => part is not null));
-    var latestSettledCompletion = settledStages
-        .Where(item => item.Status == StageStatus.Completed && item.CompletedOn.HasValue)
-        // The furthest stage reached; an ARPP date can put an early stage's date last.
-        .OrderByDescending(item => item.SortOrder)
-        .FirstOrDefault();
 
     // SECTION: Coming up
-    // On an active project the next two later stages are tagged "Next" and "Then"; the rest
+    // On an active project the next two later stages read "Next" and "Then"; the rest
     // fold into "+N more later stages", keeping each stage's own actions inside the fold.
     const int visibleLaterStages = 2;
     var laterStages = isActiveLifecycle
         ? renderOrder
             .Where(item => item.Status == StageStatus.NotStarted
                 && !item.HasPendingRequest
+                && !(Model.TotExemption is not null && StageCodes.IsTot(item.Code))
                 && !string.Equals(item.Code, currentStageCode, StringComparison.OrdinalIgnoreCase))
             .ToList()
         : new List<ProjectManagement.ViewModels.TimelineItemVm>();
@@ -156,53 +124,29 @@
         return (text, description, cssClass);
     }
 }
-<div class="pm-timeline-grid">
-  <div class="pm-rail" aria-hidden="true">
-    <div class="pm-rail-line"></div>
+<div class="pm-stage-list@(isHod || canSubmitStageUpdate ? " pm-stage-list--actions" : string.Empty)">
+  <div class="pm-stage-list__head" aria-hidden="true">
+    <span></span><span>Stage</span><span>Completed</span><span class="pm-item-days">Time taken</span>
   </div>
   <div class="pm-items">
     @foreach (var s in renderOrder)
     {
-      var isSettledStage = settledCodes.Contains(s.Code);
-      if (isSettledStage && ReferenceEquals(s, settledStages[0]))
-      {
-        @:<details class="pm-completed-group" data-timeline-completed-group open>
-        <summary class="pm-completed-group__summary">
-          <span class="pm-completed-group__title">@settledGroupTitle</span>
-          @if (latestSettledCompletion is not null)
-          {
-            <span class="pm-completed-group__meta">Latest: @latestSettledCompletion.Name · @D(latestSettledCompletion.CompletedOn)</span>
-          }
-          <span class="pm-completed-group__hint" aria-hidden="true">
-            <span class="pm-completed-group__hint-closed">Show</span><span class="pm-completed-group__hint-open">Hide</span>
-            <i class="bi bi-chevron-down pm-completed-group__chevron"></i>
-          </span>
-        </summary>
-        @:<div class="pm-completed-group__items">
-      }
-      // No "Pending lifecycle updates" separator: each pending stage carries its own
-      // "awaiting HoD approval" panel, and a separator before the first one put unrelated
-      // stages under that heading (discovery C6).
-      if (!futureSectionStarted &&
+      if (!isActiveLifecycle &&
+          !futureSectionStarted &&
           s.Status == StageStatus.NotStarted &&
-          !(isCompletedLifecycle && StageCodes.IsTot(s.Code)) &&
-          (!isActiveLifecycle || !s.HasPendingRequest))
+          !(isCompletedLifecycle && StageCodes.IsTot(s.Code)))
       {
         futureSectionStarted = true;
-        var futureHeading = isCancelledLifecycle ? "Stages not reached" : isCompletedLifecycle ? "Stages with no record" : "Coming up";
+        var futureHeading = isCancelledLifecycle ? "Stages not reached" : "Stages with no record";
         <div class="pm-future-stage-heading" role="separator" aria-label="@futureHeading">
           <span>@futureHeading</span>
           @if (isCancelledLifecycle)
           {
             <small>The project ended before these stages began.</small>
           }
-          else if (isCompletedLifecycle)
+          else
           {
             <small>The project is completed; nothing was recorded for these stages.</small>
-          }
-          else if (!laterStages.Any(item => item.HasPlanDates))
-          {
-            <small>Planned dates may be added when available.</small>
           }
         </div>
       }
@@ -230,6 +174,8 @@
               : isCompletedLifecycle && s.Status == StageStatus.NotStarted
               // After completion ToT is kept in its own record, shown at the top of the page.
               ? StageCodes.IsTot(s.Code) ? "See ToT record" : "Not recorded"
+              : isActiveLifecycle && s.Status == StageStatus.NotStarted && StageCodes.IsTot(s.Code) && Model.TotExemption is not null
+              ? Model.TotExemption
               : StatusLabel(s.Status);
       var displayedPillClass = isCeasedStage
           ? "pm-pill pm-pill-cancelled"
@@ -242,18 +188,14 @@
         StageStatus.InProgress when isCancelledLifecycle => "pm-item is-terminal-unresolved",
         StageStatus.Blocked when isCancelledLifecycle => "pm-item is-terminal-unresolved",
         StageStatus.InProgress => "pm-item is-active",
-        // Later stages with nothing to act on render as slim rows, so the stage in hand is not
-        // buried under a stack of identical cards. When no stage is in progress, the first
-        // not-started stage is the current one and keeps its full card.
+        StageStatus.Blocked => "pm-item is-blocked",
+        // Later stages with nothing to act on are quieter. When no stage is in progress, the
+        // first not-started stage is the current one.
         StageStatus.NotStarted when !s.HasPendingRequest
             && !string.Equals(s.Code, currentStageCode, StringComparison.OrdinalIgnoreCase) => "pm-item is-future",
         _                      => "pm-item"
       };
       var isCurrentStage = string.Equals(s.Code, currentStageCode, StringComparison.OrdinalIgnoreCase);
-      // A Project Officer has one stage action, so it is a direct button on every stage rather
-      // than a menu holding a single item; the HoD's several actions keep the menu.
-      var hasStageMenuActions = !s.IsArppManaged && isHod;
-      var isPrimaryStageUpdate = isCurrentStage || s.HasPendingRequest;
       var needsArppActualStartAttention = s.NeedsArppActualStartAttention;
       var canCorrectArppActualStart = needsArppActualStartAttention &&
           ((isActiveLifecycle && canEditTimeline) ||
@@ -261,87 +203,93 @@
       var arppActualStartActionLabel = s.HasActualStartDataQualityIssue
           ? "Correct actual start"
           : "Record actual start";
-      <div id="timeline-stage-@s.Code" class="@itemClass" data-stage-row="@s.Code" data-timeline-stage data-stage-current="@(isCurrentStage ? "true" : "false")" data-stage-status-value="@s.Status" data-requires-backfill="@(s.RequiresBackfill ? "true" : "false")">
+      <div id="timeline-stage-@s.Code" class="@itemClass" data-stage-row="@s.Code" data-timeline-stage data-stage-current="@(isCurrentStage ? "true" : "false")" aria-current="@(isCurrentStage ? "step" : null)" data-stage-status-value="@s.Status" data-requires-backfill="@(s.RequiresBackfill ? "true" : "false")">
         <div class="pm-item-card" data-timeline-stage-card>
           <div class="pm-item-header">
+            <span class="pm-item-mark" aria-hidden="true"></span>
             <div class="pm-item-heading">
-              @if (laterTag.TryGetValue(s.Code, out var upcomingTag))
-              {
-                <span class="pm-upcoming-tag">@upcomingTag</span>
-              }
-              <span class="@displayedPillClass"
-                    data-stage-status
-                    data-stage-status-pill>
-                @displayedStatus
-              </span>
-              @* The name comes right after the status on every card; other badges follow (discovery C6.5). *@
-              <span class="pm-item-title text-truncate"
-                    title="@s.Name"
-                    data-stage-name>
-                @s.Name
-              </span>
+              <span class="pm-item-title" data-stage-name>@s.Name</span>
               @if (s.IsArppManaged)
               {
-                <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis border border-primary-subtle"
-                      title="IPA status and completion date are controlled by the published ARPP record.">
-                  ARPP-derived
-                </span>
+                <span class="pm-item-tag" title="ARPP-derived: IPA status and completion date are controlled by the published ARPP record.">ARPP</span>
               }
               @if (needsArppActualStartAttention)
               {
-                @* Visible on the folded card too, so a stage that needs a date says why (its
+                @* Visible on the closed row too, so a stage that needs a date says why (its
                    action is in the ARPP section below). *@
                 <span class="pm-pill pm-pill-warning" data-stage-start-attention>
                   @(s.HasActualStartDataQualityIssue ? "Start date needs correction" : "Start date missing")
                 </span>
               }
-              @if (isActiveLifecycle)
+            </div>
+            <div class="pm-item-when">
+              @if (laterTag.TryGetValue(s.Code, out var upcomingTag))
+              {
+                <span class="pm-upcoming-tag">@upcomingTag</span>
+              }
+              @* The date says "completed" on its own, so that word is kept for screen readers only. *@
+              <span class="@displayedPillClass@(s.Status == StageStatus.Completed || upcomingTag is not null ? " visually-hidden" : string.Empty)"
+                    data-stage-status
+                    data-stage-status-pill>@displayedStatus</span>
+              @if (s.Status == StageStatus.Completed && s.CompletedOn.HasValue)
+              {
+                <span class="pm-item-date">@D(s.CompletedOn)</span>
+              }
+              @if (s.RequiresBackfill)
               {
                 var detailsSubmitted = Model.CompletionDetailsSubmittedStages.Contains(s.Code);
-                <button type="button"
-                        class="pm-pill @(detailsSubmitted ? "pm-pill-info" : "pm-pill-warning")@(s.RequiresBackfill ? string.Empty : " d-none")"
-                        data-action="open-backfill"
-                        data-stage-backfill-pill
-                        aria-label="@(detailsSubmitted ? $"Completion details submitted for {s.Name}; review the submission" : $"Add completion details for {s.Name}")">
-                  @(detailsSubmitted ? "Completion details submitted" : "Completion details needed")
-                </button>
+                if (isActiveLifecycle && Model.CanSupplyCompletionDates)
+                {
+                  <button type="button"
+                          class="pm-item-fix@(detailsSubmitted ? " is-submitted" : string.Empty)"
+                          data-action="open-backfill"
+                          data-stage-backfill-pill
+                          aria-label="@(detailsSubmitted ? $"Date submitted for {s.Name}; review the submission" : $"{(s.CompletedOn.HasValue ? "Add details" : "Add date")} for {s.Name}")">@(detailsSubmitted ? "Date submitted" : s.CompletedOn.HasValue ? "Add details" : "Add date")</button>
+                }
+                else
+                {
+                  <span class="pm-item-nodate">@(detailsSubmitted ? "Date submitted" : "No date")</span>
+                }
               }
-              else if (s.RequiresBackfill)
-              {
-                <span class="pm-pill pm-pill-muted">Completion date not recorded</span>
-              }
-              @* An in-progress stage shows the amber "Planned completion" panel with its own link,
-                 so the header badge would repeat it (discovery C6.5). *@
-              @if (isActiveLifecycle && s.ShowPlanWarning && s.Status != StageStatus.InProgress)
+              @* The current stage's planned completion is in the card above the list. *@
+              @if (isActiveLifecycle && s.ShowPlanWarning && !isCurrentStage && s.Status != StageStatus.InProgress)
               {
                 @if (canEditTimeline)
                 {
                   <button type="button"
-                          class="badge border-0 bg-warning-subtle text-warning-emphasis pm-stage-plan-action"
+                          class="pm-item-fix pm-stage-plan-action"
                           data-bs-toggle="offcanvas"
                           data-bs-target="#offcanvasPlanEdit"
                           data-plan-focus-stage="@s.Code"
                           aria-controls="offcanvasPlanEdit"
-                          aria-label="Set the planned completion date for @s.Name">
-                    Planned completion missing
-                  </button>
+                          aria-label="Set PDC (planned date of completion) for @s.Name">Set PDC</button>
                 }
                 else
                 {
-                  <span class="badge bg-warning-subtle text-warning-emphasis"
-                        aria-label="Planned completion date is not set for the current stage">
-                    Planned completion missing
-                  </span>
+                  <span class="pm-item-nodate">PDC not set</span>
                 }
+              }
+            </div>
+            <span class="pm-item-days">@if (s.Status == StageStatus.Completed && s.ActualDurationDays is int days)
+              {
+                <span class="visually-hidden">Time taken </span><text>@days day@(days == 1 ? string.Empty : "s")</text>
+              }</span>
+            <div class="pm-item-actions">
+              @if (!s.IsArppManaged && canSubmitStageUpdate)
+              {
+                <partial name="_StageUpdateButton" model="new StageActionVm(s, timeline.ProjectId, Prominent: false)" />
+              }
+              @if (!s.IsArppManaged && isHod)
+              {
+                <div class="dropdown">
+                  <button class="btn pm-kebab" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Stage actions for @s.Name">
+                    <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                  </button>
+                  <partial name="_StageActionMenu" model="new StageActionVm(s, timeline.ProjectId, Prominent: false)" />
+                </div>
               }
               @if (s.Status == StageStatus.Completed)
               {
-                @* One plain line: "Completed 08 Nov 2024 · 30 days". Labelled, so a collapsed card's
-                   date is not read as a start or planned date (discovery C6.4). *@
-                var compactMeta = s.CompletedOn.HasValue
-                    ? $"Completed {D(s.CompletedOn)}" + (s.ActualDurationDays is int days ? $" · {days} day{(days == 1 ? string.Empty : "s")}" : string.Empty)
-                    : "Completion date required";
-                <span class="pm-item-compact-meta">@compactMeta</span>
                 <button type="button"
                         class="pm-item-expand-toggle"
                         data-timeline-toggle
@@ -351,246 +299,13 @@
                 </button>
               }
             </div>
-            <div class="pm-item-actions">
-              @if (!s.IsArppManaged && canSubmitStageUpdate)
-              {
-                <button class="btn btn-sm @(s.HasPendingRequest ? "btn-warning" : isPrimaryStageUpdate ? "btn-outline-primary" : "btn-outline-secondary pm-stage-update-secondary") pm-stage-update-primary"
-                        aria-label="@(s.HasPendingRequest ? "Edit the pending update for " + s.Name : "Update " + s.Name + " stage")"
-                        title="@(isPrimaryStageUpdate ? null : "Update " + s.Name + " stage")"
-                        type="button"
-                        data-stage-request
-                        data-stage-request-button
-                        data-project="@timeline.ProjectId"
-                        data-stage="@s.Code"
-                        data-stage-name="@s.Name"
-                        data-current-status="@s.Status"
-                        data-actual-start="@s.ActualStart?.ToString("yyyy-MM-dd")"
-                        data-suggested-start="@s.SuggestedStartDate?.ToString("yyyy-MM-dd")"
-                        data-reopen-suggested-start="@s.ReopenSuggestedStartDate?.ToString("yyyy-MM-dd")"
-                        data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
-                        data-earliest-start="@s.EarliestAllowedStartDate?.ToString("yyyy-MM-dd")"
-                        data-start-source="@s.SuggestedStartSourceName"
-                        data-stage-sort-order="@s.SortOrder"
-                        data-pending-status="@s.PendingStatus"
-                        data-pending-date="@s.PendingDate?.ToString("yyyy-MM-dd")"
-                        data-pending-start-date="@s.PendingStartDate?.ToString("yyyy-MM-dd")"
-                        data-pending-note="@s.PendingNote">
-                  <i class="bi @(s.HasPendingRequest ? "bi-pencil-square" : "bi-arrow-repeat")" aria-hidden="true"></i>
-                  @* Other stages get a compact icon button; its name stays in aria-label and the tooltip. *@
-                  <span class="@(isPrimaryStageUpdate ? null : "visually-hidden")">@(s.HasPendingRequest ? (isHod ? "Review and decide" : "Edit submission") : "Update stage")</span>
-                </button>
-              }
-              @if (hasStageMenuActions)
-              {
-                <div class="dropdown">
-                  <button class="btn pm-kebab" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Stage actions for @s.Name">
-                  <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end" data-stage-action-menu>
-                  @if (isHod && s.HasPendingRequest && s.PendingRequestId is int requestId)
-                  {
-                    <li>
-                      <button class="dropdown-item"
-                              type="button"
-                              data-stage-decision-inline
-                              data-stage="@s.Code"
-                              data-stage-name="@s.Name"
-                              data-request-id="@requestId"
-                              data-decision="Approve">
-                        Approve
-                      </button>
-                    </li>
-                    <li>
-                      <button class="dropdown-item"
-                              type="button"
-                              data-stage-decision-inline
-                              data-stage="@s.Code"
-                              data-stage-name="@s.Name"
-                              data-request-id="@requestId"
-                              data-decision="Reject">
-                        Reject
-                      </button>
-                    </li>
-                    <li><hr class="dropdown-divider" /></li>
-                  }
-                  @if (isHod)
-                  {
-                    <li class="dropdown-header">Change stage</li>
-                    @if (s.Status == StageStatus.NotStarted)
-                    {
-                      <li>
-                        <button class="dropdown-item" type="button"
-                                data-direct-apply
-                                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
-                                data-project="@timeline.ProjectId"
-                                data-stage="@s.Code"
-                                data-stage-name="@s.Name"
-                                data-status="InProgress"
-                                data-default-date="@s.SuggestedStartDate?.ToString("yyyy-MM-dd")"
-                                data-earliest-start="@s.EarliestAllowedStartDate?.ToString("yyyy-MM-dd")"
-                                data-start-source="@s.SuggestedStartSourceName">
-                          Start stage
-                        </button>
-                      </li>
-                      <li>
-                        <button class="dropdown-item" type="button"
-                                data-direct-apply
-                                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
-                                data-project="@timeline.ProjectId"
-                                data-stage="@s.Code"
-                                data-stage-name="@s.Name"
-                                data-status="Completed"
-                                data-direct-completion="true"
-                                data-default-start-date="@s.SuggestedStartDate?.ToString("yyyy-MM-dd")"
-                                data-earliest-start="@s.EarliestAllowedStartDate?.ToString("yyyy-MM-dd")"
-                                data-start-source="@s.SuggestedStartSourceName">
-                          Complete stage directly
-                        </button>
-                      </li>
-                      <li>
-                        <button class="dropdown-item" type="button"
-                                data-direct-apply
-                                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
-                                data-project="@timeline.ProjectId"
-                                data-stage="@s.Code"
-                                data-stage-name="@s.Name"
-                                data-status="Blocked">
-                          Mark blocked
-                        </button>
-                      </li>
-                      <li>
-                        <button class="dropdown-item" type="button"
-                                data-direct-apply
-                                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
-                                data-project="@timeline.ProjectId"
-                                data-stage="@s.Code"
-                                data-stage-name="@s.Name"
-                                data-status="Skipped">
-                          Skip stage
-                        </button>
-                      </li>
-                    }
-                    else if (s.Status == StageStatus.InProgress)
-                    {
-                      <li>
-                        <button class="dropdown-item" type="button"
-                                data-direct-apply
-                                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
-                                data-project="@timeline.ProjectId"
-                                data-stage="@s.Code"
-                                data-stage-name="@s.Name"
-                                data-status="Completed"
-                                data-default-date="@s.CompletedOn?.ToString("yyyy-MM-dd")"
-                                data-default-start-date="@((s.ActualStart ?? s.SuggestedStartDate)?.ToString("yyyy-MM-dd"))"
-                                data-earliest-start="@s.EarliestAllowedStartDate?.ToString("yyyy-MM-dd")"
-                                data-start-source="@s.SuggestedStartSourceName">
-                          Complete stage
-                        </button>
-                      </li>
-                      <li>
-                        <button class="dropdown-item" type="button"
-                                data-direct-apply
-                                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
-                                data-project="@timeline.ProjectId"
-                                data-stage="@s.Code"
-                                data-stage-name="@s.Name"
-                                data-status="Blocked">
-                          Mark blocked
-                        </button>
-                      </li>
-                      <li>
-                        <button class="dropdown-item" type="button"
-                                data-direct-apply
-                                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
-                                data-project="@timeline.ProjectId"
-                                data-stage="@s.Code"
-                                data-stage-name="@s.Name"
-                                data-status="Skipped">
-                          Skip stage
-                        </button>
-                      </li>
-                    }
-                    else if (s.Status == StageStatus.Blocked)
-                    {
-                      <li>
-                        <button class="dropdown-item" type="button"
-                                data-direct-apply
-                                data-project="@timeline.ProjectId"
-                                data-stage="@s.Code"
-                                data-stage-name="@s.Name"
-                                data-status="Reopen"
-                                data-reopen-start="true"
-                                data-actual-start="@s.ActualStart?.ToString("yyyy-MM-dd")"
-                                data-default-date="@((s.ActualStart ?? (s.Status == StageStatus.Completed ? s.ReopenSuggestedStartDate : null))?.ToString("yyyy-MM-dd"))"
-                                data-earliest-start="@s.EarliestAllowedStartDate?.ToString("yyyy-MM-dd")"
-                                data-actual-today="@s.Today.ToString("yyyy-MM-dd")">
-                          Reopen in progress
-                        </button>
-                      </li>
-                      <li>
-                        <button class="dropdown-item" type="button"
-                                data-direct-apply
-                                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
-                                data-project="@timeline.ProjectId"
-                                data-stage="@s.Code"
-                                data-stage-name="@s.Name"
-                                data-status="Reopen">
-                          Reset to not started
-                        </button>
-                      </li>
-                      <li>
-                        <button class="dropdown-item" type="button"
-                                data-direct-apply
-                                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
-                                data-project="@timeline.ProjectId"
-                                data-stage="@s.Code"
-                                data-stage-name="@s.Name"
-                                data-status="Skipped">
-                          Skip stage
-                        </button>
-                      </li>
-                    }
-                    else if (s.Status is StageStatus.Completed or StageStatus.Skipped)
-                    {
-                      <li>
-                        <button class="dropdown-item" type="button"
-                                data-direct-apply
-                                data-project="@timeline.ProjectId"
-                                data-stage="@s.Code"
-                                data-stage-name="@s.Name"
-                                data-status="Reopen"
-                                data-reopen-start="true"
-                                data-actual-start="@s.ActualStart?.ToString("yyyy-MM-dd")"
-                                data-default-date="@((s.ActualStart ?? (s.Status == StageStatus.Completed ? s.ReopenSuggestedStartDate : null))?.ToString("yyyy-MM-dd"))"
-                                data-earliest-start="@s.EarliestAllowedStartDate?.ToString("yyyy-MM-dd")"
-                                data-actual-today="@s.Today.ToString("yyyy-MM-dd")">
-                          Reopen in progress
-                        </button>
-                      </li>
-                      <li>
-                        <button class="dropdown-item" type="button"
-                                data-direct-apply
-                                data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
-                                data-project="@timeline.ProjectId"
-                                data-stage="@s.Code"
-                                data-stage-name="@s.Name"
-                                data-status="Reopen">
-                          Reset to not started
-                        </button>
-                      </li>
-                    }
-                  }
-                  </ul>
-                </div>
-              }
-            </div>
           </div>
           <div class="pm-item-flags">
             @if (s.IsAutoCompleted)
             {
               <span class="pm-flag" title="Auto-completed when a later stage finished." data-stage-autocomplete>Inferred</span>
             }
-            <span class="pm-flag pm-flag-danger@(isActiveLifecycle && s.IsOverdue ? string.Empty : " d-none")" data-stage-overdue>@(s.DaysRemaining is int late && late < 0 ? $"Overdue {-late} day{(late == -1 ? string.Empty : "s")}" : "Overdue")</span>
+            <span class="pm-flag pm-flag-danger@(isActiveLifecycle && s.IsOverdue && !isCurrentStage ? string.Empty : " d-none")" data-stage-overdue>@(s.DaysRemaining is int late && late < 0 ? $"Overdue {-late} day{(late == -1 ? string.Empty : "s")}" : "Overdue")</span>
             <span class="visually-hidden@(isActiveLifecycle && s.HasPendingRequest ? string.Empty : " d-none")" data-stage-pending>
               @if (isActiveLifecycle && s.HasPendingRequest)
               {
@@ -748,8 +463,9 @@
               <strong>Ceased when the project was cancelled</strong>
             </div>
           }
-          else if (s.Status == StageStatus.InProgress)
+          else if (s.Status == StageStatus.InProgress && !isCurrentStage)
           {
+            @* Another stage running at the same time; the current stage's dates are in the card above. *@
             <div class="pm-current-stage-dates">
               <div class="pm-current-stage-dates__item">
                 <span class="pm-date-label">Started on</span>
@@ -795,7 +511,7 @@
               </div>
             </div>
           }
-          else if (s.Status == StageStatus.NotStarted && s.HasPlanDates)
+          else if (s.Status == StageStatus.NotStarted && s.HasPlanDates && !isCurrentStage)
           {
             <div class="pm-future-stage-plan">
               <i class="bi bi-calendar3" aria-hidden="true"></i>
@@ -804,11 +520,6 @@
           }
         </div>
       </div>
-      if (isSettledStage && ReferenceEquals(s, settledStages[^1]))
-      {
-        @:</div>
-        @:</details>
-      }
       if (foldedLater.Count > 0 && ReferenceEquals(s, foldedLater[^1]))
       {
         @:</div>

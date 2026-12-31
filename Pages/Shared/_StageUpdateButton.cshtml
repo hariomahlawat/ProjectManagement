@@ -1,0 +1,35 @@
+@model ProjectManagement.ViewModels.StageActionVm
+@{
+    // The Project Officer's one stage action: a small button on each Timeline row, and a
+    // labelled one in the current stage's card. The endpoint authorizes the request itself.
+    var s = Model.Stage;
+    var label = s.HasPendingRequest ? "Edit submission" : "Update stage";
+}
+<button class="btn btn-sm @(s.HasPendingRequest ? "btn-warning" : Model.Prominent ? "btn-outline-primary" : "pm-kebab")"
+        aria-label="@(Model.Prominent ? $"{label}: {s.Name}" : s.HasPendingRequest ? "Edit the pending update for " + s.Name : "Update " + s.Name + " stage")"
+        title="@(Model.Prominent ? null : label)"
+        type="button"
+        data-stage-request
+        data-stage-request-button
+        data-project="@Model.ProjectId"
+        data-stage="@s.Code"
+        data-stage-name="@s.Name"
+        data-current-status="@s.Status"
+        data-actual-start="@s.ActualStart?.ToString("yyyy-MM-dd")"
+        data-suggested-start="@s.SuggestedStartDate?.ToString("yyyy-MM-dd")"
+        data-reopen-suggested-start="@s.ReopenSuggestedStartDate?.ToString("yyyy-MM-dd")"
+        data-actual-today="@s.Today.ToString("yyyy-MM-dd")"
+        data-earliest-start="@s.EarliestAllowedStartDate?.ToString("yyyy-MM-dd")"
+        data-start-source="@s.SuggestedStartSourceName"
+        data-stage-sort-order="@s.SortOrder"
+        data-pending-status="@s.PendingStatus"
+        data-pending-date="@s.PendingDate?.ToString("yyyy-MM-dd")"
+        data-pending-start-date="@s.PendingStartDate?.ToString("yyyy-MM-dd")"
+        data-pending-note="@s.PendingNote">
+  <i class="bi @(s.HasPendingRequest ? "bi-pencil-square" : "bi-arrow-repeat")" aria-hidden="true"></i>
+  @* On a row the button is an icon; its name stays in aria-label and the tooltip. *@
+  @if (Model.Prominent)
+  {
+    <span>@label</span>
+  }
+</button>

@@ -18,7 +18,7 @@
         "Attention" => "fair",
         _ => "poor"
     };
-    var stageTarget = Model.Portfolio.CurrentStage is { } current ? $"#timeline-stage-{current.Code}" : "#timeline";
+    var stageTarget = Model.Portfolio.CurrentStage is { } current ? (Model.Project?.LifecycleStatus == ProjectManagement.Models.ProjectLifecycleStatus.Active ? "#timeline-current-stage" : $"#timeline-stage-{current.Code}") : "#timeline";
 }
 @switch (tile)
 {
