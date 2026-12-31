@@ -287,7 +287,8 @@ namespace ProjectManagement.Pages.Projects.Procurement
         // A refused save goes back to the form with what was typed (ProcurementEditRecovery).
         private void KeepTypedValues(int id, IReadOnlyList<ProcurementField> fields)
         {
-            if (!Request.HasFormContentType)
+            // Without the opened figures there is no telling what was typed from what was old.
+            if (!HasOriginal || !Request.HasFormContentType)
             {
                 return;
             }
@@ -310,7 +311,11 @@ namespace ProjectManagement.Pages.Projects.Procurement
         // keeps the original behaviour of reopening the Project Overview panel.
         private IActionResult Back(int id, string? error = null, string? success = null)
         {
-            var deskUrl = DeskReturnUrl(ReturnUrl);
+            // A refused save opens the form on Project Overview with the entries in it: the desk
+            // offers the form only while a figure is missing, so it may no longer be there.
+            var deskUrl = TempData.ContainsKey(ProcurementEditRecovery.TempDataKey) && error is not null
+                ? null
+                : DeskReturnUrl(ReturnUrl);
             if (deskUrl is null)
             {
                 if (error is not null)

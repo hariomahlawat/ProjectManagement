@@ -64,6 +64,22 @@ public sealed class ProcurementEditSavingTests
     }
 
     [Fact]
+    public async Task ARefusedSaveFromTheBriefingDesk_OpensTheFormOnProjectOverview()
+    {
+        await using var connection = await OpenAsync();
+        await using var db = await CreateDbAsync(connection);
+        await SetL1Async(db, 30_00_000m);
+
+        var page = Page(db, new() { ["L1Cost"] = "2700000" }, new() { ["L1Cost"] = "2599000" });
+        page.ReturnUrl = "/Workspace?mode=project-officer";
+        var result = Assert.IsType<RedirectToPageResult>(await page.OnPostAsync(ProjectId, default));
+
+        Assert.Equal("/Projects/Overview", result.PageName);
+        Assert.Equal("procurement", result.RouteValues!["oc"]);
+        Assert.True(page.TempData.ContainsKey(ProcurementEditRecovery.TempDataKey));
+    }
+
+    [Fact]
     public async Task ABlankedFigure_IsCleared_AndTheAuditKeepsWhatItWas()
     {
         await using var connection = await OpenAsync();
