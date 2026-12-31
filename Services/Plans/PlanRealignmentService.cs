@@ -404,7 +404,7 @@ namespace ProjectManagement.Services.Plans
                 {
                     held.AddRange(openStages.Values
                         .Where(row => SortOrderOf(row.StageCode) < SortOrderOf(code) &&
-                                      row.PlannedDue != datesInForce[row.StageCode].Due &&
+                                      (wentBack || row.PlannedDue != datesInForce[row.StageCode].Due) &&
                                       datesInForce[row.StageCode].Due < datesInForce[code].Start)
                         .Where(row => row.PlannedDue.HasValue)
                         .Select(row => (row.PlannedDue!.Value, row.StageCode)));
@@ -486,7 +486,7 @@ namespace ProjectManagement.Services.Plans
                 {
                     givenBack.Remove(row.StageCode);
                     (row.PlannedStart, row.PlannedDue) = datesInForce[row.StageCode];
-                    held = MoveOn(row);
+                    held = finishes.Keys.Any(late => MovesAfter(row.StageCode, late)) ? MoveOn(row) : new();
                 }
 
                 if (IsEarlier(row))

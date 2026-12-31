@@ -801,10 +801,38 @@ public class PlanRealignmentServiceTests
     }
 
     [Fact]
-    public async Task HolidaysAddedSince_DoNotMakeAnUnexplainedProposal()
+    public async Task AStageOutsideTheWorkflowThatGoesBack_StaysAfterAnOpenStageThatKeepsItsDates()
     {
         await using var fixture = await Fixture.CreateAsync();
+        fixture.Db.ProjectStages.Add(new ProjectStage
+        {
+            ProjectId = 1, StageCode = "EXTRA", SortOrder = 900, Status = StageStatus.NotStarted,
+            PlannedStart = new DateOnly(2026, 11, 19), PlannedDue = new DateOnly(2026, 11, 20)
+        });
+        await fixture.Db.SaveChangesAsync();
         await fixture.FinishLateAsync(StageCodes.BM, 0);
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        await fixture.ApprovePendingAsync();
+        var extra = await fixture.StartInForceAsync("EXTRA");
+        Assert.Equal(new DateOnly(2026, 11, 30), extra);
+        await fixture.FinishLateAsync(StageCodes.COB, 0);
+
+        await fixture.FinishLateAsync(StageCodes.TEC, 0);
+
+        Assert.Empty(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HolidaysAddedSince_DoNotMakeAnUnexplainedProposal(bool otherStageFinished)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        if (otherStageFinished)
+        {
+            await fixture.FinishLateAsync(StageCodes.BM, 0);
+        }
+
         await fixture.FinishLateAsync(StageCodes.TEC, 1);
         await fixture.ApprovePendingAsync();
         fixture.Db.Holidays.AddRange(
@@ -814,11 +842,7 @@ public class PlanRealignmentServiceTests
 
         await fixture.FinishLateAsync(StageCodes.TEC, 0);
 
-        foreach (var plan in await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync())
-        {
-            Assert.True(await PlanRevisionConsistency.IsAutomaticAsync(fixture.Db, plan, default));
-        }
-
+        Assert.Empty(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
         Assert.Equal(new DateOnly(2026, 11, 12), await fixture.StartInForceAsync(StageCodes.COB));
     }
 
