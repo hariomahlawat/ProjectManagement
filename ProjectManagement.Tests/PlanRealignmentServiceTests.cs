@@ -577,7 +577,58 @@ public class PlanRealignmentServiceTests
 
         Assert.Equal(new DateOnly(2026, 11, 25), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
         Assert.Equal(2, await fixture.Db.PlanVersions.CountAsync());
-        var reason = await fixture.Db.PlanRealignmentAudits.SingleAsync();
+        var reasons = await fixture.Db.PlanRealignmentAudits.OrderBy(a => a.Id).ToListAsync();
+        Assert.Equal(
+            new[] { (StageCodes.BM, 14), (StageCodes.TEC, 7) },
+            reasons.Select(reason => (reason.SourceStageCode, reason.DelayDays)));
+
+        // Rejected as a whole: a third stage brings neither back.
+        await fixture.RejectPendingAsync();
+        await fixture.CorrectFinishAsync(Route.ActualDatesPage, StageCodes.BID, new DateOnly(2026, 11, 4));
+        Assert.Empty(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Realignment_ARejectionCoversALateStageThatChangedNothing()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        await fixture.FinishLateAsync(StageCodes.BM, 10);
+        Assert.Equal(2, await fixture.Db.PlanVersions.CountAsync());
+
+        await fixture.RejectPendingAsync();
+        await fixture.FinishLateAsync(StageCodes.BID, 1);
+
+        Assert.Empty(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Realignment_NamesTheStageTheDatesReallyFollow()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.BM, 0);
+        // Finished late before PRISM rechecked corrected dates, so nothing was proposed.
+        (await fixture.Db.ProjectStages.SingleAsync(s => s.StageCode == StageCodes.TEC)).CompletedOn = new DateOnly(2026, 11, 24);
+        await fixture.Db.SaveChangesAsync();
+
+        await fixture.CorrectFinishAsync(Route.ActualDatesPage, StageCodes.BID, new DateOnly(2026, 11, 4));
+
+        Assert.Equal(new DateOnly(2026, 11, 25), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+        var view = await new PlanReadService(fixture.Db).GetAsync(1, "hod");
+        Assert.Equal((StageCodes.TEC, (int?)14), (view.State.PendingLateStageCode, view.State.PendingLateDays));
+    }
+
+    [Fact]
+    public async Task Realignment_SameDatesForANewReason_ReplaceTheWaitingProposal()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        await fixture.FinishLateAsync(StageCodes.BM, 14);
+
+        await fixture.CorrectFinishAsync(Route.ActualDatesPage, StageCodes.TEC, new DateOnly(2026, 11, 10));
+
+        Assert.Equal(new DateOnly(2026, 11, 25), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+        var reason = await fixture.Db.PlanRealignmentAudits.OrderByDescending(a => a.PlanVersionNo).ThenBy(a => a.Id).FirstAsync();
         Assert.Equal((StageCodes.BM, 14), (reason.SourceStageCode, reason.DelayDays));
     }
 
@@ -837,6 +888,13 @@ public class PlanRealignmentServiceTests
                     Assert.Equal(ActualCorrectionDecisionOutcome.Approved, decided.Outcome);
                     break;
             }
+        }
+
+        public async Task RejectPendingAsync()
+        {
+            Db.ChangeTracker.Clear();
+            (await PlanRevisionConsistency.ActionablePending(Db).SingleAsync()).Status = PlanVersionStatus.Rejected;
+            await Db.SaveChangesAsync();
         }
 
         public async Task ApprovePendingAsync()

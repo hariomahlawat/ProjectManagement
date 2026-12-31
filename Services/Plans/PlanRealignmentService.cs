@@ -374,12 +374,63 @@ namespace ProjectManagement.Services.Plans
                 return;
             }
 
-            // Nothing new to decide when the reviewer already has the same dates.
+            // Every late stage behind the moved dates is recorded, so that a rejection covers them all.
+            // The first one is shown as the reason: a stage whose finish the dates really follow,
+            // the one just finished when there is a choice.
+            int DaysLate(string code) => finished.TryGetValue(code, out var days) && days > 0
+                ? days
+                : finishes[code]!.Value.DayNumber - officialStages[code].PlannedDue!.Value.DayNumber;
+            var movedRows = movable
+                .Where(row => datesInForce[row.StageCode] != (row.PlannedStart, row.PlannedDue)).ToList();
+            var behind = finishes
+                .Where(late => late.Value.HasValue && movedRows.Any(row => MovesAfter(row.StageCode, late.Key)))
+                .ToList();
+            var followed = movedRows
+                .SelectMany(row =>
+                {
+                    var before = behind.Where(late => MovesAfter(row.StageCode, late.Key)).ToList();
+                    return before.Where(late => late.Value == before.Max(other => other.Value));
+                })
+                .Select(late => late.Key)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var reasons = behind
+                .OrderByDescending(late => followed.Contains(late.Key))
+                .ThenByDescending(late => finished.TryGetValue(late.Key, out var days) && days > 0)
+                .ThenByDescending(late => late.Value)
+                .Select(late => (Code: late.Key, Days: DaysLate(late.Key)))
+                .ToList();
+
+            void Record(int planVersionNo, IEnumerable<(string Code, int Days)> lateStages) =>
+                _db.PlanRealignmentAudits.AddRange(lateStages.Select(late => new PlanRealignmentAudit
+                {
+                    ProjectId = projectId,
+                    PlanVersionNo = planVersionNo,
+                    SourceStageCode = late.Code,
+                    DelayDays = late.Days,
+                    CreatedAtUtc = _clock.UtcNow.UtcDateTime,
+                    CreatedByUserId = triggeredByUserId
+                }));
+
+            // Nothing new to decide when the reviewer already has the same dates for a reason that
+            // still holds. A stage that is late as well is only added to the record.
             if (waiting is not null && movable.All(row =>
                     alreadyProposed.TryGetValue(row.StageCode, out var proposed) &&
                     proposed.PlannedStart == row.PlannedStart && proposed.PlannedDue == row.PlannedDue))
             {
-                return;
+                var recorded = await _db.PlanRealignmentAudits.AsNoTracking()
+                    .Where(audit => audit.ProjectId == projectId && audit.PlanVersionNo == waiting.VersionNo)
+                    .OrderBy(audit => audit.Id)
+                    .Select(audit => new { audit.SourceStageCode, audit.DelayDays })
+                    .ToListAsync(cancellationToken);
+                if (followed.Contains(recorded[0].SourceStageCode) &&
+                    DaysLate(recorded[0].SourceStageCode) == recorded[0].DelayDays)
+                {
+                    Record(waiting.VersionNo, reasons.Where(late => !recorded.Any(row =>
+                        string.Equals(row.SourceStageCode, late.Code, StringComparison.OrdinalIgnoreCase))));
+                    await _db.SaveChangesAsync(cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+                    return;
+                }
             }
 
             var now = _clock.UtcNow;
@@ -390,34 +441,18 @@ namespace ProjectManagement.Services.Plans
             }
 
             // SECTION: Finalise submission metadata
-            // No submitter: PRISM made this plan. The audit row below names the stage and who
-            // completed it, and is what marks the plan as automatic.
+            // No submitter: PRISM made this plan. The audit rows below name the late stages and who
+            // recorded the finish, and are what marks the plan as automatic.
             newPlan.Status = PlanVersionStatus.PendingApproval;
             newPlan.SubmittedOn = now;
 
             _db.PlanVersions.Add(newPlan);
 
             // SECTION: Audit trail
-            // When the stage just finished is no longer late, the plan is about the latest that is.
-            var reason = finishes.Where(late => late.Value.HasValue)
-                .OrderByDescending(late => finished.TryGetValue(late.Key, out var days) && days > 0)
-                .ThenByDescending(late => late.Value)
-                .Select(late => (Code: late.Key,
-                    Days: finished.TryGetValue(late.Key, out var days) && days > 0
-                        ? days
-                        : late.Value!.Value.DayNumber - officialStages[late.Key].PlannedDue!.Value.DayNumber))
-                .First();
-            var audit = new PlanRealignmentAudit
-            {
-                ProjectId = projectId,
-                PlanVersionNo = newPlan.VersionNo,
-                SourceStageCode = reason.Code,
-                DelayDays = reason.Days,
-                CreatedAtUtc = now.UtcDateTime,
-                CreatedByUserId = triggeredByUserId
-            };
-
-            _db.PlanRealignmentAudits.Add(audit);
+            // Saved first, so the reason shown has the lowest id.
+            Record(newPlan.VersionNo, reasons.Take(1));
+            await _db.SaveChangesAsync(cancellationToken);
+            Record(newPlan.VersionNo, reasons.Skip(1));
 
             await _db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);

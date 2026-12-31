@@ -577,7 +577,7 @@ Official `ProjectStage` rows are never written on this path, which is the core i
   - A note is required; the Decision Centre already requires remarks.
   - No baseline or validity check is needed, because nothing publishes. A HoD can therefore clear a revision whose basis has changed (K-3). The epoch check still applies, so rejecting N after N+1 exists fails as stale (rule 24).
   - No official mutation. `AuditLogs` and the notification follow after commit.
-- Approval never changes `Status`. It does not run realignment, and neither direct correction nor backfill does today. Kept identical.
+- Approval never changes `Status`. A changed finish date rechecks the planned dates (`IPlanRealignment.RecheckFinishesAsync`), as direct correction and backfill do; see `docs/timeline.md`.
 
 ### C.7 Direct HoD/Admin authority
 

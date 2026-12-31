@@ -167,6 +167,7 @@ public sealed class PlanCompareService
             .AsNoTracking()
             .Where(audit => audit.ProjectId == projectId &&
                             audit.PlanVersionNo == draft.VersionNo)
+            .OrderBy(audit => audit.Id)
             .FirstOrDefaultAsync(ct);
 
         var diffs = new List<PlanDiffRow>(codes.Count);

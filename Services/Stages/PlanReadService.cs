@@ -90,6 +90,7 @@ public sealed class PlanReadService
         var lateStage = pendingPlan is null || pendingPlan.OwnerUserId is not null ? null
             : await _db.PlanRealignmentAudits.AsNoTracking()
                 .Where(audit => audit.ProjectId == projectId && audit.PlanVersionNo == pendingPlan.VersionNo)
+                .OrderBy(audit => audit.Id)
                 .Select(audit => new { audit.SourceStageCode, audit.DelayDays })
                 .FirstOrDefaultAsync(cancellationToken);
 
