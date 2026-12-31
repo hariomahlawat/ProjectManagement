@@ -53,23 +53,29 @@ and Granted are the positive count, Rejected and Withdrawn are closed history.
   filed, granted, PDF. Each heading except PDF sorts the list; a second click turns the order
   around (`sort=title`, `sort=-granted`; filed, newest first, is the default and needs no value).
   Records without the value stay at the end; with Group by, the order holds inside each group.
-  **Open PDF** opens the file in a new tab without opening the record; with several files it is a
+  The Excel file has the same records in the same order, without the groups.
+- **Smaller windows**: the PDF button always stays in view. Below 1280px the Category column goes
+  (the status says patent or copyright); below 992px the dates move under the title and beside the
+  status, and a **Sort by** list takes over from the missing headings.
+- **Open PDF** opens the file in a new tab without opening the record; with several files it is a
   small menu of their names and dates.
 - **Phones**: Export and the guidance wait behind a **…** button beside **Add IPR record**; the
   filters open from one **Filters** button that says how many are on; each record is a card with its
-  number, project, status and PDF button.
+  number, filing date, project, status (with the grant date) and PDF button. The line above the
+  cards names the order; **Sort by** is among the filters.
 - **Record panel**: choosing a row opens it over the page (Escape or the backdrop closes it):
   the PDFs first, then facts, filed-to-outcome progress and notes. **Edit** and **Add evidence** open the
   editor in the same place. **Record grant** (pending records; **Record registration** for a
   copyright) asks only for the date and, if at hand, the certificate PDF: it changes the outcome
-  and nothing else, and refuses a record that already has one. Rejected and withdrawn go through
+  and nothing else, and refuses a record that already has one. A record without a filing date goes
+  to the editor instead, as both dates are needed. Rejected and withdrawn go through
   Edit. A PDF opens in its own tab; if the
   file cannot be read, that tab says so and leads back to the record.
 
 ## On the project page
 
 A project with filed or granted records shows a **Patents and copyrights** card above Documents
-(`Pages/Projects/_ProjectMediaCards.cshtml`): each record's title, category and position, a link to
+(`Pages/Projects/_ProjectIprCard.cshtml`): each record's title, category and position, a link to
 the record, and the same **Open PDF** button as the register (`Pages/Shared/_IprPdfButton.cshtml`).
 Without such records there is no card; rejected and withdrawn ones stay in the register only.
 

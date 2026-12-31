@@ -173,7 +173,7 @@ public sealed class IprReadService : IIprReadService
                 x.Type))
             .ToListAsync(cancellationToken);
 
-        return items;
+        return IprExportOrder.Apply(items, filter.Sort);
     }
 
     private static string FormatUploadedBy(string? fullName, string? userName, string fallback)

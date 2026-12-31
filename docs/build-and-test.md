@@ -87,7 +87,7 @@ COLLAGE_TEST_PORT=7481 npm run test:browser
 
 ### Other pages in the same run
 
-`npm run test:browser` also runs the Chat tests (`chat.spec.js`), the Document Repository wide-screen test (`library.wide.spec.js`) and the Calendar tests (`calendar.spec.js`, `calendar.phone.spec.js`). They use the same server, the same security-policy check and the same workflow.
+`npm run test:browser` also runs the Chat tests (`chat.spec.js`), the Document Repository wide-screen test (`library.wide.spec.js`), the IPR register's list at each width (`ipr.spec.js`) and the Calendar tests (`calendar.spec.js`, `calendar.phone.spec.js`). They use the same server, the same security-policy check and the same workflow.
 
 The Calendar tests build their page from the real `Pages/Calendar/Index.cshtml`, as someone who may edit events sees it (`tests/browser/calendar-page.js`); like the Collage builder, it fails on Razor it does not know. The event API is answered by the test from a small list that create, edit, delete and restore change, and the clock is fixed at Monday 28 December 2026. FullCalendar adds its own `<style>` block, which PRISM allows on `/Calendar` and nowhere else, so that page alone is sent with inline style blocks allowed; `CollageBrowserFixtureTests` checks that this is the only difference from PRISM's `/Calendar`. They cover what the JSDOM tests cannot: that the list behind "+2" can be read and the link covers no event, titles cut on whole lines, where focus and the scroll position are after a panel closes (opened by mouse and by keyboard), the Month shading, no text under 12px, long links in the details panel, the delete message with Undo, and on a phone the list opening at today, the chosen day carried to Week and Day, and the editor's tap sizes.
 

@@ -223,6 +223,44 @@ public sealed class IprReadServiceTests
         Assert.Equal("Awaiting certificate", rows[1].Remarks);
     }
 
+    [Theory]
+    [InlineData(null, "Kit 10,Kit 9,alpha,Beta")]
+    [InlineData("title", "alpha,Beta,Kit 9,Kit 10")]
+    [InlineData("-title", "Kit 10,Kit 9,Beta,alpha")]
+    [InlineData("project", "alpha,Kit 10,Kit 9,Beta")]
+    [InlineData("type", "Beta,Kit 10,Kit 9,alpha")]
+    [InlineData("status", "Kit 10,alpha,Kit 9,Beta")]
+    [InlineData("filed", "Beta,alpha,Kit 9,Kit 10")]
+    [InlineData("granted", "Beta,Kit 9,Kit 10,alpha")]
+    [InlineData("-granted", "Kit 9,Beta,Kit 10,alpha")]
+    [InlineData("nonsense", "Kit 10,Kit 9,alpha,Beta")]
+    public async Task GetExportAsync_FollowsTheOrderOnTheRegister(string? sort, string expected)
+    {
+        await using var db = CreateDbContext();
+        var project = new Project { Name = "Demo project", CreatedByUserId = "owner" };
+        db.IprRecords.AddRange(
+            Record("Kit 10", IprType.Patent, 2025, null),
+            Record("Kit 9", IprType.Patent, 2024, 2025),
+            Record("alpha", IprType.Patent, 2023, null, project),
+            Record("Beta", IprType.Copyright, 2022, 2023));
+        await db.SaveChangesAsync();
+
+        var rows = await new IprReadService(db).GetExportAsync(new IprFilter { Sort = sort });
+
+        Assert.Equal(expected, string.Join(",", rows.Select(row => row.Title)));
+
+        static IprRecord Record(string title, IprType type, int filed, int? granted, Project? project = null) => new()
+        {
+            IprFilingNumber = title,
+            Title = title,
+            Type = type,
+            Status = granted.HasValue ? IprStatus.Granted : IprStatus.Filed,
+            FiledAtUtc = new DateTimeOffset(filed, 1, 5, 0, 0, 0, TimeSpan.Zero),
+            GrantedAtUtc = granted.HasValue ? new DateTimeOffset(granted.Value, 1, 5, 0, 0, 0, TimeSpan.Zero) : null,
+            Project = project
+        };
+    }
+
     [Fact]
     public async Task SearchAsync_Attachments_ExcludeArchivedAndIncludeMetadata()
     {

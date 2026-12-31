@@ -197,6 +197,22 @@ test('IPR register styles use tokens and show each record as a card on phones', 
   comfortable.forEach(rule => assert.doesNotMatch(rule, /display/));
 });
 
+test('IPR register columns stand where the narrower layouts expect them', () => {
+  // site-ipr.css hides columns by position, and tests/browser/ipr.spec.js lays out a copy of this row.
+  const row = pageSource.slice(pageSource.indexOf('<tr data-ipr-row'), pageSource.indexOf('</tbody>'));
+  const cells = row.split(/<td[ >]/).slice(1);
+  assert.equal(cells.length, 7);
+  [/data-ipr-open/, /ipr-table__project/, /@row\.IprType/, /ipr-status-badge/, /row\.FiledOn/, /row\.GrantedOn/, /_IprPdfButton/]
+    .forEach((part, index) => assert.match(cells[index], part));
+  // The dates that stand in for the hidden columns.
+  assert.match(cells[0], /ipr-on-small[^>]*> · Filed @row\.FiledOn/);
+  assert.match(cells[3], /ipr-on-small[^>]*>@row\.GrantedOn/);
+  // Every heading's order has a name in Sort by; both ways for the dates.
+  for (const order of ['-filed', 'filed', '-granted', 'granted', 'title', 'project', 'status', 'type']) {
+    assert.ok(pageSource.includes(`<option value="${order}">`), order);
+  }
+});
+
 test('IPR Insights links never open more or fewer filings than the chart counts', () => {
   // Insights ignores search text, so drill-down links must not carry it into the register.
   assert.match(pageSource, /IDictionary<string, string\?> RegisterLink\(object overrides\)[\s\S]*\["query"\] = null/);

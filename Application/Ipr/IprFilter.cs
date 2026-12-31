@@ -63,6 +63,10 @@ public sealed class IprFilter
 
     public DateOnly? AsOf { get; set; }
 
+    // Order of the export: a register heading, "-" in front for descending ("title", "-granted").
+    // Null is the register's own order, newest filing first.
+    public string? Sort { get; set; }
+
     // Retained for compatibility with existing callers and tests that use explicit ranges.
     public DateOnly? FiledFrom { get; set; }
 

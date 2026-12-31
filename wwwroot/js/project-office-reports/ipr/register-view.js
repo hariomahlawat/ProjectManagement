@@ -247,6 +247,7 @@
   const ageChip = root.querySelector('[data-ipr-age-chip]');
   const rangeChip = root.querySelector('[data-ipr-range-chip]');
 
+  const sortChoice = root.querySelector('[data-ipr-sort-choice]');
   const sortButtons = Array.from(root.querySelectorAll('[data-ipr-sort]'));
   if (!SORT_VALUES[sortParts().key]) state.sort = '-filed';
 
@@ -342,7 +343,19 @@
     }
 
     if (resultCount) resultCount.textContent = `${visibleCount} ${visibleCount === 1 ? 'record' : 'records'}`;
-    if (orderNote) orderNote.hidden = state.sort !== '-filed' || Boolean(state.group);
+    if (sortChoice) {
+      // An order that only the headings offer (title, last to first) still has to be named.
+      if (!Array.from(sortChoice.options).some(option => option.value === state.sort)) {
+        const name = sortChoice.querySelector(`option[value="${sortKey}"]`)?.textContent || sortKey;
+        sortChoice.add(new Option(`${name}, reversed`, state.sort));
+      }
+      sortChoice.value = state.sort;
+      const label = sortChoice.selectedOptions[0].textContent;
+      if (orderNote) {
+        orderNote.textContent = / first$/.test(label) ? label.toLowerCase() : `by ${label.toLowerCase()}`;
+        orderNote.hidden = false;
+      }
+    }
     if (filterTotal) {
       const on = filterCount();
       filterTotal.textContent = String(on);
@@ -403,6 +416,7 @@
       const exportParams = new URLSearchParams();
       exportParams.set('handler', 'Export');
       params.forEach((value, key) => exportParams.append(key, value));
+      if (state.sort !== '-filed') exportParams.set('sort', state.sort);
       exportUrl.search = exportParams.toString();
       link.href = exportUrl.toString();
     });
@@ -464,6 +478,11 @@
     state.from = '';
     state.to = '';
     if (!state.year) state.dateBasis = 'Filed';
+    render();
+  });
+
+  sortChoice?.addEventListener('change', () => {
+    state.sort = sortChoice.value;
     render();
   });
 
@@ -679,6 +698,8 @@
     grantButton.addEventListener('click', event => {
       const record = recordsById.get(state.selectedId);
       if (!record || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return;
+      // A grant needs a filing date first: the link goes on to the editor, which asks for both.
+      if (!record.FiledOn) return;
       event.preventDefault();
       const isCopyright = rowFacts.find(item => item.id === state.selectedId)?.type === 'Copyright';
       form.reset();
