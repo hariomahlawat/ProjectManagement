@@ -61,6 +61,7 @@ public sealed class ProjectPortfolioPresentationVmTests
             hasBackfill: false);
 
         Assert.True(presentation.IsWorkflowConcluded);
+        Assert.Equal("Only Transfer of Technology remains", presentation.CurrentStageDetail);
         Assert.Null(presentation.CurrentStage);
         Assert.Equal("No further lifecycle action", presentation.NextAction);
     }

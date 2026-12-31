@@ -691,6 +691,60 @@ public class ProjectTimelineUiTests
     }
 
     [Fact]
+    public async Task CompletedProject_HasNothingComingUp()
+    {
+        var timeline = new TimelineVm
+        {
+            ProjectId = 1,
+            Items = new[] { new TimelineItemVm { Code = "FS", Name = "Feasibility Study", Status = StageStatus.NotStarted, SortOrder = 0 } }
+        };
+
+        var html = await RenderAsync(timeline, isHoD: true, isAssignedProjectOfficer: false, ProjectLifecycleStatus.Completed);
+
+        Assert.DoesNotContain("Coming up", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Not started", html, StringComparison.Ordinal);
+        Assert.Contains("Stages with no record", html, StringComparison.Ordinal);
+    }
+
+    // ToT is taken up after completion and kept in its own record, so the timeline must not
+    // say that nothing was recorded for it.
+    [Fact]
+    public async Task CompletedProject_PointsToTheTotRecord()
+    {
+        var timeline = new TimelineVm
+        {
+            ProjectId = 1,
+            Items = new[] { new TimelineItemVm { Code = "TOT", Name = "Transfer of Technology", Status = StageStatus.NotStarted, SortOrder = 0 } }
+        };
+
+        var html = await RenderAsync(timeline, isHoD: true, isAssignedProjectOfficer: false, ProjectLifecycleStatus.Completed);
+
+        Assert.DoesNotContain("Stages with no record", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Not recorded", html, StringComparison.Ordinal);
+        Assert.Contains("See ToT record", html, StringComparison.Ordinal);
+    }
+
+    // The IPA date can come from a later ARPP issue; the latest stage is still the furthest one.
+    [Fact]
+    public async Task FinishedStages_NameTheFurthestStage_NotTheLatestDate()
+    {
+        var timeline = new TimelineVm
+        {
+            ProjectId = 1,
+            Items = new[]
+            {
+                new TimelineItemVm { Code = "IPA", Name = "In-Principle Approval", Status = StageStatus.Completed, SortOrder = 0, CompletedOn = new DateOnly(2026, 4, 20) },
+                new TimelineItemVm { Code = "AON", Name = "Acceptance of Necessity", Status = StageStatus.Completed, SortOrder = 1, CompletedOn = new DateOnly(2025, 4, 22) },
+                new TimelineItemVm { Code = "BID", Name = "Bidding/ Tendering", Status = StageStatus.InProgress, SortOrder = 2 }
+            }
+        };
+
+        var html = await RenderAsync(timeline, isHoD: true, isAssignedProjectOfficer: false);
+
+        Assert.Contains("Latest: Acceptance of Necessity", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task OverdueCurrentStage_SaysHowLateOnce()
     {
         var today = new DateOnly(2026, 10, 22);

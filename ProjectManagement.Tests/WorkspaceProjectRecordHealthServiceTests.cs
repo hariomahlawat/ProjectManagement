@@ -172,6 +172,25 @@ public sealed class WorkspaceProjectRecordHealthServiceTests
         Assert.Equal(66, health.HealthPercent);
         Assert.Contains(health.GapDetails, gap => gap.Code == "CURRENT_STAGE_PDC" && gap.FieldLabel == "FS — PDC");
         Assert.DoesNotContain(health.GapDetails, gap => gap.Code == "CURRENT_STAGE_ACTUAL_START");
+        // The PDC is a planned date, so its link opens the plan editor on that stage.
+        Assert.Contains($"oc=plan&stage={StageCodes.FS}", health.GapDetails.Single(gap => gap.Code == "CURRENT_STAGE_PDC").ActionUrl);
+    }
+
+    [Theory]
+    [InlineData(ProjectLifecycleStatus.Completed)]
+    [InlineData(ProjectLifecycleStatus.Cancelled)]
+    public async Task CurrentStageTimeline_IsNotAskedOfAClosedProject(ProjectLifecycleStatus status)
+    {
+        await using var db = CreateContext();
+        var project = NewProject();
+        project.LifecycleStatus = status;
+        project.ProjectStages.Add(new ProjectStage { StageCode = StageCodes.FS, SortOrder = 1, Status = StageStatus.NotStarted });
+        db.Projects.Add(project);
+        await db.SaveChangesAsync();
+
+        var health = (await CreateService(db).CalculateForProjectsAsync(new[] { project }, "po-1", default))[project.Id];
+
+        Assert.DoesNotContain(health.GapDetails, gap => gap.Component == "Current-stage timeline (PDC)");
     }
 
 

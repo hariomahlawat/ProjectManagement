@@ -109,6 +109,14 @@ public sealed class ProjectHeaderStripBuilderTests
     }
 
     [Fact]
+    public void CostTile_OnAClosedProject_DoesNotSayTheSupplyOrderWasNeverPlaced()
+    {
+        var cost = ProjectHeaderStripBuilder.BuildCost(new ProjectCostResolution(4.8m, ProjectCostSource.Ipa), null, isClosed: true);
+
+        Assert.Equal("Supply order date not recorded", cost.Detail);
+    }
+
+    [Fact]
     public void CostTile_WithNothingRecorded_SaysSo()
     {
         var cost = ProjectHeaderStripBuilder.BuildCost(new ProjectCostResolution(null, ProjectCostSource.None), null);
@@ -135,6 +143,25 @@ public sealed class ProjectHeaderStripBuilderTests
         Assert.Equal("Review done. @Arpan to follow up & close. " + longTail, update.Text);
         Assert.Equal("Abhishek Khajuria · 08 Jun 2026 · 4 months ago", update.Meta);
         Assert.True(update.IsStale);
+    }
+
+    // 21:00 in India, read at 08:00 the next morning: 11 hours, but yesterday.
+    [Theory]
+    [InlineData(15, "yesterday")]
+    [InlineData(19, "today")]
+    public void LatestUpdate_CountsCalendarDaysInIndia(int writtenAtUtcHour, string expected)
+    {
+        var remarks = new ProjectRemarkSummaryViewModel
+        {
+            InternalCount = 1,
+            LastActivityUtc = new DateTime(2026, 6, 8, writtenAtUtcHour, 30, 0, DateTimeKind.Utc),
+            LastRemarkText = "Trial done.",
+            LastRemarkAuthorDisplayName = "Officer"
+        };
+
+        var update = ProjectHeaderStripBuilder.BuildLastUpdate(remarks, new DateTime(2026, 6, 9, 2, 30, 0, DateTimeKind.Utc));
+
+        Assert.EndsWith(expected, update.Meta);
     }
 
     [Fact]

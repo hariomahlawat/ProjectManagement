@@ -82,7 +82,11 @@
             }
         }
     </div>
+    @* Only for the people who can supply the dates; the server checks again. *@
+    @if (Model.CanPublishActualsDirectly || Model.CanSubmitActualProposals)
+    {
     <button type="button" class="btn btn-sm @(backfillAwaitingApproval ? "btn-outline-primary" : "btn-warning text-dark") flex-shrink-0" data-action="open-backfill">@(backfillAwaitingApproval ? "Review submission" : "Add completion dates")</button>
+    }
 </div>
 @if (project?.LifecycleStatus == ProjectLifecycleStatus.Active &&
     (project.HodUserId == null || project.LeadPoUserId == null))

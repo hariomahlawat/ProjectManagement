@@ -87,7 +87,10 @@ public static class ProjectHeaderStripBuilder
         return new ProjectHeaderStripVm(
             tiles,
             BuildStage(portfolio, today),
-            BuildCost(projectCost, procurement.SupplyOrderDate),
+            BuildCost(
+                projectCost,
+                procurement.SupplyOrderDate,
+                lifecycle is ProjectLifecycleStatus.Completed or ProjectLifecycleStatus.Cancelled),
             lifecycle != ProjectLifecycleStatus.Completed,
             BuildLastUpdate(remarks, nowUtc));
     }
@@ -133,11 +136,11 @@ public static class ProjectHeaderStripBuilder
     }
 
     // SECTION: Project cost (the one shared rule, ProjectCostResolver), with the supply order
-    public static ProjectHeaderCostTile BuildCost(ProjectCostResolution? projectCost, DateOnly? supplyOrderDate)
+    public static ProjectHeaderCostTile BuildCost(ProjectCostResolution? projectCost, DateOnly? supplyOrderDate, bool isClosed = false)
     {
         var detail = supplyOrderDate is { } soDate
             ? $"Supply order · {soDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)}"
-            : "Supply order not placed";
+            : isClosed ? "Supply order date not recorded" : "Supply order not placed";
 
         return projectCost?.AmountInRupees is decimal amount
             ? new ProjectHeaderCostTile(IndianCurrencyFormatter.FormatCompact(amount), projectCost.SourceLabel, detail)
@@ -153,8 +156,11 @@ public static class ProjectHeaderStripBuilder
         }
 
         var utc = DateTime.SpecifyKind(at, DateTimeKind.Utc);
-        var days = Math.Max(0, (int)(nowUtc - utc).TotalDays);
-        var date = TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneHelper.GetIst()).ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
+        var writtenOn = TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneHelper.GetIst());
+        var now = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc), TimeZoneHelper.GetIst());
+        // Calendar days in India, so last evening's remark reads "yesterday" this morning.
+        var days = Math.Max(0, (now.Date - writtenOn.Date).Days);
+        var date = writtenOn.ToString("dd MMM yyyy", CultureInfo.InvariantCulture);
         var author = string.IsNullOrWhiteSpace(remarks.LastRemarkAuthorDisplayName) ? "Unknown" : remarks.LastRemarkAuthorDisplayName.Trim();
         var text = RemarkText(remarks.LastRemarkText);
         if (text.Length == 0) text = "Remark recorded";

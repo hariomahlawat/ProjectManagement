@@ -15,6 +15,9 @@ public sealed class ProjectPortfolioPresentationVm
     public TimelineItemVm? CurrentStage { get; init; }
     public TimelineItemVm? NextStage { get; init; }
     public bool IsWorkflowConcluded { get; init; }
+
+    /// <summary>The ToT stage, which is outside the main workflow, is still open.</summary>
+    public bool IsTotOutstanding { get; init; }
     public bool IsTerminalLifecycle =>
         LifecycleStatus is ProjectLifecycleStatus.Completed or ProjectLifecycleStatus.Cancelled;
     public int CompletedStages { get; init; }
@@ -69,7 +72,9 @@ public sealed class ProjectPortfolioPresentationVm
             {
                 return BackfillStageCount > 0
                     ? $"Workflow concluded · {CompletionDetailsNeeded(BackfillStageCount)}"
-                    : "All applicable stages are complete or skipped";
+                    : IsTotOutstanding
+                        ? "Only Transfer of Technology remains"
+                        : "All applicable stages are complete or skipped";
             }
 
             // The stage name is the card's title already; the detail says what is happening
@@ -194,6 +199,11 @@ public sealed class ProjectPortfolioPresentationVm
             CurrentStage = current,
             NextStage = next,
             IsWorkflowConcluded = isWorkflowConcluded,
+            // ToT does not apply to a repeat build, or where it was marked not required.
+            IsTotOutstanding = project is not { IsBuild: true } &&
+                project?.Tot?.Status != ProjectTotStatus.NotRequired &&
+                ordered.Any(item => StageCodes.IsTot(item.Code) &&
+                item.Status is not StageStatus.Completed and not StageStatus.Skipped),
             CompletedStages = completedCount,
             FullyRecordedCompletedStages = fullyRecordedCompletedCount,
             CompletedStagesRequiringBackfill = completedBackfillCount,

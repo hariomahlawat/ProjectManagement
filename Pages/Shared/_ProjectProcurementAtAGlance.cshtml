@@ -143,7 +143,7 @@
               }
             </span>
             <span class="procurement-label">@step.Label</span>
-            <span class="procurement-value" title="@step.Title">@(step.Recorded ? step.Value : "Not yet")</span>
+            <span class="procurement-value" title="@step.Title">@(step.Recorded ? step.Value : ViewData["ProjectClosed"] is true ? "Not recorded" : "Not yet")</span>
             @if (i == 0 && ipaPosition?.IsManagedByArpp == true && ipaCategory is not null)
             {
               <span class="badge rounded-pill text-bg-light border mt-1">@ipaCategory</span>

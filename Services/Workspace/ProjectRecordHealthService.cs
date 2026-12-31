@@ -290,7 +290,10 @@ public sealed class ProjectRecordHealthService
 
     private static WorkspaceRecordComponentScoreVm ScoreCurrentStageTimeline(Project project)
     {
-        var current = PresentStageHelper.Resolve(project);
+        // A completed or cancelled project has no current stage to plan.
+        var current = project.LifecycleStatus is ProjectLifecycleStatus.Completed or ProjectLifecycleStatus.Cancelled
+            ? null
+            : PresentStageHelper.Resolve(project);
         if (current is null || current.Status is StageStatus.Completed or StageStatus.Skipped)
         {
             return Component("CURRENT_STAGE_PDC", "Current-stage timeline (PDC)",
@@ -299,7 +302,9 @@ public sealed class ProjectRecordHealthService
 
         var gaps = new List<WorkspaceRecordGapVm>();
         decimal score = 0m;
-        var actionUrl = WorkspaceRouteHelper.ProjectTimelineActuals(project.Id);
+        var actualsUrl = WorkspaceRouteHelper.ProjectTimelineActuals(project.Id);
+        // Planned dates are edited in the plan editor, which opens on this stage.
+        var planUrl = WorkspaceRouteHelper.ProjectPlanEdit(project.Id, current.StageCode);
 
         if (current.Status == StageStatus.InProgress)
         {
@@ -317,7 +322,7 @@ public sealed class ProjectRecordHealthService
                     0m,
                     CurrentStageTimelineWeight * 0.40m,
                     "Update current-stage timeline",
-                    actionUrl,
+                    actualsUrl,
                     "bi-calendar-check",
                     10,
                     current.StageCode));
@@ -339,7 +344,7 @@ public sealed class ProjectRecordHealthService
                     0m,
                     CurrentStageTimelineWeight * 0.40m,
                     "Update current-stage timeline",
-                    actionUrl,
+                    planUrl,
                     "bi-calendar-event",
                     10,
                     current.StageCode));
@@ -360,7 +365,7 @@ public sealed class ProjectRecordHealthService
                 0m,
                 CurrentStageTimelineWeight * 0.60m,
                 "Update current-stage timeline",
-                actionUrl,
+                planUrl,
                 "bi-calendar2-week",
                 5,
                 current.StageCode));

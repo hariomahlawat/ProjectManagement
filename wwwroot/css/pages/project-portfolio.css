@@ -607,6 +607,8 @@ button.project-intelligence-card:hover {
     }
 
     .project-command-header__actions,
+    .project-lifecycle-panel .project-remark-launcher,
+    .project-lifecycle-panel .remarks-composer,
     .project-lifecycle-panel .dropdown,
     .project-lifecycle-panel [data-panel-switch] { display: none !important; }
     .project-lifecycle-panel { position: static; max-height: none; }
