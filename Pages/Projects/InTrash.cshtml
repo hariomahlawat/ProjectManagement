@@ -1,0 +1,34 @@
+@page "{id:int}"
+@using ProjectManagement.Configuration
+@using Microsoft.AspNetCore.Authorization
+@model ProjectManagement.Pages.Projects.InTrashModel
+@inject IAuthorizationService AuthorizationService
+@{
+    ViewData["Title"] = "Project in Trash";
+    var canRestore = (await AuthorizationService.AuthorizeAsync(User, AdminPolicies.RecoveryManage)).Succeeded;
+}
+
+<div class="row justify-content-center my-4">
+<section class="col-12 col-md-10 col-lg-7 col-xxl-5" aria-labelledby="in-trash-title">
+    <div class="card pm-card">
+    <div class="card-body p-4">
+        <h1 id="in-trash-title" class="h4 mb-2"><i class="bi bi-trash3 me-2" aria-hidden="true"></i>This project is in Trash</h1>
+        <p class="fw-semibold mb-1">@Model.ProjectName</p>
+        @if (Model.MovedOn is DateTimeOffset movedOn)
+        {
+            <p class="mb-1">Moved on @movedOn.ToLocalTime().ToString("dd MMM yyyy").@if (!string.IsNullOrWhiteSpace(Model.Reason)) {<text> Reason: @Model.Reason</text>}</p>
+        }
+        <p class="text-muted">
+            It cannot be opened or changed. An administrator can restore it@(Model.KeptUntil is DateTimeOffset until ? $" until {until.ToLocalTime():dd MMM yyyy}; after that it is deleted for good" : string.Empty).
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-primary" asp-page="/Projects/Index">Back to projects</a>
+            @if (canRestore)
+            {
+                <a class="btn btn-outline-secondary" asp-area="Admin" asp-page="/Projects/Trash">Open Trash to restore it</a>
+            }
+        </div>
+    </div>
+    </div>
+</section>
+</div>

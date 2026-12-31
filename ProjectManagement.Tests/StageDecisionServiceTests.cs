@@ -84,6 +84,26 @@ public sealed class StageDecisionServiceTests
             });
     }
 
+    [Theory]
+    [InlineData(StageDecisionAction.Approve)]
+    [InlineData(StageDecisionAction.Reject)]
+    public async Task DecideAsync_ProjectInTrash_IsRefused(StageDecisionAction action)
+    {
+        await using var db = CreateContext();
+        await SeedProjectAsync(db, "hod-1", (StageCodes.FS, StageStatus.Completed), (StageCodes.IPA, StageStatus.NotStarted));
+        var request = await SeedRequestAsync(db, projectId: 1, StageCodes.IPA,
+            StageStatus.InProgress.ToString(), new DateOnly(2024, 1, 15), note: null);
+        (await db.Projects.SingleAsync()).IsDeleted = true;
+        await db.SaveChangesAsync();
+
+        var service = CreateService(db, new TestClock(new DateTimeOffset(2024, 1, 20, 8, 0, 0, TimeSpan.Zero)));
+        var result = await service.DecideAsync(new StageDecisionInput(request.Id, action, "No"), "hod-1",
+            isAdmin: false, isHoD: true, cancellationToken: CancellationToken.None);
+
+        Assert.NotEqual(StageDecisionOutcome.Success, result.Outcome);
+        Assert.Equal("Pending", (await db.StageChangeRequests.AsNoTracking().SingleAsync()).DecisionStatus);
+    }
+
     [Fact]
     public async Task ApproveAsync_AllowsCaseInsensitiveHodMatch()
     {

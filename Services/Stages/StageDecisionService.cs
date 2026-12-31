@@ -154,6 +154,12 @@ public sealed class StageDecisionService
 
         stage.Project ??= await _db.Projects.SingleOrDefaultAsync(p => p.Id == stage.ProjectId, cancellationToken);
 
+        // A project in Trash takes no decisions; they wait until it is restored.
+        if (stage.Project is { IsDeleted: true })
+        {
+            return StageDecisionResult.StageNotFound();
+        }
+
         if (!string.Equals(request.DecisionStatus, PendingDecisionStatus, StringComparison.Ordinal))
         {
             _logger.LogInformation(

@@ -50,6 +50,10 @@
                 {
                     <span class="project-command-header__case">@project.CaseFileNumber</span>
                 }
+                @if (project?.IsArchived == true)
+                {
+                    <span class="project-command-header__case project-command-header__case--archived" title="Hidden from the projects list and day-to-day views"><i class="bi bi-archive me-1" aria-hidden="true"></i>Archived</span>
+                }
                 @if (project?.IsBuild == true)
                 {
                     <span class="project-command-header__case project-command-header__case--repeat">Repeat build</span>

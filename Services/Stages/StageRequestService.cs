@@ -178,10 +178,10 @@ public class StageRequestService
         var project = await _db.Projects
             .AsNoTracking()
             .Where(item => item.Id == input.ProjectId)
-            .Select(item => new { item.Id, item.LeadPoUserId })
+            .Select(item => new { item.Id, item.LeadPoUserId, item.IsDeleted })
             .SingleOrDefaultAsync(cancellationToken);
 
-        if (project is null)
+        if (project is null || project.IsDeleted)
         {
             return BatchStageRequestResult.StageNotFoundResult();
         }
