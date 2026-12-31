@@ -129,7 +129,7 @@ else
                 <div class="training-panel training-insights__categories" id="@categoriesAnchor">
                     <div class="training-section-title">
                         <h2>By technical category</h2>
-                        <p>Choose a category to see its projects. A training on two categories is counted in both.</p>
+                        <p>@(selectedCategoryId.HasValue ? "The other rows are not narrowed by the chosen category." : "Choose a category to see its projects.") A training on two categories is counted in both.</p>
                     </div>
                     <table class="training-categories">
                         <thead>
@@ -172,6 +172,18 @@ else
                                     <td>@N(cat.Trainings)</td>
                                 </tr>
                             }
+                            @if (Model.WithoutTechnicalCategory is { } rest)
+                            {
+                                <tr class="training-categories__rest" title="Trainings with no linked project, or whose projects have no technical category">
+                                    <th scope="row">@rest.TechnicalCategoryName</th>
+                                    <td class="training-categories__total">@N(rest.Trainees)</td>
+                                    <td class="training-categories__bar"></td>
+                                    <td class="@Zero(rest.Officers)">@N(rest.Officers)</td>
+                                    <td class="@Zero(rest.Jcos)">@N(rest.Jcos)</td>
+                                    <td class="@Zero(rest.Ors)">@N(rest.Ors)</td>
+                                    <td>@N(rest.Trainings)</td>
+                                </tr>
+                            }
                         </tbody>
                     </table>
                 </div>
@@ -184,7 +196,7 @@ else
                             <div class="training-trend__head">
                                 <div class="training-section-title">
                                     <h2 id="training-year-trend-title">Trainees by training year</h2>
-                                    <p>April to March</p>
+                                    <p>April to March, each training in the year it started. Choose a bar to list that year.</p>
                                 </div>
                                 <button type="button"
                                         class="btn btn-light btn-sm"
@@ -205,10 +217,10 @@ else
                                                           })'>
                                 <canvas id="training-year-trend-canvas" role="img" aria-labelledby="training-year-trend-title" aria-describedby="training-year-trend-figures"></canvas>
                             </div>
-                            <ul id="training-year-trend-figures" class="visually-hidden">
+                            <ul id="training-year-trend-figures" class="training-trend__years">
                                 @foreach (var year in Model.TrainingYearChart)
                                 {
-                                    <li>@year.TrainingYearLabel: @N(year.TotalTrainees) (Simulator @N(year.SimulatorTrainings), Drone @N(year.DroneTrainings))</li>
+                                    <li><a class="visually-hidden-focusable" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data="Model.RouteForYear(year.TrainingYearLabel)">@year.TrainingYearLabel: @N(year.TotalTrainees) trainees (Simulator @N(year.SimulatorTrainings), Drone @N(year.DroneTrainings))</a></li>
                                 }
                             </ul>
                     </div>
@@ -399,23 +411,32 @@ else
                         <span>Attended by @categoryLabel</span><i class="bi bi-x" aria-hidden="true"></i>
                     </a>
                 }
-                @if (Model.Filter.ByReferenceDate)
+                @if (Model.SelectedTrainingYear is { } trainingYear)
+                {
+                    <a class="training-chip" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data='Model.RouteWith(overrides: new Dictionary<string, string?> { ["From"] = null, ["To"] = null, ["DateBasis"] = null })' aria-label="Remove filter: training year @trainingYear" title="Trainings that started from April to March of this year">
+                        <span>Training year @trainingYear</span><i class="bi bi-x" aria-hidden="true"></i>
+                    </a>
+                }
+                else
+                {
+                    @if (Model.Filter.ByReferenceDate)
                 {
                     <a class="training-chip" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data='Model.RouteWith(removeKey: "DateBasis")' aria-label="Remove filter: by reference date" title="Counting each training on its start date, else end date, else the first of its month, as the Command desk does">
                         <span>By reference date</span><i class="bi bi-x" aria-hidden="true"></i>
                     </a>
                 }
-                @if (Model.Filter.From is { } fromDate)
+                    @if (Model.Filter.From is { } fromDate)
                 {
                     <a class="training-chip" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data='Model.RouteWith(removeKey: "From")' aria-label="Remove filter: from @fromDate.ToString("dd MMM yyyy", inv)">
                         <span>From @fromDate.ToString("dd MMM yyyy", inv)</span><i class="bi bi-x" aria-hidden="true"></i>
                     </a>
                 }
-                @if (Model.Filter.To is { } toDate)
+                    @if (Model.Filter.To is { } toDate)
                 {
                     <a class="training-chip" asp-page="./Index" asp-fragment="@listAnchor" asp-all-route-data='Model.RouteWith(removeKey: "To")' aria-label="Remove filter: to @toDate.ToString("dd MMM yyyy", inv)">
                         <span>To @toDate.ToString("dd MMM yyyy", inv)</span><i class="bi bi-x" aria-hidden="true"></i>
                     </a>
+                }
                 }
                 @if (!string.IsNullOrWhiteSpace(Model.Filter.Search))
                 {
@@ -520,7 +541,7 @@ else
                                     </td>
                                     <td class="training-register-table__type">
                                         <span class="training-type-tag training-type--@TrainingTypeAppearance.Modifier(training.TrainingTypeName)">@training.TrainingTypeName</span>
-                                        @if (training.Source == ProjectManagement.Areas.ProjectOfficeReports.Domain.TrainingCounterSource.Legacy)
+                                        @if (training.Source == ProjectManagement.Areas.ProjectOfficeReports.Domain.TrainingCounterSource.Legacy && training.Total > 0)
                                         {
                                             <span class="training-source-tag training-source-tag--legacy" title="Historical totals, no roster">Legacy</span>
                                         }

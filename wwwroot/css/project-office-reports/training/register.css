@@ -225,11 +225,11 @@
     text-decoration: underline;
 }
 
-.training-categories tbody tr {
+.training-categories tbody tr[data-row-href] {
     cursor: pointer;
 }
 
-.training-categories tbody tr:hover > * {
+.training-categories tbody tr[data-row-href]:hover > * {
     background: var(--pm-surface-contrast);
 }
 
@@ -239,6 +239,10 @@
 
 .training-categories tbody tr.is-selected > :first-child {
     box-shadow: inset 3px 0 0 var(--pm-primary);
+}
+
+.training-categories__rest th {
+    font-weight: 400;
 }
 
 .training-categories .training-categories__total {
@@ -399,6 +403,13 @@
     gap: 0.75rem;
 }
 
+.training-trend__years {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--pm-font-size-sm);
+}
+
 .training-chart-frame {
     position: relative;
     flex: 1 1 auto;
@@ -480,7 +491,7 @@
     padding: 0 0.3rem;
     border-radius: 999px;
     background: var(--pm-primary);
-    color: var(--pm-text-inverted);
+    color: var(--pm-chart-label-on-fill);
     font-size: 0.6875rem;
     font-weight: 700;
     line-height: 1.15rem;
@@ -836,7 +847,7 @@
 .training-pagination__page.is-current {
     border-color: var(--pm-primary);
     background: var(--pm-primary);
-    color: var(--pm-text-inverted);
+    color: var(--pm-chart-label-on-fill);
     font-weight: 600;
 }
 
@@ -916,8 +927,9 @@
     }
 }
 
-/* SECTION: Phones — figures stacked, categories without bars, each training a card. */
-@media (max-width: 767.98px) {
+/* SECTION: Phones — figures stacked, categories without bars, each training a card.
+   On screens only: a printed A4 page is as narrow, and keeps the tables. */
+@media screen and (max-width: 767.98px) {
     .training-register {
         gap: 0.85rem;
     }
@@ -1166,7 +1178,51 @@
     .training-register__actions,
     .training-filter,
     .training-pagination,
-    .training-register-table__actions {
+    .training-register-table__actions,
+    .training-trend .btn {
         display: none !important;
+    }
+
+    /* Blocks, so that nothing is laid over the next page. */
+    .training-register,
+    .training-insights,
+    .training-trend {
+        display: block;
+    }
+
+    .training-register > *,
+    .training-insights > * {
+        margin-bottom: 1rem;
+    }
+
+    .training-panel,
+    .training-row {
+        break-inside: avoid;
+    }
+
+    .training-register-table__month {
+        break-after: avoid;
+    }
+
+    .training-table-card {
+        overflow: visible;
+    }
+
+    .training-figure {
+        padding-inline: 0.75rem;
+    }
+
+    .training-split--figures .training-split__legend {
+        flex-wrap: nowrap;
+        column-gap: 0.75rem;
+    }
+
+    .training-chart-frame {
+        min-height: 0;
+    }
+
+    .training-chart-frame canvas {
+        width: 100% !important;
+        height: auto !important;
     }
 }

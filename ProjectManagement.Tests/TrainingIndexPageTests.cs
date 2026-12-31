@@ -102,7 +102,7 @@ public sealed class TrainingIndexPageTests
     }
 
     [Fact]
-    public async Task Search_NeedsEveryWordInAnyOrder_AndTakesPercentLiterally()
+    public async Task Search_NeedsEveryWordInTheSamePlace_InAnyOrder()
     {
         await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
@@ -119,9 +119,14 @@ public sealed class TrainingIndexPageTests
 
         Assert.Equal(2, await Count("firing"));
         Assert.Equal(1, await Count("range  NIGHT"));
-        Assert.Equal(1, await Count("simulator demo"));
+        Assert.Equal(2, await Count("simulator"));
+        Assert.Equal(0, await Count("simulator demo"));
         Assert.Equal(0, await Count("night missing"));
         Assert.Equal(0, await Count("%"));
+
+        // Neither training has a project, so the category table's last row holds both.
+        var rest = await service.GetWithoutTechnicalCategoryAsync(null, default);
+        Assert.Equal((2, 5), (rest!.Trainings, rest.Trainees));
     }
 
     [Fact]

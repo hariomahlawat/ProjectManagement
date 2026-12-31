@@ -32,7 +32,8 @@ the technical categories, the trend and the first rows of the register are all i
    Every number is needed by the office: none may be dropped or folded away, on phones either.
 3. **By technical category**, beside the yearly trend on wide screens: a table with a row per category
    (all of them, most trainees first): trainees, a bar (its length against the largest category),
-   Officers, JCOs, ORs and trainings. A training on two categories counts in both. The rows follow
+   Officers, JCOs, ORs and trainings. A training on two categories counts in both. A last
+   row, **No category**, holds the trainings that no category counts, so nobody is missing. The rows follow
    every filter except the category and project themselves, so they stay a stable way to move between
    categories. Choosing a row filters the register; choosing the selected one again clears it.
 4. **Projects in the chosen category**, full width below the cards and the trend: full project names
@@ -48,8 +49,8 @@ the technical categories, the trend and the first rows of the register are all i
    cover every matching training, not only this page.
    - After choosing a category the page opens at the categories; after a page, filter or sort, at the list.
    - A From date after the To date is read as the same period, the right way round.
-   - **Search** needs every word, in any order, case-insensitively and anywhere in the text ("%" and
-     "_" are ordinary characters): linked project names, units
+   - **Search** needs every word in the same one of these, in any order and any case, so "12 med regt"
+     finds that unit only ("%" and "_" are ordinary characters): linked project names, units
      and trainees on the roster (name or army number), notes and the training type. Legacy
      trainings have no roster, so only their projects, notes and type are searchable. The export
      dialog's search uses the same rule.
@@ -87,7 +88,10 @@ the technical categories, the trend and the first rows of the register are all i
 Trainees per training year (April–March), Simulator and Drone stacked. Colours, axis, grid and
 legend come from the tokens above and `--pm-chart-*`, and the chart redraws when the theme changes.
 The year's total stands above each bar and each part's number inside it (beside it when the part is
-thin), so there is no scale; screen readers get the same figures as a list. The tooltip repeats them. **Download** saves a PNG on the card colour.
+thin, or under the total when there is no room beside), so there is no scale; screen readers get the same figures as a list. The tooltip repeats them.
+Each training counts once, in the year it started. Choosing a bar (or its link, by keyboard) lists that
+year on the same basis (`DateBasis=Reference`), so the list and the bar agree; dates typed in the filter
+also take in trainings that only overlap them. **Download** saves a PNG on the card colour.
 
 ## Record page (`/Training/View?id=…`)
 

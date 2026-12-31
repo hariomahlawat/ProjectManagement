@@ -508,6 +508,35 @@ namespace ProjectManagement.Areas.ProjectOfficeReports.Application
                 : await BuildTechnicalCategoryKpisAsync(trainingIds, cancellationToken);
         }
 
+        /// <summary>The matching trainings that no technical category counts: no linked project, or none with a category.</summary>
+        public async Task<TrainingKpiByTechnicalCategoryDto?> GetWithoutTechnicalCategoryAsync(
+            TrainingTrackerQuery? query,
+            CancellationToken cancellationToken)
+            => await BuildWithoutTechnicalCategoryAsync(await GetFilteredTrainingsAsync(query, cancellationToken), cancellationToken);
+
+        private async Task<TrainingKpiByTechnicalCategoryDto?> BuildWithoutTechnicalCategoryAsync(
+            IReadOnlyCollection<TrainingListItem> filtered,
+            CancellationToken cancellationToken)
+        {
+            var counted = (await _db.TrainingProjects.AsNoTracking()
+                    .Where(link => link.Project != null && link.Project.TechnicalCategoryId.HasValue)
+                    .Select(link => link.TrainingId)
+                    .Distinct()
+                    .ToListAsync(cancellationToken))
+                .ToHashSet();
+            var rest = filtered.Where(item => !counted.Contains(item.Id)).ToList();
+            return rest.Count == 0
+                ? null
+                : new TrainingKpiByTechnicalCategoryDto(
+                    0,
+                    "No category",
+                    Trainings: rest.Count,
+                    Trainees: rest.Sum(item => item.CounterTotal),
+                    Officers: rest.Sum(item => item.CounterOfficers),
+                    Jcos: rest.Sum(item => item.CounterJcos),
+                    Ors: rest.Sum(item => item.CounterOrs));
+        }
+
         // ============================================================
         // KPI BUILD
         // ============================================================
@@ -550,6 +579,7 @@ namespace ProjectManagement.Areas.ProjectOfficeReports.Application
                 TotalTrainees = totalTrainees,
                 ByType = byType,
                 ByTechnicalCategory = byTechnicalCategory,
+                WithoutTechnicalCategory = await BuildWithoutTechnicalCategoryAsync(filtered, cancellationToken),
                 ByTrainingYear = byTrainingYear
             };
         }
@@ -1022,37 +1052,41 @@ namespace ProjectManagement.Areas.ProjectOfficeReports.Application
             }
 
             // One search box: linked project names, units and trainees (name or army number) on the
-            // roster, notes, and the training type. Every word must appear somewhere, in any order and
-            // any case; past nine words the rest is taken as one phrase, so the query stays small.
+            // roster, notes, and the training type. Every word must be in the same one of them, in any
+            // order and any case, so "12 med regt" finds that unit and not a 12 in someone's number.
             var words = (query.Search ?? string.Empty).Split(
                 (char[]?)null, 10, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var isNpgsql = _db.Database.IsNpgsql();
-            foreach (var word in words)
+            if (words.Length > 0 && _db.Database.IsNpgsql())
             {
-                if (isNpgsql)
-                {
-                    var pattern = SearchLikePattern.Contains(word);
-                    trainings = trainings.Where(x =>
-                        EF.Functions.ILike(x.Notes ?? string.Empty, pattern, SearchLikePattern.EscapeCharacter) ||
-                        EF.Functions.ILike(x.TrainingType!.Name, pattern, SearchLikePattern.EscapeCharacter) ||
-                        x.ProjectLinks.Any(link => link.Project != null && EF.Functions.ILike(link.Project.Name, pattern, SearchLikePattern.EscapeCharacter)) ||
-                        x.Trainees.Any(trainee =>
-                            EF.Functions.ILike(trainee.UnitName, pattern, SearchLikePattern.EscapeCharacter) ||
-                            EF.Functions.ILike(trainee.Name, pattern, SearchLikePattern.EscapeCharacter) ||
-                            EF.Functions.ILike(trainee.ArmyNumber ?? string.Empty, pattern, SearchLikePattern.EscapeCharacter)));
-                }
-                else
-                {
-                    var lowered = word.ToLowerInvariant();
-                    trainings = trainings.Where(x =>
-                        (x.Notes != null && x.Notes.ToLower().Contains(lowered)) ||
-                        x.TrainingType!.Name.ToLower().Contains(lowered) ||
-                        x.ProjectLinks.Any(link => link.Project != null && link.Project.Name.ToLower().Contains(lowered)) ||
-                        x.Trainees.Any(trainee =>
-                            trainee.UnitName.ToLower().Contains(lowered) ||
-                            trainee.Name.ToLower().Contains(lowered) ||
-                            (trainee.ArmyNumber != null && trainee.ArmyNumber.ToLower().Contains(lowered))));
-                }
+                var patterns = words.Select(SearchLikePattern.Contains).ToArray();
+                trainings = trainings.Where(x =>
+                    patterns.All(p => EF.Functions.ILike(x.Notes ?? string.Empty, p)) ||
+                    patterns.All(p => EF.Functions.ILike(x.TrainingType!.Name, p)) ||
+                    x.ProjectLinks.Any(link => link.Project != null && patterns.All(p => EF.Functions.ILike(link.Project.Name, p))) ||
+                    x.Trainees.Any(trainee =>
+                        patterns.All(p => EF.Functions.ILike(trainee.UnitName, p)) ||
+                        patterns.All(p => EF.Functions.ILike(trainee.Name, p)) ||
+                        patterns.All(p => EF.Functions.ILike(trainee.ArmyNumber ?? string.Empty, p))));
+            }
+            else if (words.Length > 0)
+            {
+                // Same rule for the in-memory databases of the tests, which cannot translate the query above.
+                bool Matches(string? text) => text is not null && words.All(word => text.Contains(word, StringComparison.OrdinalIgnoreCase));
+                var found = trainings
+                    .Select(x => new
+                    {
+                        x.Id,
+                        x.Notes,
+                        Type = x.TrainingType!.Name,
+                        Projects = x.ProjectLinks.Where(link => link.Project != null).Select(link => link.Project!.Name).ToList(),
+                        Trainees = x.Trainees.Select(trainee => new { trainee.UnitName, trainee.Name, trainee.ArmyNumber }).ToList()
+                    })
+                    .AsEnumerable()
+                    .Where(x => Matches(x.Notes) || Matches(x.Type) || x.Projects.Any(Matches)
+                        || x.Trainees.Any(trainee => Matches(trainee.UnitName) || Matches(trainee.Name) || Matches(trainee.ArmyNumber)))
+                    .Select(x => x.Id)
+                    .ToList();
+                trainings = trainings.Where(x => found.Contains(x.Id));
             }
 
             return trainings;

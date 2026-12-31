@@ -28,9 +28,9 @@
         @if (show != "bar")
         {
         <ul class="training-split__legend">
-            <li><span class="training-rank-dot training-rank-dot--o"></span><strong>@Model.Officers.ToString("N0", CultureInfo.CurrentCulture)</strong> Officers</li>
-            <li><span class="training-rank-dot training-rank-dot--j"></span><strong>@Model.Jcos.ToString("N0", CultureInfo.CurrentCulture)</strong> JCOs</li>
-            <li><span class="training-rank-dot training-rank-dot--r"></span><strong>@Model.Ors.ToString("N0", CultureInfo.CurrentCulture)</strong> ORs</li>
+            <li><span class="training-rank-dot training-rank-dot--o"></span><strong>@Model.Officers.ToString("N0", CultureInfo.CurrentCulture)</strong> @(Model.Officers == 1 ? "Officer" : "Officers")</li>
+            <li><span class="training-rank-dot training-rank-dot--j"></span><strong>@Model.Jcos.ToString("N0", CultureInfo.CurrentCulture)</strong> @(Model.Jcos == 1 ? "JCO" : "JCOs")</li>
+            <li><span class="training-rank-dot training-rank-dot--r"></span><strong>@Model.Ors.ToString("N0", CultureInfo.CurrentCulture)</strong> @(Model.Ors == 1 ? "OR" : "ORs")</li>
         </ul>
         }
     </div>

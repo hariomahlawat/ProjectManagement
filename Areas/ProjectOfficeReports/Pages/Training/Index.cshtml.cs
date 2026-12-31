@@ -158,6 +158,27 @@ public class IndexModel : PageModel
     public IReadOnlyList<TrainingKpiByTechnicalCategoryDto> TechnicalCategoryCards { get; private set; } =
         Array.Empty<TrainingKpiByTechnicalCategoryDto>();
 
+    // Trainings those rows leave out, so the table accounts for everyone.
+    public TrainingKpiByTechnicalCategoryDto? WithoutTechnicalCategory { get; private set; }
+
+    /// <summary>"2025-26" when the list shows one training year, as chosen on the chart.</summary>
+    public string? SelectedTrainingYear =>
+        Filter is { DateBasis: TrainingDateBasis.Reference, From: { Month: 4, Day: 1 } from, To: { } to } && to == from.AddYears(1).AddDays(-1)
+            ? TrainingReach.TrainingYearLabel(from.Year)
+            : null;
+
+    /// <summary>The list for one bar of the chart: each training counts on its one date, as in the chart.</summary>
+    public Dictionary<string, string?> RouteForYear(string yearLabel)
+    {
+        var from = new DateOnly(int.Parse(yearLabel.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture), 4, 1);
+        return RouteWith(overrides: new Dictionary<string, string?>
+        {
+            ["From"] = from.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["To"] = from.AddYears(1).AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["DateBasis"] = "Reference"
+        });
+    }
+
     // chart rows
     public IReadOnlyList<TrainingYearChartRow> TrainingYearChart { get; private set; } = Array.Empty<TrainingYearChartRow>();
 
@@ -179,6 +200,12 @@ public class IndexModel : PageModel
         if (Filter.From > Filter.To)
         {
             (Filter.From, Filter.To) = (Filter.To, Filter.From);
+        }
+
+        // The export dialog is filled from the same address.
+        if (Export.From > Export.To)
+        {
+            (Export.From, Export.To) = (Export.To, Export.From);
         }
 
         await PopulateAsync(cancellationToken);
@@ -356,16 +383,18 @@ public class IndexModel : PageModel
         // ------------------------------------------------------------
         Kpis = await _readService.GetKpisAsync(query, cancellationToken);
 
+        var cardQuery = BuildQuery(Filter);
+        cardQuery.ProjectTechnicalCategoryId = null;
+        cardQuery.ProjectId = null;
         if (Filter.ProjectTechnicalCategoryId.HasValue || Filter.ProjectId.HasValue)
         {
-            var cardQuery = BuildQuery(Filter);
-            cardQuery.ProjectTechnicalCategoryId = null;
-            cardQuery.ProjectId = null;
             TechnicalCategoryCards = await _readService.GetTechnicalCategoryKpisAsync(cardQuery, cancellationToken);
+            WithoutTechnicalCategory = await _readService.GetWithoutTechnicalCategoryAsync(cardQuery, cancellationToken);
         }
         else
         {
             TechnicalCategoryCards = Kpis.ByTechnicalCategory;
+            WithoutTechnicalCategory = Kpis.WithoutTechnicalCategory;
         }
 
         // ------------------------------------------------------------

@@ -436,6 +436,7 @@ function readChartTheme() {
         strong: read('--pm-text-strong', '#0f172a'),
         tokens: chartTokens(),
         simulator: read('--training-type-simulator', '#2563eb'),
+        other: read('--training-type-other', '#6b7280'),
         drone: read('--training-type-drone', '#14b8a6')
     };
 }
@@ -487,15 +488,23 @@ function initTrainingYearChart() {
     const simulatorData = rows.map((row) => row.simulatorTrainings ?? row.simulatorTrainees ?? 0);
     const droneData = rows.map((row) => row.droneTrainings ?? row.droneTrainees ?? 0);
 
+    // Any other type of training, so that a bar is never shorter than its total.
+    const otherData = rows.map((row, index) =>
+        Math.max(0, (row.totalTrainees ?? 0) - simulatorData[index] - droneData[index]));
+
+    // The list under the chart links to each year; a click on its bar follows the same link.
+    const yearLinks = Array.from(document.querySelectorAll('#training-year-trend-figures a'));
+
     let theme = readChartTheme();
 
-    // Every figure stands on the bars: the year's total above, each part inside its own colour, or
-    // beside it where the part is too thin to hold a number.
+    // Every figure stands on the bars: the year's total above, each part inside its own colour. A part
+    // too thin for its number has it beside the bar; without room there, the parts stand under the total.
     const figures = {
         id: 'trainingYearFigures',
         afterDatasetsDraw(chart) {
             const { ctx } = chart;
             const family = theme.tokens.font;
+            const pitch = chart.chartArea.width / labels.length;
             const parts = chart.getSortedVisibleDatasetMetas();
             ctx.save();
             ctx.textBaseline = 'middle';
@@ -505,20 +514,41 @@ function initTrainingYearChart() {
                     .filter((part) => part.value > 0 && part.bar);
                 if (shown.length === 0) return;
 
+                const x = shown[0].bar.x;
+                const top = Math.min(...shown.map((part) => part.bar.y));
                 const total = shown.reduce((sum, part) => sum + part.value, 0);
+                const thin = shown.filter((part) => part.bar.base - part.bar.y < 18);
+                ctx.font = `600 12px ${family}`;
+                const beside = thin.length === 1 && shown.length > 1
+                    && ctx.measureText(thin[0].value.toLocaleString()).width + 6 <= pitch - thin[0].bar.width;
+                const under = shown.length > 1 && thin.length > 0 && !beside;
+
+                if (shown.length > 1) {
+                    shown.forEach((part) => {
+                        const inside = !thin.includes(part);
+                        if (!inside && !beside) return;
+                        ctx.textAlign = inside ? 'center' : 'left';
+                        ctx.fillStyle = inside
+                            ? readableOn(part.bar.options.backgroundColor, theme.tokens)
+                            : theme.axisColor;
+                        ctx.fillText(
+                            part.value.toLocaleString(),
+                            inside ? x : x + part.bar.width / 2 + 4,
+                            (part.bar.y + part.bar.base) / 2);
+                    });
+                }
+
                 ctx.textAlign = 'center';
+                if (under) {
+                    const line = shown.map((part) => part.value.toLocaleString()).join(' + ');
+                    if (ctx.measureText(line).width <= pitch) {
+                        ctx.fillStyle = theme.axisColor;
+                        ctx.fillText(line, x, top - 9);
+                    }
+                }
                 ctx.font = `700 15px ${family}`;
                 ctx.fillStyle = theme.strong;
-                ctx.fillText(total.toLocaleString(), shown[0].bar.x, Math.min(...shown.map((part) => part.bar.y)) - 11);
-                if (shown.length === 1) return;
-
-                ctx.font = `600 12px ${family}`;
-                shown.forEach(({ value, bar }) => {
-                    const inside = bar.base - bar.y >= 18;
-                    ctx.textAlign = inside ? 'center' : 'left';
-                    ctx.fillStyle = inside ? readableOn(bar.options.backgroundColor, theme.tokens) : theme.axisColor;
-                    ctx.fillText(value.toLocaleString(), inside ? bar.x : bar.x + bar.width / 2 + 4, (bar.y + bar.base) / 2);
-                });
+                ctx.fillText(total.toLocaleString(), x, top - (under ? 24 : 11));
             });
             ctx.restore();
         }
@@ -551,7 +581,18 @@ function initTrainingYearChart() {
                     borderRadius: 4,
                     maxBarThickness: 64,
                     stack: 'values'
-                }
+                },
+                ...(otherData.some((value) => value > 0) ? [{
+                    label: 'Other',
+                    data: otherData,
+                    backgroundColor: theme.other,
+                    borderColor: theme.surface,
+                    borderWidth: { top: 2 },
+                    borderSkipped: 'bottom',
+                    borderRadius: 4,
+                    maxBarThickness: 64,
+                    stack: 'values'
+                }] : [])
             ]
         },
         options: {
@@ -576,6 +617,12 @@ function initTrainingYearChart() {
                 mode: 'index',
                 intersect: false
             },
+            onHover: (event, items) => {
+                canvas.style.cursor = items.length > 0 && yearLinks.length > 0 ? 'pointer' : '';
+            },
+            onClick: (event, items) => {
+                if (items.length > 0) yearLinks[items[0].index]?.click();
+            },
             scales: {
                 x: {
                     stacked: true,
@@ -584,7 +631,7 @@ function initTrainingYearChart() {
                     border: { color: theme.gridColor }
                 },
                 // The numbers are on the bars, so the scale and its lines are left out.
-                y: { stacked: true, beginAtZero: true, grace: '12%', display: false }
+                y: { stacked: true, beginAtZero: true, grace: '18%', display: false }
             }
         }
     });
@@ -662,6 +709,9 @@ const REGISTER_DEFAULTS = { Sort: 'newest', PageSize: '25' };
 
 function initCleanRegisterUrls() {
     document.querySelectorAll('form.training-filter').forEach((form) => {
+        // After Back the browser puts the last choice into the boxes; show the filters the list really has.
+        window.addEventListener('pageshow', () => form.reset());
+
         form.addEventListener('submit', () => {
             Array.from(form.elements).forEach((field) => {
                 if (!field.name || field.disabled) return;
