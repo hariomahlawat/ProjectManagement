@@ -603,6 +603,56 @@ public class PlanRealignmentServiceTests
     }
 
     [Fact]
+    public async Task CorrectedFinish_OfARejectedProposal_CountsItsOtherLateStagesAgain()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 7); // 17 November
+        await fixture.FinishLateAsync(StageCodes.BM, 14); // 24 November, a mistake
+        await fixture.RejectPendingAsync();
+
+        await fixture.CorrectFinishAsync(Route.ActualDatesPage, StageCodes.BM, new DateOnly(2026, 11, 12));
+
+        Assert.Equal(new DateOnly(2026, 11, 18), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+    }
+
+    [Fact]
+    public async Task ReopeningALateStage_ClosesItsProposal()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        fixture.Db.ChangeTracker.Clear();
+        var clock = FakeClock.ForIstDate(new DateOnly(2026, 12, 15));
+        var policy = StageWorkflowTestFactory.CreatePolicy(fixture.Db);
+
+        await new StageDirectApplyService(fixture.Db, clock, new StageValidationService(fixture.Db, clock, policy),
+                new StageRulesService(fixture.Db, policy), policy, new PlanRealignmentService(fixture.Db, clock))
+            .ApplyAsync(1, StageCodes.TEC, "Reopen", null, "Finish was wrong", "hod", false, default);
+
+        Assert.Empty(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
+    }
+
+    [Fact]
+    public async Task Realignment_NamesTheCauseBehindAnOpenStageInBetween()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var tec = await fixture.Db.ProjectStages.SingleAsync(s => s.StageCode == StageCodes.TEC);
+        (tec.Status, tec.CompletedOn) = (StageStatus.InProgress, null);
+        var bid = await fixture.Db.ProjectStages.SingleAsync(s => s.StageCode == StageCodes.BID);
+        bid.CompletedOn = new DateOnly(2026, 11, 17);
+        var bm = await fixture.Db.ProjectStages.SingleAsync(s => s.StageCode == StageCodes.BM);
+        (bm.Status, bm.CompletedOn) = (StageStatus.Completed, new DateOnly(2026, 11, 19));
+        await fixture.Db.SaveChangesAsync();
+
+        await new PlanRealignmentService(fixture.Db, new TestClock())
+            .RecheckFinishesAsync(1, new[] { StageCodes.BID, StageCodes.BM }, "hod");
+
+        // Technical evaluation moves to 18-24 November, and that is what moves the next stage.
+        Assert.Equal(new DateOnly(2026, 11, 25), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+        var reason = await fixture.Db.PlanRealignmentAudits.OrderBy(a => a.Id).FirstAsync();
+        Assert.Equal((StageCodes.BID, 14), (reason.SourceStageCode, reason.DelayDays));
+    }
+
+    [Fact]
     public async Task Realignment_NamesTheStageTheDatesReallyFollow()
     {
         await using var fixture = await Fixture.CreateAsync();

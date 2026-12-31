@@ -415,6 +415,11 @@ public sealed class StageDecisionService
                 decisionUserId,
                 cancellationToken);
         }
+        else if (beforeStatus == StageStatus.Completed)
+        {
+            // Reopened, or its finish date is no longer known: a proposal made for it may not stand.
+            await _planRealignment.RecheckFinishesAsync(stage.ProjectId, new[] { stage.StageCode! }, decisionUserId, cancellationToken);
+        }
 
         // D-1d: warning-only; it never changes the decision or the published state.
         await _chronology.ObserveBeforeCommitAsync(

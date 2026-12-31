@@ -209,6 +209,16 @@ namespace ProjectManagement.Services.Plans
                 .Select(stage => stage.Key)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+            // Correcting a stage of a rejected plan changes what was rejected, so the late stages
+            // recorded with it count again. A stage outside that plan does not bring it back.
+            var reopenedVersions = proposals
+                .Where(row => row.Rejected && finished.TryGetValue(row.SourceStageCode, out var days) && days > 0)
+                .Select(row => row.VersionNo)
+                .ToHashSet();
+            rejectedStages.RemoveWhere(code => reopenedVersions.Contains(proposals
+                .Where(row => string.Equals(row.SourceStageCode, code, StringComparison.OrdinalIgnoreCase))
+                .Max(row => row.VersionNo)));
+
             // An older plan can lack a stage the project has; approval would refuse it.
             var approvedRows = activePlan.StagePlans
                 .Where(row => !string.IsNullOrWhiteSpace(row.StageCode))
@@ -293,22 +303,27 @@ namespace ProjectManagement.Services.Plans
                       workflow.OrderOf(row.StageCode) >= workflow.OrderOf(anchorCode))
                 .ToDictionary(row => row.StageCode, StringComparer.OrdinalIgnoreCase);
 
-            // The dates a stage has to start after.
-            List<DateOnly> HeldBackBy(string code)
+            // The late stages behind each date that moved.
+            var causes = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+
+            // The dates a stage has to start after, each with the stage that sets it.
+            List<(DateOnly Date, string By)> HeldBackBy(string code)
             {
                 // A stage outside the workflow has no predecessors. It follows the late stages
                 // ordered before it, and the open ones it was planned after that have moved.
                 var held = finishes
                     .Where(late => !(workflow.ContainsStage(code) && workflow.ContainsStage(late.Key)) &&
                                    MovesAfter(code, late.Key))
-                    .Select(late => late.Value).OfType<DateOnly>().ToList();
+                    .Where(late => late.Value.HasValue)
+                    .Select(late => (Date: late.Value!.Value, By: late.Key)).ToList();
                 if (!workflow.ContainsStage(code))
                 {
                     held.AddRange(openStages.Values
                         .Where(row => SortOrderOf(row.StageCode) < SortOrderOf(code) &&
                                       row.PlannedDue != datesInForce[row.StageCode].Due &&
                                       datesInForce[row.StageCode].Due < datesInForce[code].Start)
-                        .Select(row => row.PlannedDue).OfType<DateOnly>());
+                        .Where(row => row.PlannedDue.HasValue)
+                        .Select(row => (row.PlannedDue!.Value, row.StageCode)));
                 }
 
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -323,12 +338,12 @@ namespace ProjectManagement.Services.Plans
                     if (finishes.TryGetValue(predecessor, out var finish) && finish is DateOnly finishedOn)
                     {
                         // A stage behind it can have finished later still, so the walk goes on.
-                        held.Add(finishedOn);
+                        held.Add((finishedOn, predecessor));
                     }
 
                     if (openStages.TryGetValue(predecessor, out var open) && open.PlannedDue is DateOnly due)
                     {
-                        held.Add(due);
+                        held.Add((due, predecessor));
                     }
                     else
                     {
@@ -348,7 +363,8 @@ namespace ProjectManagement.Services.Plans
                 .OrderBy(row => workflow.ContainsStage(row.StageCode) ? workflow.OrderOf(row.StageCode) : int.MaxValue)
                 .ThenBy(row => row.SortOrder))
             {
-                foreach (var date in HeldBackBy(row.StageCode))
+                var held = HeldBackBy(row.StageCode);
+                foreach (var (date, _) in held)
                 {
                     MoveOnTo(row, newPlan.TransitionRule == PlanTransitionRule.SameDay
                         ? date : calendar.NextWorkingDay(date));
@@ -358,6 +374,16 @@ namespace ProjectManagement.Services.Plans
                 if (row.PlannedStart is DateOnly start && start != datesInForce[row.StageCode].Start)
                 {
                     MoveOnTo(row, calendar.NextWorkingDay(start.AddDays(-1)));
+                }
+
+                if (datesInForce[row.StageCode] != (row.PlannedStart, row.PlannedDue))
+                {
+                    var latest = held.Max(item => item.Date);
+                    causes[row.StageCode] = held
+                        .Where(item => item.Date == latest)
+                        .SelectMany(item => finishes.ContainsKey(item.By) ? new[] { item.By }
+                            : causes.TryGetValue(item.By, out var before) ? before : Enumerable.Empty<string>())
+                        .ToHashSet(StringComparer.OrdinalIgnoreCase);
                 }
             }
 
@@ -385,14 +411,7 @@ namespace ProjectManagement.Services.Plans
             var behind = finishes
                 .Where(late => late.Value.HasValue && movedRows.Any(row => MovesAfter(row.StageCode, late.Key)))
                 .ToList();
-            var followed = movedRows
-                .SelectMany(row =>
-                {
-                    var before = behind.Where(late => MovesAfter(row.StageCode, late.Key)).ToList();
-                    return before.Where(late => late.Value == before.Max(other => other.Value));
-                })
-                .Select(late => late.Key)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var followed = causes.Values.SelectMany(codes => codes).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var reasons = behind
                 .OrderByDescending(late => followed.Contains(late.Key))
                 .ThenByDescending(late => finished.TryGetValue(late.Key, out var days) && days > 0)
@@ -422,8 +441,8 @@ namespace ProjectManagement.Services.Plans
                     .OrderBy(audit => audit.Id)
                     .Select(audit => new { audit.SourceStageCode, audit.DelayDays })
                     .ToListAsync(cancellationToken);
-                if (followed.Contains(recorded[0].SourceStageCode) &&
-                    DaysLate(recorded[0].SourceStageCode) == recorded[0].DelayDays)
+                var shown = recorded[0];
+                if (followed.Contains(shown.SourceStageCode) && DaysLate(shown.SourceStageCode) == shown.DelayDays)
                 {
                     Record(waiting.VersionNo, reasons.Where(late => !recorded.Any(row =>
                         string.Equals(row.SourceStageCode, late.Code, StringComparison.OrdinalIgnoreCase))));
