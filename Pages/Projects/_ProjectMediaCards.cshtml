@@ -1,6 +1,8 @@
 @using System.Globalization
 @using System.Linq
 @using ProjectManagement.ViewModels
+@using ProjectManagement.Infrastructure.Data
+@using ProjectManagement.Utilities
 @model ProjectManagement.Pages.Projects.OverviewModel
 @{
     var media = Model.MediaSummary;
@@ -66,6 +68,41 @@
 
 <span id="media" class="page-anchor"></span>
 <div class="project-media-stack">
+    @if (Model.IprRecords.Count > 0)
+    {
+        <section class="card pm-card project-media-card project-media-card--ipr">
+            <div class="card-header pm-card-header">
+                <div class="pm-card-heading">
+                    <span class="pm-card-icon" aria-hidden="true"><i class="bi bi-patch-check"></i></span>
+                    <div>
+                        <h3 class="pm-card-title h5 mb-0">Patents and copyrights</h3>
+                        <p class="pm-card-subtitle mb-0">Filed for this project.</p>
+                    </div>
+                </div>
+                <span class="project-media-count" aria-label="@CountLabel(Model.IprRecords.Count, "record", "records")">@Model.IprRecords.Count</span>
+            </div>
+            <div class="card-body">
+                <div class="project-document-preview" role="list" aria-label="Patents and copyrights">
+                    @foreach (var record in Model.IprRecords)
+                    {
+                        var isCopyright = record.Type == IprType.Copyright;
+                        var recordTitle = string.IsNullOrWhiteSpace(record.Title) ? record.FilingNumber : record.Title;
+                        var recordStatus = record.Status != IprStatus.Granted ? "Pending" : isCopyright ? "Registered" : "Granted";
+                        <div class="project-document-preview__row project-ipr-row" role="listitem">
+                            <span class="project-document-preview__icon" aria-hidden="true">
+                                <i class="bi @(isCopyright ? "bi-c-circle" : "bi-lightbulb")"></i>
+                            </span>
+                            <span class="project-document-preview__content">
+                                <strong title="@recordTitle">@recordTitle</strong>
+                                <span>@(isCopyright ? "Copyright" : "Patent") · @recordStatus · <a asp-area="ProjectOfficeReports" asp-page="/Ipr/Index" asp-route-selectedRecordId="@record.Id" aria-label="@($"Open the IPR record {recordTitle}")">Open the IPR record</a></span>
+                            </span>
+                            <partial name="_IprPdfButton" model="@(new IprPdfButtonViewModel(record.Id, recordTitle!, record.Attachments.Select(file => new IprPdfButtonFile(file.Id, file.FileName, TimeZoneInfo.ConvertTime(file.UploadedAtUtc, TimeZoneHelper.GetIst()).ToString("dd MMM yyyy", CultureInfo.InvariantCulture))).ToList()))" />
+                        </div>
+                    }
+                </div>
+            </div>
+        </section>
+    }
     <section class="card pm-card project-media-card project-media-card--documents">
         <div class="card-header pm-card-header">
             <div class="pm-card-heading">

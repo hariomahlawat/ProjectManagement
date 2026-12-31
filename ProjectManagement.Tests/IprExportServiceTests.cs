@@ -112,6 +112,9 @@ public sealed class IprExportServiceTests
         public Task<IReadOnlyList<IprListRowDto>> ListRegisterAsync(CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<IprListRowDto>>(Array.Empty<IprListRowDto>());
 
+        public Task<IReadOnlyList<IprListRowDto>> ListForProjectAsync(int projectId, CancellationToken cancellationToken = default)
+            => throw new NotImplementedException();
+
         public Task<IprRecord?> GetAsync(int id, CancellationToken cancellationToken = default)
             => Task.FromResult<IprRecord?>(null);
 

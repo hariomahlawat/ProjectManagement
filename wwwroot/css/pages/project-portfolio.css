@@ -1922,6 +1922,17 @@ button.project-intelligence-card:hover {
     background: var(--pm-surface-subtle, #f8fafc);
 }
 
+/* An IPR row is not one link: the record and its PDF open separately. */
+.project-document-preview__row.project-ipr-row {
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+}
+
+.project-ipr-row .project-document-preview__content strong,
+.project-ipr-row .project-document-preview__content > span {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
 .project-document-preview__icon {
     display: grid;
     width: 2rem;

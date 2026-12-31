@@ -15,6 +15,9 @@ public interface IIprReadService
     /// </summary>
     Task<IReadOnlyList<IprListRowDto>> ListRegisterAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>The filed and granted records linked to one project, in register order.</summary>
+    Task<IReadOnlyList<IprListRowDto>> ListForProjectAsync(int projectId, CancellationToken cancellationToken = default);
+
     Task<IprRecord?> GetAsync(int id, CancellationToken cancellationToken = default);
 
     Task<IprKpis> GetKpisAsync(IprFilter filter, CancellationToken cancellationToken = default);
