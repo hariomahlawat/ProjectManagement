@@ -178,7 +178,7 @@ public sealed class TrainingNotificationService : ITrainingNotificationService
 
         var summary = string.Format(
             CultureInfo.InvariantCulture,
-            "Delete request rejected by {0}.", approverName);
+            "Delete request rejected by {0}. Reason: {1}", approverName, Truncate(decisionNotes, 160));
 
         await PublishAsync(
             NotificationKind.TrainingDeleteRejected,

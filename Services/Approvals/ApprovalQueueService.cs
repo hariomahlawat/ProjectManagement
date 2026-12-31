@@ -749,7 +749,7 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             row.RequestedByUserId,
             ResolveUserDisplayName(row.RequestedByFullName, row.RequestedByUserName, row.RequestedByEmail),
             row.RequestedAtUtc,
-            $"Delete training record: {row.TrainingTypeName}",
+            $"Delete training record: {row.TrainingTypeName}, {FormatTrainingPeriod(row.StartDate, row.EndDate, row.TrainingMonth, row.TrainingYear)}",
             ApprovalQueueModule.ProjectOfficeReports,
             PendingDecisionStatus,
             null,
@@ -1637,6 +1637,19 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             return null;
         }
 
+        var projects = await _db.TrainingProjects.AsNoTracking()
+            .Where(link => link.TrainingId == request.TrainingId)
+            .Select(link => link.Project!.Name)
+            .OrderBy(name => name)
+            .ToListAsync(ct);
+        var units = await _db.TrainingTrainees.AsNoTracking()
+            .Where(trainee => trainee.TrainingId == request.TrainingId)
+            .Select(trainee => trainee.UnitName)
+            .Distinct()
+            .OrderBy(name => name)
+            .ToListAsync(ct);
+        var counters = request.Training.Counters;
+
         var requester = await GetUserSnapshotAsync(request.RequestedByUserId, ct);
         var readiness = request.Status == TrainingDeleteRequestStatus.Pending
             ? ApprovalReadiness.Ready
@@ -1682,6 +1695,16 @@ public sealed class ApprovalQueueService : IApprovalQueueService
                     request.Training.TrainingYear),
                 total,
                 request.Reason)
+            {
+                Strength = $"{counters?.Officers ?? request.Training.LegacyOfficerCount} Officers, "
+                    + $"{counters?.JuniorCommissionedOfficers ?? request.Training.LegacyJcoCount} JCOs, "
+                    + $"{counters?.OtherRanks ?? request.Training.LegacyOrCount} ORs",
+                Projects = projects,
+                Units = units,
+                ChangedAfterRequestUtc = request.Training.LastModifiedAtUtc is { } changed && changed > request.RequestedAtUtc
+                    ? changed
+                    : null
+            }
         };
     }
 

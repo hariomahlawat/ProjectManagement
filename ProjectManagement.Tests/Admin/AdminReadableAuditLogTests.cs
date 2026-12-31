@@ -59,6 +59,12 @@ public sealed class AdminReadableAuditLogTests
     [InlineData("Ipr.AttachmentRemoved", null,
         "{\"IprRecordId\":\"3\",\"FileName\":\"receipt.pdf\"}",
         "Removed receipt.pdf.")]
+    [InlineData("Training.Updated", null,
+        "{\"TrainingId\":\"7b0d\",\"Type\":\"Drone\",\"Changes\":\"Roster changed\"}",
+        "Roster changed.")]
+    [InlineData("Training.Deleted", null,
+        "{\"TrainingId\":\"7b0d\",\"Type\":\"Drone\",\"Period\":\"5 Jan 2026\",\"Trainees\":\"9 (2 Officers, 3 JCOs, 4 ORs)\",\"Projects\":\"\",\"Units\":\"1 Test\",\"Reason\":\"entered twice\",\"RequestedBy\":\"A Clerk\",\"RequestedAt\":\"2026-01-10\"}",
+        "Trainees: 9 (2 Officers, 3 JCOs, 4 ORs). Units: 1 Test. Asked for by A Clerk on 10 Jan 2026. Reason: entered twice.")]
     [InlineData("ProjectBriefing.AdditionalSlideEnabled",
         "FfcGlobalFootprint additional slide enabled.",
         "{\"DeckId\":\"1\",\"DeckName\":\"Demo deck\"}",

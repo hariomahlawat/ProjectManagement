@@ -319,11 +319,17 @@
             @if (Model.Detail.TrainingDelete is { } training)
             {
                 <section class="decision-panel decision-panel--destructive">
-                    <header class="decision-panel__header"><div><h2>Delete training record</h2><p>This action removes the training, roster, counters and project links.</p></div></header>
+                    <header class="decision-panel__header"><div><h2>Delete training record</h2><p>This removes the training and the names on it for good. The audit log keeps what it was, who asked and why.</p></div><a href="@Url.Page("/Training/View", new { area = "ProjectOfficeReports", id = training.TrainingId })" target="_blank" rel="noopener">Open the training<span class="visually-hidden"> (new tab)</span></a></header>
                     <dl class="decision-definition-list">
                         <div><dt>Training</dt><dd>@training.TrainingType</dd></div>
                         <div><dt>Period</dt><dd>@training.Period</dd></div>
-                        <div><dt>Total trainees</dt><dd>@training.TotalTrainees</dd></div>
+                        <div><dt>Projects</dt><dd>@(training.Projects.Count == 0 ? "None linked" : string.Join(", ", training.Projects))</dd></div>
+                        <div><dt>Units</dt><dd>@(training.Units.Count == 0 ? "None recorded" : string.Join(", ", training.Units))</dd></div>
+                        <div><dt>Total trainees</dt><dd>@training.TotalTrainees (@training.Strength)</dd></div>
+                        @if (training.ChangedAfterRequestUtc is { } changed)
+                        {
+                            <div><dt>Changed since</dt><dd>The training was edited after this request, on @Model.FormatDateTime(changed). Please check it still applies.</dd></div>
+                        }
                         <div><dt>Reason</dt><dd>@training.Reason</dd></div>
                     </dl>
                 </section>

@@ -277,7 +277,18 @@ public sealed record TrainingDeleteDetailVm(
     string TrainingType,
     string Period,
     int TotalTrainees,
-    string Reason);
+    string Reason)
+{
+    /// <summary>"8 Officers, 12 JCOs, 40 ORs".</summary>
+    public string Strength { get; init; } = string.Empty;
+
+    public IReadOnlyList<string> Projects { get; init; } = Array.Empty<string>();
+
+    public IReadOnlyList<string> Units { get; init; } = Array.Empty<string>();
+
+    /// <summary>When the record was last changed, if that was after the request was made.</summary>
+    public DateTimeOffset? ChangedAfterRequestUtc { get; init; }
+}
 
 public sealed record RepositoryDocumentDeleteDetailVm(
     Guid DocumentId,

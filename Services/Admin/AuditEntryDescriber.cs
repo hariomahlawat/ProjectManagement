@@ -29,6 +29,7 @@ public static class AuditRecordKinds
     public const string Celebration = "Celebration";
     public const string CollageSticker = "CollageSticker";
     public const string IprRecord = "IprRecord";
+    public const string Training = "Training";
 
     private static readonly IReadOnlyDictionary<string, string> TypeLabels =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -48,7 +49,8 @@ public static class AuditRecordKinds
             [Holiday] = "Holiday",
             [Celebration] = "Celebration",
             [CollageSticker] = "Collage sticker",
-            [IprRecord] = "IPR record"
+            [IprRecord] = "IPR record",
+            [Training] = "Training"
         };
 
     /// <summary>Entity types stored by <see cref="AdminAuditService"/> that name a list item.</summary>
@@ -225,6 +227,11 @@ public static partial class AuditEntryDescriber
             return DescribeIpr(code, message, payload);
         }
 
+        if (code.StartsWith("Training.", StringComparison.OrdinalIgnoreCase))
+        {
+            return DescribeTraining(payload);
+        }
+
         if (string.Equals(code, "project.video.upload", StringComparison.OrdinalIgnoreCase))
         {
             var match = message is null ? null : VideoRegex().Match(message);
@@ -388,6 +395,30 @@ public static partial class AuditEntryDescriber
             _ => Clean(message, code)
         };
         return new AuditEntryText(detail, record);
+    }
+
+    // "Dates: ... → ...", or what the training was, then who asked for a deletion and why.
+    private static AuditEntryText DescribeTraining(AdminAuditPayload payload)
+    {
+        var name = payload.Field("Type") is { } type ? $"{type} training, {payload.Field("Period")}" : null;
+        var record = payload.Field("TrainingId") is { } id
+            ? new AuditRecordRef(AuditRecordKinds.Training, id, name)
+            : null;
+        if (payload.Field("Changes") is { } changes)
+        {
+            return new AuditEntryText(EndSentence(changes), record);
+        }
+
+        var parts = new[]
+        {
+            payload.Field("Trainees") is { } trainees ? $"Trainees: {trainees}" : null,
+            payload.Field("Projects") is { Length: > 0 } projects ? $"Projects: {projects}" : null,
+            payload.Field("Units") is { Length: > 0 } units ? $"Units: {units}" : null,
+            payload.Field("RequestedBy") is { } person ? $"Asked for by {person} on {Date(payload.Field("RequestedAt"))}" : null,
+            payload.Field("Reason") is { } reason ? $"Reason: {reason}" : null
+        };
+        var detail = string.Join(" ", parts.OfType<string>().Select(EndSentence));
+        return new AuditEntryText(detail.Length == 0 ? null : detail, record);
     }
 
     private static AuditEntryText DescribeArpp(string code, string? message, AdminAuditPayload payload)
