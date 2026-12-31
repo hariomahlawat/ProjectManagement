@@ -23,11 +23,14 @@ public static class IprQueryFilter
 
         if (includeSearch && !string.IsNullOrWhiteSpace(filter.Query))
         {
-            var term = filter.Query.Trim().ToLowerInvariant();
-            query = query.Where(record =>
-                (!string.IsNullOrEmpty(record.IprFilingNumber) && record.IprFilingNumber.ToLower().Contains(term)) ||
-                (!string.IsNullOrEmpty(record.Title) && record.Title!.ToLower().Contains(term)) ||
-                (record.Project != null && record.Project.Name.ToLower().Contains(term)));
+            foreach (var word in SearchWords(filter.Query))
+            {
+                var term = word;
+                query = query.Where(record =>
+                    (!string.IsNullOrEmpty(record.IprFilingNumber) && record.IprFilingNumber.ToLower().Contains(term)) ||
+                    (!string.IsNullOrEmpty(record.Title) && record.Title!.ToLower().Contains(term)) ||
+                    (record.Project != null && record.Project.Name.ToLower().Contains(term)));
+            }
         }
 
         if (filter.Types is { Count: > 0 })
@@ -75,6 +78,21 @@ public static class IprQueryFilter
         query = ApplyProtectedRange(query, filter.ProtectedFrom, filter.ProtectedTo);
         return query;
     }
+
+    /// <summary>
+    /// The words of a search. Every word must appear in the title, filing number or project, in any
+    /// order. The register's own search (register-view.js) follows the same rule. The cap keeps a
+    /// very long address from building an unbounded query.
+    /// </summary>
+    public static IReadOnlyList<string> SearchWords(string? text)
+        => (text ?? string.Empty)
+            .ToLowerInvariant()
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.Ordinal)
+            .Take(MaxSearchWords)
+            .ToArray();
+
+    public const int MaxSearchWords = 12;
 
     // With no status selected the register shows the positive count (Filed and Granted).
     // Closed records (Rejected, Withdrawn) appear only when their status is selected.

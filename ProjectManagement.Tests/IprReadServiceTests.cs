@@ -297,6 +297,28 @@ public sealed class IprReadServiceTests
         Assert.Equal(new DateTimeOffset(2024, 1, 15, 0, 0, 0, TimeSpan.Zero), item.Attachments[0].UploadedAtUtc);
     }
 
+    [Theory]
+    [InlineData("sml driving", 2)]
+    [InlineData("  DRIVING   tank ", 1)]
+    [InlineData("tank p-1", 1)]
+    [InlineData("driving p-9", 0)]
+    public async Task SearchAsync_FindsEveryWordInAnyOrder(string text, int expected)
+    {
+        await using var db = CreateDbContext();
+        db.IprRecords.AddRange(
+            new IprRecord { IprFilingNumber = "P-1", Title = "Tank driving sml", Status = IprStatus.Filed },
+            new IprRecord { IprFilingNumber = "P-2", Title = "Truck driving sml", Status = IprStatus.Filed });
+        await db.SaveChangesAsync();
+
+        var result = await new IprReadService(db).SearchAsync(new IprFilter { Query = text });
+
+        Assert.Equal(expected, result.Total);
+    }
+
+    [Fact]
+    public void SearchWords_StopsAtTheCap()
+        => Assert.Equal(IprQueryFilter.MaxSearchWords, IprQueryFilter.SearchWords(string.Join(' ', Enumerable.Range(0, 5000))).Count);
+
     [Fact]
     public async Task SearchAsync_ClampsOutOfRangePageToLastAvailablePage()
     {

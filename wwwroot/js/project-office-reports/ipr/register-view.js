@@ -50,6 +50,8 @@
     pendingAge: initial.pendingAge || 'Any',
     projectId: initial.projectId || '',
     group: initial.group || '',
+    // Column key, "-" in front for descending; '-filed' is the order the server sends.
+    sort: initial.sort || '-filed',
     selectedId: initial.selectedRecordId || ''
   };
 
@@ -89,6 +91,9 @@
     closed: CLOSED.slice()
   })[scope] || [];
 
+  // Same rule as IprQueryFilter.SearchWords: every word in some field, in any order.
+  const searchWords = text => Array.from(new Set(text.toLowerCase().split(/\s+/).filter(Boolean))).slice(0, 12);
+
   const matches = (fact, filters) => {
     if (filters.statuses.length === 0) {
       if (!fact.counted) return false;
@@ -123,11 +128,7 @@
       if (filters.from && on < filters.from) return false;
       if (filters.to && on > filters.to) return false;
     }
-    if (filters.query) {
-      // Same rule as IprQueryFilter: trimmed, lower-cased, contained in any single field.
-      const term = filters.query.trim().toLowerCase();
-      if (term && !fact.searchFields.some(field => field.includes(term))) return false;
-    }
+    if (filters.query && !searchWords(filters.query).every(word => fact.searchFields.some(field => field.includes(word)))) return false;
     return true;
   };
 
@@ -160,8 +161,34 @@
     return left.label.localeCompare(right.label) || left.key.localeCompare(right.key);
   };
 
+  // ---- Sorting -----------------------------------------------------------------------------
+
+  const STATUS_ORDER = ['Filed', 'Granted', 'Rejected', 'Withdrawn'];
+  const SORT_VALUES = {
+    title: fact => fact.searchFields[0],
+    project: fact => fact.project.toLowerCase(),
+    type: fact => fact.type,
+    status: fact => String(STATUS_ORDER.indexOf(fact.status)),
+    filed: fact => fact.filedOn,
+    granted: fact => fact.grantedOn
+  };
+  const sortParts = () => ({ key: state.sort.replace(/^-/, ''), descending: state.sort.startsWith('-') });
+
+  // Records without the value stay at the end both ways; equal ones keep the register's own order.
+  const inOrder = facts => {
+    const { key, descending } = sortParts();
+    const valueOf = SORT_VALUES[key];
+    return facts.slice().sort((left, right) => {
+      const a = valueOf(left);
+      const b = valueOf(right);
+      if (!a || !b) return (a ? 0 : 1) - (b ? 0 : 1);
+      return a.localeCompare(b, 'en', { numeric: true }) * (descending ? -1 : 1);
+    });
+  };
+
   const render = () => {
-    const visible = rowFacts.filter(fact => matches(fact, state));
+    const ordered = inOrder(rowFacts);
+    const visible = ordered.filter(fact => matches(fact, state));
     const visibleSet = new Set(visible);
 
     rowsBody.querySelectorAll('[data-ipr-group-row]').forEach(element => element.remove());
@@ -192,7 +219,7 @@
       });
       rowFacts.filter(fact => !visibleSet.has(fact)).forEach(fact => rowsBody.append(fact.row));
     } else {
-      rowFacts.forEach(fact => rowsBody.append(fact.row));
+      ordered.forEach(fact => rowsBody.append(fact.row));
     }
 
     rowFacts.forEach(fact => {
@@ -219,6 +246,9 @@
   const projectChip = root.querySelector('[data-ipr-project-chip]');
   const ageChip = root.querySelector('[data-ipr-age-chip]');
   const rangeChip = root.querySelector('[data-ipr-range-chip]');
+
+  const sortButtons = Array.from(root.querySelectorAll('[data-ipr-sort]'));
+  if (!SORT_VALUES[sortParts().key]) state.sort = '-filed';
 
   const setPressed = (button, on) => {
     button.classList.toggle('is-on', on);
@@ -267,6 +297,14 @@
     }
     if (yearLabel) yearLabel.textContent = state.dateBasis === 'Protected' ? 'Granted in' : 'Filed in';
     if (groupSelect) groupSelect.value = state.group;
+    const { key: sortKey, descending } = sortParts();
+    sortButtons.forEach(button => {
+      const on = button.dataset.iprSort === sortKey;
+      button.classList.toggle('is-on', on);
+      button.querySelector('i').className = `bi ${on ? (descending ? 'bi-arrow-down' : 'bi-arrow-up') : ''}`.trim();
+      if (on) button.closest('th').setAttribute('aria-sort', descending ? 'descending' : 'ascending');
+      else button.closest('th').removeAttribute('aria-sort');
+    });
     if (queryInput && queryInput.value !== state.query) queryInput.value = state.query;
 
     if (projectChip) {
@@ -332,6 +370,7 @@
     next.set('tab', 'records');
     params.forEach((value, key) => next.append(key, value));
     if (state.group) next.set('group', state.group);
+    if (state.sort !== '-filed') next.set('sort', state.sort);
     if (state.selectedId) next.set('selectedRecordId', state.selectedId);
     ['mode', 'id'].forEach(key => {
       const value = url.searchParams.get(key);
@@ -361,6 +400,7 @@
         if (view === 'records' || key !== 'query') viewParams.append(key, value);
       });
       if (view === 'records' && state.group) viewParams.set('group', state.group);
+      if (view === 'records' && state.sort !== '-filed') viewParams.set('sort', state.sort);
       viewUrl.search = viewParams.toString();
       link.href = viewUrl.toString();
     });
@@ -412,6 +452,16 @@
     state.group = groupSelect.value;
     render();
   });
+
+  // Dates start with the newest, words with A. A second click turns the order around.
+  sortButtons.forEach(button => button.addEventListener('click', () => {
+    const key = button.dataset.iprSort;
+    const isDate = key === 'filed' || key === 'granted';
+    const current = sortParts();
+    const descending = current.key === key ? !current.descending : isDate;
+    state.sort = `${descending ? '-' : ''}${key}`;
+    render();
+  }));
 
   root.querySelector('[data-ipr-age-chip-clear]')?.addEventListener('click', () => {
     state.pendingAge = 'Any';
@@ -574,7 +624,7 @@
 
   rowFacts.forEach(fact => {
     fact.row.addEventListener('click', event => {
-      if (event.target.closest('a, input, select, textarea')) return;
+      if (event.target.closest('a, input, select, textarea, [data-ipr-pdf-menu]')) return;
       openPanel(fact.id);
     });
   });

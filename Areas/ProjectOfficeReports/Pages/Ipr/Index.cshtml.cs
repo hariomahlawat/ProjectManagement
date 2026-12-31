@@ -119,6 +119,21 @@ public sealed partial class IndexModel : PageModel
     [BindProperty(SupportsGet = true)]
     public string? Group { get; set; }
 
+    // Order of the register: a column key, with "-" in front for descending. Empty is the
+    // register's own order (filed, newest first). Sorting itself happens in the browser.
+    [BindProperty(SupportsGet = true)]
+    public string? Sort { get; set; }
+
+    public static readonly IReadOnlyList<(string Key, string Label)> SortColumns = new[]
+    {
+        ("title", "IPR record"),
+        ("project", "Project"),
+        ("type", "Category"),
+        ("status", "Status"),
+        ("filed", "Filed"),
+        ("granted", "Granted")
+    };
+
     [BindProperty(SupportsGet = true)]
     public string? Mode
     {
@@ -325,6 +340,11 @@ public sealed partial class IndexModel : PageModel
         if (!string.IsNullOrEmpty(Group) && string.Equals(Tab, "records", StringComparison.Ordinal))
         {
             values["group"] = Group;
+        }
+
+        if (!string.IsNullOrEmpty(Sort) && string.Equals(Tab, "records", StringComparison.Ordinal))
+        {
+            values["sort"] = Sort;
         }
 
         if (!string.IsNullOrWhiteSpace(AttentionIssue) && string.Equals(Tab, "followup", StringComparison.Ordinal))

@@ -500,7 +500,12 @@
 .ipr-table tbody tr[data-ipr-row]:hover { background: color-mix(in srgb, var(--ipr-blue) 4%, var(--pm-card, #fff)); }
 .ipr-table tbody tr[data-ipr-row].is-selected { background: var(--ipr-blue-soft); }
 .ipr-table tbody tr:last-child td { border-bottom: 0; }
-.ipr-table td:first-child { width: 34%; min-width: 280px; }
+.ipr-table td:first-child { width: 32%; min-width: 280px; }
+.ipr-table td:nth-child(2) { min-width: 180px; }
+.ipr-sort { display: inline-flex; align-items: center; gap: 5px; margin: -6px -8px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; }
+.ipr-sort:hover,
+.ipr-sort.is-on { color: var(--ipr-blue-dark); }
+.ipr-sort:focus-visible { outline: 2px solid var(--ipr-blue); }
 .ipr-table__title { display: block; padding: 0; border: 0; background: transparent; color: var(--ipr-navy); font-weight: 700; text-align: left; }
 .ipr-table__title:hover,
 .ipr-table__title:focus-visible { color: var(--ipr-blue-dark); text-decoration: underline; }
@@ -509,8 +514,19 @@
 .ipr-table__project.is-unlinked { color: var(--ipr-muted); font-style: italic; font-weight: 500; }
 .ipr-table__age { margin-left: 6px; color: var(--ipr-muted); font-size: .78rem; font-weight: 700; }
 .ipr-table td:nth-child(4) { white-space: nowrap; }
-.ipr-table__evidence { display: inline-flex; align-items: center; gap: 5px; color: var(--ipr-green); font-weight: 700; }
-.ipr-table__evidence.is-missing { color: var(--ipr-red); }
+.ipr-table__evidence.is-missing { color: var(--ipr-red); font-weight: 700; }
+.ipr-pdf { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border: 1px solid var(--ipr-border-strong); border-radius: 999px; background: var(--pm-card, #fff); color: var(--ipr-blue-dark); font-size: .82rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.ipr-pdf:hover,
+.ipr-pdf:focus-visible,
+.ipr-pdf[aria-expanded="true"] { border-color: var(--ipr-blue); background: var(--ipr-blue-soft); color: var(--ipr-blue-dark); }
+.ipr-pdf .bi-file-earmark-pdf { color: var(--ipr-red); }
+.ipr-pdf__more { font-size: .7rem; }
+.ipr-pdf-menu { max-width: min(360px, 92vw); padding: 6px; border-color: var(--ipr-border); border-radius: 12px; }
+.ipr-pdf-menu .dropdown-item { display: block; border-radius: 8px; white-space: normal; overflow-wrap: anywhere; }
+.ipr-pdf-menu strong,
+.ipr-pdf-menu small { display: block; }
+.ipr-pdf-menu strong { font-size: .88rem; font-weight: 700; }
+.ipr-pdf-menu small { color: var(--ipr-muted); }
 .ipr-table .ipr-type-dot { display: inline-block; margin-right: 7px; vertical-align: middle; }
 .ipr-table__group th { padding: 10px 16px; border-bottom: 1px solid var(--ipr-border); background: var(--ipr-subtle); font-size: .82rem; font-weight: 800; text-align: left; }
 .ipr-table__group small { margin-left: 8px; color: var(--ipr-muted); font-weight: 700; }

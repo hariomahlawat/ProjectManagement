@@ -61,7 +61,7 @@
     var registerTabRoute = Model.GetRouteValuesForLinks(new { tab = "records", attentionIssue = (string?)null, selectedRecordId = (int?)null }, includeModeAndId: false);
     // The Action list opens on the whole register, so it holds as many filings as its badge says.
     var actionListTabRoute = new Dictionary<string, string> { ["tab"] = "followup" };
-    var insightsTabRoute = Model.GetRouteValuesForLinks(new { tab = "analytics", attentionIssue = (string?)null, selectedRecordId = (int?)null, query = (string?)null, group = (string?)null }, includeModeAndId: false);
+    var insightsTabRoute = Model.GetRouteValuesForLinks(new { tab = "analytics", attentionIssue = (string?)null, selectedRecordId = (int?)null, query = (string?)null, group = (string?)null, sort = (string?)null }, includeModeAndId: false);
     var registerState = JsonSerializer.Serialize(new
     {
         query = Model.Query ?? string.Empty,
@@ -77,6 +77,7 @@
         pendingAge = Model.PendingAge.ToString(),
         projectId = Model.ProjectId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
         group = Model.Group ?? string.Empty,
+        sort = Model.Sort ?? string.Empty,
         selectedRecordId = Model.SelectedRecordId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty
     });
     // Pending-age bands, defined once in IprQueryFilter: name -> [min days, max days or null].
@@ -254,19 +255,19 @@
                     <table class="ipr-table" aria-label="IPR records">
                         <thead>
                             <tr>
-                                <th scope="col">IPR record</th>
-                                <th scope="col">Project</th>
-                                <th scope="col">Category</th>
-                                <th scope="col">Status</th>
-                                <th scope="col">Filed</th>
-                                <th scope="col">Granted</th>
-                                <th scope="col">Evidence</th>
+                                @foreach (var (key, label) in ProjectManagement.Areas.ProjectOfficeReports.Pages.Ipr.IndexModel.SortColumns)
+                                {
+                                    <th scope="col">
+                                        <button type="button" class="ipr-sort" data-ipr-sort="@key">@label<i class="bi" aria-hidden="true"></i></button>
+                                    </th>
+                                }
+                                <th scope="col">PDF</th>
                             </tr>
                         </thead>
                         <tbody data-ipr-rows>
                             @foreach (var row in Model.Records)
                             {
-                                // One field per line: the browser matches each field on its own, as IprQueryFilter does.
+                                // One field per line: every search word must be in one of them, as in IprQueryFilter.
                                 var searchText = string.Join("\n", row.Title, row.ApplicationNumber, row.ProjectId.HasValue ? row.ProjectName : string.Empty);
                                 <tr data-ipr-row
                                     data-id="@row.Id"
@@ -309,9 +310,34 @@
                                     <td class="ipr-nowrap">@(row.FiledOn?.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "—")</td>
                                     <td class="ipr-nowrap">@(row.GrantedOn?.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "—")</td>
                                     <td class="ipr-nowrap">
-                                        @if (row.AttachmentCount > 0)
+                                        @if (row.Attachments.Count == 1)
                                         {
-                                            <span class="ipr-table__evidence"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>@row.AttachmentCount PDF</span>
+                                            <a class="ipr-pdf" target="_blank" rel="noopener"
+                                               asp-page="./Download" asp-route-iprRecordId="@row.Id" asp-route-attachmentId="@row.Attachments[0].Id"
+                                               title="@row.Attachments[0].FileName"
+                                               aria-label="@($"Open PDF of {row.Title}")"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>Open PDF</a>
+                                        }
+                                        else if (row.Attachments.Count > 1)
+                                        {
+                                            @* The table scrolls sideways, so the menu is placed against the window, not the table. *@
+                                            <div class="dropdown" data-ipr-pdf-menu>
+                                                <button type="button" class="ipr-pdf" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}'
+                                                        aria-expanded="false" aria-label="@($"{row.Attachments.Count} PDFs of {row.Title}")">
+                                                    <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>@row.Attachments.Count PDFs<i class="bi bi-chevron-down ipr-pdf__more" aria-hidden="true"></i>
+                                                </button>
+                                                <ul class="dropdown-menu dropdown-menu-end ipr-pdf-menu">
+                                                    @foreach (var file in row.Attachments)
+                                                    {
+                                                        <li>
+                                                            <a class="dropdown-item" target="_blank" rel="noopener"
+                                                               asp-page="./Download" asp-route-iprRecordId="@row.Id" asp-route-attachmentId="@file.Id">
+                                                                <strong>@file.FileName</strong>
+                                                                <small>Added @file.UploadedAt</small>
+                                                            </a>
+                                                        </li>
+                                                    }
+                                                </ul>
+                                            </div>
                                         }
                                         else
                                         {
