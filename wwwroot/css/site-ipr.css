@@ -558,18 +558,53 @@ body.ipr-panel-open { overflow: hidden; }
 .ipr-record-panel--editor { width: min(680px, 100%); background: var(--ipr-drawer-surface); }
 .ipr-record-panel--editor .ipr-record-panel__header { position: sticky; top: 0; z-index: 4; border-bottom: 1px solid var(--ipr-border); background: var(--pm-card, #fff); }
 
-@media (max-width: 720px) {
-    .ipr-filterbar__search { max-width: none; }
-    .ipr-filterbar__spacer { display: none; }
+/* Parts that only one of the two layouts shows. */
+.ipr-top-more,
+.ipr-filter-toggle,
+.ipr-filterbar__order,
+.ipr-on-phone { display: none; }
+
+/* Phones: one line of actions, search with one Filters button, and each record as a card. */
+@media (max-width: 767.98px) {
+    .pm-top .pm-top__actions .btn.ipr-top-wide { display: none; }
+    .ipr-top-more { display: block; }
+
+    .ipr-filterbar__search { max-width: none; flex: 1 1 0; min-width: 0; }
+    .ipr-filterbar__search input { text-overflow: ellipsis; }
+    .ipr-filterbar__spacer,
+    .ipr-density-toggle { display: none; }
+    .ipr-filter-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; border-radius: 999px; }
+    .ipr-filter-toggle__count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--ipr-blue); color: var(--pm-card, #fff); font-size: .74rem; font-weight: 800; }
+    .ipr-register:not(.is-filters-open) .ipr-seg,
+    .ipr-register:not(.is-filters-open) [data-ipr-filter-flag],
+    .ipr-register:not(.is-filters-open) .ipr-filterbar__select { display: none; }
+    .ipr-filterbar--secondary { margin-bottom: 6px; }
+    .ipr-filterbar__order:not([hidden]) { display: inline; margin-left: -6px; color: var(--ipr-muted); font-size: .82rem; font-weight: 700; }
+    .ipr-filterbar__order::before { content: "· "; }
+
     .ipr-record-panel__facts { grid-template-columns: 1fr; }
-    /* Phones list title and status only; the record panel carries the other facts. */
-    .ipr-table { min-width: 0; }
-    .ipr-table td:first-child { width: auto; min-width: 0; }
-    .ipr-table th:nth-child(n+2):not(:nth-child(4)),
-    .ipr-table td:nth-child(n+2):not(:nth-child(4)) { display: none; }
-    .ipr-table tbody td { padding: 12px; }
-    .ipr-table td:nth-child(4) { width: 1%; text-align: right; }
-    .ipr-table__age { display: block; margin: 4px 0 0; }
+
+    .ipr-table-card { overflow: visible; border: 0; border-radius: 0; background: transparent; }
+    .ipr-table { display: block; min-width: 0; }
+    .ipr-table thead { display: none; }
+    .ipr-table tbody { display: block; }
+    .ipr-table tbody tr[data-ipr-row]:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 14px 0; border-bottom: 1px solid var(--ipr-border); }
+    .ipr-table tbody tr[data-ipr-row]::after { grid-area: 1 / 2; justify-self: end; color: var(--ipr-muted); font-size: 1.3rem; line-height: 1; content: "\203A"; }
+    .ipr-table tbody td,
+    .density-comfortable .ipr-table tbody td { display: block; width: auto; min-width: 0; padding: 0; border: 0; }
+    .ipr-table tbody tr td:first-child { grid-area: 1 / 1 / 2 / 3; width: auto; min-width: 0; padding-right: 28px; }
+    .ipr-table td:nth-child(2) { grid-area: 2 / 1 / 3 / 3; min-width: 0; font-size: .82rem; }
+    .ipr-table td:nth-child(3),
+    .ipr-table td:nth-child(5),
+    .ipr-table td:nth-child(6),
+    .ipr-table__project.is-unlinked { display: none; }
+    .ipr-table td:nth-child(4) { grid-area: 3 / 1; margin-top: 4px; }
+    .ipr-table td:nth-child(7) { grid-area: 3 / 2; margin-top: 4px; text-align: right; }
+    .ipr-table__project { color: var(--ipr-muted); font-weight: 500; }
+    .ipr-table__group { display: block; }
+    .ipr-table__group th { display: block; margin-top: 10px; border-radius: 8px; }
+    .ipr-on-wide { display: none; }
+    .ipr-on-phone { display: inline; }
 }
 
 /* Action list (Follow-up view): one row per filing, under its most urgent issue. Tokens only. */

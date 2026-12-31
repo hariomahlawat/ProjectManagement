@@ -50,10 +50,11 @@ function createDom(state = {}, url = 'http://localhost/ProjectOfficeReports/Ipr?
     .replace(/"/g, '&quot;');
 
   const dom = new JSDOM(`<!doctype html><html><body>
-    <a data-ipr-export href="/ProjectOfficeReports/Ipr?handler=Export">Export</a>
+    <a data-ipr-export href="/ProjectOfficeReports/Ipr?handler=Export">Export</a><a data-ipr-export href="/ProjectOfficeReports/Ipr?handler=Export">Export</a>
     <nav><a data-ipr-view="records" href="/ProjectOfficeReports/Ipr?tab=records">Register</a><a data-ipr-view="followup" href="/ProjectOfficeReports/Ipr?tab=followup">Action list</a><a data-ipr-view="analytics" href="/ProjectOfficeReports/Ipr?tab=analytics">Insights</a></nav>
     <section data-ipr-register data-ipr-state="${stateJson}" data-ipr-age-bands="${AGE_BANDS}" data-ipr-project-base-url="/Projects/Overview" data-ipr-download-url="/ProjectOfficeReports/Ipr/Download">
       <input data-ipr-filter-query />
+      <button data-ipr-filter-toggle aria-expanded="false"><span data-ipr-filter-total hidden></span></button><span data-ipr-order hidden></span>
       <button data-ipr-filter-type="all"></button>
       <button data-ipr-filter-type="Patent"><span data-ipr-count></span></button>
       <button data-ipr-filter-type="Copyright"><span data-ipr-count></span></button>
@@ -349,6 +350,42 @@ test('Escape in an open dialog leaves the record panel open', () => {
   doc.body.classList.remove('modal-open');
   escape();
   assert.equal(doc.querySelector('[data-ipr-panel]').hidden, true);
+});
+
+test('the phone Filters button opens the filters and says how many are on', () => {
+  const dom = createDom({ query: 'sim' });
+  const doc = dom.window.document;
+  const toggle = doc.querySelector('[data-ipr-filter-toggle]');
+  const total = doc.querySelector('[data-ipr-filter-total]');
+  const register = doc.querySelector('[data-ipr-register]');
+  assert.equal(total.hidden, true);
+  toggle.click();
+  assert.equal(register.classList.contains('is-filters-open'), true);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  doc.querySelector('[data-ipr-filter-type="Patent"]').click();
+  doc.querySelector('[data-ipr-filter-status="closed"]').click();
+  assert.equal(total.textContent, '2');
+  assert.equal(total.hidden, false);
+  toggle.click();
+  assert.equal(register.classList.contains('is-filters-open'), false);
+});
+
+test('"newest first" shows only while that is the order', () => {
+  const dom = createDom();
+  const doc = dom.window.document;
+  const note = doc.querySelector('[data-ipr-order]');
+  assert.equal(note.hidden, false);
+  doc.querySelector('[data-ipr-sort="title"]').click();
+  assert.equal(note.hidden, true);
+});
+
+test('every Export link follows the filters', () => {
+  const dom = createDom();
+  const doc = dom.window.document;
+  doc.querySelector('[data-ipr-filter-type="Patent"]').click();
+  const links = Array.from(doc.querySelectorAll('[data-ipr-export]'));
+  assert.equal(links.length, 2);
+  links.forEach(link => assert.equal(new URL(link.href).searchParams.get('types'), 'Patent'));
 });
 
 test('the PDF menu does not open the record', () => {
