@@ -367,7 +367,9 @@ public sealed class ApprovalQueueService : IApprovalQueueService
                             user.FullName,
                             user.UserName,
                             user.Email,
-                            plan.SubmittedOn ?? plan.CreatedOn);
+                            plan.SubmittedOn ?? plan.CreatedOn,
+                            plan.OwnerUserId == null && _db.PlanRealignmentAudits.Any(audit =>
+                                audit.ProjectId == plan.ProjectId && audit.PlanVersionNo == plan.VersionNo));
 
         baseQuery = ApplySearch(baseQuery, query);
         return baseQuery;
@@ -377,7 +379,9 @@ public sealed class ApprovalQueueService : IApprovalQueueService
     {
         var summary = string.Format(
             CultureInfo.InvariantCulture,
-            "Plan version {0} awaiting approval.",
+            row.IsAutomatic
+                ? "Plan version {0}: revised dates after a late stage, awaiting approval."
+                : "Plan version {0} awaiting approval.",
             row.VersionNo);
 
         return new ApprovalQueueItemVm(
@@ -385,8 +389,10 @@ public sealed class ApprovalQueueService : IApprovalQueueService
             row.Id.ToString(CultureInfo.InvariantCulture),
             row.ProjectId,
             row.ProjectName,
-            row.SubmittedByUserId,
-            ResolveUserDisplayName(row.SubmittedByFullName, row.SubmittedByUserName, row.SubmittedByEmail),
+            row.IsAutomatic ? string.Empty : row.SubmittedByUserId,
+            row.IsAutomatic
+                ? PlanCompareService.AutomaticSubmitterName
+                : ResolveUserDisplayName(row.SubmittedByFullName, row.SubmittedByUserName, row.SubmittedByEmail),
             row.SubmittedOnUtc,
             summary,
             ApprovalQueueModule.Projects,
@@ -1048,7 +1054,9 @@ public sealed class ApprovalQueueService : IApprovalQueueService
                 diff.NewDue))
             .ToList();
 
-        var requesterName = ResolveUserDisplayName(requester.FullName, requester.UserName, requester.Email);
+        var requesterName = review.IsAutomatic
+            ? PlanCompareService.AutomaticSubmitterName
+            : ResolveUserDisplayName(requester.FullName, requester.UserName, requester.Email);
         var item = new ApprovalQueueItemVm(
             ApprovalQueueType.PlanApproval,
             review.PlanVersionId.ToString(CultureInfo.InvariantCulture),
@@ -2034,7 +2042,8 @@ public sealed class ApprovalQueueService : IApprovalQueueService
         string? SubmittedByFullName,
         string? SubmittedByUserName,
         string? SubmittedByEmail,
-        DateTimeOffset SubmittedOnUtc);
+        DateTimeOffset SubmittedOnUtc,
+        bool IsAutomatic);
 
     private sealed record ActualCorrectionRow(
         int Id,

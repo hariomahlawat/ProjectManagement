@@ -27,19 +27,20 @@
 else
 {
     <div class="small text-muted mb-2">
-        <span>Submitted revision @Model.VersionNo, compared with the current timeline.</span>
+        <span>@(Model.IsAutomatic ? "Proposed" : "Submitted") revision @Model.VersionNo, compared with the current timeline.</span>
     </div>
 
     @if (!string.IsNullOrWhiteSpace(Model.RealignmentSourceStageCode) &&
          Model.RealignmentDelayDays.HasValue)
     {
         <div class="alert alert-info mb-2">
-            This revision was auto-generated because stage @Model.RealignmentSourceStageCode
-            finished @Model.RealignmentDelayDays days late.
+            PRISM made this revision because @StageCodes.DisplayNameOf(workflowVersion, Model.RealignmentSourceStageCode)
+            finished @Model.RealignmentDelayDays day@(Model.RealignmentDelayDays == 1 ? "" : "s") late.
+            It moves the later stages that are not finished yet.
         </div>
     }
 
-    if (submittedOn is DateTimeOffset submitted)
+    if (!Model.IsAutomatic && submittedOn is DateTimeOffset submitted)
     {
         <div class="mb-2 text-muted small">
             Submitted on @submitted.ToLocalTime().ToString("dd MMM yyyy")
@@ -72,7 +73,7 @@ else
                 <tr>
                     <th>Stage</th>
                     <th class="text-center">Current timeline</th>
-                    <th class="text-center">Submitted plan</th>
+                    <th class="text-center">@(Model.IsAutomatic ? "Proposed plan" : "Submitted plan")</th>
                 </tr>
             </thead>
             <tbody>
@@ -135,7 +136,7 @@ else
         </div>
         <div class="mt-1" data-plan-review-note hidden>
             <label class="form-label" for="plan-review-reject-note">Reason (optional)</label>
-            <textarea class="form-control" id="plan-review-reject-note" name="Input.Note" rows="3" placeholder="Share feedback for the project officer."></textarea>
+            <textarea class="form-control" id="plan-review-reject-note" name="Input.Note" rows="3" placeholder="@(Model.IsAutomatic ? "Why the current dates stay." : "Share feedback for the project officer.")"></textarea>
         </div>
     </form>
 }

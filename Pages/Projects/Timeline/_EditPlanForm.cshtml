@@ -101,7 +101,7 @@
             <div class="fw-semibold">Submission blocked</div>
             <div class="small text-muted">
                 @state.SubmissionBlockedReason
-                @if (state.PendingSubmittedBy is string otherSubmitter)
+                @if (!state.PendingIsAutomatic && state.PendingSubmittedBy is string otherSubmitter)
                 {
                     <span>(submitted by @otherSubmitter).</span>
                 }

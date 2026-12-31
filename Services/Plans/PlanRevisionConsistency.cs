@@ -32,6 +32,16 @@ internal static class PlanRevisionConsistency
                  later.RejectedOn != null ||
                  later.ApprovalLogs.Any())));
 
+    /// <summary>
+    /// A plan PRISM made after a stage finished late (PlanRealignmentService). Nobody owns or
+    /// submitted it, whoever completed the stage, so that person may decide it.
+    /// </summary>
+    internal static async Task<bool> IsAutomaticAsync(
+        ApplicationDbContext db, PlanVersion plan, CancellationToken ct) =>
+        plan.OwnerUserId is null &&
+        await db.PlanRealignmentAudits.AsNoTracking().AnyAsync(
+            audit => audit.ProjectId == plan.ProjectId && audit.PlanVersionNo == plan.VersionNo, ct);
+
     internal static async Task<bool> IsSupersededAsync(
         ApplicationDbContext db, int projectId, int versionNo, CancellationToken ct)
     {

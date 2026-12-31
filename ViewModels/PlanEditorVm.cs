@@ -59,6 +59,10 @@ public sealed class PlanEditorStateVm
     public bool PendingOwnedByCurrentUser { get; init; }
     public DateTimeOffset? PendingSubmittedOn { get; init; }
     public string? PendingSubmittedBy { get; init; }
+    /// <summary>Set when PRISM made the pending plan itself because this stage finished late.</summary>
+    public string? PendingLateStageCode { get; init; }
+    public int? PendingLateDays { get; init; }
+    public bool PendingIsAutomatic => PendingLateStageCode is not null;
     public bool CanSubmit { get; init; } = true;
     public string? SubmissionBlockedReason { get; init; }
     public bool PncApplicable { get; init; } = true;

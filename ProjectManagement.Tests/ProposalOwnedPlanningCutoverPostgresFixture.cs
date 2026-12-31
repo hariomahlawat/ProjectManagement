@@ -139,6 +139,13 @@ internal static class ProposalOwnedPlanningCutoverPostgresFixture
             Assert.Null(pnc.PlannedStart);
             Assert.Null(pnc.PlannedDue);
             Assert.Equal(new DateOnly(2024, 1, 1), (await db.ProjectStages.AsNoTracking().SingleAsync(s => s.ProjectId == id && s.StageCode == StageCodes.PNC)).PlannedStart);
+            // A later unfinished stage, so that the late one has a date to move.
+            var published = await db.PlanVersions.Include(p => p.StagePlans).SingleAsync(p => p.ProjectId == id && p.VersionNo == 1);
+            published.StagePlans.Add(new StagePlan
+            {
+                StageCode = StageCodes.IPA, PlannedStart = new DateOnly(2026, 11, 9), PlannedDue = new DateOnly(2026, 11, 10)
+            });
+            await db.SaveChangesAsync();
             await new PlanRealignmentService(db, new TestClock()).CreateRealignmentDraftAsync(id, StageCodes.FS, 2, "cutover-hod");
             var realignment = await db.PlanVersions.Include(p => p.StagePlans).OrderByDescending(p => p.VersionNo).FirstAsync(p => p.ProjectId == id);
             Assert.Null(realignment.AnchorDate);

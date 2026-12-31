@@ -86,15 +86,31 @@ public sealed class PlanReadService
                 .FirstOrDefault();
         }
 
-        var myPending = string.IsNullOrWhiteSpace(currentUserId) ? null : planCandidates
+        // PRISM made this plan itself; it belongs to nobody, whoever completed the late stage.
+        var lateStage = pendingPlan is null || pendingPlan.OwnerUserId is not null ? null
+            : await _db.PlanRealignmentAudits.AsNoTracking()
+                .Where(audit => audit.ProjectId == projectId && audit.PlanVersionNo == pendingPlan.VersionNo)
+                .Select(audit => new { audit.SourceStageCode, audit.DelayDays })
+                .FirstOrDefaultAsync(cancellationToken);
+
+        var myPending = string.IsNullOrWhiteSpace(currentUserId) || lateStage is not null ? null : planCandidates
             .Where(plan => plan.Status == PlanVersionStatus.PendingApproval &&
                 string.Equals(plan.OwnerUserId ?? plan.SubmittedByUserId, currentUserId, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(plan => plan.SubmittedOn)
             .ThenByDescending(plan => plan.VersionNo)
             .FirstOrDefault();
         var draftPlan = myDraft ?? myPending;
+        // Older automatic plans name the person who completed the late stage. Rejecting one is
+        // not an answer to anything that person submitted.
+        var automaticVersions = planCandidates.Any(plan => plan.Status == PlanVersionStatus.Rejected && plan.OwnerUserId is null)
+            ? await _db.PlanRealignmentAudits.AsNoTracking()
+                .Where(audit => audit.ProjectId == projectId)
+                .Select(audit => audit.PlanVersionNo)
+                .ToListAsync(cancellationToken)
+            : new List<int>();
         var latestRejected = string.IsNullOrWhiteSpace(currentUserId) ? null : planCandidates
             .Where(plan => plan.Status == PlanVersionStatus.Rejected &&
+                           (plan.OwnerUserId is not null || !automaticVersions.Contains(plan.VersionNo)) &&
                            string.Equals(plan.OwnerUserId ?? plan.SubmittedByUserId, currentUserId,
                                          StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(plan => plan.VersionNo).FirstOrDefault();
@@ -272,7 +288,9 @@ public sealed class PlanReadService
             ? PlanEditorModes.Durations
             : PlanEditorModes.Exact;
 
-        var pendingSubmittedBy = DisplayName(pendingPlan?.SubmittedByUser);
+        var pendingSubmittedBy = lateStage is not null
+            ? PlanCompareService.AutomaticSubmitterName
+            : DisplayName(pendingPlan?.SubmittedByUser);
 
         var lastSavedOn = draftPlan?.SubmittedOn ?? draftPlan?.CreatedOn;
         if (lastSavedOn is null && pendingPlan is not null)
@@ -281,7 +299,7 @@ public sealed class PlanReadService
         }
 
         var pendingOwnerId = pendingPlan?.OwnerUserId ?? pendingPlan?.SubmittedByUserId;
-        var isPendingMine = pendingPlan is not null && !string.IsNullOrWhiteSpace(currentUserId) &&
+        var isPendingMine = pendingPlan is not null && lateStage is null && !string.IsNullOrWhiteSpace(currentUserId) &&
             string.Equals(pendingOwnerId, currentUserId, StringComparison.OrdinalIgnoreCase);
 
         var state = new PlanEditorStateVm
@@ -307,9 +325,15 @@ public sealed class PlanReadService
             PendingOwnedByCurrentUser = isPendingMine,
             PendingSubmittedOn = pendingPlan?.SubmittedOn,
             PendingSubmittedBy = pendingSubmittedBy,
+            PendingLateStageCode = lateStage?.SourceStageCode,
+            PendingLateDays = lateStage?.DelayDays,
             CanSubmit = pendingPlan is null || isPendingMine,
             SubmissionBlockedReason = pendingPlan is not null && !isPendingMine
-                ? "Another plan is already awaiting approval."
+                ? lateStage is not null
+                    ? "Revised dates after a late stage are waiting for the HoD. You can submit a plan after that decision." +
+                        (myDraft is null || myDraft.VersionNo > pendingPlan.VersionNo ? string.Empty
+                            : " Your present draft is based on the dates before them, so discard it then and start a new one.")
+                    : "Another plan is already awaiting approval."
                 : null,
             PncApplicable = pncApplicable,
             LastSavedOn = lastSavedOn,

@@ -342,7 +342,9 @@ public sealed class ProjectOfficerWorkspaceService
         var pendingPlans = await PlanRevisionConsistency.ActionablePending(_db)
             .AsNoTracking()
             .Where(plan => projectIds.Contains(plan.ProjectId))
-            .Select(plan => new { plan.ProjectId, plan.SubmittedOn, plan.CreatedOn, SubmittedBy = plan.SubmittedByUserId ?? plan.OwnerUserId })
+            .Select(plan => new { plan.ProjectId, plan.SubmittedOn, plan.CreatedOn, SubmittedBy = plan.SubmittedByUserId ?? plan.OwnerUserId,
+                IsAutomatic = plan.OwnerUserId == null && _db.PlanRealignmentAudits.Any(audit =>
+                    audit.ProjectId == plan.ProjectId && audit.PlanVersionNo == plan.VersionNo) })
             .ToListAsync(ct);
         var planSince = pendingPlans
             .GroupBy(plan => plan.ProjectId)
@@ -400,7 +402,7 @@ public sealed class ProjectOfficerWorkspaceService
                 "HoD",
                 plan.SubmittedOn ?? plan.CreatedOn,
                 WorkspaceRouteHelper.ProjectTimeline(plan.ProjectId),
-                SentBy(plan.SubmittedBy))));
+                plan.IsAutomatic ? PlanCompareService.AutomaticSubmitterName : SentBy(plan.SubmittedBy))));
 
         // A correction that needs resubmitting is work for the PO, so it is on the card and
         // not in the "sent" list.
