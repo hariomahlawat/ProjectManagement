@@ -599,14 +599,15 @@ function readTable(text, firstField, isRank) {
 
   const order = ['armyNumber', 'rank', 'name', 'unitName', 'category'].slice(firstField);
   const counting = filled.every((cells, index) => /^\d+$/.test(cells[0]) && Number(cells[0]) === Number(filled[0][0]) + index);
-  // Army numbers can follow each other too, so the column that holds the ranks decides. Without a
-  // known rank, only a small number in front of all four boxes is taken for a serial number.
+  // The column that holds the ranks decides: filtered or sorted rows have gaps in their serial numbers,
+  // and army numbers can follow each other. Without a known rank, only small numbers that count up in
+  // front of all four boxes are taken for serial numbers.
   const ranksIn = (column) => filled.filter((cells) => isRank(cells[column] || '')).length;
   const place = order.indexOf('rank');
   const asIs = place < 0 ? 0 : ranksIn(place);
   const shifted = place < 0 ? 0 : ranksIn(place + 1);
   const width = Math.max(0, ...filled.map((cells) => cells.length));
-  const numbered = counting && (asIs === shifted ? width > 4 && Number(filled[0][0]) < 1000 : shifted > asIs);
+  const numbered = asIs === shifted ? counting && width > 4 && Number(filled[0][0]) < 1000 : shifted > asIs;
   return { columns: numbered ? ['', ...order] : order, rows: table };
 }
 

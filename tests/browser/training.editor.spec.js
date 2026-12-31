@@ -137,6 +137,12 @@ test('rows copied from Excel fill the roster', async ({ page }) => {
   await paste(page, 0, 'armyNumber', '1\tD-1\tCapt\tDemo One\tDemo Unit\n2\tD-2\tNk\tDemo Two\tDemo Unit');
   expect(await sent(page)).toEqual(['D-1|Capt|Demo One|Demo Unit|0', 'D-2|Nk|Demo Two|Demo Unit|2']);
 
+  // Also when filtering or sorting left gaps in the serial numbers.
+  await open(page, { rows: [] });
+  await page.getByText('Add person').click();
+  await paste(page, 0, 'armyNumber', '7\tD-1\tCapt\tDemo One\tDemo Unit\n3\tD-3\tHav\tDemo Three\tDemo Unit');
+  expect(await sent(page)).toEqual(['D-1|Capt|Demo One|Demo Unit|0', 'D-3|Hav|Demo Three|Demo Unit|2']);
+
   // Also past 999; but army numbers that follow each other are not serial numbers.
   await open(page, { rows: [] });
   await page.getByText('Add person').click();
