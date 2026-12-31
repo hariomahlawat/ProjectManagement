@@ -30,6 +30,7 @@ public class PlanApprovalService
     private readonly IPlanNotificationService _notifications;
     private readonly IPlannedTimelineValidationService _timelineValidation;
     private readonly TransactionalNotificationQueue _notificationQueue;
+    private readonly IPlanRealignment _planRealignment;
 
     public PlanApprovalService(
         ApplicationDbContext db,
@@ -57,7 +58,8 @@ public class PlanApprovalService
         PlanSnapshotService snapshots,
         IPlanNotificationService notifications,
         IPlannedTimelineValidationService timelineValidation,
-        TransactionalNotificationQueue? notificationQueue = null)
+        TransactionalNotificationQueue? notificationQueue = null,
+        IPlanRealignment? planRealignment = null)
     {
         _db = db;
         _clock = clock;
@@ -66,6 +68,7 @@ public class PlanApprovalService
         _notifications = notifications ?? throw new ArgumentNullException(nameof(notifications));
         _timelineValidation = timelineValidation ?? throw new ArgumentNullException(nameof(timelineValidation));
         _notificationQueue = notificationQueue ?? new TransactionalNotificationQueue(db);
+        _planRealignment = planRealignment ?? new NullPlanRealignment();
     }
 
     public async Task SubmitAsync(int projectId, string userId, CancellationToken cancellationToken = default)
@@ -95,7 +98,26 @@ public class PlanApprovalService
         if (await PlanRevisionConsistency.IsSupersededAsync(
                 _db, projectId, plan.VersionNo, cancellationToken))
         {
-            throw new DomainException("This revision was superseded by a later timeline submission.");
+            var waiting = await PlanRevisionConsistency.ActionablePending(_db)
+                .Where(p => p.ProjectId == projectId)
+                .OrderByDescending(p => p.VersionNo)
+                .FirstOrDefaultAsync(cancellationToken);
+            throw new DomainException(
+                waiting is not null && await PlanRevisionConsistency.IsAutomaticAsync(_db, waiting, cancellationToken)
+                    ? "Revised dates after a late stage are waiting for the HoD. You can submit a plan after that decision."
+                    : "This revision was superseded by a later timeline submission. Discard this draft and start a new one.");
+        }
+
+        // Only automatic plans that came to nothing can be later than this draft now. It takes the
+        // next number, so that the latest submission always has the highest one.
+        var latestVersionNo = await _db.PlanVersions
+            .Where(p => p.ProjectId == projectId && p.OwnerUserId == null)
+            .MaxAsync(p => (int?)p.VersionNo, cancellationToken) ?? 0;
+        if (latestVersionNo > plan.VersionNo)
+        {
+            plan.VersionNo = 1 + await _db.PlanVersions
+                .Where(p => p.ProjectId == projectId)
+                .MaxAsync(p => p.VersionNo, cancellationToken);
         }
 
         var pending = await PlanRevisionConsistency.ActionablePending(_db)
@@ -485,6 +507,11 @@ public class PlanApprovalService
         plan.RejectionNote = null;
 
         await _db.SaveChangesAsync(cancellationToken);
+        if (!isAutomatic)
+        {
+            await RecheckFinishesSinceAsync(plan.ProjectId, plan.SubmittedOn, hodUserId, cancellationToken);
+        }
+
         plan.Project ??= project;
         await _notificationQueue.QueueAfterSaveAsync(
             "plan approved",
@@ -560,6 +587,27 @@ public class PlanApprovalService
         });
         await _db.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    // Nothing is proposed while a person's plan waits, so the finishes recorded meanwhile are
+    // looked at once it is decided. Earlier ones were known when the plan was submitted.
+    private async Task RecheckFinishesSinceAsync(
+        int projectId, DateTimeOffset? submittedOn, string userId, CancellationToken cancellationToken)
+    {
+        if (submittedOn is not DateTimeOffset since)
+        {
+            return;
+        }
+
+        var codes = (await _db.StageChangeLogs.AsNoTracking()
+                .Where(log => log.ProjectId == projectId && log.FromCompletedOn != log.ToCompletedOn)
+                .Select(log => new { log.StageCode, log.At })
+                .ToListAsync(cancellationToken))
+            .Where(log => log.At >= since)
+            .Select(log => log.StageCode)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        await _planRealignment.RecheckFinishesAsync(projectId, codes, userId, cancellationToken);
     }
 
     /// <summary>True for a plan PRISM made itself after a stage finished late.</summary>
@@ -652,9 +700,9 @@ public class PlanApprovalService
         await using var transaction = await RelationalTransactionScope.CreateAsync(_db.Database, cancellationToken);
         await PlanRevisionConsistency.LockProjectAsync(_db, plan.ProjectId, cancellationToken);
         // An automatic plan has no owner to return to, so it stays as rejected history.
-        var preserveSubmittedRevision = plan.ApprovalLogs.Any(log =>
-                log.Action == "CreatedAsReplacement" || log.Action == "Submitted") ||
-            await PlanRevisionConsistency.IsAutomaticAsync(_db, plan, cancellationToken);
+        var isAutomatic = await PlanRevisionConsistency.IsAutomaticAsync(_db, plan, cancellationToken);
+        var preserveSubmittedRevision = isAutomatic || plan.ApprovalLogs.Any(log =>
+            log.Action == "CreatedAsReplacement" || log.Action == "Submitted");
         var rejectionStatus = preserveSubmittedRevision ? PlanVersionStatus.Rejected : PlanVersionStatus.Draft;
         if (!await IsCurrentReviewTargetAsync(plan, cancellationToken) ||
             !await TryClaimPendingDecisionAsync(plan, rejectionStatus, cancellationToken))
@@ -662,6 +710,7 @@ public class PlanApprovalService
 
         var trimmedNote = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         var rejectedOn = _clock.UtcNow;
+        var submittedOn = plan.SubmittedOn;
 
         plan.Status = rejectionStatus;
         // Legacy C1 rejected drafts preserve the existing resubmission path.
@@ -721,6 +770,11 @@ public class PlanApprovalService
         }
 
         await _db.SaveChangesAsync(cancellationToken);
+        if (!isAutomatic)
+        {
+            await RecheckFinishesSinceAsync(plan.ProjectId, submittedOn, hodUserId, cancellationToken);
+        }
+
         if (plan.Project is not null)
         {
             var project = plan.Project;

@@ -81,6 +81,12 @@ namespace ProjectManagement.Services.Plans
             await ProposeAsync(projectId, finished, triggeredByUserId, cancellationToken);
         }
 
+        public Task RecalculateWaitingAsync(
+            int projectId,
+            string triggeredByUserId,
+            CancellationToken cancellationToken = default) =>
+            ProposeAsync(projectId, new Dictionary<string, int>(), triggeredByUserId, cancellationToken);
+
         // The stages whose finish was just recorded or corrected, with their days of delay.
         private async Task ProposeAsync(
             int projectId,
@@ -226,7 +232,7 @@ namespace ProjectManagement.Services.Plans
             var codes = approvedRows.Keys
                 .Union(officialStages.Keys, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            if (!codes.Any(finished.ContainsKey))
+            if (finished.Count > 0 && !codes.Any(finished.ContainsKey))
             {
                 return;
             }
@@ -444,6 +450,9 @@ namespace ProjectManagement.Services.Plans
                 var shown = recorded[0];
                 if (followed.Contains(shown.SourceStageCode) && DaysLate(shown.SourceStageCode) == shown.DelayDays)
                 {
+                    // Older versions named whoever completed the stage. Without that name the plan
+                    // is known to follow the present rule.
+                    waiting.SubmittedByUserId = null;
                     Record(waiting.VersionNo, reasons.Where(late => !recorded.Any(row =>
                         string.Equals(row.SourceStageCode, late.Code, StringComparison.OrdinalIgnoreCase))));
                     await _db.SaveChangesAsync(cancellationToken);

@@ -615,6 +615,94 @@ public class PlanRealignmentServiceTests
         Assert.Equal(new DateOnly(2026, 11, 18), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task AFinishRecordedWhileAPersonsPlanWaits_IsLookedAtOnceThatIsDecided(bool approve, bool finishedDuringWait)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var submitted = await fixture.SubmitPersonsPlanAsync();
+        fixture.Db.StageChangeLogs.Add(new StageChangeLog
+        {
+            ProjectId = 1, StageCode = StageCodes.TEC, Action = "Applied", UserId = "hod",
+            ToCompletedOn = new DateOnly(2026, 11, 24), At = submitted.AddHours(finishedDuringWait ? 1 : -1)
+        });
+        await fixture.Db.SaveChangesAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        Assert.Equal(1, await PlanRevisionConsistency.ActionablePending(fixture.Db).CountAsync());
+
+        await fixture.DecidePersonsPlanAsync(approve);
+
+        if (finishedDuringWait)
+        {
+            Assert.Equal(new DateOnly(2026, 11, 25), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+        }
+        else
+        {
+            Assert.Empty(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
+        }
+    }
+
+    [Theory]
+    [InlineData(28, 2)]
+    [InlineData(14, 1)]
+    public async Task AProposalFromAnOlderVersion_IsWorkedOutAgainOnce(int proposedDaysLater, int proposals)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        fixture.Db.ChangeTracker.Clear();
+        var older = await fixture.Db.PlanVersions.Include(p => p.StagePlans).SingleAsync(p => p.VersionNo == 2);
+        older.SubmittedByUserId = "hod";
+        older.StagePlans.Single(row => row.StageCode == StageCodes.COB).PlannedStart = new DateOnly(2026, 11, 11).AddDays(proposedDaysLater);
+        await fixture.Db.SaveChangesAsync();
+        var pass = new OlderAutomaticPlans(fixture.Db, new PlanRealignmentService(fixture.Db, new TestClock()),
+            NullLogger<OlderAutomaticPlans>.Instance);
+
+        Assert.Equal(1, await pass.RecalculateAsync());
+
+        Assert.Equal(new DateOnly(2026, 11, 25), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+        Assert.Null((await PlanRevisionConsistency.ActionablePending(fixture.Db).SingleAsync()).SubmittedByUserId);
+        Assert.Equal(1 + proposals, await fixture.Db.PlanVersions.CountAsync());
+        Assert.Equal(0, await pass.RecalculateAsync());
+    }
+
+    [Theory]
+    [InlineData("closed")]
+    [InlineData("rejected")]
+    [InlineData("approved")]
+    [InlineData("waiting")]
+    public async Task ADraftBegunBeforeAProposal_CanBeSubmittedWhenTheProposalCameToNothing(string outcome)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.AddPersonsDraftAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        switch (outcome)
+        {
+            case "closed": await fixture.FinishLateAsync(StageCodes.TEC, 0); break;
+            case "rejected": await fixture.RejectPendingAsync(); break;
+            case "approved": await fixture.ApprovePendingAsync(); break;
+        }
+
+        fixture.Db.ChangeTracker.Clear();
+        var state = (await new PlanReadService(fixture.Db).GetAsync(1, "po")).State;
+        if (outcome is "closed" or "rejected")
+        {
+            Assert.True(state.CanSubmit);
+            await fixture.Approval().SubmitAsync(1, "po");
+            Assert.Equal("po", (await PlanRevisionConsistency.ActionablePending(fixture.Db).SingleAsync()).OwnerUserId);
+            return;
+        }
+
+        Assert.False(state.CanSubmit);
+        var refusal = await Assert.ThrowsAsync<ProjectManagement.Helpers.DomainException>(() => fixture.Approval().SubmitAsync(1, "po"));
+        Assert.Contains(outcome == "approved" ? "Discard this draft and start a new one" : "after that decision", refusal.Message);
+        if (outcome == "approved")
+        {
+            Assert.Contains("Discard it and start a new one", state.SubmissionBlockedReason);
+        }
+    }
+
     [Fact]
     public async Task ReopeningALateStage_ClosesItsProposal()
     {
@@ -938,6 +1026,49 @@ public class PlanRealignmentServiceTests
                     Assert.Equal(ActualCorrectionDecisionOutcome.Approved, decided.Outcome);
                     break;
             }
+        }
+
+        public PlanApprovalService Approval() => new(Db, new TestClock(), NullLogger<PlanApprovalService>.Instance,
+            new PlanSnapshotService(Db), new NullNotifications(),
+            new PlannedTimelineValidationService(Db, new ProjectStageWorkflowPolicy(Db, new WorkflowStageMetadataProvider()),
+                new ProjectManagement.Services.Scheduling.OfficeCalendarService(Db)),
+            planRealignment: new PlanRealignmentService(Db, new TestClock()));
+
+        /// <summary>The project officer's draft: the dates in force, with one stage due a day later.</summary>
+        public async Task AddPersonsDraftAsync()
+        {
+            var plan = new PlanVersion
+            {
+                ProjectId = 1, VersionNo = 2, CreatedByUserId = "po", OwnerUserId = "po", Status = PlanVersionStatus.Draft,
+                PncApplicable = false, PlanningInputVersion = PlanningInputVersions.Current
+            };
+            foreach (var stage in await Db.ProjectStages.AsNoTracking().ToListAsync())
+            {
+                plan.StagePlans.Add(new StagePlan
+                {
+                    StageCode = stage.StageCode, PlannedStart = stage.PlannedStart,
+                    PlannedDue = stage.StageCode == StageCodes.SO ? stage.PlannedDue!.Value.AddDays(1) : stage.PlannedDue
+                });
+            }
+
+            Db.PlanVersions.Add(plan);
+            await Db.SaveChangesAsync();
+        }
+
+        public async Task<DateTimeOffset> SubmitPersonsPlanAsync()
+        {
+            await AddPersonsDraftAsync();
+            await Approval().SubmitAsync(1, "po");
+            return (await PlanRevisionConsistency.ActionablePending(Db).SingleAsync()).SubmittedOn!.Value;
+        }
+
+        public async Task DecidePersonsPlanAsync(bool approve)
+        {
+            Db.ChangeTracker.Clear();
+            var plan = await PlanRevisionConsistency.ActionablePending(Db).SingleAsync();
+            Assert.True(approve
+                ? await Approval().ApproveVersionAsync(plan.Id, "hod", false, true)
+                : await Approval().RejectVersionAsync(plan.Id, "hod", false, true, "Not yet"));
         }
 
         public async Task RejectPendingAsync()

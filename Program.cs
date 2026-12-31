@@ -839,6 +839,7 @@ builder.Services.AddScoped<IActualTimelineValidationService, ActualTimelineValid
 builder.Services.AddScoped<StageRequestService>();
 // SECTION: Plan realignment services
 builder.Services.AddScoped<IPlanRealignment, PlanRealignmentService>();
+builder.Services.AddScoped<OlderAutomaticPlans>();
 builder.Services.AddScoped<StageDirectApplyService>();
 builder.Services.AddScoped<StageBackfillService>();
 builder.Services.AddScoped<StageActualsUpdateService>();
@@ -3212,6 +3213,22 @@ using (var scope = app.Services.CreateScope())
     {
         app.Logger.LogDebug(
             "Published ARPP records required no IPA lifecycle stage reconciliation.");
+    }
+
+    // SECTION: Automatic plans still waiting from v1.0.5 or earlier
+    try
+    {
+        var recalculatedPlans = await services.GetRequiredService<OlderAutomaticPlans>().RecalculateAsync();
+        if (recalculatedPlans > 0)
+        {
+            app.Logger.LogInformation(
+                "Worked out {PlanCount} waiting automatic plans again by the present rule.", recalculatedPlans);
+        }
+    }
+    catch (Exception ex)
+    {
+        // Not worth stopping PRISM for: the plans stay as they were and the next start tries again.
+        app.Logger.LogError(ex, "Older automatic plans could not be checked.");
     }
 
     if (ipaStageSynchronization.SupersededRequestCount > 0)

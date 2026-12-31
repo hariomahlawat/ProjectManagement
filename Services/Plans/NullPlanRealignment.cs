@@ -22,5 +22,10 @@ namespace ProjectManagement.Services.Plans
             IReadOnlyCollection<string> correctedStageCodes,
             string triggeredByUserId,
             CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task RecalculateWaitingAsync(
+            int projectId,
+            string triggeredByUserId,
+            CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }
