@@ -122,6 +122,7 @@
                         <input asp-for="Input.EndDate" class="form-control" />
                         <span asp-validation-for="Input.EndDate" class="text-danger small"></span>
                     </div>
+                    <p class="training-form-card__help training-form-grid__wide" data-training-length role="status" hidden></p>
                 </div>
 
                 <div class="training-form-grid @(isDateRange ? "d-none" : string.Empty)" data-training-schedule="month-year">

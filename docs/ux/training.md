@@ -123,6 +123,14 @@ Same shape as the Visits record page.
 - Switching to **Totals only** starts from the roster's counts and asks before the names are removed.
 - A training may be saved with nobody listed; it opens as a roster again. Leaving with something typed
   asks first. After an edit you return to the record, after a new training to the tracker.
+- **Ranks.** The category follows the rank as it is typed or pasted (`Domain/TrainingRanks.cs`, the one
+  list; `manage.js` receives it from the page). A trade in brackets is ignored ("Sub (AIG)" is a JCO), a
+  rank that is not listed changes nothing, and a category chosen by hand is kept.
+- **Many people at once**: rows copied from Excel paste into the roster from the box that was clicked,
+  with or without headings or a serial number. Enter moves to the next person and adds one after the
+  last; the unit above is offered for the next person. A removed person can be put back with **Undo**.
+- **Dates**: the length shows under the dates. Over a month it asks you to check; over half a year Save
+  asks first. A year outside 2000 to 2100 is refused.
 - **Save** sits in a bar that stays in view at the bottom of the screen on desktop; on phones it is
   at the end of the form. **Cancel** returns to the record (or the tracker for a new one).
 - **Request deletion** is set apart below the form, folded until opened; it sends a request that an

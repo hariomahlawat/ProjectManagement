@@ -466,6 +466,31 @@ public sealed class ManageModelTests
         Assert.IsType<PageResult>(await other.OnPostSaveAsync(CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData("Nb Sub", TrainingCategory.JuniorCommissionedOfficer)]
+    [InlineData("NB/RIS", TrainingCategory.JuniorCommissionedOfficer)]
+    [InlineData("Sub (AIG)", TrainingCategory.JuniorCommissionedOfficer)]
+    [InlineData("LT COL", TrainingCategory.Officer)]
+    [InlineData("2/Lt", TrainingCategory.Officer)]
+    [InlineData("L/Nk", TrainingCategory.OtherRank)]
+    [InlineData("Slt", null)]
+    [InlineData("", null)]
+    public void ARank_HasOneCategory_OrNoneWhenUnknown(string rank, TrainingCategory? expected)
+        => Assert.Equal(expected, TrainingRanks.CategoryOf(rank));
+
+    [Fact]
+    public async Task ASlipInTheYear_IsRefused()
+    {
+        await using var db = CreateDb();
+        var page = CreatePage(db, AddType(db));
+        page.Input.StartDate = new DateOnly(202, 3, 1);
+
+        Assert.IsType<PageResult>(await page.OnPostSaveAsync(CancellationToken.None));
+
+        Assert.Equal("Year must be between 2000 and 2100.", Assert.Single(page.ModelState["Input.StartDate"]!.Errors).ErrorMessage);
+        Assert.Empty(db.Trainings);
+    }
+
     private static ApplicationDbContext CreateDb()
         => new(new DbContextOptionsBuilder<ApplicationDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 

@@ -94,6 +94,11 @@
     gap: 0.9rem 1rem;
 }
 
+.training-form-grid__wide {
+    grid-column: 1 / -1;
+    margin: 0;
+}
+
 .training-form-grid--three {
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -210,6 +215,10 @@
     font-size: var(--pm-font-size-sm);
     color: var(--pm-text-muted);
     text-align: center;
+}
+
+.training-roster-grid__tip {
+    margin: 0.6rem 0 0;
 }
 
 .training-roster-grid__add {
