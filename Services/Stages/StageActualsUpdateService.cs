@@ -32,6 +32,7 @@ public sealed class StageActualsUpdateService
     private readonly IAuditService _audit;
     private readonly ILogger<StageActualsUpdateService> _logger;
     private readonly IActualTimelineValidationService _validator;
+    private readonly IPlanRealignment _planRealignment;
 
     public StageActualsUpdateService(
         ApplicationDbContext db,
@@ -40,12 +41,14 @@ public sealed class StageActualsUpdateService
         ILogger<StageActualsUpdateService> logger,
         IArppIpaStageAuthorityService? arppIpaStageAuthority = null,
         IProjectStageWorkflowPolicy? workflowPolicy = null,
-        IActualTimelineValidationService? validator = null)
+        IActualTimelineValidationService? validator = null,
+        IPlanRealignment? planRealignment = null)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _planRealignment = planRealignment ?? new NullPlanRealignment();
         _validator = validator ?? new ActualTimelineValidationService(
             workflowPolicy ?? new ProjectStageWorkflowPolicy(db, new WorkflowStageMetadataProvider()),
             arppIpaStageAuthority ?? new ArppIpaStageAuthorityService(db),
@@ -197,6 +200,9 @@ public sealed class StageActualsUpdateService
         }
 
         await _db.SaveChangesAsync(cancellationToken);
+        // A corrected finish can change, or make, the revised dates waiting for approval.
+        await _planRealignment.RecheckFinishesAsync(
+            input.ProjectId, ActualFactPublisher.CorrectedFinishes(validation.Changes), userId, cancellationToken);
 
         // Secondary security/usage audit only after the facts and history commit;
         // it must never decide whether they commit.

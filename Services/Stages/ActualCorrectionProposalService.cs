@@ -39,6 +39,7 @@ public sealed class ActualCorrectionProposalService
     private readonly ApplicationDbContext _db;
     private readonly IClock _clock;
     private readonly IActualTimelineValidationService _validator;
+    private readonly IPlanRealignment _planRealignment;
     private readonly IAuditService? _audit;
     private readonly ILogger<ActualCorrectionProposalService> _logger;
 
@@ -49,7 +50,8 @@ public sealed class ActualCorrectionProposalService
         IProjectStageWorkflowPolicy? workflowPolicy = null,
         IActualTimelineValidationService? validator = null,
         IAuditService? audit = null,
-        ILogger<ActualCorrectionProposalService>? logger = null)
+        ILogger<ActualCorrectionProposalService>? logger = null,
+        IPlanRealignment? planRealignment = null)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
         if (!db.Database.IsRelational())
@@ -59,6 +61,7 @@ public sealed class ActualCorrectionProposalService
         }
 
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _planRealignment = planRealignment ?? new NullPlanRealignment();
         _validator = validator ?? new ActualTimelineValidationService(
             workflowPolicy ?? new ProjectStageWorkflowPolicy(db, new WorkflowStageMetadataProvider()),
             arppIpaStageAuthority ?? new ArppIpaStageAuthorityService(db),
@@ -535,7 +538,6 @@ public sealed class ActualCorrectionProposalService
         // SECTION: Claim, publish and record (one atomic unit, E.1)
         var now = ToStoredPrecision(_clock.UtcNow);
         var remarks = NormalizeNote(decision.Remarks);
-        var logs = new List<StageChangeLog>(validation.Changes.Count);
         try
         {
             if (!await CloseIfPendingAsync(revision.Id, ActualCorrectionRevisionStatus.Approved, reviewer.UserId, now, remarks, cancellationToken))
@@ -559,28 +561,21 @@ public sealed class ActualCorrectionProposalService
                     now,
                     change.IsBackfill ? ActualFactPublisher.BackfillAction : ActualFactPublisher.ActualsUpdatedAction,
                     note);
-                logs.Add(log);
                 await _db.StageChangeLogs.AddAsync(log, cancellationToken);
             }
 
             await _db.SaveChangesAsync(cancellationToken);
+            // A corrected finish can change, or make, the revised dates waiting for approval.
+            await _planRealignment.RecheckFinishesAsync(
+                decision.ProjectId, ActualFactPublisher.CorrectedFinishes(validation.Changes), reviewer.UserId, cancellationToken);
             RegisterAudit(transaction, "Projects.ActualCorrectionApproved", reviewer.UserId, revision, supersedesRevisionId: null);
             await transaction.CommitAsync(cancellationToken);
         }
         catch
         {
-            // Rolled back on dispose; detach so a later save on this context cannot replay
-            // the aborted stage changes or history.
-            foreach (var log in logs)
-            {
-                _db.Entry(log).State = EntityState.Detached;
-            }
-
-            foreach (var stage in stages)
-            {
-                _db.Entry(stage).State = EntityState.Detached;
-            }
-
+            // Rolled back on dispose; clear so a later save on this context cannot replay the
+            // aborted stage changes, history or revised plan.
+            _db.ChangeTracker.Clear();
             throw;
         }
 

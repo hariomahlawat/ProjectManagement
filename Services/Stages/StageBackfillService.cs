@@ -27,6 +27,7 @@ public sealed class StageBackfillService
     private readonly ApplicationDbContext _db;
     private readonly IClock _clock;
     private readonly IActualTimelineValidationService _validator;
+    private readonly IPlanRealignment _planRealignment;
     private readonly IAuditService? _audit;
     private readonly ILogger<StageBackfillService> _logger;
 
@@ -37,10 +38,12 @@ public sealed class StageBackfillService
         IProjectStageWorkflowPolicy? workflowPolicy = null,
         IActualTimelineValidationService? validator = null,
         IAuditService? audit = null,
-        ILogger<StageBackfillService>? logger = null)
+        ILogger<StageBackfillService>? logger = null,
+        IPlanRealignment? planRealignment = null)
     {
         _db = db ?? throw new ArgumentNullException(nameof(db));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _planRealignment = planRealignment ?? new NullPlanRealignment();
         _validator = validator ?? new ActualTimelineValidationService(
             workflowPolicy ?? new ProjectStageWorkflowPolicy(db, new WorkflowStageMetadataProvider()),
             arppIpaStageAuthority ?? new ArppIpaStageAuthorityService(db),
@@ -179,6 +182,9 @@ public sealed class StageBackfillService
         }
 
         await _db.SaveChangesAsync(ct);
+        // A corrected finish can change, or make, the revised dates waiting for approval.
+        await _planRealignment.RecheckFinishesAsync(
+            projectId, ActualFactPublisher.CorrectedFinishes(validation.Changes), userId, ct);
 
         if (_audit is not null && updatedCodes.Count > 0)
         {

@@ -14,6 +14,8 @@ using ProjectManagement.Models.Stages;
 using ProjectManagement.Services;
 using ProjectManagement.Services.Plans;
 using ProjectManagement.Services.Stages;
+using ProjectManagement.Tests.Fakes;
+using ProjectManagement.ViewModels;
 using Xunit;
 
 namespace ProjectManagement.Tests;
@@ -492,6 +494,93 @@ public class PlanRealignmentServiceTests
         Assert.Empty(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
     }
 
+    public enum Route { ActualDatesPage, Backfill, ApprovedProposal }
+
+    [Theory]
+    [InlineData(Route.ActualDatesPage)]
+    [InlineData(Route.ApprovedProposal)]
+    public async Task CorrectedFinish_ClosesRecalculatesOrMakesTheProposal(Route route)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.CorrectFinishAsync(route, StageCodes.TEC, new DateOnly(2026, 11, 24));
+        Assert.Equal(new DateOnly(2026, 11, 25), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+
+        await fixture.CorrectFinishAsync(route, StageCodes.TEC, new DateOnly(2026, 11, 17));
+        Assert.Equal(new DateOnly(2026, 11, 18), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+
+        await fixture.CorrectFinishAsync(route, StageCodes.TEC, new DateOnly(2026, 11, 10));
+        Assert.Empty(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
+    }
+
+    [Fact]
+    public async Task CorrectedFinish_SuppliedByBackfill_MakesAProposal()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var tec = await fixture.Db.ProjectStages.SingleAsync(s => s.StageCode == StageCodes.TEC);
+        (tec.CompletedOn, tec.RequiresBackfill) = (null, true);
+        await fixture.Db.SaveChangesAsync();
+
+        await fixture.CorrectFinishAsync(Route.Backfill, StageCodes.TEC, new DateOnly(2026, 11, 24));
+
+        Assert.Equal(new DateOnly(2026, 11, 25), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+    }
+
+    [Fact]
+    public async Task CorrectedFinish_OfAnOldStageThatHoldsNothingBack_ProposesNothing()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.BM, 0);
+
+        // One day late, but the stages after it have finished or are planned later.
+        await fixture.CorrectFinishAsync(Route.ActualDatesPage, StageCodes.BID, new DateOnly(2026, 11, 4));
+
+        Assert.Equal(1, await fixture.Db.PlanVersions.CountAsync());
+    }
+
+    [Fact]
+    public async Task CorrectedFinish_OnAClosedProject_ProposesNothing()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        (await fixture.Db.Projects.SingleAsync()).LifecycleStatus = ProjectLifecycleStatus.Cancelled;
+        await fixture.Db.SaveChangesAsync();
+
+        await fixture.CorrectFinishAsync(Route.ActualDatesPage, StageCodes.TEC, new DateOnly(2026, 11, 24));
+
+        Assert.Equal(1, await fixture.Db.PlanVersions.CountAsync());
+    }
+
+    [Fact]
+    public async Task CorrectedStart_LeavesTheWaitingProposalAlone()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+
+        await fixture.CorrectFinishAsync(Route.ActualDatesPage, StageCodes.TEC, new DateOnly(2026, 11, 24), new DateOnly(2026, 11, 5));
+
+        Assert.Equal(2, await fixture.Db.PlanVersions.CountAsync());
+        Assert.Single(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
+    }
+
+    [Fact]
+    public async Task CorrectedFinishes_OfTwoStages_MakeOneProposal()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.BM, 0);
+        foreach (var (code, day) in new[] { (StageCodes.TEC, 17), (StageCodes.BM, 24) })
+        {
+            (await fixture.Db.ProjectStages.SingleAsync(s => s.StageCode == code)).CompletedOn = new DateOnly(2026, 11, day);
+        }
+
+        await fixture.Db.SaveChangesAsync();
+        await new PlanRealignmentService(fixture.Db, new TestClock())
+            .RecheckFinishesAsync(1, new[] { StageCodes.TEC, StageCodes.BM }, "hod");
+
+        Assert.Equal(new DateOnly(2026, 11, 25), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+        Assert.Equal(2, await fixture.Db.PlanVersions.CountAsync());
+        var reason = await fixture.Db.PlanRealignmentAudits.SingleAsync();
+        Assert.Equal((StageCodes.BM, 14), (reason.SourceStageCode, reason.DelayDays));
+    }
+
     [Fact]
     public async Task Realignment_AStageOutsideTheWorkflowStaysAfterTheOnesItFollows()
     {
@@ -705,6 +794,51 @@ public class PlanRealignmentServiceTests
             await new PlanRealignmentService(Db, new TestClock()).CreateRealignmentDraftAsync(1, code, days, "hod");
         }
 
+        /// <summary>Corrects a finish date through one of the real services that can change it.</summary>
+        public async Task CorrectFinishAsync(Route route, string code, DateOnly finished, DateOnly? started = null)
+        {
+            Db.ChangeTracker.Clear();
+            var clock = FakeClock.ForIstDate(new DateOnly(2026, 12, 15));
+            var realignment = new PlanRealignmentService(Db, clock);
+            var stage = await Db.ProjectStages.AsNoTracking().SingleAsync(s => s.StageCode == code);
+            var start = started ?? stage.ActualStart;
+            switch (route)
+            {
+                case Route.ActualDatesPage:
+                    var updated = await new StageActualsUpdateService(
+                            Db, clock, new NoAudit(), NullLogger<StageActualsUpdateService>.Instance, planRealignment: realignment)
+                        .UpdateAsync(
+                            new ActualsEditInput
+                            {
+                                ProjectId = 1,
+                                Rows = new System.Collections.Generic.List<ActualsEditRowInput> { new() { StageCode = code, ActualStart = start, CompletedOn = finished } }
+                            },
+                            TestActors.Hod("hod"), "HoD");
+                    Assert.Equal(1, updated.UpdatedCount);
+                    break;
+                case Route.Backfill:
+                    await new StageBackfillService(Db, clock, planRealignment: realignment)
+                        .ApplyAsync(1, new[] { new StageBackfillUpdate(code, start, finished) }, TestActors.Hod("hod"));
+                    break;
+                default:
+                    var project = await Db.Projects.SingleAsync();
+                    project.LeadPoUserId = "po";
+                    await Db.SaveChangesAsync();
+                    var service = new ActualCorrectionProposalService(Db, clock, planRealignment: realignment);
+                    var sent = await service.SubmitAsync(
+                        new ActualCorrectionSubmission(1, ActualChangeEntryPoint.Editor,
+                            new[] { new ActualCorrectionProposalRow(code, CompletedOn: finished, StageToken: ActualStageToken.Compute(stage)) },
+                            new ActualCorrectionBaseline(ActualStageToken.BaselineVersion, null, null)),
+                        TestActors.ProjectOfficer("po"));
+                    Assert.Equal(ActualCorrectionSubmissionOutcome.Submitted, sent.Outcome);
+                    var decided = await service.ApproveAsync(
+                        new ActualCorrectionDecision(1, sent.Revision!.Id, sent.Revision.SubmittedOn, sent.Revision.RevisionNo),
+                        TestActors.Hod("hod"));
+                    Assert.Equal(ActualCorrectionDecisionOutcome.Approved, decided.Outcome);
+                    break;
+            }
+        }
+
         public async Task ApprovePendingAsync()
         {
             Db.ChangeTracker.Clear();
@@ -729,6 +863,12 @@ public class PlanRealignmentServiceTests
             await Db.DisposeAsync();
             await _connection.DisposeAsync();
         }
+    }
+
+    private sealed class NoAudit : IAuditService
+    {
+        public Task LogAsync(string action, string? message = null, string level = "Info", string? userId = null, string? userName = null,
+            System.Collections.Generic.IDictionary<string, string?>? data = null, Microsoft.AspNetCore.Http.HttpContext? http = null) => Task.CompletedTask;
     }
 
     private sealed class NullNotifications : IPlanNotificationService

@@ -44,12 +44,51 @@ namespace ProjectManagement.Services.Plans
             string triggeredByUserId,
             CancellationToken cancellationToken = default)
         {
-            // SECTION: Guard clauses
-            if (string.IsNullOrWhiteSpace(sourceStageCode))
+            if (!string.IsNullOrWhiteSpace(sourceStageCode))
+            {
+                await ProposeAsync(
+                    projectId,
+                    new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) { [sourceStageCode] = delayDays },
+                    triggeredByUserId,
+                    cancellationToken);
+            }
+        }
+
+        public async Task RecheckFinishesAsync(
+            int projectId,
+            IReadOnlyCollection<string> correctedStageCodes,
+            string triggeredByUserId,
+            CancellationToken cancellationToken = default)
+        {
+            // Dates of a closed project can still be corrected, but its plan is history.
+            if (correctedStageCodes.Count == 0 || !await _db.Projects.AnyAsync(
+                    project => project.Id == projectId && project.LifecycleStatus == Models.ProjectLifecycleStatus.Active,
+                    cancellationToken))
             {
                 return;
             }
 
+            // A stage without a planned date or a finish cannot be late, so it counts as on time.
+            var finished = (await _db.ProjectStages.AsNoTracking()
+                    .Where(stage => stage.ProjectId == projectId && correctedStageCodes.Contains(stage.StageCode))
+                    .Select(stage => new { stage.StageCode, stage.Status, stage.PlannedDue, stage.CompletedOn })
+                    .ToListAsync(cancellationToken))
+                .ToDictionary(
+                    stage => stage.StageCode!,
+                    stage => stage is { Status: StageStatus.Completed, PlannedDue: DateOnly due, CompletedOn: DateOnly finishedOn }
+                        ? finishedOn.DayNumber - due.DayNumber : 0,
+                    StringComparer.OrdinalIgnoreCase);
+            await ProposeAsync(projectId, finished, triggeredByUserId, cancellationToken);
+        }
+
+        // The stages whose finish was just recorded or corrected, with their days of delay.
+        private async Task ProposeAsync(
+            int projectId,
+            IReadOnlyDictionary<string, int> finished,
+            string triggeredByUserId,
+            CancellationToken cancellationToken)
+        {
+            // SECTION: Guard clauses
             if (string.IsNullOrWhiteSpace(triggeredByUserId))
             {
                 return;
@@ -57,7 +96,7 @@ namespace ProjectManagement.Services.Plans
 
             // A stage finished on time matters only when it corrects a finish that a waiting
             // automatic plan was made for.
-            if (delayDays <= 0 && !await PlanRevisionConsistency.ActionablePending(_db)
+            if (finished.Values.All(days => days <= 0) && !await PlanRevisionConsistency.ActionablePending(_db)
                     .AnyAsync(plan => plan.ProjectId == projectId && plan.OwnerUserId == null, cancellationToken))
             {
                 return;
@@ -177,7 +216,7 @@ namespace ProjectManagement.Services.Plans
             var codes = approvedRows.Keys
                 .Union(officialStages.Keys, StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            if (!codes.Contains(sourceStageCode, StringComparer.OrdinalIgnoreCase))
+            if (!codes.Any(finished.ContainsKey))
             {
                 return;
             }
@@ -218,8 +257,7 @@ namespace ProjectManagement.Services.Plans
                 var isExcludedPnc = !baseline.PncApplicable &&
                     string.Equals(copy.StageCode, StageCodes.PNC, StringComparison.OrdinalIgnoreCase);
 
-                var isSource = string.Equals(code, sourceStageCode, StringComparison.OrdinalIgnoreCase);
-                if (isSource && delayDays > 0)
+                if (finished.TryGetValue(code, out var delayDays) && delayDays > 0)
                 {
                     finishes[code] = official?.CompletedOn ?? copy.PlannedDue?.AddDays(delayDays);
                 }
@@ -228,7 +266,7 @@ namespace ProjectManagement.Services.Plans
                 {
                     finishes[code] = official.CompletedOn;
                 }
-                else if (!isSource && !isFinished && !isExcludedPnc)
+                else if (!isFinished && !isExcludedPnc)
                 {
                     movable.Add(copy);
                 }
@@ -361,13 +399,14 @@ namespace ProjectManagement.Services.Plans
 
             // SECTION: Audit trail
             // When the stage just finished is no longer late, the plan is about the latest that is.
-            var reason = delayDays > 0
-                ? (Code: sourceStageCode, Days: delayDays)
-                : finishes.Where(late => late.Value.HasValue)
-                    .OrderByDescending(late => late.Value)
-                    .Select(late => (Code: late.Key,
-                        Days: late.Value!.Value.DayNumber - officialStages[late.Key].PlannedDue!.Value.DayNumber))
-                    .First();
+            var reason = finishes.Where(late => late.Value.HasValue)
+                .OrderByDescending(late => finished.TryGetValue(late.Key, out var days) && days > 0)
+                .ThenByDescending(late => late.Value)
+                .Select(late => (Code: late.Key,
+                    Days: finished.TryGetValue(late.Key, out var days) && days > 0
+                        ? days
+                        : late.Value!.Value.DayNumber - officialStages[late.Key].PlannedDue!.Value.DayNumber))
+                .First();
             var audit = new PlanRealignmentAudit
             {
                 ProjectId = projectId,
