@@ -581,7 +581,7 @@ public class PlanApprovalService
         {
             PlanVersionId = waiting.Id,
             Action = "Superseded",
-            Note = "Closed because planned dates were saved directly.",
+            Note = PlanRevisionConsistency.ClosedByDirectSaveNote,
             PerformedByUserId = actorUserId,
             PerformedOn = _clock.UtcNow
         });

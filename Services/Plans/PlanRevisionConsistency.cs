@@ -42,6 +42,12 @@ internal static class PlanRevisionConsistency
         await db.PlanRealignmentAudits.AsNoTracking().AnyAsync(
             audit => audit.ProjectId == plan.ProjectId && audit.PlanVersionNo == plan.VersionNo, ct);
 
+    /// <summary>
+    /// Log note of an automatic plan closed because the HoD or Admin saved dates directly. The
+    /// official dates did change then, so a draft begun before it is out of date.
+    /// </summary>
+    internal const string ClosedByDirectSaveNote = "Closed because planned dates were saved directly.";
+
     internal static async Task<bool> IsSupersededAsync(
         ApplicationDbContext db, int projectId, int versionNo, CancellationToken ct)
     {
@@ -53,8 +59,9 @@ internal static class PlanRevisionConsistency
             later.VersionNo > versionNo &&
             // An automatic plan that was never put in force does not replace work begun before
             // it. Older versions kept a rejected one as a draft, and left an earlier one pending
-            // when they made the next.
+            // when they made the next. One closed by a direct save still counts.
             !(later.OwnerUserId == null &&
+              !later.ApprovalLogs.Any(log => log.Action == "Superseded" && log.Note == ClosedByDirectSaveNote) &&
               (later.Status == PlanVersionStatus.Superseded ||
                later.Status == PlanVersionStatus.Rejected ||
                (later.Status == PlanVersionStatus.PendingApproval && !actionable.Any(plan => plan.Id == later.Id)) ||

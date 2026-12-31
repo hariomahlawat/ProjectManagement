@@ -339,7 +339,7 @@ public sealed class PlanReadService
                             : " Your present draft is based on the dates before them, so if the HoD approves them, discard it and start a new one.")
                     : "Another plan is already awaiting approval."
                 : draftOvertaken
-                    ? "A later plan was submitted after you started this draft, so it can no longer be submitted. Discard it and start a new one."
+                    ? "A later plan was submitted, or the planned dates were saved directly, after you started this draft, so it can no longer be submitted. Discard it and start a new one."
                     : null,
             PncApplicable = pncApplicable,
             LastSavedOn = lastSavedOn,

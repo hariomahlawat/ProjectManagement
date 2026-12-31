@@ -740,6 +740,7 @@ public class PlanRealignmentServiceTests
     [InlineData("closed")]
     [InlineData("rejected")]
     [InlineData("approved")]
+    [InlineData("saved directly")]
     [InlineData("waiting")]
     public async Task ADraftBegunBeforeAProposal_CanBeSubmittedWhenTheProposalCameToNothing(string outcome)
     {
@@ -751,6 +752,7 @@ public class PlanRealignmentServiceTests
             case "closed": await fixture.FinishLateAsync(StageCodes.TEC, 0); break;
             case "rejected": await fixture.RejectPendingAsync(); break;
             case "approved": await fixture.ApprovePendingAsync(); break;
+            case "saved directly": Assert.True(await fixture.Approval().CloseAutomaticAsync(1, "hod")); break;
         }
 
         fixture.Db.ChangeTracker.Clear();
@@ -765,9 +767,10 @@ public class PlanRealignmentServiceTests
 
         Assert.False(state.CanSubmit);
         var refusal = await Assert.ThrowsAsync<ProjectManagement.Helpers.DomainException>(() => fixture.Approval().SubmitAsync(1, "po"));
-        Assert.Contains(outcome == "approved" ? "Discard this draft and start a new one" : "after that decision", refusal.Message);
-        if (outcome == "approved")
+        Assert.Contains(outcome is "approved" or "saved directly" ? "Discard this draft and start a new one" : "after that decision", refusal.Message);
+        if (outcome is "approved" or "saved directly")
         {
+            Assert.True(state.CanDiscardDraft);
             Assert.Contains("Discard it and start a new one", state.SubmissionBlockedReason);
         }
     }
