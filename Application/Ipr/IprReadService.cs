@@ -44,6 +44,13 @@ public sealed class IprReadService : IIprReadService
             IprQueryFilter.ApplyRegisterOrdering(_db.IprRecords.AsNoTracking()),
             cancellationToken);
 
+    public async Task<IReadOnlyList<IprListRowDto>> ListForProjectAsync(int projectId, CancellationToken cancellationToken = default)
+        => await ProjectRowsAsync(
+            IprQueryFilter.ApplyRegisterOrdering(_db.IprRecords.AsNoTracking()
+                .Where(IprStatusPolicy.CountedPredicate)
+                .Where(record => record.ProjectId == projectId)),
+            cancellationToken);
+
     private static async Task<List<IprListRowDto>> ProjectRowsAsync(
         IQueryable<IprRecord> query,
         CancellationToken cancellationToken)

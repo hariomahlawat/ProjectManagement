@@ -1,0 +1,31 @@
+@model ProjectManagement.ViewModels.IprPdfButtonViewModel
+@* Opens a filing's PDF in a new tab. Styles: css/components/ipr-pdf.css. *@
+@if (Model.Files.Count == 1)
+{
+    <a class="ipr-pdf" target="_blank" rel="noopener"
+       asp-area="ProjectOfficeReports" asp-page="/Ipr/Download" asp-route-iprRecordId="@Model.RecordId" asp-route-attachmentId="@Model.Files[0].Id"
+       title="@Model.Files[0].FileName"
+       aria-label="@($"Open PDF of {Model.RecordTitle}")"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>Open PDF</a>
+}
+else if (Model.Files.Count > 1)
+{
+    @* Its place may cut off or scroll what hangs over the edge, so the menu is placed against the window. *@
+    <div class="dropdown" data-ipr-pdf-menu>
+        <button type="button" class="ipr-pdf" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}'
+                aria-expanded="false" aria-label="@($"{Model.Files.Count} PDFs of {Model.RecordTitle}")">
+            <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>@Model.Files.Count PDFs<i class="bi bi-chevron-down ipr-pdf__more" aria-hidden="true"></i>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end ipr-pdf-menu">
+            @foreach (var file in Model.Files)
+            {
+                <li>
+                    <a class="dropdown-item" target="_blank" rel="noopener"
+                       asp-area="ProjectOfficeReports" asp-page="/Ipr/Download" asp-route-iprRecordId="@Model.RecordId" asp-route-attachmentId="@file.Id">
+                        <strong>@file.FileName</strong>
+                        <small>Added @file.Added</small>
+                    </a>
+                </li>
+            }
+        </ul>
+    </div>
+}

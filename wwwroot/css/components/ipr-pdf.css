@@ -1,0 +1,15 @@
+/* The "Open PDF" button of an IPR record and its menu when there are several files
+   (Pages/Shared/_IprPdfButton.cshtml). Used by the IPR register and the project page. Site tokens only. */
+
+.ipr-pdf { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border: 1px solid var(--pm-border-strong); border-radius: 999px; background: var(--pm-card); color: var(--pm-primary); font-size: .82rem; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.ipr-pdf:hover,
+.ipr-pdf:focus-visible,
+.ipr-pdf[aria-expanded="true"] { border-color: var(--pm-primary); background: var(--pm-primary-soft); color: var(--pm-primary-strong); }
+.ipr-pdf .bi-file-earmark-pdf { color: var(--pm-danger); }
+.ipr-pdf__more { font-size: .7rem; }
+.ipr-pdf-menu { max-width: min(360px, 92vw); padding: 6px; border-color: var(--pm-border); border-radius: 12px; }
+.ipr-pdf-menu .dropdown-item { display: block; border-radius: 8px; white-space: normal; overflow-wrap: anywhere; }
+.ipr-pdf-menu strong,
+.ipr-pdf-menu small { display: block; }
+.ipr-pdf-menu strong { font-size: .88rem; font-weight: 700; }
+.ipr-pdf-menu small { color: var(--pm-text-muted); }

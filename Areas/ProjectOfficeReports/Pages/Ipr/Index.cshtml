@@ -105,6 +105,7 @@
 
 @section Styles {
     <link rel="stylesheet" href="~/css/site-ipr.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/components/ipr-pdf.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/components/page-top.css" asp-append-version="true" />
 }
 
@@ -310,34 +311,9 @@
                                     <td class="ipr-nowrap">@(row.FiledOn?.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "—")</td>
                                     <td class="ipr-nowrap">@(row.GrantedOn?.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "—")</td>
                                     <td class="ipr-nowrap">
-                                        @if (row.Attachments.Count == 1)
+                                        @if (row.Attachments.Count > 0)
                                         {
-                                            <a class="ipr-pdf" target="_blank" rel="noopener"
-                                               asp-page="./Download" asp-route-iprRecordId="@row.Id" asp-route-attachmentId="@row.Attachments[0].Id"
-                                               title="@row.Attachments[0].FileName"
-                                               aria-label="@($"Open PDF of {row.Title}")"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>Open PDF</a>
-                                        }
-                                        else if (row.Attachments.Count > 1)
-                                        {
-                                            @* The table scrolls sideways, so the menu is placed against the window, not the table. *@
-                                            <div class="dropdown" data-ipr-pdf-menu>
-                                                <button type="button" class="ipr-pdf" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}'
-                                                        aria-expanded="false" aria-label="@($"{row.Attachments.Count} PDFs of {row.Title}")">
-                                                    <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>@row.Attachments.Count PDFs<i class="bi bi-chevron-down ipr-pdf__more" aria-hidden="true"></i>
-                                                </button>
-                                                <ul class="dropdown-menu dropdown-menu-end ipr-pdf-menu">
-                                                    @foreach (var file in row.Attachments)
-                                                    {
-                                                        <li>
-                                                            <a class="dropdown-item" target="_blank" rel="noopener"
-                                                               asp-page="./Download" asp-route-iprRecordId="@row.Id" asp-route-attachmentId="@file.Id">
-                                                                <strong>@file.FileName</strong>
-                                                                <small>Added @file.UploadedAt</small>
-                                                            </a>
-                                                        </li>
-                                                    }
-                                                </ul>
-                                            </div>
+                                            <partial name="_IprPdfButton" model="@(new ProjectManagement.ViewModels.IprPdfButtonViewModel(row.Id, row.Title, row.Attachments.Select(file => new ProjectManagement.ViewModels.IprPdfButtonFile(file.Id, file.FileName, file.UploadedAt)).ToList()))" />
                                         }
                                         else
                                         {

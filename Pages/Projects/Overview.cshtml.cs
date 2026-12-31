@@ -1,3 +1,4 @@
+using ProjectManagement.Application.Ipr;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -61,6 +62,7 @@ namespace ProjectManagement.Pages.Projects
         private readonly IIndustryPartnerService _industryPartners;
         private readonly IProjectContentService _projectContentService;
         private readonly ProcurementFactAvailabilityService _procurementFactAvailability;
+        private readonly IIprReadService _iprRecords;
 
         public PlanCompareService PlanCompare { get; }
 
@@ -82,8 +84,10 @@ namespace ProjectManagement.Pages.Projects
             IIndustryPartnerService industryPartners,
             IProjectContentService projectContentService,
             ActualCorrectionProposalService? actualProposals = null,
-            ProcurementFactAvailabilityService? procurementFactAvailability = null)
+            ProcurementFactAvailabilityService? procurementFactAvailability = null,
+            IIprReadService? iprRecords = null)
         {
+            _iprRecords = iprRecords ?? new IprReadService(db);
             _actualProposals = actualProposals;
             _procurementFactAvailability = procurementFactAvailability ?? ProcurementFactAvailabilityService.Create(db);
             _db = db;
@@ -167,6 +171,8 @@ namespace ProjectManagement.Pages.Projects
         public IReadOnlyList<string> UnrenderedPendingActualStages { get; private set; } = Array.Empty<string>();
         public ProjectLifecycleSummaryViewModel LifecycleSummary { get; private set; } = ProjectLifecycleSummaryViewModel.Empty;
         public ProjectLifecycleActionsViewModel LifecycleActions { get; private set; } = ProjectLifecycleActionsViewModel.Empty;
+        /// <summary>Patents and copyrights filed for this project; the card shows only when there are any.</summary>
+        public IReadOnlyList<IprListRowDto> IprRecords { get; private set; } = Array.Empty<IprListRowDto>();
         public ProjectMediaSummaryViewModel MediaSummary { get; private set; } = ProjectMediaSummaryViewModel.Empty;
         public ProjectDocumentSummaryViewModel DocumentSummary { get; private set; } = ProjectDocumentSummaryViewModel.Empty;
         public ProjectRemarkSummaryViewModel RemarkSummary { get; private set; } = ProjectRemarkSummaryViewModel.Empty;
@@ -681,6 +687,7 @@ namespace ProjectManagement.Pages.Projects
                 _clock.UtcNow.UtcDateTime);
             TotSummary = await BuildTotSummaryAsync(project.Id, project.IsBuild, totSnapshot, totRequestSnapshot, ct);
             MediaSummary = BuildMediaSummary();
+            IprRecords = await _iprRecords.ListForProjectAsync(project.Id, ct);
 
             VideoPreviewItems = BuildVideoViewModels(project)
                 .Take(2)

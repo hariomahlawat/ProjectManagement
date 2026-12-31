@@ -64,6 +64,13 @@ and Granted are the positive count, Rejected and Withdrawn are closed history.
   Edit. A PDF opens in its own tab; if the
   file cannot be read, that tab says so and leads back to the record.
 
+## On the project page
+
+A project with filed or granted records shows a **Patents and copyrights** card above Documents
+(`Pages/Projects/_ProjectMediaCards.cshtml`): each record's title, category and position, a link to
+the record, and the same **Open PDF** button as the register (`Pages/Shared/_IprPdfButton.cshtml`).
+Without such records there is no card; rejected and withdrawn ones stay in the register only.
+
 ## The editor
 
 - **Add IPR record** and **Edit** open the editor where the record panel opens, as a wider panel

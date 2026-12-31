@@ -316,6 +316,33 @@ public sealed class IprReadServiceTests
     }
 
     [Fact]
+    public async Task ListForProjectAsync_GivesThatProjectsFiledAndGrantedRecordsWithTheirCurrentPdfs()
+    {
+        await using var db = CreateDbContext();
+        var mine = new Project { Name = "Mine", CreatedByUserId = "u" };
+        var other = new Project { Name = "Other", CreatedByUserId = "u" };
+        db.Projects.AddRange(mine, other);
+        db.Users.Add(new ApplicationUser { Id = "u", UserName = "u" });
+        await db.SaveChangesAsync();
+        var granted = new IprRecord { IprFilingNumber = "P-1", Title = "Granted", Status = IprStatus.Granted, ProjectId = mine.Id, FiledAtUtc = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero) };
+        db.IprRecords.AddRange(
+            granted,
+            new IprRecord { IprFilingNumber = "P-2", Title = "Newest", Status = IprStatus.Filed, ProjectId = mine.Id, FiledAtUtc = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero) },
+            new IprRecord { IprFilingNumber = "P-3", Title = "Withdrawn", Status = IprStatus.Withdrawn, ProjectId = mine.Id },
+            new IprRecord { IprFilingNumber = "P-4", Title = "Elsewhere", Status = IprStatus.Filed, ProjectId = other.Id });
+        await db.SaveChangesAsync();
+        db.IprAttachments.AddRange(
+            new IprAttachment { IprRecordId = granted.Id, StorageKey = "a", OriginalFileName = "certificate.pdf", ContentType = "application/pdf", UploadedByUserId = "u" },
+            new IprAttachment { IprRecordId = granted.Id, StorageKey = "b", OriginalFileName = "old.pdf", ContentType = "application/pdf", UploadedByUserId = "u", IsArchived = true });
+        await db.SaveChangesAsync();
+
+        var rows = await new IprReadService(db).ListForProjectAsync(mine.Id);
+
+        Assert.Equal(new[] { "Newest", "Granted" }, rows.Select(row => row.Title));
+        Assert.Equal("certificate.pdf", Assert.Single(rows[1].Attachments).FileName);
+    }
+
+    [Fact]
     public void SearchWords_StopsAtTheCap()
         => Assert.Equal(IprQueryFilter.MaxSearchWords, IprQueryFilter.SearchWords(string.Join(' ', Enumerable.Range(0, 5000))).Count);
 
