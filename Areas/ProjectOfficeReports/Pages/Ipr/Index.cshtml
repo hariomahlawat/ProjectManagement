@@ -124,12 +124,12 @@
         </div>
         <div class="pm-top__actions">
             <button type="button"
-                    class="btn btn-outline-secondary ipr-guidance-trigger"
+                    class="btn btn-outline-secondary ipr-guidance-trigger @(Model.CanEdit ? "ipr-top-wide" : null)"
                     data-bs-toggle="modal"
                     data-bs-target="#iprGuidanceModal">
                 <i class="bi bi-info-circle" aria-hidden="true"></i> Patent or copyright?
             </button>
-            <a asp-page="./Index" asp-page-handler="Export" asp-all-route-data="exportRouteValues" class="btn btn-outline-secondary" data-ipr-export>
+            <a asp-page="./Index" asp-page-handler="Export" asp-all-route-data="exportRouteValues" class="btn btn-outline-secondary @(Model.CanEdit ? "ipr-top-wide" : null)" data-ipr-export>
                 <i class="bi bi-download" aria-hidden="true"></i> Export
             </a>
             @if (Model.CanEdit)
@@ -139,6 +139,16 @@
                    class="btn btn-primary">
                     <i class="bi bi-plus-lg" aria-hidden="true"></i> Add IPR record
                 </a>
+                @* Phones: the other two buttons wait here, so the main one keeps the line. *@
+                <div class="dropdown ipr-top-more">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions">
+                        <i class="bi bi-three-dots" aria-hidden="true"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><a class="dropdown-item" asp-page="./Index" asp-page-handler="Export" asp-all-route-data="exportRouteValues" data-ipr-export><i class="bi bi-download me-2" aria-hidden="true"></i>Export</a></li>
+                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#iprGuidanceModal"><i class="bi bi-info-circle me-2" aria-hidden="true"></i>Patent or copyright?</button></li>
+                    </ul>
+                </div>
             }
         </div>
     </header>
@@ -192,6 +202,9 @@
                     <i class="bi bi-search" aria-hidden="true"></i>
                     <input type="search" value="@Model.Query" placeholder="Search title, filing number or project" data-ipr-filter-query autocomplete="off" />
                 </label>
+                <button type="button" class="btn btn-outline-secondary ipr-filter-toggle" data-ipr-filter-toggle aria-expanded="false">
+                    <i class="bi bi-sliders" aria-hidden="true"></i> Filters <span class="ipr-filter-toggle__count" data-ipr-filter-total hidden></span>
+                </button>
                 <div class="ipr-seg" role="group" aria-label="Category">
                     <button type="button" class="ipr-seg__item" data-ipr-filter-type="all" aria-pressed="false">All</button>
                     <button type="button" class="ipr-seg__item" data-ipr-filter-type="Patent" aria-pressed="false">Patents <span data-ipr-count></span></button>
@@ -240,6 +253,7 @@
                 </span>
                 <span class="ipr-filterbar__spacer"></span>
                 <span class="ipr-filterbar__count" data-ipr-result-count aria-live="polite">@Model.TotalCount records</span>
+                <span class="ipr-filterbar__order" data-ipr-order hidden>newest first</span>
                 <button type="button" class="btn btn-link btn-sm d-none" data-ipr-clear>Clear filters</button>
                 <div class="ipr-density-toggle" role="group" aria-label="Row height">
                     <button type="button" class="btn is-active" data-ipr-density="compact" aria-pressed="true" title="Compact rows">
@@ -317,7 +331,7 @@
                                         }
                                         else
                                         {
-                                            <span class="ipr-table__evidence is-missing">Missing</span>
+                                            <span class="ipr-table__evidence is-missing"><span class="ipr-on-wide">Missing</span><span class="ipr-on-phone">No PDF</span></span>
                                         }
                                     </td>
                                 </tr>
@@ -350,6 +364,10 @@
                         <a class="btn btn-outline-secondary btn-sm" data-ipr-panel-evidence href="#"><i class="bi bi-upload" aria-hidden="true"></i> Add evidence</a>
                     </div>
                 }
+                <section class="ipr-record-panel__section">
+                    <h3>PDF</h3>
+                    <div class="ipr-record-panel__files" data-ipr-panel-files></div>
+                </section>
                 <dl class="ipr-record-panel__facts">
                     <div><dt>Filing number</dt><dd data-ipr-panel-number></dd></div>
                     <div><dt>Category</dt><dd data-ipr-panel-type></dd></div>
@@ -364,10 +382,6 @@
                         <li class="is-done"><strong>Filed</strong><span data-ipr-panel-progress-filed></span></li>
                         <li data-ipr-panel-progress-outcome><strong data-ipr-panel-outcome-title></strong><span data-ipr-panel-outcome-text></span></li>
                     </ol>
-                </section>
-                <section class="ipr-record-panel__section">
-                    <h3>Evidence</h3>
-                    <div class="ipr-record-panel__files" data-ipr-panel-files></div>
                 </section>
                 <section class="ipr-record-panel__section">
                     <h3>Notes</h3>

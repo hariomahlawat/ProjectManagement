@@ -184,13 +184,17 @@ test('IPR Filters drawer is retired; the view tabs carry the Register filters', 
   assert.match(activeFilterSource, /Change in Register/);
 });
 
-test('IPR register styles use tokens and collapse to title and status on phones', () => {
+test('IPR register styles use tokens and show each record as a card on phones', () => {
   const start = cssSource.indexOf('/* Register workspace:');
   assert.ok(start > 0);
   const section = cssSource.slice(start);
   assert.doesNotMatch(section.replace(/var\([^)]*\)/g, ''), /#[0-9a-fA-F]{3,8}/);
   assert.match(section, /\.ipr-record-panel\s*\{[\s\S]*position:\s*fixed/);
-  assert.match(section, /@media \(max-width: 720px\)[\s\S]*\.ipr-table td:nth-child\(n\+2\):not\(:nth-child\(4\)\)/);
+  assert.match(section, /@media \(max-width: 767\.98px\) \{[\s\S]*\.ipr-table tbody tr\[data-ipr-row\]:not\(\[hidden\]\) \{ display: grid/);
+  // The saved "comfortable" row height outranks the rules that hide columns, so it may only set spacing.
+  const comfortable = section.match(/\.density-comfortable[^{]*\{[^}]*\}/g);
+  assert.ok(comfortable.length > 0);
+  comfortable.forEach(rule => assert.doesNotMatch(rule, /display/));
 });
 
 test('IPR Insights links never open more or fewer filings than the chart counts', () => {

@@ -54,10 +54,12 @@ and Granted are the positive count, Rejected and Withdrawn are closed history.
   around (`sort=title`, `sort=-granted`; filed, newest first, is the default and needs no value).
   Records without the value stay at the end; with Group by, the order holds inside each group.
   **Open PDF** opens the file in a new tab without opening the record; with several files it is a
-  small menu of their names and dates. On phones only the record and status show;
-  the record panel carries the rest.
+  small menu of their names and dates.
+- **Phones**: Export and the guidance wait behind a **…** button beside **Add IPR record**; the
+  filters open from one **Filters** button that says how many are on; each record is a card with its
+  number, project, status and PDF button.
 - **Record panel**: choosing a row opens it over the page (Escape or the backdrop closes it):
-  facts, filed-to-outcome progress, evidence PDFs and notes. **Edit** and **Add evidence** open the
+  the PDFs first, then facts, filed-to-outcome progress and notes. **Edit** and **Add evidence** open the
   editor in the same place. **Record grant** (pending records; **Record registration** for a
   copyright) asks only for the date and, if at hand, the certificate PDF: it changes the outcome
   and nothing else, and refuses a record that already has one. Rejected and withdrawn go through

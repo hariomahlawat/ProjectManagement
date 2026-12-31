@@ -13,7 +13,7 @@
   const rows = Array.from(root.querySelectorAll('[data-ipr-row]'));
   const panel = root.querySelector('[data-ipr-panel]');
   const scrim = root.querySelector('[data-ipr-panel-scrim]');
-  const exportLink = document.querySelector('[data-ipr-export]');
+  const exportLinks = Array.from(document.querySelectorAll('[data-ipr-export]'));
   const viewLinks = Array.from(document.querySelectorAll('[data-ipr-view]'));
   const CLOSED = ['Rejected', 'Withdrawn'];
   const GROUP_LABELS = { project: 'Project', status: 'Status', year: 'Filing year' };
@@ -250,6 +250,19 @@
   const sortButtons = Array.from(root.querySelectorAll('[data-ipr-sort]'));
   if (!SORT_VALUES[sortParts().key]) state.sort = '-filed';
 
+  // Phones: the filters wait behind one button, which says how many are on.
+  const filterToggle = root.querySelector('[data-ipr-filter-toggle]');
+  const filterTotal = root.querySelector('[data-ipr-filter-total]');
+  const orderNote = root.querySelector('[data-ipr-order]');
+  filterToggle?.addEventListener('click', () => {
+    const open = root.classList.toggle('is-filters-open');
+    filterToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  const filterCount = () => [
+    state.types.length, state.statuses.length, state.year, state.from || state.to,
+    state.projectId || state.linkage !== 'All', state.evidence !== 'All', state.pendingAge !== 'Any'
+  ].filter(Boolean).length;
+
   const setPressed = (button, on) => {
     button.classList.toggle('is-on', on);
     button.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -329,6 +342,12 @@
     }
 
     if (resultCount) resultCount.textContent = `${visibleCount} ${visibleCount === 1 ? 'record' : 'records'}`;
+    if (orderNote) orderNote.hidden = state.sort !== '-filed' || Boolean(state.group);
+    if (filterTotal) {
+      const on = filterCount();
+      filterTotal.textContent = String(on);
+      filterTotal.hidden = on === 0;
+    }
     clearButtons.forEach(button => button.classList.toggle('d-none', !hasFilters()));
 
     if (empty) {
@@ -379,14 +398,14 @@
     url.search = next.toString();
     history.replaceState({}, document.title, url.toString());
 
-    if (exportLink) {
-      const exportUrl = new URL(exportLink.href, window.location.href);
+    exportLinks.forEach(link => {
+      const exportUrl = new URL(link.href, window.location.href);
       const exportParams = new URLSearchParams();
       exportParams.set('handler', 'Export');
       params.forEach((value, key) => exportParams.append(key, value));
       exportUrl.search = exportParams.toString();
-      exportLink.href = exportUrl.toString();
-    }
+      link.href = exportUrl.toString();
+    });
 
     // Register and Insights carry the same filters; search and Group by belong to the Register only.
     // The Action list always opens whole, as its badge counts it.
