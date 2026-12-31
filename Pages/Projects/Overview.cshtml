@@ -36,7 +36,7 @@
         </section>
         <aside class="d-flex flex-column gap-3 project-portfolio-main project-portfolio-details" aria-label="Project details and files">
             <partial name="_ProjectOverviewCard" model="Model" />
-            <partial name="_ProjectProcurementAtAGlance" model="Model.Procurement" />
+            <partial name="_ProjectProcurementAtAGlance" model="Model.Procurement" view-data='new Microsoft.AspNetCore.Mvc.ViewFeatures.ViewDataDictionary(ViewData) { ["ProjectClosed"] = Model.Project!.LifecycleStatus != ProjectLifecycleStatus.Active }' />
             <section class="project-portfolio-files-column">
                 <partial name="_ProjectMediaCards" model="Model" />
             </section>

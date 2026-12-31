@@ -9,6 +9,7 @@
     var timeline = Model.Timeline;
     var access = Model.Access;
     var isActiveLifecycle = Model.LifecycleStatus == ProjectLifecycleStatus.Active;
+    var isCompletedLifecycle = Model.LifecycleStatus == ProjectLifecycleStatus.Completed;
     var isCancelledLifecycle = Model.LifecycleStatus == ProjectLifecycleStatus.Cancelled;
     var isHod = isActiveLifecycle && access.CanApplyStageChangeDirectly;
     var canSubmitStageUpdate = isActiveLifecycle && access.CanSubmitStageUpdate;
@@ -54,8 +55,8 @@
     }.Where(part => part is not null));
     var latestSettledCompletion = settledStages
         .Where(item => item.Status == StageStatus.Completed && item.CompletedOn.HasValue)
-        .OrderByDescending(item => item.CompletedOn)
-        .ThenByDescending(item => item.SortOrder)
+        // The furthest stage reached; an ARPP date can put an early stage's date last.
+        .OrderByDescending(item => item.SortOrder)
         .FirstOrDefault();
 
     // SECTION: Coming up
@@ -186,11 +187,16 @@
           (!isActiveLifecycle || !s.HasPendingRequest))
       {
         futureSectionStarted = true;
-        <div class="pm-future-stage-heading" role="separator" aria-label="@(isCancelledLifecycle ? "Stages not reached" : "Coming up")">
-          <span>@(isCancelledLifecycle ? "Stages not reached" : "Coming up")</span>
+        var futureHeading = isCancelledLifecycle ? "Stages not reached" : isCompletedLifecycle ? "Stages with no record" : "Coming up";
+        <div class="pm-future-stage-heading" role="separator" aria-label="@futureHeading">
+          <span>@futureHeading</span>
           @if (isCancelledLifecycle)
           {
             <small>The project ended before these stages began.</small>
+          }
+          else if (isCompletedLifecycle)
+          {
+            <small>The project is completed; nothing was recorded for these stages.</small>
           }
           else if (!laterStages.Any(item => item.HasPlanDates))
           {
@@ -219,6 +225,8 @@
           ? "Ceased"
           : isUnreachedStage
               ? "Not reached"
+              : isCompletedLifecycle && s.Status == StageStatus.NotStarted
+              ? "Not recorded"
               : StatusLabel(s.Status);
       var displayedPillClass = isCeasedStage
           ? "pm-pill pm-pill-cancelled"

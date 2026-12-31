@@ -9,7 +9,7 @@
     <section class="project-waiting" aria-labelledby="project-waiting-title">
         <h2 id="project-waiting-title" class="project-waiting__title">
             <i class="bi bi-inbox" aria-hidden="true"></i>
-            @requests.Count() waiting on you
+            @Model.DocumentPendingRequestCount waiting on you
         </h2>
         <ul class="project-waiting__list">
             @foreach (var request in requests)
@@ -52,6 +52,6 @@
         </ul>
         <a class="project-waiting__all"
            asp-page="/Projects/Documents/Approvals/Index"
-           asp-route-id="@Model.Project!.Id">All document requests</a>
+           asp-route-id="@Model.Project!.Id">@(Model.DocumentPendingRequestCount > requests.Count ? $"See all {Model.DocumentPendingRequestCount} document requests" : "All document requests")</a>
     </section>
 }
