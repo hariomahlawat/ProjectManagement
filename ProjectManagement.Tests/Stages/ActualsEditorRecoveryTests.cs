@@ -17,6 +17,19 @@ public sealed class ActualsEditorRecoveryTests
     private static readonly DateOnly Jan12 = new(2026, 1, 12);
 
     [Fact]
+    public void ACorrectionOfOnlyAStart_IsNotASentCompletionDate()
+    {
+        var revision = new ProjectManagement.Models.Stages.ActualCorrectionRevision { SubmittedByUserId = User };
+        revision.Items.Add(new() { StageCode = "FS", ProposedActualStart = Jan10 });
+        revision.Items.Add(new() { StageCode = "IPA", ProposedActualStart = Jan10, ProposedCompletedOn = Jan12 });
+
+        var summary = ActualProposalSummaryVm.From(revision, User);
+
+        Assert.Equal(new[] { "FS", "IPA" }, summary.StageCodes);
+        Assert.Equal(new[] { "IPA" }, summary.CompletionStageCodes);
+    }
+
+    [Fact]
     public void FieldsAbsentFromThePost_AreNotRestored()
     {
         // A disabled input is not posted: IPA's completion was read-only, its start was blanked.

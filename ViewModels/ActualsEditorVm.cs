@@ -124,8 +124,17 @@ public sealed record ActualProposalSummaryVm(
             revision.SubmittedOn,
             revision.Note,
             string.Equals(revision.SubmittedByUserId, currentUserId, StringComparison.OrdinalIgnoreCase),
-            revision.Items.Select(item => item.StageCode).OrderBy(code => code, StringComparer.OrdinalIgnoreCase).ToArray());
+            revision.Items.Select(item => item.StageCode).OrderBy(code => code, StringComparer.OrdinalIgnoreCase).ToArray())
+        {
+            CompletionStageCodes = revision.Items
+                .Where(item => item.ProposedCompletedOn.HasValue)
+                .Select(item => item.StageCode)
+                .ToArray()
+        };
     }
+
+    /// <summary>Stages this correction gives a completion date for, not only a start date.</summary>
+    public IReadOnlyList<string> CompletionStageCodes { get; init; } = Array.Empty<string>();
 
     /// <summary>
     /// Stages whose official facts changed after submission; the revision cannot be

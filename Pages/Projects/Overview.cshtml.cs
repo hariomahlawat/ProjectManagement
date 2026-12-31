@@ -2455,11 +2455,11 @@ namespace ProjectManagement.Pages.Projects
                 return;
             }
 
+            var stored = await _db.ProjectStages.AsNoTracking().Where(stage => stage.ProjectId == projectId).ToListAsync(ct);
+            var changedStageCodes = ActualCorrectionProposalService.ChangedSinceSubmission(pending, stored);
+            var alreadySatisfied = ActualCorrectionProposalService.AlreadySatisfied(pending, stored);
             if (CanSubmitActualProposals)
             {
-                var stored = await _db.ProjectStages.AsNoTracking().Where(stage => stage.ProjectId == projectId).ToListAsync(ct);
-                var changedStageCodes = ActualCorrectionProposalService.ChangedSinceSubmission(pending, stored);
-                var alreadySatisfied = ActualCorrectionProposalService.AlreadySatisfied(pending, stored);
                 ActualsEditor = ActualsEditor.WithPendingProposal(
                     pending,
                     CurrentUserId,
@@ -2470,7 +2470,12 @@ namespace ProjectManagement.Pages.Projects
             }
             else
             {
-                ActualsEditor = ActualsEditor.WithPendingProposal(pending, CurrentUserId, prefill: false);
+                ActualsEditor = ActualsEditor.WithPendingProposal(
+                    pending,
+                    CurrentUserId,
+                    prefill: false,
+                    changedStageCodes: changedStageCodes,
+                    alreadySatisfied: alreadySatisfied);
             }
         }
 

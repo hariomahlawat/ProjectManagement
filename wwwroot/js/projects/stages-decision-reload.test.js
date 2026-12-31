@@ -56,6 +56,16 @@ test('approving from the current stage card reloads once, with the outcome kept 
   assert.equal(calls.length, 1);
 });
 
+test('a refused decision from the current stage card says why and can be tried again', async () => {
+  const { w, d, toasts } = page({ status: 422, body: { ok: false, error: 'BM needs its completion date first.' } });
+  const button = d.querySelector('[data-current-stage-card] [data-stage-decision-inline]');
+  button.click();
+  await settle();
+  assert.equal(w.__reloads, 0);
+  assert.match(JSON.stringify(toasts), /BM needs its completion date first\./);
+  assert.equal(button.disabled, false);
+});
+
 test('a warning from the server is part of the message', async () => {
   const { w, d } = page({ status: 200, body: { ok: true, warnings: ['Dates were inferred.'] } });
   d.querySelector('[data-request-id="1"] [data-stage-decision="Reject"]').click();

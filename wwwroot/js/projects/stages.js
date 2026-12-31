@@ -1483,7 +1483,9 @@
         }
 
         if (response.status === 422) {
-          showToast('Unable to update the stage right now.', 'danger');
+          // The server says why, for example that an earlier stage has no completion date.
+          const refused = await response.json().catch(() => null);
+          showToast(refused?.error || 'Unable to update the stage right now.', 'danger');
           return;
         }
 

@@ -33,6 +33,14 @@
     </div>
 
     <div class="col-12">
+        @if (TempData["Error"] is string error)
+        {
+            <div class="alert alert-danger" role="alert">@error</div>
+        }
+        @if (TempData["Flash"] is string flash)
+        {
+            <div class="alert alert-success" role="status">@flash</div>
+        }
         @if (Model.Requests.Count == 0)
         {
             <div class="alert alert-info" role="alert">
