@@ -303,6 +303,9 @@ public sealed class PlanReadService
         var isPendingMine = pendingPlan is not null && lateStage is null && !string.IsNullOrWhiteSpace(currentUserId) &&
             string.Equals(pendingOwnerId, currentUserId, StringComparison.OrdinalIgnoreCase);
 
+        var draftOvertaken = myDraft is not null && pendingPlan is null &&
+            await PlanRevisionConsistency.IsSupersededAsync(_db, projectId, myDraft.VersionNo, cancellationToken);
+
         var state = new PlanEditorStateVm
         {
             HasDraft = myDraft is not null,
@@ -318,7 +321,7 @@ public sealed class PlanReadService
             RejectedBy = DisplayName(draftPlan?.RejectedByUser ?? latestRejected?.RejectedByUser),
             RejectionNote = draftPlan?.RejectionNote ?? latestRejected?.RejectionNote,
             HasMyDraft = myDraft is not null,
-            CanDiscardDraft = myDraft is not null &&
+            CanDiscardDraft = draftOvertaken || myDraft is not null &&
                 !myDraft.RejectedOn.HasValue && !myDraft.SubmittedOn.HasValue &&
                 !myDraft.ApprovalLogs.Any(),
             HasPendingSubmission = pendingPlan is not null,
@@ -328,14 +331,16 @@ public sealed class PlanReadService
             PendingSubmittedBy = pendingSubmittedBy,
             PendingLateStageCode = lateStage?.SourceStageCode,
             PendingLateDays = lateStage?.DelayDays,
-            CanSubmit = pendingPlan is null || isPendingMine,
+            CanSubmit = !draftOvertaken && (pendingPlan is null || isPendingMine),
             SubmissionBlockedReason = pendingPlan is not null && !isPendingMine
                 ? lateStage is not null
                     ? "Revised dates after a late stage are waiting for the HoD. You can submit a plan after that decision." +
                         (myDraft is null || myDraft.VersionNo > pendingPlan.VersionNo ? string.Empty
-                            : " Your present draft is based on the dates before them, so discard it then and start a new one.")
+                            : " Your present draft is based on the dates before them, so if the HoD approves them, discard it and start a new one.")
                     : "Another plan is already awaiting approval."
-                : null,
+                : draftOvertaken
+                    ? "A later plan was submitted, or the planned dates were saved directly, after you started this draft, so it can no longer be submitted. Discard it and start a new one."
+                    : null,
             PncApplicable = pncApplicable,
             LastSavedOn = lastSavedOn,
             ApprovalHistory = BuildHistory(pendingPlan ?? draftPlan ?? latestRejected)

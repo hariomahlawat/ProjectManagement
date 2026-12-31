@@ -204,6 +204,23 @@ public class PlanDraftService
             await _db.PlanApprovalLogs.AsNoTracking().AnyAsync(
                 log => log.PlanVersionId == plan.Id, cancellationToken))
         {
+            // Once a later plan has overtaken it, such a draft can never be submitted, and while
+            // it stays a draft its owner cannot start another. It is set aside with its history.
+            if (await PlanRevisionConsistency.IsSupersededAsync(_db, projectId, plan.VersionNo, cancellationToken))
+            {
+                plan.Status = PlanVersionStatus.Superseded;
+                _db.PlanApprovalLogs.Add(new PlanApprovalLog
+                {
+                    PlanVersionId = plan.Id,
+                    Action = "Superseded",
+                    Note = "Set aside by its owner after a later plan.",
+                    PerformedByUserId = userId,
+                    PerformedOn = _clock.UtcNow
+                });
+                await _db.SaveChangesAsync(cancellationToken);
+                return PlanDraftDeleteResult.Success;
+            }
+
             return PlanDraftDeleteResult.Conflict;
         }
 

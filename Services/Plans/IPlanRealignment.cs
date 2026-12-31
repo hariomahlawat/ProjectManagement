@@ -24,5 +24,14 @@ namespace ProjectManagement.Services.Plans
             IReadOnlyCollection<string> correctedStageCodes,
             string triggeredByUserId,
             CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Works out a waiting automatic plan again from the stages as they are now. It is replaced,
+        /// closed or, when its dates still hold, kept. Without a waiting one nothing is proposed.
+        /// </summary>
+        Task RecalculateWaitingAsync(
+            int projectId,
+            string triggeredByUserId,
+            CancellationToken cancellationToken = default);
     }
 }
