@@ -33,11 +33,13 @@ namespace ProjectManagement.Areas.ProjectOfficeReports.Application
         // ============================================================
         // LOOKUP / OPTIONS
         // ============================================================
-        public async Task<IReadOnlyList<TrainingTypeOption>> GetTrainingTypesAsync(CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<TrainingTypeOption>> GetTrainingTypesAsync(
+            CancellationToken cancellationToken,
+            Guid? includeTypeId = null)
         {
             var types = await _db.TrainingTypes
                 .AsNoTracking()
-                .Where(x => x.IsActive)
+                .Where(x => x.IsActive || x.Id == includeTypeId)
                 .OrderBy(x => x.DisplayOrder)
                 .ThenBy(x => x.Name)
                 .Select(x => new TrainingTypeOption(x.Id, x.Name, x.Id == SimulatorTrainingTypeId))
@@ -51,7 +53,8 @@ namespace ProjectManagement.Areas.ProjectOfficeReports.Application
             CancellationToken cancellationToken)
         {
             // ------------------------------------------------------------
-            // SECTION: Include selected legacy Build projects for edit labels
+            // SECTION: Keep the names of linked projects that can no longer be chosen
+            // (build projects, and projects archived or deleted since)
             // ------------------------------------------------------------
             var includeProjectIdSet = includeProjectIds?
                 .Distinct()
@@ -59,8 +62,7 @@ namespace ProjectManagement.Areas.ProjectOfficeReports.Application
 
             var projects = await _db.Projects
                 .AsNoTracking()
-                .Where(x => !x.IsDeleted && !x.IsArchived)
-                .Where(x => !x.IsBuild || includeProjectIdSet.Contains(x.Id))
+                .Where(x => (!x.IsDeleted && !x.IsArchived && !x.IsBuild) || includeProjectIdSet.Contains(x.Id))
                 .OrderBy(x => x.Name)
                 .Select(x => new ProjectOption(x.Id, x.Name))
                 .ToListAsync(cancellationToken);

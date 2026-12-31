@@ -114,6 +114,15 @@ Same shape as the Visits record page.
   tidied on their next save.
 - The roster travels to the server as base64 of UTF-8 JSON, so names in any script (and curly
   apostrophes) are kept.
+- **One save** (`TrainingWriteService.SaveAsync`): the training and its roster are stored together or
+  not at all, so a refused roster never leaves an empty training behind.
+- **A refused save keeps everything typed**, lists each problem at the top and marks the box at fault
+  ("Person 2: enter the unit."). If someone else changed the training meanwhile, the entries stay, the
+  current record opens in a new tab, and saving again replaces the other change.
+- Fields the chosen options hide are ignored. A type or project retired since may stay on a training.
+- Switching to **Totals only** starts from the roster's counts and asks before the names are removed.
+- A training may be saved with nobody listed; it opens as a roster again. Leaving with something typed
+  asks first. After an edit you return to the record, after a new training to the tracker.
 - **Save** sits in a bar that stays in view at the bottom of the screen on desktop; on phones it is
   at the end of the form. **Cancel** returns to the record (or the tracker for a new one).
 - **Request deletion** is set apart below the form, folded until opened; it sends a request that an

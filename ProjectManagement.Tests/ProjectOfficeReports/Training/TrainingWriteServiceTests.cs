@@ -377,7 +377,7 @@ public sealed class TrainingWriteServiceTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal(TrainingRosterFailureCode.InvalidRequest, result.FailureCode);
-        Assert.Contains("Rank, Name, and Unit", result.ErrorMessage);
+        Assert.Equal("Person 2: enter the rank.", result.ErrorMessage);
     }
 
     private static ApplicationDbContext CreateDbContext()

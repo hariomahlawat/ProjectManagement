@@ -59,7 +59,22 @@
         }
 
         <form method="post" asp-page-handler="Save" class="training-editor__form needs-validation" novalidate>
-            <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+            @if (!ViewData.ModelState.IsValid)
+            {
+                <div class="alert alert-danger" role="alert" tabindex="-1" data-training-refused>
+                    <strong>Not saved. Nothing you typed is lost.</strong>
+                    <ul class="mb-0">
+                        @foreach (var message in ViewData.ModelState.Values.SelectMany(entry => entry.Errors).Select(error => error.ErrorMessage).Where(message => !string.IsNullOrWhiteSpace(message)).Distinct())
+                        {
+                            <li>@message</li>
+                        }
+                    </ul>
+                    @if (Model.ChangedElsewhere)
+                    {
+                        <a asp-page="./View" asp-route-id="@existingTrainingId" target="_blank" rel="noopener">See the current record in a new tab</a>
+                    }
+                </div>
+            }
 
             <input type="hidden" asp-for="Input.Id" />
             <input type="hidden" asp-for="Input.RowVersion" />
@@ -222,6 +237,7 @@
 
                 <p class="training-form-card__help d-none" data-legacy-hint>
                     Totals only: no names are kept. Turn this off to list the people instead.
+                    <strong class="d-none" data-legacy-loses></strong>
                 </p>
 
                 <div data-legacy-roster>

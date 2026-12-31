@@ -3,8 +3,10 @@ import { initAsyncMultiselect } from '../../widgets/async-multiselect.js';
 (() => {
   initAsyncMultiselect();
   initScheduleToggle();
-  initLegacyToggle();
   initRosterModule();
+  initLegacyToggle();
+  initUnsavedWarning();
+  document.querySelector('[data-training-refused]')?.focus();
 })();
 
 function initLegacyToggle() {
@@ -16,6 +18,19 @@ function initLegacyToggle() {
   const legacyFields = document.querySelector('[data-legacy-fields]');
   const rosterCard = document.querySelector('[data-legacy-roster]');
   const hint = document.querySelector('[data-legacy-hint]');
+  const loses = document.querySelector('[data-legacy-loses]');
+  const form = toggle.closest('form');
+  // The roster module keeps these counts up to date, whichever way the page is showing.
+  const listed = (field) => Number(form?.querySelector(`input[name="Input.Counter${field}"]`)?.value) || 0;
+  const people = (count) => (count === 1 ? '1 person' : `${count} people`);
+
+  function startFromRoster() {
+    const totals = [['LegacyOfficerCount', 'Officers'], ['LegacyJcoCount', 'Jcos'], ['LegacyOrCount', 'Ors']]
+      .map(([name, field]) => [form?.querySelector(`input[name="Input.${name}"]`), listed(field)]);
+    if (listed('Total') > 0 && totals.every(([box]) => !Number(box?.value))) {
+      totals.forEach(([box, count]) => { if (box) box.value = String(count); });
+    }
+  }
 
   function updateState() {
     const isLegacy = toggle.checked;
@@ -31,10 +46,58 @@ function initLegacyToggle() {
     if (hint) {
       hint.classList.toggle('d-none', !isLegacy);
     }
+
+    if (loses) {
+      const count = isLegacy ? listed('Total') : 0;
+      loses.classList.toggle('d-none', count === 0);
+      loses.textContent = count === 0 ? '' : `Saving will remove the ${people(count)} listed.`;
+    }
   }
 
-  toggle.addEventListener('change', updateState);
+  toggle.addEventListener('change', () => {
+    if (toggle.checked) startFromRoster();
+    updateState();
+  });
   updateState();
+
+  let confirmed = false;
+  form?.addEventListener('submit', (event) => {
+    const count = listed('Total');
+    if (confirmed || !toggle.checked || count === 0 || !window.PrismConfirm) return;
+    event.preventDefault();
+    window.PrismConfirm.show({
+      title: 'Remove the names?',
+      message: `Totals only keeps no names. The ${people(count)} listed will be removed from this training.`,
+      confirmText: 'Save totals only',
+      cancelText: 'Keep the names',
+      tone: 'danger',
+      irreversible: true
+    }).then((answer) => {
+      if (!answer) return;
+      confirmed = true;
+      form.requestSubmit();
+      confirmed = false;
+    });
+  });
+}
+
+// Leaving with something typed asks first (the browser shows its own question).
+function initUnsavedWarning() {
+  const form = document.querySelector('.training-editor__form');
+  if (!form) return;
+
+  const read = () => JSON.stringify([...new FormData(form)].filter(([name]) => name.startsWith('Input.')));
+  const opened = document.querySelector('[data-training-refused]') ? null : read();
+  let leaving = false;
+
+  // At the document, after validation and the question above have had their say.
+  document.addEventListener('submit', (event) => { leaving = !event.defaultPrevented; });
+  window.addEventListener('pageshow', () => { leaving = false; });
+  window.addEventListener('beforeunload', (event) => {
+    if (leaving || read() === opened) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
 }
 
 function initScheduleToggle() {
@@ -99,6 +162,7 @@ function initRosterModule() {
   }
 
   recalc();
+  markErrors();
 
   btnAdd?.addEventListener('click', () => {
     const row = addRow();
@@ -119,6 +183,29 @@ function initRosterModule() {
   form?.addEventListener('submit', () => {
     recalc();
   });
+
+  // The server names the row and the box ("Person 2: enter the unit."); show it there too.
+  function markErrors() {
+    let errors;
+    try {
+      errors = JSON.parse(context.dataset.errors || '[]');
+    } catch {
+      return;
+    }
+
+    errors.forEach(({ index, field, message }) => {
+      const box = rosterBody?.rows[index]?.querySelector(`[data-field="${field}"]`);
+      if (!box) return;
+      box.classList.add('is-invalid');
+      box.setAttribute('aria-invalid', 'true');
+      box.title = message;
+      box.addEventListener('input', () => {
+        box.classList.remove('is-invalid');
+        box.removeAttribute('aria-invalid');
+        box.removeAttribute('title');
+      }, { once: true });
+    });
+  }
 
   function addRow(row) {
     if (!rosterBody) {

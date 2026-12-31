@@ -41,6 +41,64 @@ public sealed class TrainingWriteService
         _notificationQueue = notificationQueue ?? new TransactionalNotificationQueue(db);
     }
 
+    /// <summary>
+    /// Saves a training and the people who attended as one change: either both are stored or
+    /// neither is. <paramref name="roster"/> is null for a totals-only training.
+    /// </summary>
+    public async Task<TrainingSaveResult> SaveAsync(
+        Guid? id,
+        TrainingMutationCommand command,
+        IReadOnlyCollection<TrainingRosterRow>? roster,
+        byte[]? expectedRowVersion,
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var rows = roster ?? Array.Empty<TrainingRosterRow>();
+
+        // Every mistake in the roster is reported at once, before anything is written.
+        var people = await NormalizeRosterRowsAsync(rows, cancellationToken);
+        if (!people.Success)
+        {
+            return TrainingSaveResult.RosterFailure(people.Errors);
+        }
+
+        await using var transaction = await RelationalTransactionScope.CreateAsync(_db.Database, cancellationToken);
+        try
+        {
+            var saved = id is { } trainingId
+                ? await UpdateAsync(trainingId, command, expectedRowVersion, userId, cancellationToken)
+                : await CreateAsync(command, userId, cancellationToken);
+            if (!saved.IsSuccess)
+            {
+                return TrainingSaveResult.Failure(saved.FailureCode, saved.ErrorMessage);
+            }
+
+            var stored = await UpsertRosterAsync(saved.TrainingId!.Value, rows, saved.RowVersion, userId, cancellationToken);
+            if (!stored.IsSuccess)
+            {
+                // Forget the rolled-back entities, so nothing later in the request saves them.
+                _db.ChangeTracker.Clear();
+                return TrainingSaveResult.Failure(TrainingMutationFailureCode.NotSaved, stored.ErrorMessage);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            return TrainingSaveResult.Success(saved.TrainingId.Value);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            _logger.LogWarning(ex, "Training {TrainingId} was changed by someone else during a save.", id);
+            _db.ChangeTracker.Clear();
+            return TrainingSaveResult.Failure(TrainingMutationFailureCode.ConcurrencyConflict, "The training was updated by another user.");
+        }
+        catch (DbUpdateException ex)
+        {
+            _logger.LogError(ex, "Training {TrainingId} could not be saved.", id);
+            _db.ChangeTracker.Clear();
+            return TrainingSaveResult.Failure(TrainingMutationFailureCode.NotSaved, "The training could not be saved and nothing was changed. Please try again.");
+        }
+    }
+
     public async Task<TrainingMutationResult> CreateAsync(TrainingMutationCommand command, string userId, CancellationToken cancellationToken)
     {
         if (command is null)
@@ -162,12 +220,14 @@ public sealed class TrainingWriteService
             return TrainingMutationResult.Failure(TrainingMutationFailureCode.TrainingTypeNotFound, "The selected training type could not be found.");
         }
 
-        if (!type.IsActive)
+        // A type or project that was retired after this training was recorded may stay on it.
+        if (!type.IsActive && type.Id != training.TrainingTypeId)
         {
             return TrainingMutationResult.Failure(TrainingMutationFailureCode.TrainingTypeInactive, "The selected training type is inactive.");
         }
 
-        var validation = await ValidateProjectsAsync(command.ProjectIds, cancellationToken);
+        var linked = training.ProjectLinks.Select(link => link.ProjectId).ToHashSet();
+        var validation = await ValidateProjectsAsync(command.ProjectIds, cancellationToken, linked);
         if (!validation.Success)
         {
             return TrainingMutationResult.Failure(TrainingMutationFailureCode.InvalidProjects, validation.ErrorMessage);
@@ -415,8 +475,9 @@ public sealed class TrainingWriteService
         var normalization = await NormalizeRosterRowsAsync(rows, cancellationToken);
         if (!normalization.Success)
         {
-            var message = normalization.ErrorMessage ?? "The roster could not be saved.";
-            return TrainingRosterUpdateResult.Failure(normalization.FailureCode, message);
+            return TrainingRosterUpdateResult.Failure(
+                TrainingRosterFailureCode.InvalidRequest,
+                string.Join(" ", normalization.Errors.Select(error => error.Message)));
         }
 
         var normalizedRows = normalization.Rows;
@@ -865,56 +926,79 @@ public sealed class TrainingWriteService
     private async Task<RosterNormalizationResult> NormalizeRosterRowsAsync(IReadOnlyCollection<TrainingRosterRow> rows, CancellationToken cancellationToken)
     {
         var normalized = new List<NormalizedRosterRow>();
-        var seenArmyNumbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var rowIndex = 0;
+        if (rows is null)
+        {
+            return RosterNormalizationResult.CreateSuccess(normalized);
+        }
 
         var rankMap = await _db.TrainingRankCategoryMaps
             .AsNoTracking()
             .Where(x => x.IsActive)
             .ToDictionaryAsync(x => x.Rank, x => (byte)x.Category, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
-        if (rows is null)
-        {
-            return RosterNormalizationResult.CreateSuccess(normalized);
-        }
+        var errors = new List<TrainingRosterRowError>();
+        var seenArmyNumbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var index = -1;
 
         foreach (var row in rows)
         {
-            rowIndex++;
+            index++;
             if (row is null)
             {
                 continue;
             }
 
-            var id = row.Id;
             var armyNumber = TrainingRosterText.ArmyNumber(row.ArmyNumber);
             var rank = TrainingRosterText.Rank(row.Rank);
             var name = TrainingRosterText.Name(row.Name);
             var unit = TrainingRosterText.Unit(row.UnitName);
 
-            if (string.IsNullOrWhiteSpace(armyNumber) && string.IsNullOrWhiteSpace(rank) && string.IsNullOrWhiteSpace(name) && string.IsNullOrWhiteSpace(unit))
+            if (armyNumber is null && rank.Length == 0 && name.Length == 0 && unit.Length == 0 && !row.Id.HasValue)
             {
                 continue;
             }
 
-            if (string.IsNullOrWhiteSpace(rank) || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(unit))
+            var before = errors.Count;
+            Check("rank", rank, "rank", MaxRankLength);
+            Check("name", name, "name", MaxNameLength);
+            Check("unitName", unit, "unit", MaxNameLength);
+
+            if (armyNumber is { Length: > MaxArmyNumberLength })
             {
-                var message = $"Row {rowIndex} is missing required information. Each roster row must include a Rank, Name, and Unit.";
-                return RosterNormalizationResult.Failure(TrainingRosterFailureCode.InvalidRequest, message);
+                errors.Add(new(index, "armyNumber", $"Person {index + 1}: the army number is longer than {MaxArmyNumberLength} characters."));
+            }
+            else if (armyNumber is not null && !seenArmyNumbers.Add(armyNumber))
+            {
+                errors.Add(new(index, "armyNumber", $"Person {index + 1}: army number {armyNumber} is already in the list."));
             }
 
-            if (armyNumber is not null && !seenArmyNumbers.Add(armyNumber))
+            if (errors.Count == before)
             {
-                return RosterNormalizationResult.Failure(TrainingRosterFailureCode.DuplicateArmyNumber, $"The Army number \"{armyNumber}\" is already listed.");
+                normalized.Add(new NormalizedRosterRow(row.Id, armyNumber, rank, name, unit, ResolveCategory(rankMap, row.Category, rank)));
             }
-
-            var category = ResolveCategory(rankMap, row.Category, rank);
-
-            normalized.Add(new NormalizedRosterRow(id, armyNumber, rank, name, unit, category));
         }
 
-        return RosterNormalizationResult.CreateSuccess(normalized);
+        return errors.Count == 0
+            ? RosterNormalizationResult.CreateSuccess(normalized)
+            : RosterNormalizationResult.Failure(errors);
+
+        void Check(string field, string value, string label, int max)
+        {
+            if (value.Length == 0)
+            {
+                errors.Add(new(index, field, $"Person {index + 1}: enter the {label}."));
+            }
+            else if (value.Length > max)
+            {
+                errors.Add(new(index, field, $"Person {index + 1}: the {label} is longer than {max} characters."));
+            }
+        }
     }
+
+    // The widths of the TrainingTrainees columns.
+    private const int MaxArmyNumberLength = 32;
+    private const int MaxRankLength = 128;
+    private const int MaxNameLength = 256;
 
     private static TrainingDeleteNotificationContext CreateNotificationContext(
         DomainTraining training,
@@ -1012,19 +1096,22 @@ public sealed class TrainingWriteService
     private sealed record NormalizedRosterRow(int? Id, string? ArmyNumber, string Rank, string Name, string UnitName, byte Category);
 
     private sealed record RosterNormalizationResult(
-        bool Success,
-        TrainingRosterFailureCode FailureCode,
-        string? ErrorMessage,
+        IReadOnlyList<TrainingRosterRowError> Errors,
         List<NormalizedRosterRow> Rows)
     {
-        public static RosterNormalizationResult CreateSuccess(List<NormalizedRosterRow> rows)
-            => new(true, TrainingRosterFailureCode.None, null, rows);
+        public bool Success => Errors.Count == 0;
 
-        public static RosterNormalizationResult Failure(TrainingRosterFailureCode failureCode, string message)
-            => new(false, failureCode, message, new List<NormalizedRosterRow>());
+        public static RosterNormalizationResult CreateSuccess(List<NormalizedRosterRow> rows)
+            => new(Array.Empty<TrainingRosterRowError>(), rows);
+
+        public static RosterNormalizationResult Failure(IReadOnlyList<TrainingRosterRowError> errors)
+            => new(errors, new List<NormalizedRosterRow>());
     }
 
-    private async Task<ProjectValidationResult> ValidateProjectsAsync(IEnumerable<int> projectIds, CancellationToken cancellationToken)
+    private async Task<ProjectValidationResult> ValidateProjectsAsync(
+        IEnumerable<int> projectIds,
+        CancellationToken cancellationToken,
+        IReadOnlySet<int>? alreadyLinked = null)
     {
         var ids = projectIds?.Distinct().ToList() ?? new List<int>();
         if (ids.Count == 0)
@@ -1037,6 +1124,7 @@ public sealed class TrainingWriteService
             .Where(x => ids.Contains(x.Id) && !x.IsDeleted && !x.IsArchived)
             .Select(x => x.Id)
             .ToListAsync(cancellationToken);
+        existing.AddRange(ids.Where(id => alreadyLinked?.Contains(id) == true && !existing.Contains(id)).ToList());
 
         if (existing.Count != ids.Count)
         {
@@ -1101,6 +1189,27 @@ public sealed record TrainingMutationResult(
     public static TrainingMutationResult Failure(TrainingMutationFailureCode code, string? message) => new(false, code, message, null, null);
 };
 
+/// <summary>A mistake in one row of the roster. Index counts the rows as they were sent, from 0.</summary>
+public sealed record TrainingRosterRowError(int Index, string Field, string Message);
+
+public sealed record TrainingSaveResult(
+    Guid? TrainingId,
+    TrainingMutationFailureCode FailureCode,
+    string? ErrorMessage,
+    IReadOnlyList<TrainingRosterRowError> RosterErrors)
+{
+    public bool IsSuccess => TrainingId.HasValue;
+
+    public static TrainingSaveResult Success(Guid trainingId)
+        => new(trainingId, TrainingMutationFailureCode.None, null, Array.Empty<TrainingRosterRowError>());
+
+    public static TrainingSaveResult Failure(TrainingMutationFailureCode code, string? message)
+        => new(null, code, message, Array.Empty<TrainingRosterRowError>());
+
+    public static TrainingSaveResult RosterFailure(IReadOnlyList<TrainingRosterRowError> errors)
+        => new(null, TrainingMutationFailureCode.InvalidRoster, null, errors);
+}
+
 public enum TrainingMutationFailureCode
 {
     None = 0,
@@ -1111,5 +1220,7 @@ public enum TrainingMutationFailureCode
     ConcurrencyConflict = 5,
     MissingUserId = 6,
     InvalidSchedule = 7,
-    InvalidLegacyCounts = 8
+    InvalidLegacyCounts = 8,
+    InvalidRoster = 9,
+    NotSaved = 10
 }
