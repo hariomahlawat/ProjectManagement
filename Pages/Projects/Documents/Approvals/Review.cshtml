@@ -120,12 +120,13 @@
 
                 <form method="post" novalidate asp-page="./Review" asp-route-id="@Model.Project.Id" asp-route-requestId="@Model.RequestDetail.RequestId">
                     <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+                    <input type="hidden" asp-for="From" />
                     <input type="hidden" asp-for="Input.RequestId" />
                     <input type="hidden" asp-for="Input.RowVersion" />
 
                     <div class="mb-3">
                         <label asp-for="Input.Note" class="form-label">Decision note</label>
-                        <textarea asp-for="Input.Note" class="form-control" rows="4" placeholder="Optional feedback for the requester"></textarea>
+                        <textarea asp-for="Input.Note" class="form-control" rows="4" placeholder="A reason is needed to reject"></textarea>
                         <span asp-validation-for="Input.Note" class="text-danger"></span>
                     </div>
 

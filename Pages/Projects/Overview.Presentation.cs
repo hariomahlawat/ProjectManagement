@@ -51,12 +51,18 @@ public partial class OverviewModel
     /// decides them. Without this they would be asked to type dates that are in their queue.
     /// </summary>
     public ProjectManagement.ViewModels.ActualProposalSummaryVm? CompletionDatesAwaitingDecision =>
-        CanPublishActualsDirectly && CompletionStagesAwaitingDecision.Count > 0
-            ? ActualsEditor.PendingProposal
+        CanPublishActualsDirectly && CompletionStagesAwaitingDecision.Count > 0 &&
+        ActualsEditor.PendingProposal is { ChangedStageCodes.Count: 0 } pending
+            ? pending
             : null;
 
+    /// <summary>The officer sent dates, but official ones changed since, so they cannot be approved.</summary>
+    public bool SentCompletionDatesAreOutOfDate =>
+        CanPublishActualsDirectly && CompletionStagesAwaitingDecision.Count > 0 &&
+        ActualsEditor.PendingProposal is { ChangedStageCodes.Count: > 0 };
+
     public IReadOnlySet<string> CompletionStagesAwaitingDecision =>
-        (ActualsEditor.PendingProposal?.StageCodes ?? Array.Empty<string>())
+        (ActualsEditor.PendingProposal?.CompletionStageCodes ?? Array.Empty<string>())
             .Where(code => Backfill.Stages.Any(stage =>
                 string.Equals(stage.StageCode, code, StringComparison.OrdinalIgnoreCase)))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);

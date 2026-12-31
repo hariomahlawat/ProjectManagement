@@ -101,6 +101,17 @@ public sealed class ReviewModel : PageModel
         }
 
         Input.Note = string.IsNullOrWhiteSpace(Input.Note) ? null : Input.Note.Trim();
+        if (action == DecisionAction.Reject && Input.Note is null)
+        {
+            const string reasonNeeded = "Give a reason to reject the request. Nothing was changed.";
+            if (string.Equals(From, "overview", StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["Error"] = reasonNeeded;
+                return BackToRequests(projectId);
+            }
+
+            ModelState.AddModelError("Input.Note", reasonNeeded);
+        }
 
         if (!ModelState.IsValid)
         {
