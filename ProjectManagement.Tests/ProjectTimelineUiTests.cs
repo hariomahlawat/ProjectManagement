@@ -706,6 +706,24 @@ public class ProjectTimelineUiTests
         Assert.Contains("Stages with no record", html, StringComparison.Ordinal);
     }
 
+    // ToT is taken up after completion and kept in its own record, so the timeline must not
+    // say that nothing was recorded for it.
+    [Fact]
+    public async Task CompletedProject_PointsToTheTotRecord()
+    {
+        var timeline = new TimelineVm
+        {
+            ProjectId = 1,
+            Items = new[] { new TimelineItemVm { Code = "TOT", Name = "Transfer of Technology", Status = StageStatus.NotStarted, SortOrder = 0 } }
+        };
+
+        var html = await RenderAsync(timeline, isHoD: true, isAssignedProjectOfficer: false, ProjectLifecycleStatus.Completed);
+
+        Assert.DoesNotContain("Stages with no record", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Not recorded", html, StringComparison.Ordinal);
+        Assert.Contains("See ToT record", html, StringComparison.Ordinal);
+    }
+
     // The IPA date can come from a later ARPP issue; the latest stage is still the furthest one.
     [Fact]
     public async Task FinishedStages_NameTheFurthestStage_NotTheLatestDate()

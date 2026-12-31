@@ -199,7 +199,10 @@ public sealed class ProjectPortfolioPresentationVm
             CurrentStage = current,
             NextStage = next,
             IsWorkflowConcluded = isWorkflowConcluded,
-            IsTotOutstanding = ordered.Any(item => StageCodes.IsTot(item.Code) &&
+            // ToT does not apply to a repeat build, or where it was marked not required.
+            IsTotOutstanding = project is not { IsBuild: true } &&
+                project?.Tot?.Status != ProjectTotStatus.NotRequired &&
+                ordered.Any(item => StageCodes.IsTot(item.Code) &&
                 item.Status is not StageStatus.Completed and not StageStatus.Skipped),
             CompletedStages = completedCount,
             FullyRecordedCompletedStages = fullyRecordedCompletedCount,

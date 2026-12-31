@@ -2,6 +2,7 @@
 @using System.Globalization
 @using ProjectManagement.Models
 @using ProjectManagement.Models.Execution
+@using ProjectManagement.Models.Stages
 @using Microsoft.AspNetCore.Mvc.Rendering
 @using ProjectManagement.Areas.ProjectOfficeReports.Application
 @inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
@@ -184,6 +185,7 @@
       // stages under that heading (discovery C6).
       if (!futureSectionStarted &&
           s.Status == StageStatus.NotStarted &&
+          !(isCompletedLifecycle && StageCodes.IsTot(s.Code)) &&
           (!isActiveLifecycle || !s.HasPendingRequest))
       {
         futureSectionStarted = true;
@@ -226,7 +228,8 @@
           : isUnreachedStage
               ? "Not reached"
               : isCompletedLifecycle && s.Status == StageStatus.NotStarted
-              ? "Not recorded"
+              // After completion ToT is kept in its own record, shown at the top of the page.
+              ? StageCodes.IsTot(s.Code) ? "See ToT record" : "Not recorded"
               : StatusLabel(s.Status);
       var displayedPillClass = isCeasedStage
           ? "pm-pill pm-pill-cancelled"
