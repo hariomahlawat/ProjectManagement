@@ -106,6 +106,15 @@ public sealed class ProjectPortfolioPresentationVm
         ? "Core profile complete"
         : $"{MissingProfileFacts.Count} recommended detail{(MissingProfileFacts.Count == 1 ? string.Empty : "s")} missing";
 
+    /// <summary>
+    /// Why Transfer of Technology does not apply, or null where it does: a repeat build has
+    /// none, and a project's ToT can be marked not required.
+    /// </summary>
+    public static string? TotExemption(Project? project) =>
+        project is { IsBuild: true } ? "Not applicable"
+        : project?.Tot?.Status == ProjectTotStatus.NotRequired ? "Not required"
+        : null;
+
     public static ProjectPortfolioPresentationVm Create(Project? project, TimelineVm timeline, bool hasBackfill)
     {
         ArgumentNullException.ThrowIfNull(timeline);
@@ -135,6 +144,11 @@ public sealed class ProjectPortfolioPresentationVm
         var fullyRecordedCompletedCount = completedCount - completedBackfillCount;
         var skippedCount = ordered.Count(item => item.Status == StageStatus.Skipped);
         var resolvedCount = completedCount + skippedCount;
+        // An open ToT stage that does not apply is not work left to do, so it is not counted.
+        var applicableStages = timeline.TotalStages - (TotExemption(project) is null
+            ? 0
+            : ordered.Count(item => StageCodes.IsTot(item.Code) &&
+                item.Status is not StageStatus.Completed and not StageStatus.Skipped));
         var completedLateCount = ordered.Count(item =>
             item.Status == StageStatus.Completed &&
             item.ShowFinishVariance &&
@@ -198,9 +212,7 @@ public sealed class ProjectPortfolioPresentationVm
             CurrentStage = current,
             NextStage = next,
             IsWorkflowConcluded = isWorkflowConcluded,
-            // ToT does not apply to a repeat build, or where it was marked not required.
-            IsTotOutstanding = project is not { IsBuild: true } &&
-                project?.Tot?.Status != ProjectTotStatus.NotRequired &&
+            IsTotOutstanding = TotExemption(project) is null &&
                 ordered.Any(item => StageCodes.IsTot(item.Code) &&
                 item.Status is not StageStatus.Completed and not StageStatus.Skipped),
             CompletedStages = completedCount,
@@ -208,8 +220,8 @@ public sealed class ProjectPortfolioPresentationVm
             CompletedStagesRequiringBackfill = completedBackfillCount,
             SkippedStages = skippedCount,
             ResolvedStages = resolvedCount,
-            TotalStages = timeline.TotalStages,
-            ProgressPercent = timeline.TotalStages == 0 ? 0 : (int)Math.Round(resolvedCount * 100d / timeline.TotalStages),
+            TotalStages = applicableStages,
+            ProgressPercent = applicableStages == 0 ? 0 : (int)Math.Round(resolvedCount * 100d / applicableStages),
             DelayedStageCount = isTerminalLifecycle ? completedLateCount : delayed,
             CompletedLateStageCount = completedLateCount,
             CurrentStageOverdueDays = isTerminalLifecycle ? null : currentOverdueDays,
@@ -476,9 +488,13 @@ public sealed class ProjectTimelinePanelVm
     /// <summary>The viewer may supply missing completion dates (the server checks again).</summary>
     public bool CanSupplyCompletionDates { get; init; }
 
+    /// <summary>Why ToT does not apply ("Not required"), or null where it does.</summary>
+    public string? TotExemption { get; init; }
+
     /// <summary>
     /// The stage in hand on an active project: the first in progress, otherwise the first that
-    /// is neither completed nor skipped. Null on a closed project or when every stage is done.
+    /// is neither completed nor skipped. ToT follows every other stage, as in the Stage tile,
+    /// and is left out where it does not apply. Null on a closed project or when all are done.
     /// </summary>
     public TimelineItemVm? CurrentStage
     {
@@ -489,9 +505,14 @@ public sealed class ProjectTimelinePanelVm
                 return null;
             }
 
-            var ordered = Timeline.Items.OrderBy(item => item.SortOrder).ToArray();
-            return ordered.FirstOrDefault(item => item.Status == StageStatus.InProgress)
-                ?? ordered.FirstOrDefault(item => item.Status is not StageStatus.Completed and not StageStatus.Skipped);
+            var open = Timeline.Items
+                .Where(item => item.Status is not StageStatus.Completed and not StageStatus.Skipped)
+                .OrderBy(item => item.SortOrder)
+                .ToArray();
+            var stages = open.Where(item => !StageCodes.IsTot(item.Code)).ToArray();
+            return stages.FirstOrDefault(item => item.Status == StageStatus.InProgress)
+                ?? stages.FirstOrDefault()
+                ?? (TotExemption is null ? open.FirstOrDefault() : null);
         }
     }
 

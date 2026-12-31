@@ -3,6 +3,7 @@
   const REQUEST_DATE_REQUIRED_STATUSES = new Set(['InProgress', 'Completed']);
 
   const STAGE_FLASH_KEY = 'prism.stage.flash';
+  const DECISION_NOTES_KEY = 'prism.stage.decisionNotes';
 
   function escapeSelector(value) {
     if (typeof value !== 'string') {
@@ -135,14 +136,74 @@
     toast.show();
   }
 
+  // The page's own leave guards (a remark, the plan or the content being written) answer
+  // whether a reload would throw text away.
+  function hasUnsavedWork() {
+    const probe = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(probe);
+    return probe.defaultPrevented;
+  }
+
+  function keepDecisionNotes() {
+    const notes = {};
+    document.querySelectorAll('[data-stage-request-item]').forEach((item) => {
+      const text = item.querySelector('[data-stage-decision-note]')?.value || '';
+      if (text.trim()) notes[item.getAttribute('data-request-id')] = text;
+    });
+
+    try {
+      if (Object.keys(notes).length > 0) {
+        window.sessionStorage.setItem(DECISION_NOTES_KEY, JSON.stringify(notes));
+      }
+    } catch (error) {
+      console.warn('Unable to keep the decision notes.', error);
+    }
+  }
+
+  function restoreDecisionNotes() {
+    try {
+      const stored = window.sessionStorage.getItem(DECISION_NOTES_KEY);
+      if (!stored) return;
+      window.sessionStorage.removeItem(DECISION_NOTES_KEY);
+      const notes = JSON.parse(stored);
+      document.querySelectorAll('[data-stage-request-item]').forEach((item) => {
+        const field = item.querySelector('[data-stage-decision-note]');
+        const text = notes[item.getAttribute('data-request-id')];
+        if (field && !field.value && typeof text === 'string') field.value = text;
+      });
+    } catch (error) {
+      console.warn('Unable to restore the decision notes.', error);
+    }
+  }
+
+  function reloadKeepingNotes() {
+    keepDecisionNotes();
+    window.location.reload();
+  }
+
   function queueStageRefresh(message, variant = 'success') {
+    // With something half-written on the page, the user chooses when to refresh.
+    if (hasUnsavedWork()) {
+      if (window.PrismToast) {
+        window.PrismToast.show({
+          tone: variant,
+          text: `${message} Save what you are writing, then refresh the page to see it.`,
+          sticky: true,
+          action: { label: 'Refresh', run: reloadKeepingNotes }
+        });
+      } else {
+        showToast(`${message} Save what you are writing, then refresh the page to see it.`, variant);
+      }
+      return;
+    }
+
     try {
       window.sessionStorage.setItem(STAGE_FLASH_KEY, JSON.stringify({ message, variant }));
     } catch (error) {
       console.warn('Unable to persist stage update message.', error);
     }
 
-    window.location.reload();
+    reloadKeepingNotes();
   }
 
   function refreshAfterDecision(decision, stageLabel, warnings) {
@@ -183,54 +244,14 @@
     return `${today.getFullYear()}-${month}-${day}`;
   }
 
-  function updatePendingBadge(stageCode, status, dateIso) {
-    if (!stageCode) return;
-    const row = document.querySelector(`[data-stage-row="${escapeSelector(stageCode)}"]`);
-    if (!row) return;
-
-    const container = row.querySelector('[data-stage-pending]');
-    if (!container) return;
-
-    if (!status) {
-      container.textContent = '';
-      container.classList.add('d-none');
-      return;
-    }
-
-    const parts = ['Awaiting HoD approval'];
-    if (dateIso) {
-      const formatted = formatDate(dateIso);
-      if (formatted && formatted !== '—') {
-        parts.push(`· ${formatted}`);
-      }
-    }
-
-    container.textContent = parts.join(' ');
-    container.classList.remove('d-none');
-  }
-
-  function disableRequestButton(stageCode) {
-    if (!stageCode) return;
-    const row = document.querySelector(`[data-stage-row="${escapeSelector(stageCode)}"]`);
-    if (!row) return;
-
-    const buttons = row.querySelectorAll('[data-stage-request-button]');
-    buttons.forEach((button) => {
-      button.disabled = true;
-      button.classList.add('disabled');
+  // A decided request leaves the page at once; its buttons, on the row, in the current
+  // stage's card and in the pending list, stay off until the page is drawn again.
+  function closeRequest(requestId) {
+    document.querySelectorAll('[data-stage-decision-inline]').forEach((button) => {
+      if (button.getAttribute('data-request-id') === String(requestId)) button.disabled = true;
     });
-  }
-
-  function enableRequestButton(stageCode) {
-    if (!stageCode) return;
-    const row = document.querySelector(`[data-stage-row="${escapeSelector(stageCode)}"]`);
-    if (!row) return;
-
-    const buttons = row.querySelectorAll('[data-stage-request-button]');
-    buttons.forEach((button) => {
-      button.disabled = false;
-      button.classList.remove('disabled');
-    });
+    document.querySelector(`[data-stage-request-item][data-request-id="${requestId}"]`)?.remove();
+    updateStageRequestsContainer(document.querySelector('[data-stage-decision-list]'));
   }
 
   function updateStageRequestsContainer(listElement) {
@@ -1434,10 +1455,10 @@
       }
 
       button.disabled = true;
-      const row = button.closest('[data-stage-row]');
-      if (row) {
-        row.setAttribute('data-loading', 'true');
-      }
+      let decided = false;
+      const places = document.querySelectorAll(
+        `[data-stage-row="${escapeSelector(stageCode)}"]${button.closest('[data-current-stage-card]') ? ', [data-current-stage-card]' : ''}`);
+      places.forEach((place) => place.setAttribute('data-loading', 'true'));
 
       try {
         const response = await postJson('/Projects/Stages/DecideChange', {
@@ -1455,17 +1476,9 @@
           const message = response.status === 404
             ? 'Request not found.'
             : 'This request has already been decided.';
-          showToast(message, 'warning');
-          if (stageCode) {
-            updatePendingBadge(stageCode, null, null);
-            enableRequestButton(stageCode);
-          }
-          const item = document.querySelector(`[data-stage-request-item][data-request-id="${requestId}"]`);
-          if (item) {
-            item.remove();
-          }
-          const list = document.querySelector('[data-stage-decision-list]');
-          updateStageRequestsContainer(list);
+          decided = true;
+          closeRequest(requestId);
+          queueStageRefresh(message, 'warning');
           return;
         }
 
@@ -1487,15 +1500,15 @@
 
         // The current stage's card, the rows, the header and the banner can all change with one
         // decision, so the page is drawn again by the server.
+        decided = true;
+        closeRequest(requestId);
         refreshAfterDecision(decision, stageLabel, data.warnings);
       } catch (error) {
         console.error(error);
         showToast('Unable to update the stage right now.', 'danger');
       } finally {
-        button.disabled = false;
-        if (row) {
-          row.removeAttribute('data-loading');
-        }
+        button.disabled = decided;
+        places.forEach((place) => place.removeAttribute('data-loading'));
       }
     });
   }
@@ -1584,14 +1597,9 @@
           const message = response.status === 404
             ? 'Request not found.'
             : 'This request has already been decided.';
-          showToast(message, 'warning');
-          item.remove();
           removed = true;
-          if (stageCode) {
-            updatePendingBadge(stageCode, null, null);
-            enableRequestButton(stageCode);
-          }
-          updateStageRequestsContainer(list);
+          closeRequest(requestId);
+          queueStageRefresh(message, 'warning');
           return;
         }
 
@@ -1621,8 +1629,9 @@
 
         // The current stage's card, the rows, the header and the banner can all change with one
         // decision, so the page is drawn again by the server.
-        refreshAfterDecision(decision, stageLabel, data.warnings);
         removed = true;
+        closeRequest(requestId);
+        refreshAfterDecision(decision, stageLabel, data.warnings);
       } catch (error) {
         console.error(error);
         showToast('Unable to update the stage right now.', 'danger');
@@ -1640,6 +1649,7 @@
     }
 
     showQueuedStageMessage();
+    restoreDecisionNotes();
     bootDirectApply();
     bootStageRequest();
     bootInlineStageDecisions();

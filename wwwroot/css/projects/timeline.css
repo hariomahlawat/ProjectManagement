@@ -307,6 +307,15 @@
   content: "\f518";
 }
 
+.pm-item.is-blocked .pm-item-mark,
+.pm-item.is-blocked .pm-item-when > .pm-pill {
+  color: var(--pm-warning-soft-text);
+}
+
+.pm-item.is-blocked .pm-item-mark::before {
+  content: "\f332";
+}
+
 .pm-item.is-terminal-unresolved .pm-item-mark {
   color: var(--pm-danger-soft-text);
 }
@@ -327,7 +336,7 @@
   overflow-wrap: anywhere;
 }
 
-.pm-item:not(.is-complete):not(.is-active):not([data-stage-current="true"]) .pm-item-title {
+.pm-item:not(.is-complete):not(.is-active):not(.is-blocked):not([data-stage-current="true"]) .pm-item-title {
   color: var(--pm-text-muted);
 }
 
@@ -450,6 +459,7 @@
   font-weight: 700;
 }
 
+.pm-now[data-loading="true"],
 .pm-item[data-loading="true"] .pm-item-card {
   opacity: .6;
   pointer-events: none;

@@ -29,6 +29,7 @@ public partial class OverviewModel
         IsLegacy = Project?.IsLegacy == true,
         CanManageHistoricalStageHistory = CanManageHistoricalStageHistory,
         CurrentUserId = CurrentUserId,
+        TotExemption = ProjectPortfolioPresentationVm.TotExemption(Project),
         PlanStatus = Portfolio.PlanStatus,
         PlanApprovedOn = Portfolio.PlanStatus == "Approved" && Project?.PlanApprovedAt is DateTimeOffset approvedAt
             ? DateOnly.FromDateTime(approvedAt.ToLocalTime().DateTime)

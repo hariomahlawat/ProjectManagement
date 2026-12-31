@@ -10,6 +10,8 @@
     var needsPdc = stage is { Status: StageStatus.InProgress, NeedsPlannedCompletion: true, HasPendingCompletion: false };
     var overdueDays = stage is { IsOverdue: true, DaysRemaining: int late } ? Math.Abs(late) : (int?)null;
     var isAttention = overdueDays.HasValue || needsPdc;
+    var pdcAction = needsPdc ? "Set PDC" : "Revise PDC";
+    var updateAction = stage?.HasPendingRequest == true ? "Review update" : "Update stage";
     var kicker = stage is null ? "Stages"
         : StageCodes.IsTot(stage.Code) && stage.Status == StageStatus.NotStarted ? "Remaining stage"
         : "Current stage";
@@ -42,12 +44,12 @@
         @if (canEditTimeline && (needsPdc || overdueDays.HasValue))
         {
           <button type="button"
-                  class="btn btn-sm btn-primary"
+                  class="btn btn-sm @(stage.HasPendingCompletion ? "btn-outline-primary" : "btn-primary")"
                   data-bs-toggle="offcanvas"
                   data-bs-target="#offcanvasPlanEdit"
                   data-plan-focus-stage="@stage.Code"
                   aria-controls="offcanvasPlanEdit"
-                  aria-label="@(needsPdc ? "Set" : "Revise") the planned completion date for @stage.Name">@(needsPdc ? "Set PDC" : "Revise PDC")</button>
+                  aria-label="@pdcAction (planned date of completion) for @stage.Name">@pdcAction</button>
         }
         @if (!stage.IsArppManaged && Model.Access.CanSubmitStageUpdate)
         {
@@ -56,7 +58,7 @@
         @if (!stage.IsArppManaged && Model.Access.CanApplyStageChangeDirectly)
         {
           <div class="dropdown">
-            <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">@(stage.HasPendingRequest ? "Review update" : "Update stage")</button>
+            <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="@updateAction: @stage.Name">@updateAction</button>
             <partial name="_StageActionMenu" model="new ProjectManagement.ViewModels.StageActionVm(stage, Model.Timeline.ProjectId, Prominent: true)" />
           </div>
         }
@@ -66,10 +68,17 @@
   <dl class="pm-now__facts">
     @if (stage is not null)
     {
-      <div>
+      <div class="@(stage.NeedsStart ? "is-attention" : null)">
         <dt>Started</dt>
-        <dd>@(stage.ActualStart.HasValue ? Date(stage.ActualStart) : stage.Status == StageStatus.NotStarted ? "Not yet" : "Not recorded")</dd>
+        <dd>@(stage.ActualStart.HasValue ? Date(stage.ActualStart) : stage.Status == StageStatus.NotStarted ? "Not yet" : stage.NeedsStart ? "Date needed" : "Not recorded")</dd>
       </div>
+      @if (stage is { Status: StageStatus.NotStarted, PlannedStart: not null })
+      {
+        <div>
+          <dt>Planned start</dt>
+          <dd>@Date(stage.PlannedStart)</dd>
+        </div>
+      }
       <div class="@(isAttention ? "is-attention" : null)">
         <dt><abbr title="Planned date of completion">PDC</abbr></dt>
         <dd>
@@ -82,7 +91,7 @@
           {
             <span class="pm-now__left@(remaining <= 7 ? " is-soon" : null)">@(remaining == 0 ? "due today" : $"{Days(remaining)} left")</span>
           }
-          else if (stage.HasPendingCompletion)
+          @if (stage.HasPendingCompletion)
           {
             <span class="pm-now__left">completion awaiting approval</span>
           }

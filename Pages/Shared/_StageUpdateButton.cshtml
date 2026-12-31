@@ -3,10 +3,11 @@
     // The Project Officer's one stage action: a small button on each Timeline row, and a
     // labelled one in the current stage's card. The endpoint authorizes the request itself.
     var s = Model.Stage;
+    var label = s.HasPendingRequest ? "Edit submission" : "Update stage";
 }
 <button class="btn btn-sm @(s.HasPendingRequest ? "btn-warning" : Model.Prominent ? "btn-outline-primary" : "pm-kebab")"
-        aria-label="@(s.HasPendingRequest ? "Edit the pending update for " + s.Name : "Update " + s.Name + " stage")"
-        title="@(Model.Prominent ? null : s.HasPendingRequest ? "Edit submission" : "Update stage")"
+        aria-label="@(Model.Prominent ? $"{label}: {s.Name}" : s.HasPendingRequest ? "Edit the pending update for " + s.Name : "Update " + s.Name + " stage")"
+        title="@(Model.Prominent ? null : label)"
         type="button"
         data-stage-request
         data-stage-request-button
@@ -29,6 +30,6 @@
   @* On a row the button is an icon; its name stays in aria-label and the tooltip. *@
   @if (Model.Prominent)
   {
-    <span>@(s.HasPendingRequest ? "Edit submission" : "Update stage")</span>
+    <span>@label</span>
   }
 </button>

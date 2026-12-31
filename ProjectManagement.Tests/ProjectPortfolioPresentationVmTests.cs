@@ -66,6 +66,33 @@ public sealed class ProjectPortfolioPresentationVmTests
         Assert.Equal("No further lifecycle action", presentation.NextAction);
     }
 
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, ProjectTotStatus.NotRequired)]
+    public void OpenTotStage_IsNotCounted_WhereTotDoesNotApply(bool isBuild, ProjectTotStatus? tot)
+    {
+        var timeline = new TimelineVm
+        {
+            TotalStages = 2,
+            Items = new[]
+            {
+                new TimelineItemVm { Code = StageCodes.PAYMENT, Name = "Payment", SortOrder = 0, Status = StageStatus.Completed },
+                new TimelineItemVm { Code = StageCodes.TOT, Name = "Transfer of Technology", SortOrder = 1, Status = StageStatus.NotStarted }
+            }
+        };
+        var project = new Project { Name = "Project", CreatedByUserId = "seed", IsBuild = isBuild };
+        if (tot is ProjectTotStatus status)
+        {
+            project.Tot = new ProjectTot { Status = status };
+        }
+
+        var presentation = ProjectPortfolioPresentationVm.Create(project, timeline, hasBackfill: false);
+
+        Assert.False(presentation.IsTotOutstanding);
+        Assert.Equal(1, presentation.TotalStages);
+        Assert.Equal(100, presentation.ProgressPercent);
+    }
+
     // The missing date is said by the banner and on the stage's own row, so the stage tile
     // says what comes next instead.
     [Fact]

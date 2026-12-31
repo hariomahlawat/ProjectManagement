@@ -589,8 +589,8 @@ public class ProjectTimelineUiTests
             currentUserId: "po-user", completionDetailsSubmitted: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SOW" }));
 
         Assert.DoesNotContain("Backfill required", html, StringComparison.Ordinal);
-        Assert.Matches("pm-item-fix\"[^>]*aria-label=\"Add completion details for Feasibility Study\"", html);
-        Assert.Matches("pm-item-fix is-submitted\"[^>]*aria-label=\"Completion details submitted for SOW Vetting", html);
+        Assert.Matches("pm-item-fix\"[^>]*aria-label=\"Add date for Feasibility Study\"", html);
+        Assert.Matches("pm-item-fix is-submitted\"[^>]*aria-label=\"Date submitted for SOW Vetting", html);
         Assert.Contains("Requested change: Completed", html, StringComparison.Ordinal);
         Assert.Contains("Submitted by you", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Pending lifecycle updates", html, StringComparison.Ordinal);
@@ -790,6 +790,69 @@ public class ProjectTimelineUiTests
     }
 
     [Fact]
+    public async Task CurrentStage_IsNotTransferOfTechnology_WhereThatDoesNotApply()
+    {
+        var timeline = new TimelineVm
+        {
+            ProjectId = 1,
+            Items = new[]
+            {
+                new TimelineItemVm { Code = "PAYMENT", Name = "Payment", Status = StageStatus.Completed, SortOrder = 0, CompletedOn = new DateOnly(2026, 1, 1) },
+                new TimelineItemVm { Code = "TOT", Name = "Transfer of Technology", Status = StageStatus.NotStarted, SortOrder = 1 }
+            }
+        };
+
+        Assert.Contains(">Transfer of Technology</h3>", await RenderAsync(timeline, isHoD: true, isAssignedProjectOfficer: false, card: true), StringComparison.Ordinal);
+
+        var card = await RenderAsync(timeline, isHoD: true, isAssignedProjectOfficer: false, card: true, totExemption: "Not required");
+        var list = await RenderAsync(timeline, isHoD: true, isAssignedProjectOfficer: false, totExemption: "Not required");
+        Assert.Contains("All stages done", card, StringComparison.Ordinal);
+        Assert.Contains("data-stage-status-pill>Not required</span>", list, StringComparison.Ordinal);
+        Assert.DoesNotContain("pm-upcoming-tag", list, StringComparison.Ordinal);
+        Assert.DoesNotContain("aria-current", list, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CurrentStageCard_AsksForAMissingStart_AndShowsAPlannedOne()
+    {
+        TimelineVm With(TimelineItemVm item) => new() { ProjectId = 1, Items = new[] { item } };
+
+        var running = await RenderAsync(With(new TimelineItemVm { Code = "TEC", Name = "Technical Evaluation", Status = StageStatus.InProgress }),
+            isHoD: true, isAssignedProjectOfficer: false, card: true);
+        Assert.Matches(@"is-attention"">\s*<dt>Started</dt>\s*<dd>Date needed</dd>", running);
+
+        var waiting = await RenderAsync(With(new TimelineItemVm { Code = "TEC", Name = "Technical Evaluation", Status = StageStatus.NotStarted, PlannedStart = new DateOnly(2027, 1, 4) }),
+            isHoD: true, isAssignedProjectOfficer: false, card: true);
+        Assert.Matches(@"<dt>Planned start</dt>\s*<dd>04 Jan 2027</dd>", waiting);
+    }
+
+    [Fact]
+    public async Task OverdueStage_WhoseCompletionIsAwaitingApproval_SaysBoth_AndDoesNotLeadWithRevisePdc()
+    {
+        var timeline = new TimelineVm
+        {
+            ProjectId = 1,
+            Items = new[]
+            {
+                new TimelineItemVm
+                {
+                    Code = "TEC", Name = "Technical Evaluation", Status = StageStatus.InProgress,
+                    ActualStart = new DateOnly(2026, 6, 1), PlannedEnd = new DateOnly(2026, 8, 1), Today = new DateOnly(2026, 8, 11),
+                    HasPendingRequest = true, PendingStatus = "Completed", PendingRequestId = 5
+                }
+            }
+        };
+
+        var card = await RenderAsync(timeline, isHoD: true, isAssignedProjectOfficer: false, card: true);
+
+        Assert.Contains("Overdue 10 days", card, StringComparison.Ordinal);
+        Assert.Contains("completion awaiting approval", card, StringComparison.Ordinal);
+        Assert.Contains("Revise PDC", card, StringComparison.Ordinal);
+        Assert.DoesNotContain("btn-primary\"", card, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Review update: Technical Evaluation\"", card, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task MissingDate_IsAPlainNoteForAReaderWhoCannotSupplyIt()
     {
         var timeline = new TimelineVm
@@ -813,11 +876,13 @@ public class ProjectTimelineUiTests
         bool canManageHistoricalStageHistory = false,
         string? currentUserId = null,
         IReadOnlySet<string>? completionDetailsSubmitted = null,
-        bool card = false)
+        bool card = false,
+        string? totExemption = null)
     {
         var panel = new ProjectTimelinePanelVm
         {
             CurrentUserId = currentUserId,
+            TotExemption = totExemption,
             CanSupplyCompletionDates = isHoD || isAssignedProjectOfficer,
             CompletionDetailsSubmittedStages = completionDetailsSubmitted ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase),
             Timeline = model,
