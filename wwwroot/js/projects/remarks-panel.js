@@ -670,6 +670,14 @@
                 this.setComposerType(this.defaultComposerType);
                 this.validateComposer();
 
+                // The browser asks before a half-written remark is lost.
+                global.addEventListener('beforeunload', (event) => {
+                    if (this.hasUnsavedText()) {
+                        event.preventDefault();
+                        event.returnValue = '';
+                    }
+                });
+
                 if (this.bodyField) {
                     this.attachMentionAutocomplete(this.bodyField, () => this.validateComposer());
                 }
@@ -1693,6 +1701,7 @@
                 const existingMap = this.editingId === remark.id ? this.editMentionMap : null;
                 const mentionMap = this.ensureMentionMap(textarea, existingMap || null);
                 const initialValue = this.editDraft || this.decodeBody(remark.body, mentionMap);
+                textarea.defaultValue = this.decodeBody(remark.body, new Map());
                 textarea.value = initialValue;
                 textarea.setAttribute('data-remark-edit', 'body');
                 textarea.addEventListener('input', () => {
@@ -2148,6 +2157,7 @@
                 }
                 this.renderList();
                 this.toastHandler('Remark updated.', 'success');
+                this.announceChange();
             } catch (error) {
                 this.toastHandler('Unable to update remark.', 'danger');
             }
@@ -2207,6 +2217,7 @@
                 }
 
                 this.toastHandler('Remark deleted.', 'success');
+                this.announceChange();
                 this.editingId = null;
                 this.editDraft = '';
                 this.state.page = 1;
@@ -2406,8 +2417,34 @@
 
         validateComposer() {
             if (this.submitButton) {
-                this.submitButton.disabled = !this.isComposerValid();
+                this.submitButton.disabled = this.isPosting === true || !this.isComposerValid();
             }
+        }
+
+        // One remark per press of Post: until the server answers, nothing more is sent or typed.
+        setPosting(isPosting) {
+            this.isPosting = isPosting;
+            if (this.bodyField) {
+                this.bodyField.readOnly = isPosting;
+            }
+            if (this.resetButton) {
+                this.resetButton.disabled = isPosting;
+            }
+            this.validateComposer();
+        }
+
+        hasUnsavedText() {
+            if (this.isPosting !== true && this.bodyField && this.bodyField.value.trim()) {
+                return true;
+            }
+
+            const edit = this.listContainer ? this.listContainer.querySelector('[data-remark-edit="body"]') : null;
+            return Boolean(edit && edit.value !== edit.defaultValue);
+        }
+
+        // The Overview's "Latest update" follows (project-portfolio.js).
+        announceChange() {
+            document.dispatchEvent(new global.CustomEvent('pm:remarks-changed'));
         }
 
         setFeedback(message, variant) {
@@ -2439,7 +2476,7 @@
         }
 
         async postRemark() {
-            if (!this.composerForm || !this.bodyField) {
+            if (!this.composerForm || !this.bodyField || this.isPosting === true) {
                 return;
             }
 
@@ -2482,6 +2519,7 @@
                 actorRole: this.actorRole
             };
 
+            this.setPosting(true);
             try {
                 const response = await fetch(this.apiBase, {
                     method: 'POST',
@@ -2507,11 +2545,16 @@
                     : 'Remark added.';
                 this.resetComposer();
                 this.setFeedback(successMessage, 'success');
-                this.state.page = 1;
-                await this.fetchPage(1, false);
             } catch (error) {
                 this.setFeedback('Unable to add remark.', 'danger');
+                return;
+            } finally {
+                this.setPosting(false);
             }
+
+            this.announceChange();
+            this.state.page = 1;
+            await this.fetchPage(1, false);
         }
     }
 
