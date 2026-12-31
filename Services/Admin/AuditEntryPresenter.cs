@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using ProjectManagement.Areas.ProjectOfficeReports.Application;
 using ProjectManagement.Data;
 
 namespace ProjectManagement.Services.Admin;
@@ -245,13 +246,28 @@ public static class AuditEntryPresenter
             (await query.Where(item => ids.Contains(item.Id)).Select(item => new { item.Id, item.Name }).ToListAsync(cancellationToken))
                 .Select(row => (row.Id, row.Name)).ToList());
 
-        var celebrationIds = records
-            .Where(record => record.Kind == AuditRecordKinds.Celebration)
+        Guid[] GuidKeys(string kind) => records
+            .Where(record => record.Kind == kind)
             .Select(record => Guid.TryParse(record.Key, out var id) ? id : (Guid?)null)
             .Where(id => id.HasValue)
             .Select(id => id!.Value)
             .Distinct()
             .ToArray();
+
+        var trainingIds = GuidKeys(AuditRecordKinds.Training);
+        if (trainingIds.Length > 0)
+        {
+            // A training has no title: it is named by its type and dates, as its own entries name it.
+            var rows = await db.Trainings.AsNoTracking()
+                .Where(item => trainingIds.Contains(item.Id))
+                .Select(item => new { item.Id, Type = item.TrainingType!.Name, item.StartDate, item.EndDate, item.TrainingMonth, item.TrainingYear })
+                .ToListAsync(cancellationToken);
+            Add(AuditRecordKinds.Training, rows.Select(row => (
+                row.Id.ToString(),
+                $"{row.Type} training, {TrainingWriteService.PeriodText(row.StartDate, row.EndDate, row.TrainingMonth, row.TrainingYear)}")));
+        }
+
+        var celebrationIds = GuidKeys(AuditRecordKinds.Celebration);
         if (celebrationIds.Length > 0)
         {
             var rows = await db.Celebrations.IgnoreQueryFilters().AsNoTracking()

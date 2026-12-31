@@ -4,6 +4,7 @@ using System.Linq;
 using System.Security.Claims;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -250,6 +251,117 @@ public sealed class DeleteRequestNotificationAtomicityTests : IAsyncLifetime
         db.Activities.Add(activity);
         await db.SaveChangesAsync();
         return activity.Id;
+    }
+
+    [Fact]
+    public async Task DeletedTraining_LeavesItsRecordInTheAuditLog()
+    {
+        var trainingId = await SeedTrainingAsync();
+        await using var db = new ApplicationDbContext(_options);
+        var audit = new AuditStub();
+        var service = Service(db, audit);
+
+        var rejected = await service.RequestDeleteAsync(trainingId, "entered twice", null, "requester", CancellationToken.None);
+        await service.RejectDeleteAsync(rejected.RequestId!.Value, "it is not a copy", "approver", CancellationToken.None);
+        var asked = await service.RequestDeleteAsync(trainingId, "wrong unit", null, "requester", CancellationToken.None);
+        var approved = await service.ApproveDeleteAsync(asked.RequestId!.Value, "approver", CancellationToken.None);
+
+        Assert.True(approved.IsSuccess, approved.ErrorMessage);
+        Assert.Equal(
+            new[] { "Training.DeleteRequested", "Training.DeleteRejected", "Training.DeleteRequested", "Training.Deleted" },
+            audit.Entries.Select(entry => entry.Action));
+        Assert.Equal("it is not a copy", audit.Entries[1].Data["Reason"]);
+        var (_, by, data) = audit.Entries[3];
+        Assert.Equal("approver", by);
+        Assert.Equal("wrong unit", data["Reason"]);
+        Assert.Equal("requester", data["RequestedBy"]);
+        Assert.Equal("Induction Course", data["Type"]);
+        Assert.Equal("5 Jan 2026 to 9 Jan 2026", data["Period"]);
+        Assert.Equal("9 (2 Officers, 3 JCOs, 4 ORs)", data["Trainees"]);
+    }
+
+    [Fact]
+    public async Task Training_IsNotDeleted_WhenItWasEditedAfterTheApproverOpenedIt()
+    {
+        var trainingId = await SeedTrainingAsync();
+        await using var db = new ApplicationDbContext(_options);
+        var service = Service(db, new AuditStub());
+        var asked = await service.RequestDeleteAsync(trainingId, "wrong unit", null, "requester", CancellationToken.None);
+        var seen = (await db.Trainings.AsNoTracking().SingleAsync()).RowVersion;
+
+        var changed = await service.ApproveDeleteAsync(asked.RequestId!.Value, "approver", CancellationToken.None, Guid.NewGuid().ToByteArray());
+        Assert.Equal(TrainingDeleteFailureCode.TrainingChanged, changed.FailureCode);
+        Assert.Equal(1, await db.Trainings.CountAsync());
+
+        Assert.True((await service.ApproveDeleteAsync(asked.RequestId!.Value, "approver", CancellationToken.None, seen)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task Training_IsNotDeleted_WhenItsAuditEntryCannotBeWritten()
+    {
+        var trainingId = await SeedTrainingAsync();
+        await using var db = new ApplicationDbContext(_options);
+        var asked = await Service(db, new AuditStub()).RequestDeleteAsync(trainingId, "wrong unit", null, "requester", CancellationToken.None);
+
+        await using var second = new ApplicationDbContext(_options);
+        var result = await Service(second, new AuditStub { Fail = true }).ApproveDeleteAsync(asked.RequestId!.Value, "approver", CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        await using var verify = new ApplicationDbContext(_options);
+        Assert.Equal(1, await verify.Trainings.CountAsync());
+        Assert.Equal(TrainingDeleteRequestStatus.Pending, (await verify.TrainingDeleteRequests.SingleAsync()).Status);
+    }
+
+    [Fact]
+    public async Task SavedTraining_SaysWhatChanged_WithoutNamingThePeople()
+    {
+        var trainingId = await SeedTrainingAsync();
+        await using var db = new ApplicationDbContext(_options);
+        var audit = new AuditStub();
+        var service = Service(db, audit);
+        var training = await db.Trainings.AsNoTracking().SingleAsync();
+        var command = new TrainingMutationCommand(training.TrainingTypeId, new DateOnly(2026, 1, 5), new DateOnly(2026, 1, 8), null, null, 0, 0, 0, null, Array.Empty<int>());
+        var people = new[] { new TrainingRosterRow { Rank = "Nb Sub", Name = "Test Person", UnitName = "1 Test", Category = 1 } };
+
+        var first = await service.SaveAsync(trainingId, command, people, training.RowVersion, "manager", CancellationToken.None);
+        var same = await service.SaveAsync(trainingId, command, people, (await db.Trainings.AsNoTracking().SingleAsync()).RowVersion, "manager", CancellationToken.None);
+
+        Assert.True(first.IsSuccess, first.ErrorMessage);
+        Assert.True(same.IsSuccess, same.ErrorMessage);
+        var (action, by, data) = Assert.Single(audit.Entries);
+        Assert.Equal("Training.Updated", action);
+        Assert.Equal("manager", by);
+        Assert.Equal(
+            "Dates: 5 Jan 2026 to 9 Jan 2026 \u2192 5 Jan 2026 to 8 Jan 2026; Trainees: 9 (2 Officers, 3 JCOs, 4 ORs) \u2192 1 (0 Officers, 1 JCOs, 0 ORs); Roster changed",
+            data["Changes"]);
+        Assert.DoesNotContain(data.Values, value => value?.Contains("Test Person") == true);
+    }
+
+    private static TrainingWriteService Service(ApplicationDbContext db, IAuditService audit) => new(
+        db,
+        FakeClock.AtUtc(DateTimeOffset.UtcNow),
+        new QueueingTrainingNotifier(db, fail: false),
+        NullLogger<TrainingWriteService>.Instance,
+        audit: audit);
+
+    private sealed class AuditStub : IAuditService
+    {
+        public bool Fail { get; init; }
+
+        public List<(string Action, string? UserId, IDictionary<string, string?> Data)> Entries { get; } = new();
+
+        public Task LogAsync(
+            string action, string? message = null, string level = "Info", string? userId = null, string? userName = null,
+            IDictionary<string, string?>? data = null, HttpContext? http = null)
+        {
+            if (Fail)
+            {
+                throw new DbUpdateException("Audit store unavailable.");
+            }
+
+            Entries.Add((action, userId, data!));
+            return Task.CompletedTask;
+        }
     }
 
     private async Task<Guid> SeedTrainingAsync()

@@ -136,5 +136,11 @@ Same shape as the Visits record page.
 - **Request deletion** is set apart below the form, folded until opened; it sends a request that an
   approver decides, and a pending request is shown at the top of the editor with its reason and time
   (IST).
+- **What stays after a deletion**: the audit log keeps the type, dates, strength, projects, units, who
+  asked, the reason and who approved. The training is not deleted if that entry cannot be written.
+  New trainings, edits (what changed), requests and rejections are logged too; trainees' names never are.
+- The approver sees the projects, units and strength, can open the training, and is told if it was
+  edited after the request. If it is edited while the approval is open, it is not deleted and the
+  approver is asked to check it again. A rejection notice carries the approver's reason.
 - Switches, radios and checkboxes in the editor have a 3:1 outline in both themes; each card has a
   visible edge (cards are not the page colour).

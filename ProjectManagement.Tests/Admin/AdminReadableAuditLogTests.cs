@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using ProjectManagement.Areas.Admin.Pages.Logs;
+using ProjectManagement.Areas.ProjectOfficeReports.Domain;
 using ProjectManagement.Configuration;
 using ProjectManagement.Data;
 using ProjectManagement.Models;
@@ -59,6 +60,12 @@ public sealed class AdminReadableAuditLogTests
     [InlineData("Ipr.AttachmentRemoved", null,
         "{\"IprRecordId\":\"3\",\"FileName\":\"receipt.pdf\"}",
         "Removed receipt.pdf.")]
+    [InlineData("Training.Updated", null,
+        "{\"TrainingId\":\"7b0d\",\"Type\":\"Drone\",\"Changes\":\"Roster changed\"}",
+        "Roster changed.")]
+    [InlineData("Training.Deleted", null,
+        "{\"TrainingId\":\"7b0d\",\"Type\":\"Drone\",\"Period\":\"5 Jan 2026\",\"Trainees\":\"9 (2 Officers, 3 JCOs, 4 ORs)\",\"Projects\":\"\",\"Units\":\"1 Test\",\"Reason\":\"entered twice\",\"RequestedBy\":\"A Clerk\",\"RequestedAt\":\"2026-01-10\"}",
+        "Trainees: 9 (2 Officers, 3 JCOs, 4 ORs). Units: 1 Test. Asked for by A Clerk on 10 Jan 2026. Reason: entered twice.")]
     [InlineData("ProjectBriefing.AdditionalSlideEnabled",
         "FfcGlobalFootprint additional slide enabled.",
         "{\"DeckId\":\"1\",\"DeckName\":\"Demo deck\"}",
@@ -260,6 +267,25 @@ public sealed class AdminReadableAuditLogTests
         Assert.Equal("Hari Om Ahlawat", reset.Actor);
         Assert.DoesNotContain("abhishek", reset.Detail ?? string.Empty);
         Assert.Equal("2 projects added.", rows.Single(row => row.Action == "ProjectBriefing.ProjectsAdded").Detail);
+    }
+
+    [Fact]
+    public async Task Trainings_AreNamed_AndOnlyADeletedOneIsNoLongerInPrism()
+    {
+        await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var type = new TrainingType { Id = Guid.NewGuid(), Name = "Drone", CreatedByUserId = "seed" };
+        var kept = new Training { Id = Guid.NewGuid(), TrainingType = type, TrainingTypeId = type.Id, StartDate = new DateOnly(2026, 1, 6), CreatedByUserId = "seed" };
+        db.AddRange(type, kept);
+        await db.SaveChangesAsync();
+        AuditEntrySource Entry(string action, Guid id) => new(action, null, null, null,
+            $"{{\"TrainingId\":\"{id}\",\"Type\":\"Drone\",\"Period\":\"5 Jan 2026\",\"Trainees\":\"9\"}}");
+
+        var views = await AuditEntryPresenter.DescribeAsync(
+            db, [Entry("Training.Updated", kept.Id), Entry("Training.Deleted", Guid.NewGuid())], null, CancellationToken.None);
+
+        Assert.Equal(("Drone training, 6 Jan 2026", "Training"), (views[0].Record!.Name, views[0].Record!.TypeLabel));
+        Assert.Equal(("Drone training, 5 Jan 2026", "Training, no longer in PRISM"), (views[1].Record!.Name, views[1].Record!.TypeLabel));
     }
 
     [Fact]

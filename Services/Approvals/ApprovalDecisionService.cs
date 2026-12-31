@@ -557,8 +557,13 @@ public sealed class ApprovalDecisionService
             return ApprovalDecisionResult.ValidationFailed("Invalid training deletion request identifier.");
         }
 
+        if (!TryDecodeRowVersion(request.RowVersion, out var rowVersion))
+        {
+            return ApprovalDecisionResult.ValidationFailed("The approval form was out of date. Please check the training again.");
+        }
+
         var result = request.Decision == ApprovalDecisionAction.Approve
-            ? await _trainingWriteService.ApproveDeleteAsync(id, userId, cancellationToken)
+            ? await _trainingWriteService.ApproveDeleteAsync(id, userId, cancellationToken, rowVersion)
             : await _trainingWriteService.RejectDeleteAsync(id, request.Remarks ?? string.Empty, userId, cancellationToken);
 
         if (result.IsSuccess)
