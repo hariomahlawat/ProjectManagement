@@ -261,7 +261,8 @@ public sealed partial class IndexModel
             ProtectedTo = DateBasis == IprDateBasis.Protected ? To : null,
             Linkage = Linkage,
             Evidence = Evidence,
-            PendingAge = PendingAge
+            PendingAge = PendingAge,
+            Sort = Sort
         };
 
         return filter;

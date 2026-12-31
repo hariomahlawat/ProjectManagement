@@ -239,6 +239,19 @@
                         <option value="year">Filing year</option>
                     </select>
                 </label>
+                @* Shown where the date headings are gone, so the order can still be changed. *@
+                <label class="ipr-filterbar__select ipr-filterbar__sort">
+                    <span>Sort by</span>
+                    <select class="form-select form-select-sm" data-ipr-sort-choice>
+                        <option value="-filed">Newest first</option>
+                        <option value="filed">Oldest first</option>
+                        <option value="-granted">Latest grant first</option>
+                        <option value="title">Title</option>
+                        <option value="project">Project</option>
+                        <option value="status">Status</option>
+                        <option value="type">Category</option>
+                    </select>
+                </label>
                 <span class="ipr-chip is-on @(Model.HasDateWindow ? null : "d-none")" data-ipr-range-chip>
                     <span data-ipr-range-chip-label>@Model.DateWindowLabel</span>
                     <button type="button" class="ipr-chip__remove" data-ipr-range-chip-clear aria-label="Remove date filter"><i class="bi bi-x" aria-hidden="true"></i></button>
@@ -302,7 +315,7 @@
                                     class="@(row.Id == Model.SelectedRecordId ? "is-selected" : string.Empty)">
                                     <td>
                                         <button type="button" class="ipr-table__title" data-ipr-open="@row.Id">@row.Title</button>
-                                        <span class="ipr-table__meta">@row.ApplicationNumber</span>
+                                        <span class="ipr-table__meta">@row.ApplicationNumber@if (row.IsClosed) {<span class="ipr-on-narrow"> · @row.IprType</span>}@if (row.FiledOn.HasValue) {<span class="ipr-on-small ipr-nowrap"> · Filed @row.FiledOn.Value.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)</span>}</span>
                                     </td>
                                     <td>
                                         @if (row.ProjectId.HasValue)
@@ -320,6 +333,10 @@
                                         @if (!string.IsNullOrEmpty(row.PendingAge))
                                         {
                                             <span class="ipr-table__age" title="Pending since filing">@row.PendingAge</span>
+                                        }
+                                        @if (row.GrantedOn.HasValue)
+                                        {
+                                            <span class="ipr-table__age ipr-on-small ipr-nowrap">@row.GrantedOn.Value.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)</span>
                                         }
                                     </td>
                                     <td class="ipr-nowrap">@(row.FiledOn?.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "—")</td>

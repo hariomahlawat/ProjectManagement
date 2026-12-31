@@ -67,6 +67,7 @@ function createDom(state = {}, url = 'http://localhost/ProjectOfficeReports/Ipr?
       <select data-ipr-filter-year><option value="">Any year</option><option value="2021">2021</option></select>
       <span data-ipr-year-label></span>
       <select data-ipr-group><option value=""></option><option value="project">Project</option><option value="status">Status</option><option value="year">Year</option></select>
+      <select data-ipr-sort-choice><option value="-filed">Newest first</option><option value="filed">Oldest first</option><option value="title">Title</option></select>
       <span data-ipr-age-chip class="d-none"><span data-ipr-age-chip-label></span><button data-ipr-age-chip-clear></button></span>
       <span data-ipr-project-chip class="d-none"><span data-ipr-project-chip-label></span><button data-ipr-project-chip-clear></button></span>
       <span data-ipr-range-chip class="d-none"><span data-ipr-range-chip-label></span><button data-ipr-range-chip-clear></button></span>
@@ -370,13 +371,49 @@ test('the phone Filters button opens the filters and says how many are on', () =
   assert.equal(register.classList.contains('is-filters-open'), false);
 });
 
-test('"newest first" shows only while that is the order', () => {
+test('Sort by orders the list, follows the headings and names the order', () => {
   const dom = createDom();
   const doc = dom.window.document;
   const note = doc.querySelector('[data-ipr-order]');
+  const choice = doc.querySelector('[data-ipr-sort-choice]');
   assert.equal(note.hidden, false);
+  assert.equal(note.textContent, 'newest first');
+  choice.value = 'title';
+  choice.dispatchEvent(new dom.window.Event('change'));
+  assert.deepEqual(visibleIds(dom), [2, 1, 4]);
+  assert.equal(note.textContent, 'by title');
+  assert.equal(new URL(dom.window.location.href).searchParams.get('sort'), 'title');
+  // The heading's second click gives an order the list does not offer by itself.
   doc.querySelector('[data-ipr-sort="title"]').click();
-  assert.equal(note.hidden, true);
+  assert.equal(choice.value, '-title');
+  assert.equal(note.textContent, 'by title, reversed');
+  choice.value = '-filed';
+  choice.dispatchEvent(new dom.window.Event('change'));
+  assert.deepEqual(visibleIds(dom), [4, 2, 1]);
+  assert.equal(new URL(dom.window.location.href).searchParams.has('sort'), false);
+});
+
+test('Export takes the order on screen', () => {
+  const dom = createDom();
+  const doc = dom.window.document;
+  const sort = () => new URL(doc.querySelector('[data-ipr-export]').href).searchParams.get('sort');
+  assert.equal(sort(), null);
+  doc.querySelector('[data-ipr-sort="project"]').click();
+  assert.equal(sort(), 'project');
+});
+
+test('Record grant leaves a record without a filing date to the editor', () => {
+  const recordsData = RECORDS.map(record => (record.Id === 4 ? { ...record, FiledOn: null } : record));
+  const dom = createDom({ selectedRecordId: '4' }, undefined, { grant: true, recordsData });
+  const button = dom.window.document.querySelector('[data-ipr-panel-grant]');
+  const click = new dom.window.MouseEvent('click', { bubbles: true, cancelable: true });
+  // Seen after the page's own handler; the test page cannot follow links.
+  let taken = null;
+  dom.window.document.addEventListener('click', event => { taken = event.defaultPrevented; event.preventDefault(); });
+  button.dispatchEvent(click);
+  assert.equal(taken, false);
+  assert.equal(dom.window.shown, 0);
+  assert.match(button.href, /mode=edit/);
 });
 
 test('every Export link follows the filters', () => {

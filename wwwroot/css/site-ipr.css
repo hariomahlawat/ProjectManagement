@@ -558,11 +558,37 @@ body.ipr-panel-open { overflow: hidden; }
 .ipr-record-panel--editor { width: min(680px, 100%); background: var(--ipr-drawer-surface); }
 .ipr-record-panel--editor .ipr-record-panel__header { position: sticky; top: 0; z-index: 4; border-bottom: 1px solid var(--ipr-border); background: var(--pm-card, #fff); }
 
-/* Parts that only one of the two layouts shows. */
+/* Parts that only the narrower layouts show. */
 .ipr-top-more,
 .ipr-filter-toggle,
 .ipr-filterbar__order,
+.ipr-filterbar__sort.ipr-filterbar__select,
+.ipr-on-narrow,
+.ipr-on-small,
 .ipr-on-phone { display: none; }
+
+/* Smaller windows: the table gives up columns so the PDF button never leaves the view. The status
+   says patent or copyright, so Category goes first; then the dates move under title and status. */
+@media (max-width: 1279.98px) {
+    .ipr-table { min-width: 0; }
+    .ipr-table thead th,
+    .ipr-table tbody td { padding-right: 10px; padding-left: 10px; }
+    .ipr-table td:first-child { min-width: 220px; }
+    .ipr-table td:nth-child(2) { min-width: 140px; }
+    .ipr-table th:nth-child(3),
+    .ipr-table td:nth-child(3) { display: none; }
+    .ipr-on-narrow { display: inline; }
+}
+
+@media (max-width: 991.98px) {
+    .ipr-table th:nth-child(5),
+    .ipr-table td:nth-child(5),
+    .ipr-table th:nth-child(6),
+    .ipr-table td:nth-child(6) { display: none; }
+    .ipr-table td:nth-child(4) { white-space: normal; }
+    .ipr-filterbar__sort.ipr-filterbar__select { display: inline-flex; }
+    .ipr-on-small { display: inline; }
+}
 
 /* Phones: one line of actions, search with one Filters button, and each record as a card. */
 @media (max-width: 767.98px) {
@@ -577,7 +603,7 @@ body.ipr-panel-open { overflow: hidden; }
     .ipr-filter-toggle__count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--ipr-blue); color: var(--pm-card, #fff); font-size: .74rem; font-weight: 800; }
     .ipr-register:not(.is-filters-open) .ipr-seg,
     .ipr-register:not(.is-filters-open) [data-ipr-filter-flag],
-    .ipr-register:not(.is-filters-open) .ipr-filterbar__select { display: none; }
+    .ipr-register:not(.is-filters-open) .ipr-filterbar__select.ipr-filterbar__select { display: none; }
     .ipr-filterbar--secondary { margin-bottom: 6px; }
     .ipr-filterbar__order:not([hidden]) { display: inline; margin-left: -6px; color: var(--ipr-muted); font-size: .82rem; font-weight: 700; }
     .ipr-filterbar__order::before { content: "· "; }
