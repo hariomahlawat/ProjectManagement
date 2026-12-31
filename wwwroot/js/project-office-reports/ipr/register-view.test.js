@@ -31,7 +31,7 @@ const AGE_BANDS = JSON.stringify({
 }).replace(/"/g, '&quot;');
 
 const GRANT_MODAL = `<div data-ipr-grant-modal data-max-bytes="1000" data-max-label="1 KB"><form data-ipr-grant-form>
-  <input type="hidden" data-ipr-grant-id><h2 data-ipr-grant-title></h2><p data-ipr-grant-record></p>
+  <div data-ipr-grant-state></div><input type="hidden" data-ipr-grant-id><h2 data-ipr-grant-title></h2><p data-ipr-grant-record></p>
   <label data-ipr-grant-date-label></label><input type="date" required data-ipr-grant-date>
   <span data-ipr-grant-file-label></span><input type="file" data-ipr-grant-file><p data-ipr-grant-file-error hidden></p>
   <span data-ipr-grant-status></span><button type="submit" data-ipr-grant-save></button></form></div>`;
@@ -301,6 +301,20 @@ test('Record grant opens its dialog for the chosen record and starts clean each 
 
   // A modified click still opens the editor in a new tab.
   assert.equal(click({ ctrlKey: true }), false);
+});
+
+test('Record grant sends the filters on screen, not those the page was loaded with', () => {
+  const dom = createDom({ selectedRecordId: '1', statuses: ['Filed'] }, undefined, { grant: true });
+  const doc = dom.window.document;
+  const sent = () => {
+    doc.querySelector('[data-ipr-panel-grant]').click();
+    return Array.from(doc.querySelectorAll('[data-ipr-grant-state] input')).map(input => `${input.name}=${input.value}`);
+  };
+  assert.deepEqual(sent(), ['statuses=Filed']);
+  doc.querySelector('[data-ipr-filter-status="counted"]').click();
+  doc.querySelector('[data-ipr-filter-type="Patent"]').click();
+  doc.querySelector('[data-ipr-sort="title"]').click();
+  assert.deepEqual(sent(), ['types=Patent', 'sort=title']);
 });
 
 test('Record grant refuses a file that is not a PDF or is too large before anything is sent', () => {

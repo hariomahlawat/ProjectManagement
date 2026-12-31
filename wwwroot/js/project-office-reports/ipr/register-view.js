@@ -666,6 +666,17 @@
       checkFile();
       save.disabled = false;
       part('id').value = record.Id;
+      // Saving returns to the list as it stands now, not as the page was first loaded.
+      const view = filterParams();
+      if (state.group) view.set('group', state.group);
+      if (state.sort !== '-filed') view.set('sort', state.sort);
+      part('state').replaceChildren(...Array.from(view, ([name, value]) => {
+        const input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = name;
+        input.value = value;
+        return input;
+      }));
       part('title').textContent = isCopyright ? 'Record registration' : 'Record grant';
       part('record').textContent = `${record.Title} · ${record.ApplicationNumber}`;
       part('date-label').textContent = isCopyright ? 'Registered on' : 'Granted on';

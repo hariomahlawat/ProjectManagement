@@ -4,7 +4,8 @@
      data-ipr-grant-modal data-max-bytes="@Model.AttachmentMaxBytes" data-max-label="@Model.AttachmentMaxLabel">
     <div class="modal-dialog modal-dialog-centered">
         <form method="post" asp-page="./Index" asp-page-handler="Grant" enctype="multipart/form-data" class="modal-content" data-ipr-grant-form>
-            <partial name="_RegisterStateFields" model="Model" />
+            @* The filters on screen, which change without reloading: written when the dialog opens. *@
+            <div hidden data-ipr-grant-state></div>
             <input type="hidden" name="Grant.Id" value="" data-ipr-grant-id />
             <div class="modal-header">
                 <h2 class="modal-title" id="iprGrantTitle" data-ipr-grant-title>Record grant</h2>
