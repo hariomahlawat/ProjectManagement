@@ -507,6 +507,10 @@
 .ipr-sort.is-on { color: var(--ipr-blue-dark); }
 .ipr-sort:focus-visible { outline: 2px solid var(--ipr-blue); }
 .ipr-table__title { display: block; padding: 0; border: 0; background: transparent; color: var(--ipr-navy); font-weight: 700; text-align: left; }
+/* A filing number or word without a break must not push the PDF button out of view. */
+.ipr-table__title,
+.ipr-table__meta,
+.ipr-table__project { overflow-wrap: anywhere; }
 .ipr-table__title:hover,
 .ipr-table__title:focus-visible { color: var(--ipr-blue-dark); text-decoration: underline; }
 .ipr-table__meta { display: block; margin-top: 2px; color: var(--ipr-muted); font-size: .78rem; }
@@ -606,6 +610,7 @@ body.ipr-panel-open { overflow: hidden; }
     .ipr-register:not(.is-filters-open) .ipr-filterbar__select.ipr-filterbar__select { display: none; }
     .ipr-filterbar--secondary { margin-bottom: 6px; }
     .ipr-filterbar__order:not([hidden]) { display: inline; margin-left: -6px; color: var(--ipr-muted); font-size: .82rem; font-weight: 700; }
+    .ipr-register.is-filters-open .ipr-filterbar__order.ipr-filterbar__order { display: none; }
     .ipr-filterbar__order::before { content: "· "; }
 
     .ipr-record-panel__facts { grid-template-columns: 1fr; }

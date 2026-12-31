@@ -17,7 +17,8 @@ const row = ([title, project, type, status, age, granted]) => `<tr data-ipr-row>
   <td class="ipr-nowrap"><a class="ipr-pdf" href="#"><i class="bi bi-file-earmark-pdf"></i>Open PDF</a></td></tr>`;
 const rows = [
   ['Demo virtual reality based training simulator for vehicle crews with a long title', 'Demo weapon training simulator (rifle)', 'Patent', 'Patent pending', '12y 11m', ''],
-  ['Demo planning software', 'Demo planning project', 'Copyright', 'Copyright registered', '', '31 Dec 2026']
+  ['Demo planning software', 'Demo planning project', 'Copyright', 'Copyright registered', '', '31 Dec 2026'],
+  ['Demo-' + 'x'.repeat(80), 'Demo project', 'Patent', 'Patent granted', '', '31 Dec 2026']
 ];
 
 async function show(page, width, density = 'compact') {
