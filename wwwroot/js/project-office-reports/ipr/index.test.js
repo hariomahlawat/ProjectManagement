@@ -191,6 +191,10 @@ test('IPR register styles use tokens and show each record as a card on phones', 
   assert.doesNotMatch(section.replace(/var\([^)]*\)/g, ''), /#[0-9a-fA-F]{3,8}/);
   assert.match(section, /\.ipr-record-panel\s*\{[\s\S]*position:\s*fixed/);
   assert.match(section, /@media \(max-width: 767\.98px\) \{[\s\S]*\.ipr-table tbody tr\[data-ipr-row\]:not\(\[hidden\]\) \{ display: grid/);
+  // The saved "comfortable" row height outranks the rules that hide columns, so it may only set spacing.
+  const comfortable = section.match(/\.density-comfortable[^{]*\{[^}]*\}/g);
+  assert.ok(comfortable.length > 0);
+  comfortable.forEach(rule => assert.doesNotMatch(rule, /display/));
 });
 
 test('IPR Insights links never open more or fewer filings than the chart counts', () => {
