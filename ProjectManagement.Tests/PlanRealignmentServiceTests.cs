@@ -756,6 +756,91 @@ public class PlanRealignmentServiceTests
         Assert.Empty(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
     }
 
+    [Theory]
+    [InlineData(StageCodes.COB)] // COB was late, then corrected to on time; TEC stays late.
+    [InlineData(StageCodes.TEC)] // COB finished on time after TEC, whose finish is corrected.
+    public async Task AStageThatGoesBack_NeverStartsBeforeAnEarlierStageReallyFinished(string corrected)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.BM, 0);
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        await fixture.ApprovePendingAsync();
+        Assert.Equal(new DateOnly(2026, 11, 27), await fixture.StartInForceAsync(StageCodes.SO));
+        await fixture.FinishLateAsync(StageCodes.COB, corrected == StageCodes.COB ? 4 : 0);
+        if (corrected == StageCodes.COB)
+        {
+            await fixture.ApprovePendingAsync(later: 1);
+            Assert.Equal(new DateOnly(2026, 12, 1), await fixture.StartInForceAsync(StageCodes.SO));
+        }
+
+        await fixture.FinishLateAsync(corrected, 0);
+
+        if (corrected == StageCodes.COB)
+        {
+            Assert.Equal(new DateOnly(2026, 11, 27), (await fixture.PendingRowsAsync())[StageCodes.SO].PlannedStart);
+        }
+        else
+        {
+            Assert.Empty(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
+        }
+    }
+
+    [Fact]
+    public async Task ACorrection_DoesNotBringBackLaterDatesTheHodRejected()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.BM, 6);
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        await fixture.ApprovePendingAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 20);
+        await fixture.RejectPendingAsync();
+
+        await fixture.FinishLateAsync(StageCodes.BM, 0);
+
+        Assert.Empty(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
+    }
+
+    [Fact]
+    public async Task HolidaysAddedSince_DoNotMakeAnUnexplainedProposal()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.BM, 0);
+        await fixture.FinishLateAsync(StageCodes.TEC, 1);
+        await fixture.ApprovePendingAsync();
+        fixture.Db.Holidays.AddRange(
+            new ProjectManagement.Models.Scheduling.Holiday { Date = new DateOnly(2026, 11, 11), Name = "First" },
+            new ProjectManagement.Models.Scheduling.Holiday { Date = new DateOnly(2026, 11, 12), Name = "Second" });
+        await fixture.Db.SaveChangesAsync();
+
+        await fixture.FinishLateAsync(StageCodes.TEC, 0);
+
+        foreach (var plan in await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync())
+        {
+            Assert.True(await PlanRevisionConsistency.IsAutomaticAsync(fixture.Db, plan, default));
+        }
+
+        Assert.Equal(new DateOnly(2026, 11, 12), await fixture.StartInForceAsync(StageCodes.COB));
+    }
+
+    [Fact]
+    public async Task ACorrectionMadeWhileAnotherStageWasOpenAgain_CountsWhenThatIsFinished()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        await fixture.FinishLateAsync(StageCodes.BM, 6);
+        await fixture.FinishLateAsync(StageCodes.TEC, 14);
+        await fixture.ApprovePendingAsync();
+        fixture.Db.ChangeTracker.Clear();
+        var bm = await fixture.Db.ProjectStages.SingleAsync(s => s.StageCode == StageCodes.BM);
+        (bm.Status, bm.CompletedOn) = (StageStatus.InProgress, null);
+        await fixture.Db.SaveChangesAsync();
+        await fixture.FinishLateAsync(StageCodes.TEC, 0);
+        Assert.Empty(await PlanRevisionConsistency.ActionablePending(fixture.Db).ToListAsync());
+
+        await fixture.FinishLateAsync(StageCodes.BM, 6);
+
+        Assert.Equal(new DateOnly(2026, 11, 17), (await fixture.PendingRowsAsync())[StageCodes.COB].PlannedStart);
+    }
+
     [Fact]
     public async Task ACorrectionLeavesTheOtherLateStageItsEffect()
     {

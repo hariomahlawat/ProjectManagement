@@ -317,8 +317,14 @@ namespace ProjectManagement.Services.Plans
             var undoable = await LoadUndoableAsync(projectId, cancellationToken);
             if (undoable.Count > 0)
             {
-                // A waiting proposal can already rest on a correction; the next late stage keeps it.
+                // A correction made while another stage of the same plan was open again counts once
+                // that one is finished, unless the HoD already rejected going back.
                 var candidates = finished.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                candidates.UnionWith(undoable
+                    .Where(plan => plan.Sources.Keys.Any(finished.ContainsKey))
+                    .SelectMany(plan => plan.Sources.Keys)
+                    .Where(code => !rejectedStages.Contains(code)).ToList());
+                // A waiting proposal can already rest on a correction; the next late stage keeps it.
                 if (waiting is not null)
                 {
                     candidates.UnionWith(await _db.PlanRealignmentAudits.AsNoTracking()
@@ -359,12 +365,6 @@ namespace ProjectManagement.Services.Plans
 
                     (row.PlannedStart, row.PlannedDue) = before;
                     givenBack[row.StageCode] = reasonsToGoBack;
-                    // The other late finishes behind those plans still hold, also when a later
-                    // proposal that named them was rejected.
-                    foreach (var code in sources.Where(code => DaysNow(code) > 0))
-                    {
-                        finishes.TryAdd(code, officialStages[code].CompletedOn);
-                    }
                 }
             }
 
@@ -385,6 +385,14 @@ namespace ProjectManagement.Services.Plans
             // The dates a stage has to start after, each with the stage that sets it.
             List<(DateOnly Date, string By)> HeldBackBy(string code)
             {
+                // A stage that went back starts from older dates, which know nothing of the finishes
+                // since. So every finished stage holds it, late or not.
+                var wentBack = givenBack.ContainsKey(code);
+                DateOnly? FinishOf(string earlier) =>
+                    finishes.TryGetValue(earlier, out var late) ? late
+                        : wentBack && officialStages.TryGetValue(earlier, out var stage) && stage.Status == StageStatus.Completed
+                            ? stage.CompletedOn : null;
+
                 // A stage outside the workflow has no predecessors. It follows the late stages
                 // ordered before it, and the open ones it was planned after that have moved.
                 var held = finishes
@@ -400,6 +408,13 @@ namespace ProjectManagement.Services.Plans
                                       datesInForce[row.StageCode].Due < datesInForce[code].Start)
                         .Where(row => row.PlannedDue.HasValue)
                         .Select(row => (row.PlannedDue!.Value, row.StageCode)));
+                    held.AddRange(officialStages.Values
+                        .Where(stage => !finishes.ContainsKey(stage.StageCode!) &&
+                                        SortOrderOf(stage.StageCode!) < SortOrderOf(code) &&
+                                        stage.PlannedDue < datesInForce[code].Start)
+                        .Select(stage => (Date: FinishOf(stage.StageCode!), By: stage.StageCode!))
+                        .Where(stage => stage.Date.HasValue)
+                        .Select(stage => (stage.Date!.Value, stage.By)));
                 }
 
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -411,7 +426,7 @@ namespace ProjectManagement.Services.Plans
                         continue;
                     }
 
-                    if (finishes.TryGetValue(predecessor, out var finish) && finish is DateOnly finishedOn)
+                    if (FinishOf(predecessor) is DateOnly finishedOn)
                     {
                         // A stage behind it can have finished later still, so the walk goes on.
                         held.Add((finishedOn, predecessor));
@@ -438,12 +453,9 @@ namespace ProjectManagement.Services.Plans
                 (row.PlannedStart < datesInForce[row.StageCode].Start ||
                  row.PlannedDue < datesInForce[row.StageCode].Due);
 
-            var calendar = await BuildCalendarAsync(newPlan, finishes.Values, cancellationToken);
-            foreach (var row in movable
-                .Where(row => givenBack.ContainsKey(row.StageCode) ||
-                              finishes.Keys.Any(late => MovesAfter(row.StageCode, late)))
-                .OrderBy(row => workflow.ContainsStage(row.StageCode) ? workflow.OrderOf(row.StageCode) : int.MaxValue)
-                .ThenBy(row => row.SortOrder))
+            var calendar = await BuildCalendarAsync(newPlan, givenBack.Count == 0 ? finishes.Values
+                : finishes.Values.Concat(officialStages.Values.Select(stage => stage.CompletedOn)), cancellationToken);
+            List<(DateOnly Date, string By)> MoveOn(StagePlan row)
             {
                 var held = HeldBackBy(row.StageCode);
                 foreach (var (date, _) in held)
@@ -456,6 +468,25 @@ namespace ProjectManagement.Services.Plans
                 if (row.PlannedStart is DateOnly start && start != datesInForce[row.StageCode].Start)
                 {
                     MoveOnTo(row, calendar.NextWorkingDay(start.AddDays(-1)));
+                }
+
+                return held;
+            }
+
+            foreach (var row in movable
+                .Where(row => givenBack.ContainsKey(row.StageCode) ||
+                              finishes.Keys.Any(late => MovesAfter(row.StageCode, late)))
+                .OrderBy(row => workflow.ContainsStage(row.StageCode) ? workflow.OrderOf(row.StageCode) : int.MaxValue)
+                .ThenBy(row => row.SortOrder))
+            {
+                var held = MoveOn(row);
+                // The real finishes need the dates in force after all, or later ones: the stage does
+                // not go back, and moves on only for a late stage as any other does.
+                if (givenBack.ContainsKey(row.StageCode) && !IsEarlier(row))
+                {
+                    givenBack.Remove(row.StageCode);
+                    (row.PlannedStart, row.PlannedDue) = datesInForce[row.StageCode];
+                    held = MoveOn(row);
                 }
 
                 if (IsEarlier(row))
