@@ -57,7 +57,7 @@ public sealed class TrainingWriteService
         var rows = roster ?? Array.Empty<TrainingRosterRow>();
 
         // Every mistake in the roster is reported at once, before anything is written.
-        var people = await NormalizeRosterRowsAsync(rows, cancellationToken);
+        var people = NormalizeRosterRows(rows);
         if (!people.Success)
         {
             return TrainingSaveResult.RosterFailure(people.Errors);
@@ -402,6 +402,13 @@ public sealed class TrainingWriteService
 
         if (hasStart && hasEnd)
         {
+            // A year such as 0202 is a slip of the keyboard.
+            if (command.StartDate!.Value.Year < 2000 || command.EndDate!.Value.Year > 2100)
+            {
+                failure = TrainingMutationResult.Failure(TrainingMutationFailureCode.InvalidSchedule, "The year must be between 2000 and 2100.");
+                return false;
+            }
+
             if (command.EndDate!.Value < command.StartDate!.Value)
             {
                 failure = TrainingMutationResult.Failure(TrainingMutationFailureCode.InvalidSchedule, InvalidScheduleErrorMessage);
@@ -472,7 +479,7 @@ public sealed class TrainingWriteService
             return TrainingRosterUpdateResult.Failure(TrainingRosterFailureCode.ConcurrencyConflict, "Another user has updated this training. Reload and try again.");
         }
 
-        var normalization = await NormalizeRosterRowsAsync(rows, cancellationToken);
+        var normalization = NormalizeRosterRows(rows);
         if (!normalization.Success)
         {
             return TrainingRosterUpdateResult.Failure(
@@ -923,18 +930,13 @@ public sealed class TrainingWriteService
         return TrainingDeleteDecisionResult.Success();
     }
 
-    private async Task<RosterNormalizationResult> NormalizeRosterRowsAsync(IReadOnlyCollection<TrainingRosterRow> rows, CancellationToken cancellationToken)
+    private static RosterNormalizationResult NormalizeRosterRows(IReadOnlyCollection<TrainingRosterRow> rows)
     {
         var normalized = new List<NormalizedRosterRow>();
         if (rows is null)
         {
             return RosterNormalizationResult.CreateSuccess(normalized);
         }
-
-        var rankMap = await _db.TrainingRankCategoryMaps
-            .AsNoTracking()
-            .Where(x => x.IsActive)
-            .ToDictionaryAsync(x => x.Rank, x => (byte)x.Category, StringComparer.OrdinalIgnoreCase, cancellationToken);
 
         var errors = new List<TrainingRosterRowError>();
         var seenArmyNumbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -974,7 +976,7 @@ public sealed class TrainingWriteService
 
             if (errors.Count == before)
             {
-                normalized.Add(new NormalizedRosterRow(row.Id, armyNumber, rank, name, unit, ResolveCategory(rankMap, row.Category, rank)));
+                normalized.Add(new NormalizedRosterRow(row.Id, armyNumber, rank, name, unit, ResolveCategory(row.Category, rank)));
             }
         }
 
@@ -1045,37 +1047,11 @@ public sealed class TrainingWriteService
         return trimmed.Length > 1000 ? trimmed[..1000] : trimmed;
     }
 
-    private static byte ResolveCategory(IReadOnlyDictionary<string, byte> rankMap, byte proposedCategory, string rank)
-    {
-        if (proposedCategory is 0 or 1 or 2)
-        {
-            return proposedCategory;
-        }
-
-        if (!string.IsNullOrWhiteSpace(rank) && rankMap.TryGetValue(rank, out var mappedCategory))
-        {
-            return mappedCategory;
-        }
-
-        if (string.IsNullOrWhiteSpace(rank))
-        {
-            return 2;
-        }
-
-        var normalized = rank.Trim().ToLowerInvariant();
-
-        if (normalized.Contains("gen") || normalized.Contains("brig") || normalized.Contains("maj") || normalized.Contains("lt") || normalized.Contains("capt") || normalized.Contains("colonel") || normalized.Contains("col"))
-        {
-            return 0;
-        }
-
-        if (normalized.Contains("subedar") || normalized.Contains("naib") || normalized.Contains("jco"))
-        {
-            return 1;
-        }
-
-        return 2;
-    }
+    // The category chosen on the page wins; without one it comes from the rank, else OR.
+    private static byte ResolveCategory(byte proposedCategory, string rank)
+        => proposedCategory <= (byte)TrainingCategory.OtherRank
+            ? proposedCategory
+            : (byte)(TrainingRanks.CategoryOf(rank) ?? TrainingCategory.OtherRank);
 
     private static bool IsDuplicateArmyNumberViolation(DbUpdateException exception)
     {

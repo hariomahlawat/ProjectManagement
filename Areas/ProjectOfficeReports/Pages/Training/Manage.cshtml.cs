@@ -72,6 +72,9 @@ public class ManageModel : PageModel
     /// <summary>The roster boxes to mark, as JSON for manage.js: [{ index, field, message }].</summary>
     public string RosterErrorsJson { get; private set; } = "[]";
 
+    /// <summary>Rank to category, for manage.js: the one rule in <see cref="TrainingRanks"/>.</summary>
+    public static string RankCategoriesJson { get; } = JsonSerializer.Serialize(TrainingRanks.Categories.ToDictionary(pair => pair.Key, pair => (int)pair.Value));
+
     public async Task<IActionResult> OnGetAsync(Guid? id, CancellationToken cancellationToken)
     {
         IsFeatureEnabled = _options.Value.Enabled;
@@ -621,6 +624,14 @@ public class ManageModel : PageModel
             if (!input.EndDate.HasValue)
             {
                 AddFieldError(nameof(InputModel.EndDate), "Enter an end date.");
+            }
+
+            foreach (var (field, date) in new[] { (nameof(InputModel.StartDate), input.StartDate), (nameof(InputModel.EndDate), input.EndDate) })
+            {
+                if (date is { Year: < 2000 or > 2100 })
+                {
+                    AddFieldError(field, "Year must be between 2000 and 2100.");
+                }
             }
 
             if (input.StartDate.HasValue && input.EndDate.HasValue && input.EndDate.Value < input.StartDate.Value)

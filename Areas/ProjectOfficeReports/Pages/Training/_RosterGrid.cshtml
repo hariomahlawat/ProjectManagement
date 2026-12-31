@@ -28,7 +28,8 @@
      data-training-id="@trainingId"
      data-row-version="@rowVersion"
      data-rows="@rosterBase64"
-     data-errors="@Model.RosterErrorsJson">
+     data-errors="@Model.RosterErrorsJson"
+     data-ranks="@ProjectManagement.Areas.ProjectOfficeReports.Pages.Training.ManageModel.RankCategoriesJson">
     <table class="training-roster-grid">
         <thead>
             <tr>
@@ -43,9 +44,14 @@
         <tbody id="rosterBody"></tbody>
     </table>
     <p class="training-roster-grid__empty" id="rosterEmpty" hidden>No one listed yet. Add a row for each person who attended.</p>
+    <p class="training-form-card__help" id="rosterStatus" role="status" hidden></p>
 
     <button type="button" class="btn btn-outline-secondary training-roster-grid__add" id="btnAddRosterRow">
         <i class="bi bi-plus-lg" aria-hidden="true"></i>
         <span>Add person</span>
     </button>
+    <p class="training-form-card__help training-roster-grid__tip">
+        To add many at once, copy the rows in Excel (army number, rank, name, unit), click the first empty box and paste.
+        Enter moves to the next person. The category follows the rank; you can still change it.
+    </p>
 </div>
