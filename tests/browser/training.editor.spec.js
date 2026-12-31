@@ -136,6 +136,17 @@ test('rows copied from Excel fill the roster', async ({ page }) => {
   await page.getByText('Add person').click();
   await paste(page, 0, 'armyNumber', '1\tD-1\tCapt\tDemo One\tDemo Unit\n2\tD-2\tNk\tDemo Two\tDemo Unit');
   expect(await sent(page)).toEqual(['D-1|Capt|Demo One|Demo Unit|0', 'D-2|Nk|Demo Two|Demo Unit|2']);
+
+  // Also past 999; but army numbers that follow each other are not serial numbers.
+  await open(page, { rows: [] });
+  await page.getByText('Add person').click();
+  await paste(page, 0, 'armyNumber', '999\tD-1\tCapt\tDemo One\tDemo Unit\n1000\tD-2\tNk\tDemo Two\tDemo Unit');
+  expect(await sent(page)).toEqual(['D-1|Capt|Demo One|Demo Unit|0', 'D-2|Nk|Demo Two|Demo Unit|2']);
+
+  await open(page, { rows: [] });
+  await page.getByText('Add person').click();
+  await paste(page, 0, 'armyNumber', '501\tCapt\tDemo One\tDemo Unit\tOfficer\n502\tNk\tDemo Two\tDemo Unit\tOR');
+  expect(await sent(page)).toEqual(['501|Capt|Demo One|Demo Unit|0', '502|Nk|Demo Two|Demo Unit|2']);
 });
 
 test('a paste of 300 people counts the roster once', async ({ page }) => {

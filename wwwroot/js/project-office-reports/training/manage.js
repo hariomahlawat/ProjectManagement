@@ -231,7 +231,7 @@ function initRosterModule() {
   function followRank(tr) {
     const select = boxOf(tr, 'category');
     if (!select || tr.dataset.categoryChosen) return;
-    const key = (boxOf(tr, 'rank').value.split('(')[0].match(/\p{L}/gu) || []).join('').toLowerCase();
+    const key = rankKey(boxOf(tr, 'rank').value);
     if (Object.hasOwn(ranks, key)) select.value = String(ranks[key]);
   }
 
@@ -278,7 +278,7 @@ function initRosterModule() {
     if (field < 0 || !/[\t\n]/.test(text.replace(/\r?\n$/, ''))) return;
     event.preventDefault();
 
-    const { columns, rows } = readTable(text, field);
+    const { columns, rows } = readTable(text, field, (cell) => Object.hasOwn(ranks, rankKey(cell)));
     let current = tr;
     pasting = true;
     rows.forEach((cells, index) => {
@@ -580,12 +580,14 @@ function categoryFromText(value) {
   return text === 'or' || text === 'other rank' ? 2 : null;
 }
 
+const rankKey = (rank) => (rank.split('(')[0].match(/\p{L}/gu) || []).join('').toLowerCase();
+
 const hasText = (cells) => cells.some(Boolean);
 
 // Reads cells copied from Excel. An empty row stays, so the ones after it still reach their own person;
 // only the empty rows at the end are dropped. A heading row names the columns; without one they are taken in the
 // roster's order from the box that was clicked, after dropping a serial number column.
-function readTable(text, firstField) {
+function readTable(text, firstField, isRank) {
   const table = splitCells(text).map((cells) => cells.map((cell) => cell.replace(/\s+/g, ' ').trim()));
   while (table.length && !hasText(table[table.length - 1])) table.pop();
   const headings = { armyno: 'armyNumber', armynumber: 'armyNumber', no: '', rank: 'rank', name: 'name', unit: 'unitName', unitname: 'unitName', category: 'category' };
@@ -595,9 +597,16 @@ function readTable(text, firstField) {
     return { columns: named, rows: table.slice(table.indexOf(filled[0]) + 1) };
   }
 
-  const width = Math.max(0, ...table.map((cells) => cells.length));
-  const numbered = width > 4 && filled.every((cells, index) => Number(cells[0]) === Number(filled[0][0]) + index && Number(cells[0]) < 1000);
   const order = ['armyNumber', 'rank', 'name', 'unitName', 'category'].slice(firstField);
+  const counting = filled.every((cells, index) => /^\d+$/.test(cells[0]) && Number(cells[0]) === Number(filled[0][0]) + index);
+  // Army numbers can follow each other too, so the column that holds the ranks decides. Without a
+  // known rank, only a small number in front of all four boxes is taken for a serial number.
+  const ranksIn = (column) => filled.filter((cells) => isRank(cells[column] || '')).length;
+  const place = order.indexOf('rank');
+  const asIs = place < 0 ? 0 : ranksIn(place);
+  const shifted = place < 0 ? 0 : ranksIn(place + 1);
+  const width = Math.max(0, ...filled.map((cells) => cells.length));
+  const numbered = counting && (asIs === shifted ? width > 4 && Number(filled[0][0]) < 1000 : shifted > asIs);
   return { columns: numbered ? ['', ...order] : order, rows: table };
 }
 
