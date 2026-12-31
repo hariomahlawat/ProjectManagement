@@ -90,7 +90,8 @@ legend come from the tokens above and `--pm-chart-*`, and the chart redraws when
 The year's total stands above each bar and each part's number inside it (beside it when the part is
 thin, or under the total when there is no room beside), so there is no scale; screen readers get the same figures as a list. The tooltip repeats them.
 Each training counts once, in the year it started. Choosing a bar (or its link, by keyboard) lists that
-year on the same basis (`DateBasis=Reference`), so the list and the bar agree; dates typed in the filter
+year on the same basis (`DateBasis=Reference`), so the list and the bar agree. With dates already in the filter
+the bar counts only those trainings, while choosing it lists the whole year; dates typed in the filter
 also take in trainings that only overlap them. **Download** saves a PNG on the card colour.
 
 ## Record page (`/Training/View?id=…`)

@@ -710,7 +710,12 @@ const REGISTER_DEFAULTS = { Sort: 'newest', PageSize: '25' };
 function initCleanRegisterUrls() {
     document.querySelectorAll('form.training-filter').forEach((form) => {
         // After Back the browser puts the last choice into the boxes; show the filters the list really has.
-        window.addEventListener('pageshow', () => form.reset());
+        // Only then: on an ordinary load it would wipe what someone has already started to type.
+        window.addEventListener('pageshow', (event) => {
+            const cameBack = event.persisted
+                || performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+            if (cameBack) form.reset();
+        });
 
         form.addEventListener('submit', () => {
             Array.from(form.elements).forEach((field) => {
