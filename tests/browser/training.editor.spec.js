@@ -117,6 +117,14 @@ test('rows copied from Excel fill the roster', async ({ page }) => {
   await paste(page, 0, 'unitName', 'Unit A\nUnit B\nUnit C');
   expect((await sent(page)).map(row => row.split('|')[3])).toEqual(['Unit A', 'Unit B', 'Unit C']);
 
+  // An empty cell keeps its place: the unit after it goes to the third person, not the second.
+  await paste(page, 0, 'unitName', 'Unit D\r\n\r\nUnit F\r\n');
+  await expect(box(page, 0, 'unitName')).toHaveValue('Unit D');
+  await expect(box(page, 1, 'unitName')).toHaveValue('');
+  await expect(box(page, 2, 'unitName')).toHaveValue('Unit F');
+  await expect(page.locator('#rosterBody tr')).toHaveCount(3);
+  await expect(page.locator('#rosterStatus')).toContainText('2 rows pasted');
+
   // With headings, in any order and with a serial number; the category given wins over the rank.
   await open(page, { rows: [] });
   await page.getByText('Add person').click();
@@ -128,6 +136,20 @@ test('rows copied from Excel fill the roster', async ({ page }) => {
   await page.getByText('Add person').click();
   await paste(page, 0, 'armyNumber', '1\tD-1\tCapt\tDemo One\tDemo Unit\n2\tD-2\tNk\tDemo Two\tDemo Unit');
   expect(await sent(page)).toEqual(['D-1|Capt|Demo One|Demo Unit|0', 'D-2|Nk|Demo Two|Demo Unit|2']);
+});
+
+test('a paste of 300 people counts the roster once', async ({ page }) => {
+  await open(page, { rows: [] });
+  await page.getByText('Add person').click();
+  await page.evaluate(() => {
+    window.counts = 0;
+    const payload = document.querySelector('[name="Input.RosterPayload"]');
+    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    Object.defineProperty(payload, 'value', { get() { return value.get.call(this); }, set(next) { window.counts += 1; value.set.call(this, next); } });
+  });
+  await paste(page, 0, 'armyNumber', Array.from({ length: 300 }, (_, i) => `D-${i}\tNb Sub\tDemo ${i}\tDemo Unit`).join('\n'));
+  expect(await sent(page)).toHaveLength(300);
+  expect(await page.evaluate(() => window.counts)).toBeLessThan(5);
 });
 
 test('Enter goes to the next person, the unit above is offered, and a removal can be undone', async ({ page }) => {

@@ -235,10 +235,13 @@ function initRosterModule() {
     if (Object.hasOwn(ranks, key)) select.value = String(ranks[key]);
   }
 
+  // A recount reads the whole roster, so a paste counts once at its end and not at every box.
+  let pasting = false;
+
   rosterBody?.addEventListener('input', (event) => {
     const { field, tr } = placeOf(event.target);
     if (FIELDS[field] === 'rank') followRank(tr);
-    recalc();
+    if (!pasting) recalc();
   });
   rosterBody?.addEventListener('change', (event) => {
     if (event.target.dataset?.field === 'category') event.target.closest('tr').dataset.categoryChosen = 'true';
@@ -277,6 +280,7 @@ function initRosterModule() {
 
     const { columns, rows } = readTable(text, field);
     let current = tr;
+    pasting = true;
     rows.forEach((cells, index) => {
       if (index > 0) current = current.nextElementSibling || addRow();
       columns.forEach((name, column) => {
@@ -295,8 +299,10 @@ function initRosterModule() {
         box.dispatchEvent(new Event('input', { bubbles: true }));
       });
     });
+    pasting = false;
     recalc();
-    say(`${rows.length} ${rows.length === 1 ? 'row' : 'rows'} pasted. Please check them before saving.`);
+    const filled = rows.filter(hasText).length;
+    say(`${filled} ${filled === 1 ? 'row' : 'rows'} pasted. Please check them before saving.`);
     boxOf(current, FIELDS[field])?.focus();
   });
 
@@ -574,20 +580,23 @@ function categoryFromText(value) {
   return text === 'or' || text === 'other rank' ? 2 : null;
 }
 
-// Reads cells copied from Excel. A heading row names the columns; without one they are taken in the
+const hasText = (cells) => cells.some(Boolean);
+
+// Reads cells copied from Excel. An empty row stays, so the ones after it still reach their own person;
+// only the empty rows at the end are dropped. A heading row names the columns; without one they are taken in the
 // roster's order from the box that was clicked, after dropping a serial number column.
 function readTable(text, firstField) {
-  const table = splitCells(text)
-    .map((cells) => cells.map((cell) => cell.replace(/\s+/g, ' ').trim()))
-    .filter((cells) => cells.some(Boolean));
+  const table = splitCells(text).map((cells) => cells.map((cell) => cell.replace(/\s+/g, ' ').trim()));
+  while (table.length && !hasText(table[table.length - 1])) table.pop();
   const headings = { armyno: 'armyNumber', armynumber: 'armyNumber', no: '', rank: 'rank', name: 'name', unit: 'unitName', unitname: 'unitName', category: 'category' };
-  const named = (table[0] || []).map((cell) => headings[cell.toLowerCase().replace(/[^a-z]/g, '')]);
-  if (table.length > 1 && named.filter(Boolean).length > 1) {
-    return { columns: named, rows: table.slice(1) };
+  const filled = table.filter(hasText);
+  const named = (filled[0] || []).map((cell) => headings[cell.toLowerCase().replace(/[^a-z]/g, '')]);
+  if (filled.length > 1 && named.filter(Boolean).length > 1) {
+    return { columns: named, rows: table.slice(table.indexOf(filled[0]) + 1) };
   }
 
   const width = Math.max(0, ...table.map((cells) => cells.length));
-  const numbered = width > 4 && table.every((cells, index) => Number(cells[0]) === Number(table[0][0]) + index && Number(cells[0]) < 1000);
+  const numbered = width > 4 && filled.every((cells, index) => Number(cells[0]) === Number(filled[0][0]) + index && Number(cells[0]) < 1000);
   const order = ['armyNumber', 'rank', 'name', 'unitName', 'category'].slice(firstField);
   return { columns: numbered ? ['', ...order] : order, rows: table };
 }
