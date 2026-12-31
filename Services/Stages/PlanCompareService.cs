@@ -31,6 +31,13 @@ public sealed record PlanReviewSnapshot(
 {
     /// <summary>Made by PRISM after a stage finished late; nobody submitted it.</summary>
     public bool IsAutomatic => RealignmentSourceStageCode is not null;
+
+    /// <summary>
+    /// v1.0.5 and earlier named a submitter and added the whole delay to every later stage; now
+    /// later stages move only as far as the finish needs. Those versions also cleared the
+    /// submission of one that was rejected; the present rule always keeps its date.
+    /// </summary>
+    public bool FollowsPresentRule => IsAutomatic && SubmittedByUserId is null && SubmittedOn is not null;
 }
 
 public sealed class PlanCompareService

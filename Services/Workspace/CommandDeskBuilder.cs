@@ -382,8 +382,8 @@ public static class CommandDeskBuilder
             }
         }
 
-        // A plan waiting for approval is the officer's answer to a missing PDC (as on the officer's
-        // own desk), so those projects are not counted here; the plan is under Waiting on you.
+        // While a plan waits for approval the officer can do nothing more about a missing PDC (as on
+        // the officer's own desk), so those projects are not counted; the plan is under Waiting on you.
         Add("no-pdc", "project with no PDC on its current stage", "projects with no PDC on their current stage",
             projects.Where(project => !project.Pdc.HasValue && !project.PlanWithHod)
                 .Select(project => (project.OfficerUserId, project.OfficerName, project.ProjectId)));

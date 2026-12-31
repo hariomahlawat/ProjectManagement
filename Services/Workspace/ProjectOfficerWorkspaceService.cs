@@ -223,7 +223,10 @@ public sealed class ProjectOfficerWorkspaceService
                     pending.CorrectionsByProject.GetValueOrDefault(row.ProjectId),
                     procurementEdits.GetValueOrDefault(row.ProjectId),
                     planEditors.GetValueOrDefault(row.ProjectId),
-                    IpaCompletionFromArpp: ipaFromArpp.ContainsKey(row.ProjectId)))
+                    IpaCompletionFromArpp: ipaFromArpp.ContainsKey(row.ProjectId),
+                    AutomaticPlan: pending.AutomaticPlanDues.TryGetValue(row.ProjectId, out var proposedDues)
+                        ? new BriefingDeskAutomaticPlan(proposedDues.GetValueOrDefault(row.CurrentStageCode ?? string.Empty))
+                        : null))
                 .ToList(),
             ideas.Select(idea => new BriefingDeskIdeaInput(idea)).ToList(),
             tasks
@@ -342,13 +345,26 @@ public sealed class ProjectOfficerWorkspaceService
         var pendingPlans = await PlanRevisionConsistency.ActionablePending(_db)
             .AsNoTracking()
             .Where(plan => projectIds.Contains(plan.ProjectId))
-            .Select(plan => new { plan.ProjectId, plan.SubmittedOn, plan.CreatedOn, SubmittedBy = plan.SubmittedByUserId ?? plan.OwnerUserId,
+            .Select(plan => new { plan.Id, plan.ProjectId, plan.SubmittedOn, plan.CreatedOn, SubmittedBy = plan.SubmittedByUserId ?? plan.OwnerUserId,
                 IsAutomatic = plan.OwnerUserId == null && _db.PlanRealignmentAudits.Any(audit =>
                     audit.ProjectId == plan.ProjectId && audit.PlanVersionNo == plan.VersionNo) })
             .ToListAsync(ct);
+        // PRISM's own proposal after a late stage is not something the PO sent. It is listed
+        // below as waiting, under PRISM's name, and the card says what it means for the PDC.
         var planSince = pendingPlans
+            .Where(plan => !plan.IsAutomatic)
             .GroupBy(plan => plan.ProjectId)
             .ToDictionary(group => group.Key, group => group.Min(plan => plan.SubmittedOn ?? plan.CreatedOn));
+        var automaticPlanIds = pendingPlans.Where(plan => plan.IsAutomatic).Select(plan => plan.Id).ToArray();
+        var automaticDues = automaticPlanIds.Length == 0
+            ? new Dictionary<int, IReadOnlyDictionary<string, DateOnly?>>()
+            : (await _db.StagePlans.AsNoTracking()
+                    .Where(stage => automaticPlanIds.Contains(stage.PlanVersionId))
+                    .Select(stage => new { stage.PlanVersion!.ProjectId, stage.StageCode, stage.PlannedDue })
+                    .ToListAsync(ct))
+                .GroupBy(stage => stage.ProjectId)
+                .ToDictionary(group => group.Key, group => (IReadOnlyDictionary<string, DateOnly?>)group
+                    .ToDictionary(stage => stage.StageCode, stage => stage.PlannedDue, StringComparer.OrdinalIgnoreCase));
 
         // The latest pending correction per project, as the date-correction editor reads it.
         // Its items say which completion dates it proposes; its Before values say whether the
@@ -461,7 +477,7 @@ public sealed class ProjectOfficerWorkspaceService
                 new DateTimeOffset(DateTime.SpecifyKind(task.SubmittedOnUtc ?? _clock.UtcNow, DateTimeKind.Utc)),
                 task.OpenUrl)));
 
-        return new BriefingDeskPendingApprovals(waiting, planSince, corrections);
+        return new BriefingDeskPendingApprovals(waiting, planSince, corrections, automaticDues);
     }
 
     // Latest progress the PO posted on each task; conference directions are not progress.
@@ -531,7 +547,8 @@ public sealed class ProjectOfficerWorkspaceService
     private sealed record BriefingDeskPendingApprovals(
         IReadOnlyList<BriefingDeskWaitingVm> Waiting,
         IReadOnlyDictionary<int, DateTimeOffset> PlanSinceByProject,
-        IReadOnlyDictionary<int, BriefingDeskPendingCorrection> CorrectionsByProject);
+        IReadOnlyDictionary<int, BriefingDeskPendingCorrection> CorrectionsByProject,
+        IReadOnlyDictionary<int, IReadOnlyDictionary<string, DateOnly?>> AutomaticPlanDues);
 
     private IReadOnlyList<WorkspaceProjectMatrixRowVm> BuildProjectMatrix(
         IReadOnlyList<Project> projects,

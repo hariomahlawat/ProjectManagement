@@ -249,6 +249,42 @@ public sealed class BriefingDeskBuilderTests
     }
 
     [Fact]
+    public void Project_WithMissingPdcAndPrismsOwnPlanWaiting_AsksNothingAndDoesNotSayThePoSentIt()
+    {
+        var item = SingleItem(Build(projects: new[] { Project(daysSinceUpdate: 2, pdcInDays: null) with { AutomaticPlan = new(null) } }));
+
+        var pdc = item.Checks.Single(check => check.Key == "pdc");
+        Assert.Equal(BriefingDeskCheckState.Submitted, pdc.State);
+        Assert.Null(pdc.ActionText);
+        Assert.Contains("You can set this date after that decision", pdc.Detail);
+        var fact = Assert.Single(item.Facts, fact => fact.Text.Contains("PDC"));
+        Assert.Equal(("PDC not set", BriefingDeskTone.Neutral), (fact.Text, fact.Tone));
+        Assert.True(item.IsBriefReady);
+    }
+
+    [Fact]
+    public void AHodWhoLeadsTheProject_CanSetTheDateWhilePrismsPlanWaits()
+    {
+        var item = SingleItem(Build(projects: new[] { Project(daysSinceUpdate: 2, pdcInDays: null) with { AutomaticPlan = new(null) } }, planDirectSaveRole: true));
+
+        Assert.Equal(BriefingDeskCheckState.Open, item.Checks.Single(check => check.Key == "pdc").State);
+    }
+
+    [Theory]
+    [InlineData(true, "PRISM proposed")]
+    [InlineData(false, "after the HoD decides on PRISM's revised dates")]
+    public void Project_WithPassedPdcAndPrismsOwnPlanWaiting_SaysWhatTheHodHas(bool moved, string expected)
+    {
+        var project = Project(daysSinceUpdate: 2, pdcInDays: -18);
+        var pdc = project.Row.CurrentStagePdc!.Value;
+
+        var item = SingleItem(Build(projects: new[] { project with { AutomaticPlan = new(moved ? pdc.AddDays(30) : pdc) } }));
+
+        Assert.Contains(expected, item.Checks.Single(check => check.Key == "pdc").Detail);
+        Assert.DoesNotContain(item.Facts, fact => fact.Text.Contains("sent to HoD"));
+    }
+
+    [Fact]
     public void Project_WithAPlanWithTheHod_SaysItWasSent_InsteadOfAnAlarm()
     {
         var since = new DateTimeOffset(2026, 10, 19, 6, 0, 0, TimeSpan.Zero);
@@ -1006,7 +1042,8 @@ public sealed class BriefingDeskBuilderTests
         IReadOnlyList<BriefingDeskIdeaInput>? ideas = null,
         IReadOnlyList<BriefingDeskTaskInput>? tasks = null,
         IReadOnlyList<WorkspaceConferenceDirectionActionVm>? pendingDirections = null,
-        OfficerConferenceVm? conference = null)
+        OfficerConferenceVm? conference = null,
+        bool planDirectSaveRole = false)
         => BriefingDeskBuilder.Build(new BriefingDeskInput(
             Today,
             projects ?? Array.Empty<BriefingDeskProjectInput>(),
@@ -1014,7 +1051,8 @@ public sealed class BriefingDeskBuilderTests
             tasks ?? Array.Empty<BriefingDeskTaskInput>(),
             pendingDirections ?? Array.Empty<WorkspaceConferenceDirectionActionVm>(),
             conference,
-            Array.Empty<BriefingDeskWaitingVm>()));
+            Array.Empty<BriefingDeskWaitingVm>(),
+            planDirectSaveRole));
 
     private static BriefingDeskItemVm SingleItem(BriefingDeskVm desk)
         => Assert.Single(Assert.Single(desk.Sections).Items);
