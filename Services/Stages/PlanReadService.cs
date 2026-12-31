@@ -321,7 +321,7 @@ public sealed class PlanReadService
             RejectedBy = DisplayName(draftPlan?.RejectedByUser ?? latestRejected?.RejectedByUser),
             RejectionNote = draftPlan?.RejectionNote ?? latestRejected?.RejectionNote,
             HasMyDraft = myDraft is not null,
-            CanDiscardDraft = myDraft is not null &&
+            CanDiscardDraft = draftOvertaken || myDraft is not null &&
                 !myDraft.RejectedOn.HasValue && !myDraft.SubmittedOn.HasValue &&
                 !myDraft.ApprovalLogs.Any(),
             HasPendingSubmission = pendingPlan is not null,
@@ -339,7 +339,7 @@ public sealed class PlanReadService
                             : " Your present draft is based on the dates before them, so if the HoD approves them, discard it and start a new one.")
                     : "Another plan is already awaiting approval."
                 : draftOvertaken
-                    ? "The planned dates changed after you started this draft, so it can no longer be submitted. Discard it and start a new one."
+                    ? "A later plan was submitted after you started this draft, so it can no longer be submitted. Discard it and start a new one."
                     : null,
             PncApplicable = pncApplicable,
             LastSavedOn = lastSavedOn,

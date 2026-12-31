@@ -590,14 +590,37 @@ public class PlanApprovalService
     }
 
     // Nothing is proposed while a person's plan waits, so the finishes recorded meanwhile are
-    // looked at once it is decided. Earlier ones were known when the plan was submitted.
+    // looked at once it is decided. Earlier ones were known when the plan was submitted. An owner
+    // may have replaced or withdrawn and resubmitted it meanwhile, so the wait counts from the
+    // first submission after the last decision.
     private async Task RecheckFinishesSinceAsync(
         int projectId, DateTimeOffset? submittedOn, string userId, CancellationToken cancellationToken)
     {
-        if (submittedOn is not DateTimeOffset since)
+        if (submittedOn is not DateTimeOffset decidedSubmission)
         {
             return;
         }
+
+        var versions = await _db.PlanVersions.AsNoTracking()
+            .Where(p => p.ProjectId == projectId)
+            .Select(p => new { p.Id, p.OwnerUserId, p.ApprovedOn, p.RejectedOn })
+            .ToListAsync(cancellationToken);
+        var automatic = versions.Where(p => p.OwnerUserId is null).Select(p => p.Id).ToHashSet();
+        var logs = await _db.PlanApprovalLogs.AsNoTracking()
+            .Where(log => log.PlanVersion!.ProjectId == projectId &&
+                          (log.Action == "Submitted" || log.Action == "Rejected" || log.Action == "Superseded"))
+            .Select(log => new { log.PlanVersionId, log.Action, log.PerformedOn })
+            .ToListAsync(cancellationToken);
+        var lastDecision = versions.SelectMany(p => new[] { p.ApprovedOn, p.RejectedOn })
+            .Concat(logs.Where(log => log.Action == "Rejected" ||
+                                      (log.Action == "Superseded" && automatic.Contains(log.PlanVersionId)))
+                .Select(log => (DateTimeOffset?)log.PerformedOn))
+            .Where(at => at < decidedSubmission)
+            .Max() ?? DateTimeOffset.MinValue;
+        var since = logs.Where(log => log.Action == "Submitted" && log.PerformedOn > lastDecision)
+            .Select(log => log.PerformedOn)
+            .Append(decidedSubmission)
+            .Min();
 
         var codes = (await _db.StageChangeLogs.AsNoTracking()
                 .Where(log => log.ProjectId == projectId && log.FromCompletedOn != log.ToCompletedOn)

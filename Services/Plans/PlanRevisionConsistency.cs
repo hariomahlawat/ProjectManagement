@@ -47,14 +47,17 @@ internal static class PlanRevisionConsistency
     {
         var alreadyPublished = await db.Projects.AsNoTracking().AnyAsync(
             project => project.Id == projectId && project.ActivePlanVersionNo >= versionNo, ct);
+        var actionable = ActionablePending(db);
         return alreadyPublished || await db.PlanVersions.AsNoTracking().AnyAsync(later =>
             later.ProjectId == projectId &&
             later.VersionNo > versionNo &&
-            // An automatic plan that was closed or rejected changed no dates, so work begun
-            // before it still stands. Older versions kept a rejected one as a draft.
+            // An automatic plan that was never put in force does not replace work begun before
+            // it. Older versions kept a rejected one as a draft, and left an earlier one pending
+            // when they made the next.
             !(later.OwnerUserId == null &&
               (later.Status == PlanVersionStatus.Superseded ||
                later.Status == PlanVersionStatus.Rejected ||
+               (later.Status == PlanVersionStatus.PendingApproval && !actionable.Any(plan => plan.Id == later.Id)) ||
                (later.Status == PlanVersionStatus.Draft && later.RejectedOn != null)) &&
               db.PlanRealignmentAudits.Any(audit =>
                   audit.ProjectId == projectId && audit.PlanVersionNo == later.VersionNo)) &&
