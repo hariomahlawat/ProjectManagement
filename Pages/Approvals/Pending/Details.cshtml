@@ -142,7 +142,7 @@
                     <header class="decision-panel__header"><div><h2>Timeline plan version @plan.VersionNumber</h2><p>Review all changed stage dates before activation.</p></div></header>
                     @if (plan.AutomaticReason is not null)
                     {
-                        <div class="decision-note"><span>Reason</span><p>@plan.AutomaticReason</p></div>
+                        <div class="decision-note mt-3"><span>Reason</span><p>@plan.AutomaticReason</p></div>
                     }
                     @if (plan.StageDiffs.Count == 0)
                     {
@@ -154,7 +154,7 @@
                             <div class="decision-change-row decision-change-row--head"><span>Stage</span><span>Current plan</span><span>Proposed plan</span></div>
                             @foreach (var diff in plan.StageDiffs)
                             {
-                                var unchanged = diff.CurrentStart == diff.ProposedStart && diff.CurrentDue == diff.ProposedDue;
+                                var unchanged = Model.IsPending && diff.CurrentStart == diff.ProposedStart && diff.CurrentDue == diff.ProposedDue;
                                 <div class="decision-change-row">
                                     <strong>@diff.StageName</strong>
                                     <span>@Model.FormatDate(diff.CurrentStart) – @Model.FormatDate(diff.CurrentDue)</span>

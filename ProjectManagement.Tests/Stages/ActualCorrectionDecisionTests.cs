@@ -432,6 +432,12 @@ public sealed class ActualCorrectionDecisionTests
 
         Assert.Contains(expected, automatic!.PlanApproval!.AutomaticReason);
         Assert.Null(submitted!.PlanApproval!.AutomaticReason);
+        Assert.Contains("only as far as that finish needs", automatic.PlanApproval.AutomaticReason);
+
+        (await db.PlanVersions.SingleAsync(plan => plan.Id == ids[0])).SubmittedByUserId = Lead;
+        await db.SaveChangesAsync();
+        var older = await Queue(db).GetDetailAsync(ApprovalQueueType.PlanApproval, ids[0].ToString(), Principal(Reviewer, "HoD"));
+        Assert.Contains("by the same number of days", older!.PlanApproval!.AutomaticReason);
     }
 
     private static ClaimsPrincipal Principal(string userId, string role) =>

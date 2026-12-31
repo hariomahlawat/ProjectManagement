@@ -1092,7 +1092,9 @@ public sealed class ApprovalQueueService : IApprovalQueueService
     private static string? AutomaticReason(PlanReviewSnapshot review, string? workflowVersion) =>
         review is { RealignmentSourceStageCode: string stageCode, RealignmentDelayDays: int days }
             ? $"{StageCodes.DisplayNameOf(workflowVersion, stageCode)} finished {days} day{(days == 1 ? "" : "s")} late. " +
-              "PRISM moved later unfinished stages only as far as that finish needs."
+              (review.FollowsPresentRule
+                  ? "PRISM moved later unfinished stages only as far as that finish needs."
+                  : "An earlier version of PRISM moved every later stage by the same number of days.")
             : null;
 
     // SECTION: Actual correction detail (D-3d)

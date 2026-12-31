@@ -30,7 +30,13 @@ public sealed record BriefingDeskProjectInput(
     ProcurementEditVm? ProcurementEdit = null,
     PlanEditorVm? PlanEditor = null,
     // A published ARPP record supplies the IPA completion date (the date editor locks it).
-    bool IpaCompletionFromArpp = false);
+    bool IpaCompletionFromArpp = false,
+    // PRISM's own revised plan after a late stage, waiting for the HoD. The PO did not send it,
+    // and cannot submit a plan until it is decided.
+    BriefingDeskAutomaticPlan? AutomaticPlan = null);
+
+/// <param name="CurrentStageDue">The date it proposes for the current stage.</param>
+public sealed record BriefingDeskAutomaticPlan(DateOnly? CurrentStageDue);
 
 // The latest pending actual-date correction on a project: when it was sent, the stages whose
 // completion date it proposes, and whether official dates moved since, so the HoD cannot approve
@@ -206,7 +212,7 @@ public static class BriefingDeskBuilder
         }
 
         var planPanel = hasStage && !planDirectSaveRole ? ShortPlanPanel(input, row, anchor) : null;
-        if (hasStage && ProjectPdcCheck(row, input.PendingPlanSinceUtc, planPanel?.PanelId) is { } pdcCheck)
+        if (hasStage && ProjectPdcCheck(row, input.PendingPlanSinceUtc, input.AutomaticPlan, planPanel?.PanelId) is { } pdcCheck)
         {
             checks.Add(pdcCheck);
         }
@@ -233,7 +239,7 @@ public static class BriefingDeskBuilder
             ItemId = row.ProjectId,
             Title = row.ProjectName,
             OpenUrl = row.OpenUrl,
-            Facts = ProjectFacts(row, hasStage, input.PendingPlanSinceUtc, pdcCovered: checks.Any(check => check.Key == "pdc")),
+            Facts = ProjectFacts(row, hasStage, input.PendingPlanSinceUtc, input.AutomaticPlan is not null, pdcCovered: checks.Any(check => check.Key == "pdc")),
             Strip = ProjectStrip(input.Stages, row.CurrentStageCode),
             Direction = conference?.LatestDirection,
             DirectionAwaitingProgress = directionAwaitingProgress,
@@ -496,6 +502,7 @@ public static class BriefingDeskBuilder
     private static BriefingDeskCheckVm? ProjectPdcCheck(
         WorkspaceProjectMatrixRowVm row,
         DateTimeOffset? pendingPlanSinceUtc,
+        BriefingDeskAutomaticPlan? automaticPlan,
         string? panelId = null)
     {
         var code = row.CurrentStageCode;
@@ -510,7 +517,11 @@ public static class BriefingDeskBuilder
                 Key = "pdc",
                 Label = $"{code} PDC {FormatDay(pdc)}",
                 Detail = remaining < 0
-                    ? "The date has passed. Revise the plan only if it has changed."
+                    ? automaticPlan is null || pendingPlanSinceUtc is not null
+                        ? "The date has passed. Revise the plan only if it has changed."
+                        : automaticPlan.CurrentStageDue is DateOnly proposed && proposed > pdc
+                            ? $"The date has passed. PRISM proposed {FormatDay(proposed)} after a late stage; the HoD has yet to decide."
+                            : "The date has passed. You can revise the plan after the HoD decides on PRISM's revised dates."
                     : remaining == 0 ? "Due today." : $"{remaining} day{Plural(remaining)} remaining.",
                 State = BriefingDeskCheckState.Done,
                 Route = BriefingDeskRoute.Approval,
@@ -528,6 +539,20 @@ public static class BriefingDeskBuilder
                 State = BriefingDeskCheckState.Submitted,
                 Route = BriefingDeskRoute.Approval,
                 StateText = $"Sent to HoD on {FormatDay(since)}",
+                ActionUrl = planUrl
+            };
+        }
+
+        if (automaticPlan is not null)
+        {
+            return new BriefingDeskCheckVm
+            {
+                Key = "pdc",
+                Label = $"{code} PDC not set",
+                Detail = "PRISM's revised dates after a late stage are with the HoD. You can set this date after that decision.",
+                State = BriefingDeskCheckState.Submitted,
+                Route = BriefingDeskRoute.Approval,
+                StateText = "Waiting for the HoD",
                 ActionUrl = planUrl
             };
         }
@@ -735,6 +760,7 @@ public static class BriefingDeskBuilder
         WorkspaceProjectMatrixRowVm row,
         bool hasStage,
         DateTimeOffset? pendingPlanSinceUtc = null,
+        bool automaticPlanWaiting = false,
         bool pdcCovered = false)
     {
         var facts = new List<BriefingDeskFactVm>();
@@ -778,7 +804,7 @@ public static class BriefingDeskBuilder
             }
             else
             {
-                facts.Add(new BriefingDeskFactVm("PDC not set", BriefingDeskTone.Danger, CoveredByStep: pdcCovered, Key: BriefingDeskFactKeys.Pdc));
+                facts.Add(new BriefingDeskFactVm("PDC not set", automaticPlanWaiting ? BriefingDeskTone.Neutral : BriefingDeskTone.Danger, CoveredByStep: pdcCovered, Key: BriefingDeskFactKeys.Pdc));
             }
         }
 
